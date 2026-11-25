@@ -1733,6 +1733,44 @@ leads to start from, and hunts H0 to H10 that use the project agents (`fuzz-tria
 It is a survey: fixes come after, item by item. As with Round 8, start a "## Round 9" section only when the first
 finding is fixed, so the What's new window never shows an empty round.
 
+## Next: mechanics the rules define that the game doesn't handle (asked for 2026-11-24: "add them")
+
+A comparison of `cache/MagicCompRules.txt` (rule 701 keyword actions, 702 keyword abilities) with `public/js`,
+README.md, this file and `tests/*.mjs` found the mechanics below with no trace in the game. Each rule number names the
+rule to read first. Items are grouped so a session can take one; start with the mechanics on the most cards
+(`node tests/coverage.mjs --report tests/card-coverage.md` lists keyword counts) and fetch test cards that the snapshot
+lacks with `node tests/fetch-interaction-cards.mjs`. Usual workflow per mechanic: read it in effects.js, handle it in
+the engine behind a new RULES version (replays stay exact), an interactions or abilities test per card, the AI able to
+use it, `node tests/cards.mjs` and the golden games unchanged unless meant. As with Rounds 8 and 9, start a
+"## Round" section only once the first item is finished.
+
+- [ ] 700. Check the mechanics that are only mentioned once or twice and may not really work: Level Up (702.87),
+  Casualty (702.153), Disturb (702.146), Squad (702.157), Haunt (702.55), Epic (702.50), Offering (702.48), Surge
+  (702.117), Incubate (701.53), Collect Evidence (701.59) and Paradigm (702.192, 0 of 3 snapshot cards full). Mark each
+  as working (with a test) or move it into the items below.
+- [ ] 701. Extra costs and copies when casting: Replicate (702.56), Conspire (702.78), Assist (702.132), Undaunted
+  (702.125), Emerge (702.119), Prowl (702.76), Web-slinging (702.188), Freerunning (702.173).
+- [ ] 702. Casting and returning from the graveyard: Retrace (702.81), Recover (702.59), Scavenge (702.97), Soulshift
+  (702.46), Gravestorm (702.69), Mayhem (702.187).
+- [ ] 703. Combat: Banding and "bands with other" (702.22), Provoke (702.39), Frenzy (702.68), Renown (702.112),
+  Boast (702.142), Saddle (702.171), Firebending (702.189).
+- [ ] 704. Counters and permanents: Sunburst (702.44), Graft (702.58), Reinforce (702.77), Fortify (702.67), Aura Swap
+  (702.65), Transfigure (702.71), Unleash (702.98), Exhaust (702.177), Tiered (702.183), Increment (702.191),
+  Power-up (702.193).
+- [ ] 705. Exile and hidden information: Cipher (702.99), Ingest (702.115), Hidden Agenda (702.106, with the
+  conspiracy draft rules), Forecast (702.57), Ripple (702.60), Demonstrate (702.144).
+- [ ] 706. Universes Beyond keywords: Living Metal (702.161), More Than Meets the Eye (702.162), Space Sculptor
+  (702.158), Job Select (702.182), ∞ (702.186), Teamwork (702.194), Storied (702.195), Beam me up (702.196).
+- [ ] 707. Keyword actions: Fateseal (701.29), Detain (701.35), Behold (701.4), Time Travel (701.56), Harness
+  (701.64), Face a Villainous Choice (701.55), Recruit (701.70), Assimilate (701.72), Empower Jace (701.71).
+- [ ] 708. Attractions (Unfinity; only its non-acorn cards are tournament-legal): Open an Attraction (701.51) and Roll to
+  Visit Your Attractions (701.52). Lowest priority; may be marked out of scope.
+- [ ] 709. Ability words (207.2c) have no rules meaning: the game reads the condition after them. Check that cards
+  with the words the code never mentions are read: adamant, addendum, battlefront, bloodrush, celebration, cohort,
+  council's dilemma, descend, domain, eerie, fathomless descent, federation, flurry, grandeur, infusion, inspired,
+  join forces, pack tactics, paradox, parley, radiance, rally, repartee, rulebreaker, secret council, seek out,
+  strange new worlds, undergrowth, valiant, vivid and will of the council.
+
 ## Notes from sessions
 
 - 2026-11-07 (side session, version 1.17.0, item 82): card scan 80.8% → 88.0% fully read (3,080 of 3,500). How the
