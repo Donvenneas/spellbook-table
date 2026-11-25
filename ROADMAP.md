@@ -1771,6 +1771,19 @@ use it, `node tests/cards.mjs` and the golden games unchanged unless meant. As w
   join forces, pack tactics, paradox, parley, radiance, rally, repartee, rulebreaker, secret council, seek out,
   strange new worlds, undergrowth, valiant, vivid and will of the council.
 
+Added from a second, fuller list of mechanics (2026-11-24), checked the same way:
+
+- [ ] 710. Counter kinds with their own rules: stun (122.1d), shield (122.1c), finality (122.1h), rad (122.1i and
+  729) and hone counters (122.1j), and experience counters (only mentioned once; check they work).
+- [ ] 711. Token kinds: Lander and Mutagen tokens, with their abilities read like Clues and Food.
+- [ ] 712. Prepared (0 of 4 snapshot cards fully read), Expend (an unread family from item 98), Enweb (the second
+  half of Web-slinging, with item 701) and Double Agenda (with Hidden Agenda, item 705).
+- [ ] 713. Check the mechanics mentioned only once in the code and may not really work: Bargain (702.166), Strive,
+  Chroma, Kinship, Compleated (702.150), Augment and Host, Sneak (702.190), Harmonize (702.180) and Renew. Mark
+  each as working (with a test) or fix it.
+- [ ] 714. Un-set pieces (lowest priority, with item 708): Contraptions and Assemble (701.45), Gotcha, Stickers and
+  Tickets. May be marked out of scope.
+
 ## Notes from sessions
 
 - 2026-11-07 (side session, version 1.17.0, item 82): card scan 80.8% → 88.0% fully read (3,080 of 3,500). How the
