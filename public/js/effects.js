@@ -163,6 +163,9 @@ const PATTERNS = [
   [/at the beginning of your next upkeep, pay ((?:\{[^}]+\})+)\. if you don't, you lose the game/, m => ({ k: 'pact', cost: m[1].toUpperCase() })],
   [/search your library for [^.]*/, m => searchEffect(m[0])],
   [/exile (?:up to one )?(another )?target (?:[\w-]+ )*?(creature|nonland permanent|permanent|artifact or creature)(?: you (?:control|own))?,? then return (?:it|that card) to the battlefield/, m => ({ k: 'blink', other: !!m[1], what: m[2] })],
+  // (rules 42) "exile up to one other target … you control, then return that card" (Thassa, Deep-Dwelling; The Mind
+  // Stone): a blink too. Older games keep their reading, an exile and a return of nothing (until: 42; parseFlat)
+  [/exile up to one other target (creature|nonland permanent)(?: you control)?,? then return that card to the battlefield/, m => ({ k: 'blink', other: true, what: m[1], since: 42 })],
   [/copy target (?:instant or sorcery |instant |sorcery |activated or triggered ability or instant or sorcery )?spell/, () => ({ k: 'copySpell' })],
   [/(target creature you control|target creature|target permanent you control|creatures you control|permanents you control|~) gains? ((?:hexproof|indestructible|shroud|protection from [\w ]+?)(?:(?:,|,? and) (?:hexproof|indestructible|shroud|protection from [\w ]+?))*) until end of turn/,
     m => protectFx(m[1].startsWith('target') ? 'one' : m[1] === '~' ? 'self' : 'all', m[2])],
@@ -181,6 +184,22 @@ const PATTERNS = [
   [/goad (target creature|each creature (?:your opponents control|target player controls))/, m => ({ k: 'goad', all: m[1].startsWith('each') })],
   [/\bproliferate\b/, () => ({ k: 'proliferate' })],
   [/\bpopulate\b/, () => ({ k: 'populate' })],
+  // (rules 42) keyword actions: fateseal (701.29), detain (701.35), time travel (701.56), harness (701.64), recruit
+  // (701.70), empower Jace (701.71), assimilate (701.72)
+  [/\bfateseal (\w+)/, m => ({ k: 'fateseal42', n: num(m[1]), since: 42 })],
+  // (rules 43) Lander and Mutagen tokens (111.10u, v); convert (701.28, a transform); becoming prepared (723.3a)
+  [new RegExp(`(?:^|[^s] )create ${N} (lander|mutagen) tokens?`), m => ({ k: 'artifactToken', kind: m[2], n: num(m[1]) === 'X' ? 'X' : num(m[1]), since: 43 })],
+  [/\bconvert ~/, () => ({ k: 'transform', since: 43 })],
+  [/(?:~|this creature|it) becomes prepared/, () => ({ k: 'prepare43', since: 43 })],
+  // (Spin into Myth: before it, "put target creature on top of its owner's library")
+  [/\bput target (creature|nonland permanent) on top of its owner's library/, m => ({ k: 'tuck', what: m[1], top42: true, since: 42 })],
+  [/\bdetain (?:up to (\w+) )?target (creature|nonland permanent|permanent)s? (?:an opponent controls|your opponents control)/, m => ({ k: 'detain42', what: m[2], n: m[1] ? num(m[1]) : 1, since: 42 })],
+  [/(?:^|\. )time travel(?=[.,]|$)/, () => ({ k: 'timeTravel42', since: 42 })],
+  [/\bharness ~/, () => ({ k: 'harness42', since: 42 })],
+  [/(?:^|\. )(?:you )?recruits?(?=\.|$)/, () => ({ k: 'recruit42', since: 42 })],
+  [/\bempower jace (\w+)/, m => ({ k: 'empowerJace42', n: num(m[1]), since: 42 })],
+  [/\bassimilate target creature card from (an opponent's graveyard|a graveyard)/, m => ({ k: 'assimilate42', from: m[1] === 'a graveyard' ? 'any' : 'opp', since: 42 })],
+  [/\bassimilate target (nonartifact creature|creature) an opponent controls/, m => ({ k: 'assimilate42', what: m[1], on: 'bf', since: 42 })],
   [/monstrosity (\d+|x)/, m => ({ k: 'monstrous', n: num(m[1]) })],
   [/\badapt (\d+)/, m => ({ k: 'adapt', n: +m[1] })],
   [/\bbolster (\d+|x)/, m => ({ k: 'bolster', n: num(m[1]) })],
@@ -188,7 +207,12 @@ const PATTERNS = [
   [/\bconnives?\b/, () => ({ k: 'connive' })],
   [/\bexplores?\b/, () => ({ k: 'explore' })],
   [/\bdiscover (\d+)/, m => ({ k: 'cascade', n: +m[1], discover: true })],
-  [/\bincubate (\d+|x)/, m => ({ k: 'token', n: 1, p: num(m[1]), t: num(m[1]), desc: 'phyrexian', kw: [] })],
+  [/\bincubate (\d+|x)/, m => ({ k: 'token', n: 1, p: num(m[1]), t: num(m[1]), desc: 'phyrexian', kw: [], until: 32 })],
+  // (rules 32, 701.53) an Incubator artifact token with N +1/+1 counters and "{2}: Transform this artifact" into a 0/0
+  // Phyrexian artifact creature
+  [/\bincubate (\d+|x)/, m => ({ k: 'incubate32', n: num(m[1]), since: 32 })],
+  // (rules 32) two or three keyword counters at once (Qarsi Revenant's renew)
+  [/put an? (flying|first strike|double strike|deathtouch|lifelink|trample|hexproof|indestructible|menace|reach|vigilance|haste) counter, an? (flying|first strike|double strike|deathtouch|lifelink|trample|hexproof|indestructible|menace|reach|vigilance|haste) counter, and an? (flying|first strike|double strike|deathtouch|lifelink|trample|hexproof|indestructible|menace|reach|vigilance|haste) counter on target creature/, m => ({ k: 'kwCounter', kw: m[1], also: [m[2], m[3]], self: false, since: 32 })],
   [/regenerate (~|target creature)/, m => ({ k: 'regen', self: m[1] === '~' })],
   [/\btap (?:up to (\w+) )?target (creature|artifact|permanent|nonland permanent|land)s?(?! you control)/, m => ({ k: 'tap', what: m[2], n: m[1] ? num(m[1]) : 1 })],
   [/\btap all (creatures|nonland permanents|permanents|artifacts|lands) (?:your opponents control|target player controls|you don't control)/, m => ({ k: 'tapAll', what: m[1] })],
@@ -248,6 +272,10 @@ const PATTERNS = [
   [/(?:^|[.,] |then )exile ~(?:[.,]|$)/, () => ({ k: 'exileSelf' })],
   [/untap ~(?:[.,]|$)/, () => ({ k: 'untapSelf' })],
   [/(target creature|~|target creature you control) can't be blocked this turn/, m => ({ k: 'evade', self: m[1] === '~' })],
+  // (rules 28) stun, shield and finality counters on another permanent (on ~ they are namedCounter, read below); "it"
+  // is what the sentence before acted on (Mjölnir's tapped creature, Unstoppable Slasher returning)
+  [new RegExp(`put ${N} (stun|shield|finality) counters? on (up to one target [\w ]*?(?:creature|permanent|artifact)(?: (?:an opponent|you|defending player) controls?)?|target [\w ]*?(?:creature|permanent|artifact)(?: (?:an opponent|you|that player|defending player) controls?)?|a creature you control|each (?:other )?creature you control|it)(?=[.,;]|$| and)`), m => ({ k: 'kindCounter28', kind: m[2], n: num(m[1]), on: /target/.test(m[3]) ? 'target' : /^each/.test(m[3]) ? (m[3].includes('other') ? 'each other' : 'each') : m[3] === 'a creature you control' ? 'own' : 'it', what: /permanent/.test(m[3]) ? 'permanent' : /artifact/.test(m[3]) && !/creature/.test(m[3]) ? 'artifact' : 'creature', since: 28 })],
+  [new RegExp(`return (?:it|~|that card) to the battlefield (tapped )?[^.]*?with ${N} (stun|shield|finality) counters? on it`), m => ({ k: 'kindCounter28', kind: m[3], n: num(m[2]), on: 'it', ...(m[1] ? { tap: true } : {}), since: 28 })],
   [/put an? (indestructible|flying|first strike|deathtouch|lifelink|trample|hexproof|menace|reach|vigilance) counter on (~|target creature(?: you control)?)/, m => ({ k: 'kwCounter', kw: m[1], self: m[2] === '~' })],
   [/reveal the top card of your library\. if it's a land card, put it onto the battlefield(?: tapped)?\. otherwise, put (?:that card|it) into your hand/, () => ({ k: 'topLandOrHand' })],
   [/(?:~ becomes|until end of turn, ~ becomes) an? (\d+|x)\/(\d+|x) ([\w ,-]*?)creature(?: with ([\w, ]+?))?(?: until end of turn|[.]|$)/, m => ({ k: 'animate', p: m[1] === 'x' ? 'X' : +m[1], t: m[2] === 'x' ? 'X' : +m[2], kw: kwList(m[4] || m[3]) })],
@@ -278,6 +306,14 @@ const PATTERNS = [
   [/copy that spell/, () => ({ k: 'copyTrig' })],
   [/you gain protection from everything until your next turn|your life total can't change and you gain protection from everything/, () => ({ k: 'shieldSelf' })],
   [/the ring tempts you/, () => ({ k: 'ring' })],
+  // (rules 31) prevention shields
+  [/prevent all damage that (white|blue|black|red|green)(?: and\/or (white|blue|black|red|green))? sources would deal to creatures you control this turn/, m => ({ k: 'preventColors31', colors: [m[1], m[2]].filter(Boolean).map(c => ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' })[c]), since: 31 })],
+  // (not Inkshield: its tokens for each 1 damage prevented this way are not modelled, so its line stays unread)
+  [/prevent all combat damage that would be dealt to you( and planeswalkers you control)? this turn(?!\. for each 1 damage prevented)/, m => ({ k: 'preventCombat31', pw: !!m[1], since: 31 })],
+  [new RegExp('prevent the next ' + N + ' damage that would be dealt to target (legendary )?creature this turn'), m => ({ k: 'preventNext31', n: num(m[1]), legendary: !!m[2], since: 31 })],
+  // (rules 29) rad counters for other players (Nuclear Fallout); twice -X/-X
+  [new RegExp(`(each player|each opponent|target player|target opponent) gets? ${N} rad counters?`), m => ({ k: 'playerCounter', kind: 'rad', n: num(m[2]), who29: m[1], since: 29 })],
+  [/each creature gets twice -x\/-x until end of turn/, () => ({ k: 'shrinkAll', p: { dyn: 'twiceX' }, t: { dyn: 'twiceX' }, opp: false, since: 29 })],
   [/you get (an?|one|two|three|\d+) (experience|energy|rad) counters?/, m => ({ k: 'playerCounter', kind: m[2], n: num(m[1]) })],
   [/you get ((?:\{e\})+)/, m => ({ k: 'playerCounter', kind: 'energy', n: (m[1].match(/\{e\}/g) || []).length })],
   [/attach ~ to (?:it|that creature)/, () => ({ k: 'attachSelf', toTrig: true })],
@@ -477,6 +513,8 @@ const PATTERNS = [
   [/attach target (?:aura or )?equipment you control to target creature you control/, () => ({ k: 'moveEquip' })],
   [/distribute (\w+) \+1\/\+1 counters among (?:one or two|up to \w+|any number of) target creatures(?: you control)?/, m => ({ k: 'counters', n: num(m[1]), on: 'target creature' })],
   [/put a \+1\/\+1 counter on each creature target player controls/, () => ({ k: 'counters', n: 1, on: 'each creature you control' })],
+  // (rules 37) Quicksilver, Brash Blur's power-up: a +1/+1 counter and a keyword counter on ~ (or target creature)
+  [/put a \+1\/\+1 counter and an? (flying|first strike|double strike|deathtouch|lifelink|trample|hexproof|indestructible|menace|reach|vigilance|haste) counter on (~|target creature)/, m => ({ k: 'kwCounter', kw: m[1], plus: 1, self: m[2] === '~', since: 37 })],
   [/put a \+1\/\+1 counter, a reach counter, and a deathtouch counter on target creature/, () => ({ k: 'kwCounter', kw: 'deathtouch', also: ['reach'], plus: 1, self: false })],
   [/double the number of \+1\/\+1 counters on enchanted creature/, () => ({ k: 'doubleCounters', on: 'enchanted creature' })],
   [/another target creature you control gains haste and gets \+x\/\+x until end of turn, where x is that creature's power/, () => ({ k: 'doublePT', all: false, haste: true })],
@@ -651,9 +689,15 @@ const COUNTW = '(a|an|one|two|three|four|five|six|seven|eight|nine|ten|\\d+)';
 export function parseCond(s) {
   let m;
   s = s.trim().replace(/\.$/, '');
-  if (/^(?:~ was kicked|it was kicked|~'s kicker was paid|~ was bargained|it was bargained)/.test(s)) return { c: 'kicked' };
-  // Gifts are never promised by the pilots (the opponent would get the gift)
+  // ("it's bargained", Johann's Stopgap: bargain could only be paid from rules 33, so older games never meet it)
+  if (/^(?:~ was kicked|it was kicked|~'s kicker was paid|~ was bargained|it was bargained|it's bargained)/.test(s)) return { c: 'kicked' };
+  // (rules 39: a gift is promised as the spell is cast, Game.cast; before, it never was)
   if (/^the gift was promised/.test(s)) return { c: 'gift' };
+  // (rules 43) "you have an enduring story" (storied, 702.195); "this spell was cast using teamwork" (702.194b)
+  if (/^you have an enduring story$/.test(s)) return { c: 'story' };
+  if (/^(?:~|this spell) was cast using teamwork$/.test(s)) return { c: 'teamwork' };
+  // (rules 42, 701.4b) "if a Dragon was beheld" (Game.cast: behold)
+  if ((m = s.match(/^an? ([\w-]+(?: creature)?) was beheld$/))) return { c: 'beheld', what: m[1] };
   if (/^you control a commander as you cast ~|^you control your commander/.test(s)) return { c: 'commander' };
   if ((m = s.match(new RegExp(`^${COUNTW} or more cards are in your graveyard|^there are ${COUNTW} or more cards in your graveyard`)))) return { c: 'gy', n: num(m[1] || m[2]) };
   if ((m = s.match(new RegExp(`^there are ${COUNTW} or more card types among cards in your graveyard`)))) return { c: 'gyTypes', n: num(m[1]) };
@@ -690,6 +734,8 @@ export function parseCond(s) {
   if ((m = s.match(new RegExp(`^there are ${COUNTW}(?: or more)? creatures on the battlefield|^there are (thirteen|twelve|ten|eight) or more creatures on the battlefield`)))) return { c: 'bfCreatures', n: num(m[1] || m[2]) };
   if (/^you cast it from your hand/.test(s)) return { c: 'castFromHand' };
   if (/^you're the monarch|^you are the monarch/.test(s)) return { c: 'monarch' };
+  // (rules 35, 702.112b) renowned
+  if (/^(?:~|it) is renowned|^it's renowned/.test(s)) return { c: 'renowned35' };
   if ((m = s.match(new RegExp(`^you control ${COUNTW}(?: or more)? (?:other )?([\\w -]+?)s?$`))) || (m = s.match(/^you control (an?|another) ([\w -]+?)$/))) {
     const what = m[2].replace(/ (?:card|permanent)$/, '').trim();
     return { c: 'control', n: m[1] === 'another' ? 1 : num(m[1]), what: what.replace(/s$/, ''), other: /other|another/.test(s) };
@@ -704,7 +750,24 @@ export function parseCond(s) {
   // (Phase 2D-1, rules 25) conditions on what the ability did so far, on the object as it last existed, on the costs
   // paid and on how the spell was cast (triggers.js evalCond via cond.r25)
   const r25 = cond25(s);
-  return r25 ? { c: '?', text: s, r25 } : { c: '?', text: s };
+  if (r25) return { c: '?', text: s, r25 };
+  // (rules 44, mechanics audit batch 17) the conditions after ability words the reader didn't know: adamant, addendum
+  // ("if you cast it …"), celebration, pack tactics, descend (triggers.js evalCond via cond.r44)
+  const r44 = cond44(s);
+  return r44 ? { c: '?', text: s, r44 } : { c: '?', text: s };
+}
+/** @param {string} s */
+function cond44(s) {
+  let m;
+  if ((m = s.match(/^at least three (white|blue|black|red|green|colorless) mana was spent to cast (?:~|it|this spell)$/))) return { c: 'adamant44', color: m[1] === 'colorless' ? 'C' : COLOR_NAME[m[1]] };
+  if (/^you cast (?:it|~|this spell) during your main phase$/.test(s)) return { c: 'castMain' };
+  if ((m = s.match(/^(two|three|\d+) or more nonland permanents entered the battlefield under your control this turn$/))) return { c: 'celebrate44', n: num(m[1]) };
+  if ((m = s.match(/^you attacked with creatures with total power (\d+) or greater this combat$/))) return { c: 'packTactics44', n: +m[1] };
+  if (/^you descended this turn$/.test(s)) return { c: 'descended44' };
+  // (rules 46) "if its prowl cost was paid", "if ~ was cast using web-slinging" / "freerunning"
+  if ((m = s.match(/^(?:its|~'s|this spell's) (prowl|freerunning) cost was paid$/))) return { c: 'altWas46', alt: m[1] === 'prowl' ? 'prowl46' : 'freerun46' };
+  if ((m = s.match(/^(?:~|this spell|it) was cast using (web-slinging|freerunning|prowl)$/))) return { c: 'altWas46', alt: { 'web-slinging': 'web46', freerunning: 'freerun46', prowl: 'prowl46' }[m[1]] };
+  return null;
 }
 // (Phase 2D-1, rules 25) The shapes the Phase 2C audit found among unread conditions. Each is checked against facts
 // the engine now records: the zone changes made while this spell or ability resolves (ctx.trail, zones.js move), the
@@ -826,6 +889,8 @@ const WATCHERS = [
   [/^whenever (?:you attack|one or more creatures you control attack)(?: with one or more creatures)?,? (.*)/, () => [{ ev: 'youAttack' }]],
   [/^whenever (a|another|one or more) (?:other )?creatures? you control deals? combat damage to (?:a player|an opponent|one or more players),? (.*)/, m => [{ ev: 'allyCombat', other: m[1] === 'another' }]],
   [/^whenever (you|a player|an opponent|another player) gains? life,? (.*)/, m => [{ ev: 'gainLife', who: whoOf(m[1]) }]],
+  // (rules 43, 700.14) "Whenever you expend N" (Game.cast: the mana spent on spells this turn reaching N)
+  [/^whenever you expend (\d+),? (.*)/, m => [{ ev: 'expend43', n: +m[1] }]],
   [/^whenever (you|a player|an opponent|another player) loses? life,? (.*)/, m => [{ ev: 'loseLife', who: whoOf(m[1]) }]],
   [/^whenever (you|a player|an opponent|another player) draws? (?:a|their first) card,? (.*)/, m => [{ ev: 'draw', who: whoOf(m[1]) }]],
   [/^whenever (you|a player|an opponent) sacrifices? (?:a|an|another|one or more) (creature|artifact|permanent|food|clue|treasure|land|nontoken creature|token)s?,? (.*)/, m => [{ ev: 'sac', who: whoOf(m[1]), what: m[2] }]],
@@ -910,6 +975,8 @@ function keywordLine(line, fx) {
     const c = parseCostText(m[1].replace(/^sacrifice (\w+) creatures$/, 'sacrifice $1 creatures'));
     if (c) { fx.flashback = c.mana || '{0}'; fx.flashbackCosts = c; fx.kw.add('flashback'); return true; }
   }
+  // (rules 38, batch 11) splice onto Arcane (702.47a): a mana cost; the card's own spell text is what it adds
+  if ((m = line.match(/^splice onto (arcane|instant or sorcery) ((?:\{[^}]+\})+)\.?$/))) { fx.splice38 = { onto: m[1], cost: m[2].toUpperCase() }; fx.kw.add('splice'); return true; }
   if ((m = line.match(/^escape—((?:\{[^}]+\})+), exile (\w+) other cards? from your graveyard/))) { fx.escape = { cost: m[1].toUpperCase(), n: num(m[2]) }; return true; }
   if ((m = line.match(/^channel — ((?:\{[^}]+\})+), discard ~: (.*)/))) {
     fx.channel = { cost: m[1].toUpperCase(), effects: parseEffects(m[2]) };
@@ -954,6 +1021,18 @@ function keywordLine(line, fx) {
     if (s === 'affinity for artifacts') { fx.affinity = true; continue; }
     if (s === 'living weapon') { fx.etb.push({ k: 'germ', p: 0, t: 0, desc: 'black phyrexian germ' }); continue; }
     if (s === 'for mirrodin!') { fx.etb.push({ k: 'germ', p: 2, t: 2, desc: 'red rebel' }); continue; }
+    // (rules 43) Universes Beyond keywords: job select (702.182, like For Mirrodin! with a 1/1 Hero), living metal
+    // (702.161), more than meets the eye (702.162, cast converted), teamwork (702.194), storied (702.195), beam me up
+    // (702.196)
+    // (rules 46) prowl (702.76), freerunning (702.173), web-slinging (702.188): alternative costs; assist (702.132)
+    if ((m = s.match(/^(prowl|freerunning|web-slinging) ((?:\{[^}]+\})+)$/))) { fx[{ prowl: 'prowl46', freerunning: 'freerun46', 'web-slinging': 'web46' }[m[1]]] = m[2].toUpperCase(); fx.kw.add(m[1]); continue; }
+    if (s === 'assist') { fx.assist46 = true; fx.kw.add('assist'); continue; }
+    if (s === 'job select') { fx.etb.push({ k: 'germ', p: 1, t: 1, desc: 'colorless hero', since: 43 }); fx.kw.add('job select'); continue; }
+    if (s === 'living metal') { fx.livingMetal43 = true; fx.kw.add('living metal'); continue; }
+    if ((m = s.match(/^more than meets the eye ((?:\{[^}]+\})+)$/))) { fx.mtmte43 = m[1].toUpperCase(); fx.kw.add('more than meets the eye'); continue; }
+    if ((m = s.match(/^teamwork (\d+)$/))) { fx.teamwork43 = +m[1]; fx.kw.add('teamwork'); continue; }
+    if (s === 'storied') { fx.storied43 = true; fx.kw.add('storied'); continue; }
+    if ((m = s.match(/^beam me up ((?:\{[^}]+\})+)$/))) { fx.beam43 = m[1].toUpperCase(); fx.kw.add('beam me up'); continue; }
     if (s === 'riot') { fx.entersCounters = (+fx.entersCounters || 0) + 1; fx.kw.add('riot'); continue; }
     if (s === 'ravenous') { fx.entersCounters = 'X'; continue; }
     // Morph, megamorph, disguise: cast face down for {3}, turned face up for this cost (engine.js canCastFaceDown)
@@ -1022,7 +1101,62 @@ function keywordLine(line, fx) {
     if (s === 'exploit') { fx.exploit = true; fx.kw.add('exploit'); fx.etb.push({ k: 'exploit' }); continue; }
     // Compleated only changes loyalty when life is paid for its Phyrexian mana (payable with life from rules 12, mana.js;
     // the lower loyalty that brings isn't modelled yet)
-    if (s === 'compleated') continue;
+    if (s === 'compleated') { fx.compleated = true; continue; }
+    // (rules 32) Casualty N: as it's cast, a creature with power N or greater may be sacrificed to copy it (702.153)
+    if ((m = s.match(/^casualty (\d+|x)$/))) { fx.casualty = num(m[1]); fx.kw.add('casualty'); continue; }
+    // (rules 33) Replicate (702.56), conspire (702.78), emerge (702.119), undaunted (702.125)
+    if ((m = s.match(/^replicate ((?:\{[^}]+\})+)$/))) { fx.replicate = m[1].toUpperCase(); fx.kw.add('replicate'); continue; }
+    if (s === 'conspire') { fx.conspire = true; fx.kw.add('conspire'); continue; }
+    if ((m = s.match(/^emerge ((?:\{[^}]+\})+)$/))) { fx.emerge = m[1].toUpperCase(); fx.kw.add('emerge'); continue; }
+    if (s === 'undaunted') { fx.undaunted = true; fx.kw.add('undaunted'); continue; }
+    // (rules 34, batch 7) casting and returning from the graveyard: retrace (702.81), recover (702.59), scavenge
+    // (702.97), soulshift (702.46, each instance its own trigger), gravestorm (702.69), mayhem (702.187), disturb
+    // (702.146), harmonize (702.180), paradigm (702.192)
+    if (s === 'retrace') { fx.retrace = true; fx.kw.add('retrace'); continue; }
+    // (rules 35, batch 8) combat keywords: provoke (702.39), frenzy N (702.68), renown N (702.112), firebending N
+    // (702.189) and saddle N (702.171). Firebending X is not read.
+    if (s === 'provoke') { fx.kw.add('provoke'); continue; }
+    // (rules 36, batch 9) banding (702.22) and "bands with other [quality]" (702.22b: legends, a creature type, or creatures
+    // named …)
+    if (s === 'banding') { fx.kw.add('banding'); continue; }
+    // (rules 37, batch 10) counters and permanents: sunburst (702.44), unleash (702.98), increment (702.191), tiered
+    // (702.183, its modes below), graft N (702.58), reinforce N (702.77, used from the hand like channel), fortify
+    // (702.67), aura swap (702.65) and transfigure (702.71) as activated abilities that older games don't have
+    if (s === 'sunburst') { fx.sunburst37 = true; fx.kw.add('sunburst'); continue; }
+    // (rules 41, batch 14) cipher (702.99), ingest (702.115), ripple N (702.60), demonstrate (702.144)
+    if (s === 'cipher') { fx.cipher41 = true; fx.kw.add('cipher'); continue; }
+    if (s === 'ingest') { fx.kw.add('ingest'); continue; }
+    if (s === 'demonstrate') { fx.demonstrate41 = true; fx.kw.add('demonstrate'); continue; }
+    if ((m = s.match(/^ripple (\d+)$/))) { fx.ripple41 = +m[1]; fx.kw.add('ripple'); continue; }
+    if (s === 'unleash') { fx.unleash37 = true; fx.kw.add('unleash'); continue; }
+    if (s === 'increment') { fx.increment37 = true; fx.kw.add('increment'); continue; }
+    if (s === 'tiered') { fx.tiered37 = []; fx.kw.add('tiered'); continue; }
+    if ((m = s.match(/^graft (\d+)$/))) { fx.graft37 = +m[1]; fx.kw.add('graft'); continue; }
+    if ((m = s.match(/^reinforce (\d+|x|one|two|three)\s*[—–-]\s*((?:\{[^}]+\})+)$/))) {
+      fx.channel ||= { cost: m[2].toUpperCase(), effects: [{ k: 'counters', n: num(m[1]), on: 'target creature' }], reinforce37: true, since37: true };
+      fx.kw.add('reinforce'); continue;
+    }
+    if ((m = s.match(/^(fortify|aura swap|transfigure) ((?:\{[^}]+\})+)$/))) {
+      const cost = m[2].toUpperCase(), sac = m[1] === 'transfigure';
+      const effects = m[1] === 'fortify' ? [{ k: 'fortify37' }] : m[1] === 'aura swap' ? [{ k: 'auraSwap37' }] : [{ k: 'tutor', types: ['creature'], bf: true, top: false, gy: false, sameMv: true, transfig37: true }];
+      fx.abilities.push({ cost, tap: false, effects, text: m[1], sorcery: m[1] !== 'aura swap', sacSelf: sac, life: 0, discard: 0, minRules: 37,
+        costs: { mana: cost, tap: false, life: 0, discard: null, discardHand: false, sacSelf: sac, sac: null, exileSelf: false, exileGy: 0, tapOthers: null, removeCounters: 0, bounce: null } });
+      fx.kw.add(m[1]); continue;
+    }
+    if ((m = s.match(/^bands with other (.+?)\.?$/))) {
+      const q = m[1];
+      fx.bandsWith36 = (m = q.match(/^creatures named (.+)$/)) ? { name: m[1] } : q === 'legends' ? { legend: true } : { sub: q.replace(/ves$/, 'f').replace(/s$/, '') };
+      fx.kw.add('bands with other'); continue;
+    }
+    if ((m = s.match(/^(frenzy|renown|firebending|saddle) (\d+)$/))) { fx.kwN[m[1]] = +m[2]; fx.kw.add(m[1]); if (m[1] === 'saddle') fx.saddle35 = +m[2]; continue; }
+    if ((m = s.match(/^recover ((?:\{[^}]+\})+)$/))) { fx.recover = m[1].toUpperCase(); fx.kw.add('recover'); continue; }
+    if ((m = s.match(/^scavenge ((?:\{[^}]+\})+)$/))) { fx.scavenge = m[1].toUpperCase(); fx.kw.add('scavenge'); continue; }
+    if ((m = s.match(/^soulshift (\d+)$/))) { fx.dies.push({ k: 'regrow', n: 1, types: [], maxMv: +m[1], sub34: 'spirit', since: 34 }); fx.kw.add('soulshift'); continue; }
+    if (s === 'gravestorm') { fx.gravestorm = true; fx.kw.add('gravestorm'); continue; }
+    if ((m = s.match(/^mayhem ((?:\{[^}]+\})+)$/))) { fx.mayhem = m[1].toUpperCase(); fx.kw.add('mayhem'); continue; }
+    if ((m = s.match(/^disturb ((?:\{[^}]+\})+)$/))) { fx.disturb = m[1].toUpperCase(); fx.kw.add('disturb'); continue; }
+    if ((m = s.match(/^harmonize ((?:\{[^}]+\})+)$/))) { fx.harmonize = m[1].toUpperCase(); fx.kw.add('harmonize'); continue; }
+    if (s === 'paradigm') { fx.paradigm = true; fx.kw.add('paradigm'); continue; }
     if (KEYWORDS.some(k => s === k) || /^(enchant|protection from|convoke|delve)\b/.test(s)) continue;
     all = false;
   }
@@ -1050,6 +1184,22 @@ function searchEffect(s) {
 // condition stay together (some patterns span two sentences).
 /** @param {string} t @param {boolean} [noMay] @param {any} [prevHint] (Phase 2F-1) the effect read just before this text, for a follow-up sentence at its start */
 export function parseEffects(t, noMay = false, prevHint = null) {
+  // (rules 42, 701.55) "… faces a villainous choice — A, or B": the player facing it chooses one, and only that one
+  // happens (resolve.js villain42). Each option is read with "they" / "that opponent" as that player ("that player
+  // …"); when either option reads as nothing, the whole choice stays unread. Older games keep the older reading, in
+  // which both options happened or none did (until: 42).
+  const vc = noMay ? null : t.match(/^(.*?)(each opponent|target opponent|that player|defending player) faces a villainous choice — (.+?)\.?$/s);
+  const vo = vc ? vc[3].match(/^(.+?), or ((?:they|that player|that opponent|you|each|destroy|this creature|~)\b.+)$/s) : null;
+  if (vc && vo) {
+    const conj = (/** @type {string} */ v) => (/(?:s|sh|ch|x)$/.test(v) ? v + 'es' : v + 's');
+    const asThem = (/** @type {string} */ s) => s.trim().replace(/\b(?:they|that opponent) (\w+)/g, (_, v) => 'that player ' + conj(v)).replace(/\bthat opponent\b/g, 'that player');
+    const a = parseEffects(asThem(vo[1]) + '.', true), b = parseEffects(asThem(vo[2]) + '.', true);
+    if (a.length && b.length) {
+      const old = parseEffects(t, true).map(x => (x.until ? x : { ...x, until: 42 }));
+      const pre = vc[1].trim() ? parseEffects(vc[1].trim(), true).map(x => (x.since ? x : { ...x, since: 42 })) : [];
+      return [...old, ...pre, { k: 'villain42', who: vc[2], a, b, texts: [vo[1].trim(), vo[2].trim()], since: 42 }];
+    }
+  }
   // (Phase 2E-3, used from rules 26) "Choose [up to one] [other] target enchantment or artifact [you control]. … create a
   // token that's a copy of it" (Court of Vantress, Yenna): "it" is that target, not the source; the copy takes a target
   const ch = noMay ? null : t.match(/^choose (up to one )?(other )?target ([a-z ,]+?)( you control)?(?: that [^.]+)?\.\s+(.+)$/s);
@@ -1252,12 +1402,14 @@ function parseFlat(t) {
     for (const m of t.matchAll(new RegExp(re.source, 'g'))) { const e = f(m); if (e) found.push({ i: m.index, e }); }
   }
   // "Exile target creature you control, then return it" is a blink, not removal (same for delayed returns)
-  const blinks = new Set(found.filter(x => x.e.k === 'blink' || x.e.k === 'flickerDelay').map(x => x.i));
+  const blinks = new Set(found.filter(x => (x.e.k === 'blink' && x.e.since !== 42) || x.e.k === 'flickerDelay').map(x => x.i));
+  // (rules 42: a blink read since keeps the older reading for older games)
+  const blinks42 = new Set(found.filter(x => x.e.k === 'blink' && x.e.since === 42).map(x => x.i));
   // "draw a card for each creature you control" is also matched as a plain "draw a card"
   const counted = new Set(found.filter(x => typeof x.e.n === 'object').map(x => x.i));
   const blinking = blinks.size > 0;
   let effects = found.filter(x => !(x.e.k === 'remove' && blinks.has(x.i)) && !(x.e.k === 'draw' && typeof x.e.n !== 'object' && counted.has(x.i)) && !((x.e.k === 'returnSelf' || x.e.k === 'returnTrig') && blinking))
-    .sort((a, b) => a.i - b.i).map(x => x.e);
+    .sort((a, b) => a.i - b.i).map(x => ((x.e.k === 'remove' && blinks42.has(x.i)) || ((x.e.k === 'returnSelf' || x.e.k === 'returnTrig') && blinks42.size) ? { ...x.e, until: 42 } : x.e));
   // Only the first "add mana" counts (Cabal Ritual's threshold bonus is an "instead")
   const firstMana = effects.find(e => e.k === 'addMana');
   effects = effects.filter(e => e.k !== 'addMana' || e === firstMana);
@@ -1385,10 +1537,13 @@ function whereX24(c) {
 // (item 209) The effects whose one target is a permanent, and the restriction words of the first "target …" phrase
 // in the sentence the effect was read from
 // (item 389) effects that take several targets as copies of themselves ("up to two target …")
-const MULTI = new Set(['remove', 'bounce', 'blink', 'tap', 'tuck', 'flickerDelay']);
+// (rules 42) the lists of triggered effects a harness gate covers (analyzeCard applyGate)
+const NEW42 = new Set(['harness42', 'timeTravel42', 'fateseal42', 'detain42', 'recruit42', 'empowerJace42', 'assimilate42', 'villain42']);
+const TRIG_LISTS42 = ['upkeep', 'endstep', 'etb', 'dies', 'attack', 'combatDamage', 'landfall'];
+const MULTI = new Set(['remove', 'bounce', 'blink', 'tap', 'tuck', 'flickerDelay', 'detain42']);
 // (Phase 2D-1) kinds whose target is a card in a graveyard or the creature an Equipment attaches to (words: e.tr25)
 const TR25 = new Set(['reanimate', 'regrow', 'attachSelf']);
-const TARGETED = new Set(['grantDies26', 'exchange', 'ignition', 'grantWatch', 'remove', 'bounce', 'blink', 'flickerDelay', 'steal', 'tap', 'pump', 'protect', 'counters', 'shrink', 'minus', 'goad', 'damage', 'tuck', 'noBlock', 'regen', 'doublePT', 'evade', 'kwCounter']);
+const TARGETED = new Set(['grantDies26', 'exchange', 'ignition', 'grantWatch', 'remove', 'bounce', 'blink', 'flickerDelay', 'steal', 'tap', 'pump', 'protect', 'counters', 'shrink', 'minus', 'goad', 'damage', 'tuck', 'noBlock', 'regen', 'doublePT', 'evade', 'kwCounter', 'kindCounter28']);
 const TR_COLORS = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const TR_KW = 'flying|reach|trample|haste|vigilance|deathtouch|lifelink|menace|defender|first strike|double strike';
 const TR_TYPES = new Set(['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'battle', 'permanent', 'nonland', 'noncreature', 'nonartifact', 'nontoken', 'token']);
@@ -1600,6 +1755,12 @@ function readRiders(t, found, effects) {
     const per = t.slice(x.i).split(/[.\n]|, then /)[0].match(/ for each (\w+) counter on (?:~|this \w+)$/);
     if (per && !/^\+1\/\+1$|^-1\/-1$/.test(per[1])) x.e.nPer = { dyn: 'namedCounters', kind: per[1] };
   }
+  // (rules 29) "… for each experience (energy, rad, poison) counter you have" (Otharri): counted on resolution (nPer29)
+  for (const x of found) {
+    if (x.e.n !== 1 || x.e.dup || !['draw', 'gain', 'loseLife', 'drain', 'token', 'treasure', 'mill'].includes(x.e.k)) continue;
+    const per = t.slice(x.i).split(/[.\n]|, then /)[0].match(/ for each (experience|energy|rad|poison) counter you have$/);
+    if (per) x.e.nPer29 = { dyn: 'playerCounter', kind: per[1] };
+  }
   // (item 210, used from rules 17) "exile target … until ~ leaves the battlefield" (Banishing Light, Grasp of Fate;
   // Hostage Taker: 'cast' when its controller may cast the exiled card)
   for (const x of found) {
@@ -1665,7 +1826,7 @@ function readRiders(t, found, effects) {
     // among the targets (Shatterskull Smashing, Court of Garenbrig) are not split this way.
     if (typeof x.e.upTo === 'number' && x.e.upTo >= 2 && MULTI.has(x.e.k) && !/\b(divided|distribute)\b/.test(sentence)) {
       const at = effects.indexOf(x.e);
-      if (at >= 0) effects.splice(at + 1, 0, ...Array.from({ length: x.e.upTo - 1 }, () => ({ ...x.e, upTo: 1, more: true, since: 24 })));
+      if (at >= 0) effects.splice(at + 1, 0, ...Array.from({ length: x.e.upTo - 1 }, () => ({ ...x.e, upTo: 1, more: true, since: Math.max(24, x.e.since || 0) })));
     }
   }
 }
@@ -1684,6 +1845,9 @@ export function needsTarget(e) {
   if (['remove', 'bounce', 'loseLife', 'pump', 'blink', 'copySpell', 'counter', 'counterAbility', 'steal', 'flickerDelay', 'copyToken', 'redirect', 'fight', 'tap', 'shrink', 'noBlock', 'tuck', 'equipAttach'].includes(e.k)) return true;
   if (e.k === 'goad') return !e.all;
   if (e.k === 'evade' || e.k === 'kwCounter') return !e.self && !e.all;
+  if (e.k === 'kindCounter28') return e.on === 'target';
+  if (e.k === 'preventNext31') return true;
+  if (e.k === 'playerCounter') return !!e.who29?.startsWith('target');
   if (e.k === 'regen') return !e.self && !e.all;
   if (e.k === 'doublePT') return !e.all && !e.trig && !e.self;
   if (e.k === 'minus') return e.on.startsWith('target');
@@ -1697,6 +1861,10 @@ export function needsTarget(e) {
   if (e.k === 'exchange' || e.k === 'offer') return true;
   // (Phase 2E-4) Not Dead After All's creature
   if (e.k === 'grantDies26') return true;
+  // (rules 42) detain's permanent, assimilate's creature on the battlefield, a villainous choice for a target opponent
+  if (e.k === 'detain42') return true;
+  if (e.k === 'assimilate42') return e.on === 'bf';
+  if (e.k === 'villain42') return e.who === 'target opponent';
   return false;
 }
 
@@ -1766,9 +1934,12 @@ export function analyzeCard(card) {
     for (const a of fx.abilities.slice(gate.a)) a.gate = g;
     for (const w of fx.watch.slice(gate.w)) w.gate = g;
     if (fx.mana && !gate.mana) fx.mana.gate = g;
+    // (rules 42) the triggers an "∞ —" line made work only while harnessed (triggers.js trigger: not even put on the
+    // stack before; the condition checks it again as the ability resolves)
+    if (gate.kind === 'harness42') for (const k of TRIG_LISTS42) { const at = gate.lists[k]; if (fx[k].length > at) fx[k].splice(at, Infinity, { k: 'if', cond: { c: 'harnessed' }, effects: fx[k].slice(at), harness42: true }); }
     gate = null;
   };
-  const openGate = (kind, n) => { gate = { kind, n, a: fx.abilities.length, w: fx.watch.length, mana: !!fx.mana }; };
+  const openGate = (kind, n) => { gate = { kind, n, a: fx.abilities.length, w: fx.watch.length, mana: !!fx.mana, lists: Object.fromEntries(TRIG_LISTS42.map(k => [k, fx[k].length])) }; };
   // (rules 9) "This ability triggers only once each turn" / "Do this only once each turn": the triggers that line
   // made fire once a turn per permanent (Game.onceOk)
   let onceMark = null;
@@ -1791,6 +1962,18 @@ export function analyzeCard(card) {
     if (/^max speed — /.test(lines[li])) openGate('speed', 4);
     // Ability words (threshold, morbid, raid, coven…) only name a condition the text spells out
     let line = subtypes.includes('saga') ? lines[li] : lines[li].replace(/^(?!choose )[a-z0-9',! ]{3,30} — (?=[{a-z~+])/, '');
+    // (rules 41, 702.57a) forecast: "Forecast — [cost], Reveal ~ from your hand: [effect]", used from the hand during your
+    // upkeep, once each turn. On an instant or sorcery the line was read as part of the spell (stronger than printed):
+    // that reading is kept for older games only.
+    let forecastLine = false;
+    const fm = /^forecast\s*—/.test(lines[li]) ? line.match(/^((?:\{[^}]+\})+), reveal ~ from your hand: (.*)/) : null;
+    if (fm) { fx.forecast41 = { cost: fm[1].toUpperCase(), effects: parseEffects(fm[2]) }; fx.kw.add('forecast'); forecastLine = true; }
+    // (rules 37) power-up (702.193) names its ability with a hyphen
+    if (/^power-up — {/.test(line)) line = line.slice('power-up — '.length);
+    // (rules 42, 701.64) "∞ — …": the ability works only once the permanent is harnessed (Game.gateOk)
+    if (/^∞ — /.test(line)) { line = line.replace(/^∞ — /, ''); openGate('harness42', 0); }
+    // (rules 32) Renew (an ability word, 207.2c): activated from the graveyard, exiling the card as part of the cost; "activate only as a sorcery" is kept
+    const rn = lines[li].match(/^renew — ((?:\{[^}]+\})+), exile ~ from your graveyard: (.+?)\.?(?: activate only as a sorcery\.?)?$/); if (rn) { const e = parseEffects(rn[2]); if (e.length) { fx.renew = { cost: rn[1].toUpperCase(), effects: e, sorcery: /activate only as a sorcery/.test(lines[li]) }; continue; } }
 
     let m;
     // ---- 1.17.0 line shapes (card scan, item 82)
@@ -1818,7 +2001,7 @@ export function analyzeCard(card) {
     // (rules 20, item 212) Humility-style statics: every creature loses all abilities and has base power and toughness N/N
     if ((m = line.match(/^all creatures lose all abilities and have base power and toughness (\d+)\/(\d+)/))) { fx.allLoseAbilities = { p: +m[1], t: +m[2] }; continue; }
     // Lignify-style auras
-    if ((m = line.match(/^enchanted creature is an? [\w ]+? with base power and toughness (\d+)\/(\d+) and loses all abilities/))) { fx.attachSet = { p: +m[1], t: +m[2] }; continue; }
+    if ((m = line.match(/^enchanted creature is an? [\w ]+? with base power and toughness (\d+)\/(\d+) and loses all abilities/))) { fx.attachSet = { p: +m[1], t: +m[2], lose: true }; continue; }
     // Self cost reductions by the total mana value of what you control (Earthquake Dragon, Excalibur)
     if ((m = line.match(/^~ costs \{x\} less to cast, where x is the total mana value of ([\w ]+?) you control/))) { fx.selfReduce = { n: 1, dyn: { dyn: 'sumMv', what: m[1].split(' ').map(singular).join(' ') } }; continue; }
     // Strive: the simulator always takes a single target, so the extra cost never applies
@@ -1841,7 +2024,7 @@ export function analyzeCard(card) {
     }
     if ((m = line.match(/^each (\w+) you control enters with an additional \+1\/\+1 counter on it/))) { fx.teamCounter = { tribe: singular(m[1]) }; continue; }
     if (/^each instant and sorcery card in your graveyard has flashback/.test(line)) { fx.gyFlashbackAll = true; continue; }
-    if ((m = line.match(/^if one or more counters would be put on a creature, spacecraft, or planet you control, twice that many/))) { fx.counterBonus = 'double'; continue; }
+    if ((m = line.match(/^if one or more counters would be put on a creature, spacecraft, or planet you control, twice that many/))) { fx.counterBonus = 'double'; (fx.cs30 ||= []).push({ kinds: 'any', on: 'creature, spacecraft, or planet', whose: 'yours', by: 'any', op: { mul: 2 } }); continue; }
     if (/^prevent all combat damage that would be dealt to attacking artifact creatures you control/.test(line)) { fx.protectAttackers = 'artifact'; continue; }
     // ---- 1.17.0 second batch
     if (/^each opponent can't cast noncreature spells with mana value greater than the number of lands that player controls/.test(line)) { fx.landCap = true; continue; }
@@ -1850,7 +2033,7 @@ export function analyzeCard(card) {
 
     if ((m = line.match(/^as ~ enters, you may have it become a copy of any creature on the battlefield until end of turn/))) { fx.etb.push({ k: 'becomeCopy', what: 'creature', eot: true, haste: /haste/.test(line) }); continue; }
     if ((m = line.match(/^each other (creature|(\w+)) you control enters with (?:a number of additional \+1\/\+1 counters on it equal to ~'s (power|toughness)|an additional \+1\/\+1 counter on it for each \w+ you already control)/))) { fx.teamCounter = { tribe: m[2] ? singular(m[2]) : null, dynSelf: m[3] || null, perTribe: !m[3] }; continue; }
-    if (/^if an opponent would put one or more counters on a permanent or player, they put half that many/.test(line)) { fx.counterHalfOpp = true; continue; }
+    if (/^if an opponent would put one or more counters on a permanent or player, they put half that many/.test(line)) { fx.counterHalfOpp = true; (fx.cs30 ||= []).push({ kinds: 'any', on: 'permanent', whose: 'any', by: 'opp', players: 'any', op: { half: true } }); continue; }
     if (/^if an opponent would search a library, that player searches the top four cards of that library instead/.test(line)) { fx.searchTop4 = true; continue; }
     if ((m = line.match(/^whenever a spell or ability you control counters a spell, (?:you may )?(.*)/))) { const e = parseEffects(m[1]); if (e.length) { fx.watch.push({ ev: 'countered', effects: e }); continue; } }
     if (/^if a triggered ability of equipped creature triggers, that ability triggers an additional time/.test(line)) { fx.trigTwice = { kind: 'equipped' }; continue; }
@@ -1991,6 +2174,11 @@ export function analyzeCard(card) {
     if ((m = line.match(/^whenever an opponent draws their second card each turn, (.*)/))) { const e = parseEffects(m[1]); if (e.length) fx.onOppSecondDraw = e; continue; }
     // Valley Floodcaller, Leyline of Anticipation: noncreature (or all) spells as though they had flash
     if ((m = line.match(/^you may cast (noncreature )?spells as though they had flash/))) { fx.flashGrant = m[1] ? 'noncreature' : 'any'; continue; }
+    // (rules 43, 723.3a) "this creature enters prepared"
+    if (/^(?:~|this creature) enters prepared\.?$/.test(line)) { fx.entersPrepared43 = true; continue; }
+    // (rules 42, 701.4a) behold: "you may behold a Dragon" (optional) or "behold a Dragon or pay {1}" (one or the other),
+    // paid as the spell is cast (Game.cast)
+    if ((m = line.match(/^as an additional cost to cast (?:this spell|~), (you may )?behold an? ([\w-]+)(?: or pay ((?:\{[^}]+\})+))?\.?$/))) { fx.behold42 = { what: m[2], ...(m[1] ? { may: true } : {}), ...(m[3] ? { orPay: m[3].toUpperCase() } : {}) }; continue; }
     // Redirect Lightning: "As an additional cost to cast this spell, pay 5 life or ..."
     if ((m = line.match(/^as an additional cost to cast (?:this spell|~), pay (\d+) life/))) { fx.lifeCost = +m[1]; continue; }
     // Fling, Thoughtcast-style extra costs: "As an additional cost to cast this spell, sacrifice a creature / discard a card"
@@ -2059,8 +2247,9 @@ export function analyzeCard(card) {
     // Kinnan: nonland mana sources make one extra mana
     if (/^whenever you tap a nonland permanent for mana, add one mana of any type that permanent produced/.test(line)) { fx.manaBoost = true; continue; }
     if (/^untap all permanents you control during each other player's untap step/.test(line)) { fx.untapOthers = true; continue; }
-    // Necropotence: pay life for cards (modelled as a burst of cards at your end step)
-    if (/^pay 1 life: exile the top card of your library face down/.test(line)) { fx.necro = true; continue; }
+    // Necropotence: pay life for cards (before rules 45 modelled as a burst of cards at your end step; from rules 45 the
+    // ability itself, AUDIT-ROADMAP 214: each 1 life exiles the top card face down, into your hand at your next end step)
+    if (/^pay 1 life: exile the top card of your library face down/.test(line)) { fx.necro = true; fx.abilities.push({ cost: '', tap: false, effects: [{ k: 'necro45' }], text: 'pay 1 life: exile the top card of your library face down', sorcery: false, costs: parseCostText('pay 1 life'), life: 1, minRules: 45 }); continue; }
     if (/^skip your draw step/.test(line)) { fx.skipDraw = true; continue; }
     // Opposition Agent: you control opponents while they search; their tutors come up empty
     if (/^you control your opponents while they're searching their libraries/.test(line)) { fx.searchHate = true; continue; }
@@ -2187,8 +2376,9 @@ export function analyzeCard(card) {
     }
     // (Phase 2D-6, used from rules 25) Benevolent Hydra: one more +1/+1 counter on your other creatures (616.1 ordering
     // with Hardened Scales-style effects: resolve.js moreCounters)
-    if (/^if one or more \+1\/\+1 counters would be put on another creature you control, that many plus one \+1\/\+1 counters are put on it instead\.?$/.test(line)) { fx.counterBonus25 = { plus: 1, other: true }; continue; }
-    if (/^at the beginning of your draw step, you may draw two additional cards\. if you do, choose two cards in your hand drawn this turn/.test(line)) { fx.watch.push({ ev: 'drawStep', effects: [{ k: 'scry', n: 2 }] }); continue; }
+    if (/^if one or more \+1\/\+1 counters would be put on another creature you control, that many plus one \+1\/\+1 counters are put on it instead\.?$/.test(line)) { fx.counterBonus25 = { plus: 1, other: true }; (fx.cs30 ||= []).push({ kinds: 'plus1', on: 'creature', whose: 'yours', by: 'any', other: true, op: { plus: 1 } }); continue; }
+    // Sylvan Library: read as scry 2 before rules 45; from rules 45 as printed (AUDIT-ROADMAP 214, resolve.js sylvan45)
+    if (/^at the beginning of your draw step, you may draw two additional cards\. if you do, choose two cards in your hand drawn this turn/.test(line)) { fx.watch.push({ ev: 'drawStep', effects: [{ k: 'scry', n: 2, until: 45 }, { k: 'sylvan45', since: 45 }] }); continue; }
     if ((m = line.match(/^(?:enchanted|equipped) creature can't be blocked(?: and has ([\w ,]+?))?\.?$/))) { fx.attachBuff = { p: fx.attachBuff?.p || 0, t: fx.attachBuff?.t || 0, kw: [...(fx.attachBuff?.kw || []), 'unblockable', ...kwList(m[1])] }; continue; }
     if ((m = line.match(/^whenever enchanted (?:land|forest|plains|island|swamp|mountain) is tapped for mana, its controller adds an additional (\{[wubrgc]\}|one mana of any color|(?:one )?mana of the chosen color|one mana of any type that land produced)/))) { fx.auraMana = m[1].match(/\{([wubrgc])\}/)?.[1]?.toUpperCase() || '*'; continue; }
     if (/^treasures you control have "\{t\}, sacrifice ~: add two mana of any one color\.?"/.test(line)) { fx.treasureTwo = true; continue; }
@@ -2249,7 +2439,7 @@ export function analyzeCard(card) {
     if ((m = line.match(/^(?:as long as ~ is tapped, )?no more than (one|two|three) creatures? can attack you each combat/))) { fx.attackMeCap = { n: num(m[1]), tapped: /tapped/.test(line) }; continue; }
     if (/^if an opponent would draw a card except the first one they draw in each of their draw steps, instead that player skips that draw and you draw a card/.test(line)) { fx.notionThief = true; continue; }
     if ((m = line.match(/^if one or more tokens would be created, twice that many of those tokens are created instead/))) { fx.tokenBonusAll = true; continue; }
-    if ((m = line.match(/^if one or more \+1\/\+1 counters would be put on a creature, twice that many/))) { fx.counterBonusAll = true; continue; }
+    if ((m = line.match(/^if one or more \+1\/\+1 counters would be put on a creature, twice that many/))) { fx.counterBonusAll = true; (fx.cs30 ||= []).push({ kinds: 'plus1', on: 'creature', whose: 'any', by: 'any', op: { mul: 2 } }); continue; }
     if (/^you may spend mana as though it were mana of any color(?: to cast| to activate|\.|$)/.test(line) && !/abilities of creatures/.test(line)) { fx.anyColorSpend = true; continue; }
     if (/^whenever a permanent you control enters tapped, untap it/.test(line)) { fx.landsUntapped = 'all'; continue; }
     if ((m = line.match(/^~ can't attack or block unless (.+?)\.?$/))) { fx.attackCond = parseCond(m[1]); continue; }
@@ -2290,14 +2480,29 @@ export function analyzeCard(card) {
     if ((m = line.match(/^each (legendary|nontoken|artifact) creature you control gets \+(\d+)\/\+(\d+)\.?$/))) { fx.anthem = { other: false, tribe: null, what: m[1], p: +m[2], t: +m[3], kw: [] }; continue; }
     if (/^(?:green|blue|red|white|black) spells you control can't be countered/.test(line)) { fx.protectsSpells = true; continue; }
     if (/^equipped creature has "\{t\}: add one mana of any color\.?"/.test(line)) { fx.attachMana = true; continue; }
-    if (/^enchanted permanent is a colorless forest land/.test(line)) { fx.attachSet = { p: 0, t: 0, land: true }; continue; }
+    if (/^enchanted permanent is a colorless forest land/.test(line)) { fx.attachSet = { p: 0, t: 0, land: true, forest: true }; continue; }
     if (/^if one or more creature tokens would be created under your control, that many 4\/4 white angel creature tokens with flying(?: and vigilance)? are created instead/.test(line)) { fx.tokenAngel = true; continue; }
     if (/^creatures can't attack you or planeswalkers you control unless their controller pays \{w\/p\} for each/.test(line)) { fx.attackTax = 1; continue; }
     if (/^as long as ~ is equipped, if a triggered ability of ~ or an equipment attached to it triggers, that ability triggers an additional time/.test(line)) { fx.trigTwice = { kind: 'self' }; continue; }
     // Replacement effects ("if you would …, … instead")
     if ((m = line.match(/^if you would gain life, you gain that much life plus (\d+) instead/))) { fx.lifePlus = +m[1]; continue; }
-    if ((m = line.match(/^if (?:you would put one or more counters on (?:a permanent or player|a creature or planeswalker you control or on yourself|a permanent)|an effect would put one or more counters on a permanent you control|one or more counters would be put on (?:a creature|a permanent|an artifact or creature) you control), (?:it puts |put )?(twice that many|that many plus one)/))) { fx.counterBonus = m[1].startsWith('twice') ? 'double' : 'plus'; fx.counterAny = true; continue; }
-    if (/^if you would get one or more counters, you get that many plus one/.test(line)) { fx.playerCounterPlus = true; continue; }
+    if ((m = line.match(/^if (?:you would put one or more counters on (?:a permanent or player|a creature or planeswalker you control or on yourself|a permanent)|an effect would put one or more counters on a permanent you control|one or more counters would be put on (?:a creature|a permanent|an artifact or creature) you control), (?:it puts |put )?(twice that many|that many plus one)/))) {
+      fx.counterBonus = m[1].startsWith('twice') ? 'double' : 'plus'; fx.counterAny = true;
+      // (rules 30) who puts them, on what, and players too (Vorinclex, Lae'zel); Doubling Season only for effects
+      const op = m[1].startsWith('twice') ? { mul: 2 } : { plus: 1 };
+      const cs = /^if you would put one or more counters on a permanent or player/.test(line) ? { on: 'permanent', whose: 'any', by: 'you', players: 'any' }
+        : /^if you would put one or more counters on a creature or planeswalker you control or on yourself/.test(line) ? { on: 'creature or planeswalker', whose: 'yours', by: 'you', players: 'self' }
+          : /^if you would put one or more counters on a permanent/.test(line) ? { on: 'permanent', whose: 'any', by: 'you' }
+            : /^if an effect would put/.test(line) ? { on: 'permanent', whose: 'yours', by: 'any', effectOnly: true }
+              : { on: (line.match(/would be put on (?:a|an) ([a-z ]+?) you control/) || [])[1] || 'permanent', whose: 'yours', by: 'any' };
+      (fx.cs30 ||= []).push({ kinds: 'any', ...cs, op });
+      continue;
+    }
+    // (rules 31) prevention statics: Crystal Barricade, Vigor, Temple Altisaur
+    if ((m = line.match(/^prevent all (noncombat |combat )?damage that would be dealt to (other )?creatures you control\.?$/))) { fx.preventOwn31 = { kind: (m[1] || '').trim() || null, other: !!m[2] }; continue; }
+    if (/^if damage would be dealt to another creature you control, prevent that damage\. put a \+1\/\+1 counter on that creature for each 1 damage prevented this way\.?$/.test(line)) { fx.vigor31 = true; continue; }
+    if ((m = line.match(/^if a source would deal damage to another ([a-z]+) you control, prevent all but 1 of that damage\.?$/))) { fx.altisaur31 = { tribe: m[1] }; continue; }
+    if (/^if you would get one or more counters, you get that many plus one/.test(line)) { fx.playerCounterPlus = true; (fx.cs30 ||= []).push({ kinds: 'any', on: 'none', whose: 'yours', by: 'any', players: 'self', op: { plus: 1 } }); continue; }
     if ((m = line.match(/^if you would create (?:one or more )?(treasure|artifact|clue|food|a clue, food, or treasure) tokens?, instead create (?:those tokens plus an additional (\w+) token|one of each)/))) { fx.extraToken = m[2] || 'treasure'; fx.extraTokenOn = m[1]; continue; }
     if ((m = line.match(/^if one or more tokens would be created under your control, those tokens plus an additional (\w+) token are created/))) { fx.extraToken = m[1]; fx.extraTokenOn = 'any'; continue; }
     if (/^if you would draw a card except the first one you draw in each of your draw steps, draw two cards instead/.test(line)) { fx.drawDouble = true; continue; }
@@ -2371,7 +2576,7 @@ export function analyzeCard(card) {
     if (/^~ can't attack or block unless you have the city's blessing/.test(line)) { fx.needsBlessing = true; continue; }
     if (/^prevent all (?:combat )?damage that would be dealt to attacking creatures you control/.test(line)) { fx.protectAttackers = true; continue; }
     // Auras that turn a creature into something small: "enchanted creature loses all abilities and is a … 3/3"
-    if ((m = line.match(/^enchanted creature (?:loses all abilities and )?is an? [\w ]*?creature with base power and toughness (\d+)\/(\d+)/))) { fx.attachSet = { p: +m[1], t: +m[2] }; continue; }
+    if ((m = line.match(/^enchanted creature (loses all abilities and )?is an? [\w ]*?creature with base power and toughness (\d+)\/(\d+)/))) { fx.attachSet = { p: +m[2], t: +m[3], ...(m[1] ? { lose: true } : {}) }; continue; }
     // Mana abilities that count something
     if (/^\{t\}: for each color among permanents you control, add one mana of that color/.test(line)) { fx.mana ||= { amount: 1, colors: ['W', 'U', 'B', 'R', 'G'], sac: false, dyn: 'colors' }; continue; }
     if ((m = line.match(/^(?:\{(\d)\}, )?\{t\}: choose a color\. add an amount of mana of that color equal to your devotion to that color/))) { fx.mana ||= { amount: 1, colors: ['W', 'U', 'B', 'R', 'G'], sac: false, dyn: 'devotionMax', less: +(m[1] || 0) }; continue; }
@@ -2457,6 +2662,9 @@ export function analyzeCard(card) {
     if ((m = line.match(/^~'s power is equal to (?:the number of )?(cards in your hand|lands you control|creatures you control|artifacts you control|cards in your graveyard|creature cards in your graveyard)/))) { fx.pDyn = m[1]; continue; }
     // Eldrazi: "When you cast ~, …" happens on casting, even if the spell is countered
     if ((m = line.match(/^when you cast ~,? (.*)/))) { const e = parseEffects(m[1]); if (e.length) fx.castSelf = e; continue; }
+    // (rules 36) "~ can't be blocked by more than one creature" (Outland Colossus): before, read as unblockable (kept for
+    // older rules: Game.canBlock ignores it from rules 36)
+    if (/~ can't be blocked by more than one creature/.test(line)) { fx.blockMax36 = 1; fx.unblockUntil36 = true; }
     if (/~ can't be blocked/.test(line)) fx.kw.add('unblockable');
     if (/^~ can't block/.test(line)) fx.kw.add('cantblock');
     if (/~ enters(?: the battlefield)? tapped/.test(line) && !/unless|you may pay|if you control/.test(line)) fx.entersTapped = true;
@@ -2497,6 +2705,8 @@ export function analyzeCard(card) {
       fx.sacOutlet = { cost: m[1].replace(/\{t\}/g, ''), tap: /\{t\}/.test(m[1]), other: m[2] === 'another', what: m[3].replace('nontoken ', ''), effects: parseEffects(m[4]), mana: /^add /.test(m[4]), text: m[4] };
       continue;
     }
+    // (rules 35) "Whenever ~ attacks while saddled": only then (older games keep the plain attack trigger they read)
+    if ((m = line.match(/^whenever ~ attacks while saddled,? (.*)/))) { const es = parseEffects(m[1]); fx.saddledAttack35 = es; fx.attack.push(...es.map(e => ({ ...e, until: 35 }))); continue; }
     if ((m = line.match(/^whenever ~ attacks,? (.*)/))) { fx.attack.push(...parseEffects(m[1])); continue; }
     if ((m = line.match(/^at the beginning of your upkeep,? (.*)/))) { fx.upkeep.push(...parseEffects(m[1])); continue; }
     if ((m = line.match(/^at the beginning of (?:your|each) end step,? (.*)/))) { fx.endstep.push(...parseEffects(m[1])); continue; }
@@ -2524,6 +2734,10 @@ export function analyzeCard(card) {
       fx.attachBuff = { p: +m[1], t: +m[2], kw: kwList(m[3]) };
       continue;
     }
+    // (rules 37) Darksteel Garrison: "fortified land has indestructible" (a Fortification is attached with fortify)
+    if ((m = line.match(/^fortified land has ([\w ,]+)/))) { fx.attachBuff = { p: 0, t: 0, kw: kwList(m[1]) }; continue; }
+    // (rules 36) Alpha Authority: "enchanted creature has hexproof and can't be blocked by more than one creature"
+    if (/^(?:enchanted|equipped) creature .*can't be blocked by more than one creature/.test(line)) fx.attachBlockMax36 = 1;
     if ((m = line.match(/^(?:enchanted|equipped) creature has ([\w ,]+)/))) { fx.attachBuff = { p: 0, t: 0, kw: kwList(m[1]) }; continue; }
     if (/^enchanted creature can't attack/.test(line)) { fx.pacify = true; continue; }
     if (/^you control enchanted (creature|permanent|artifact|land)/.test(line)) { fx.controlAura = true; continue; }
@@ -2602,7 +2816,12 @@ export function analyzeCard(card) {
       if (es.length) { fx.onMutate = es; continue; }
     }
     // Hardened Scales, Branching Evolution: more +1/+1 counters
-    if ((m = line.match(/^if one or more \+1\/\+1 counters would be put on (?:a creature|a permanent|an artifact or creature) you control, (that many plus one|twice that many)/))) { fx.counterBonus = m[1] === 'that many plus one' ? 'plus' : 'double'; continue; }
+    if ((m = line.match(/^if one or more \+1\/\+1 counters would be put on (?:a creature|a permanent|an artifact or creature) you control, (that many plus one|twice that many)/))) {
+      fx.counterBonus = m[1] === 'that many plus one' ? 'plus' : 'double';
+      // (rules 30) +1/+1 counters only, on what the words name
+      (fx.cs30 ||= []).push({ kinds: 'plus1', on: (line.match(/would be put on (?:a|an) ([a-z ]+?) you control/) || [])[1] || 'creature', whose: 'yours', by: 'any', op: m[1] === 'that many plus one' ? { plus: 1 } : { mul: 2 } });
+      continue;
+    }
     // Activated abilities: "<costs>: <effect>", where every part of the cost is one the engine can pay
     if (type.permanent && (m = line.match(/^([^:"“]+?): (.*)/))) {
       const costs = parseCostText(m[1]);
@@ -2616,12 +2835,28 @@ export function analyzeCard(card) {
           fx.abilities.push({
             cost: costs.mana, tap: costs.tap, effects, text: m[2], sorcery: /activate only as a sorcery/.test(m[2]), costs,
             sacSelf: costs.sacSelf || costs.exileSelf, life: costs.life, discard: costs.discard?.n || 0, ...(counterAb ? { counterAb: true } : {}),
+            // (rules 35, 702.142a) boast: only if it attacked this turn, and once each turn
+            ...(/^boast\s*—/.test(lines[li]) ? { boast35: true } : {}),
+            // (rules 37) exhaust (702.177a) and power-up (702.193a): activate only once; power-up costs less the turn it
+            // entered. An ability whose every effect is read from rules 37 doesn't exist in older games.
+            ...(/^exhaust\s*—/.test(lines[li]) ? { exhaust37: true } : {}),
+            ...(/^power-up\s*—/.test(lines[li]) ? { powerUp37: true, minRules: 37 } : {}),
+            ...(effects.every(e => (e.since || 0) >= 37) ? { minRules: 37 } : {}),
           });
         continue;
       }
     }
     if (type.instant || type.sorcery) {
       const es = parseEffects(line);
+      if (forecastLine) for (const e of es) e.until = 41;
+      // (rules 37, 702.183a) a tiered mode: "• Name — {cost} — effect". The old reading (every mode at once) is kept for
+      // older games (and what the line leaves unread stays reported).
+      if (fx.tiered37 && (m = line.match(/^• ([^—]+?) — ((?:\{[^}]+\})+) — (.*)/))) {
+        fx.tiered37.push({ name: m[1], cost: m[2].toUpperCase(), effects: parseEffects(m[3]) });
+        for (const e of es) e.until = 37;
+        // (a mode with a sentence the reader gets nothing from is reported as unread)
+        if (m[3].split(/(?<=\.)\s+/).some(x => x.trim() && !parseEffects(x).length)) fx.unread.push(lines[li]);
+      }
       // "Threshold — Add {B}{B}{B}{B}{B} instead if …" upgrades what the line before did
       if (es[0]?.k === 'if' && es[0].instead && !es[0].else && fx.spell.length) es[0].else = fx.spell.splice(0);
       fx.spell.push(...es);
@@ -2634,6 +2869,19 @@ export function analyzeCard(card) {
   // (Phase 2E-3, used from rules 26) Delay: "If the spell is countered this way, exile it with three time counters on it
   // instead … it gains suspend" (a sentence of its own, so the counter effect's own words don't include it)
   { const dm = t.match(/if the spell is countered this way, exile it with (two|three|four) time counters on it instead/); if (dm) for (const e of fx.spell) if (e.k === 'counter' && !e.dup) e.suspend26 = num(dm[1]); }
+  // (rules 42) Dispelling Exhale: "If a Dragon was beheld, counter that spell unless its controller pays {4} instead"
+  { const bm = t.match(/if an? [\w-]+ was beheld, counter that spell unless its controller pays \{(\d+)\} instead/); if (bm) for (const e of fx.spell) if (e.k === 'counter' && !e.dup && e.unless) e.unless42 = +bm[1]; }
+  // (rules 47, 613.1e) the color an Aura gives the enchanted permanent ("is a colorless land", "is a green Elk"), a
+  // color-setting effect with the Aura's timestamp (Game.colorsOf)
+  if (fx.attachSet) {
+    const al = t.split('\n').find(l => /^enchanted (?:creature|permanent) (?:loses all abilities and )?is an? /.test(l)) || '';
+    const cw = al.match(/^enchanted (?:creature|permanent) (?:loses all abilities and )?is an? ([^.]*?)(?: with | and loses|\.?$)/)?.[1] || '';
+    const cols = Object.entries(COLOR_NAME).filter(([w]) => new RegExp(`\\b${w}\\b`).test(cw)).map(([, c]) => c);
+    if (cols.length || /\bcolorless\b/.test(cw)) fx.attachSet = { ...fx.attachSet, colors47: cols };
+  }
+  // (rules 42) an ability that only harnesses (The Soul Stone): not there in older games, where harnessing did nothing
+  // (and one that only does what rules 42 reads, such as Rotating Fireplace's time travel)
+  for (const a of fx.abilities) if (a.effects?.length && a.effects.every((/** @type {any} */ x) => NEW42.has(x.k))) a.minRules = 42;
   // (colored: only colored mana hurts, as the painland also has a painless {C} line)
   if (fx.mana && painN) fx.mana.pain = { n: painN, colored: painless, ...(painLife ? { life: true } : {}) };
   // (rules 16) colors only a conditional mana line adds need its condition (a color an unconditional line adds doesn't)
@@ -2828,6 +3076,9 @@ const EFFECT_TEXT = {
   dig: e => `look at the top ${e.n}, take ${e.take >= 99 ? 'all' : e.take}${e.types.length ? ` ${e.types.join('/')}` : ''}${e.bf ? ' onto the battlefield' : ''}`,
   impulse: e => `exile the top ${e.n} and play ${e.n === 1 ? 'it' : 'them'} ${e.next ? 'until next turn' : 'this turn'}`,
   artifactToken: e => `create ${e.n} ${e.kind[0].toUpperCase() + e.kind.slice(1)}`,
+  incubate32: e => `incubate ${e.n} (an Incubator token)`, incubatorFlip32: () => 'transform into a Phyrexian artifact creature',
+  preventColors31: e => `prevent damage from ${e.colors.join('/')} sources to your creatures this turn`, preventCombat31: e => `prevent combat damage to you${e.pw ? ' and your planeswalkers' : ''} this turn`,
+  preventNext31: e => `prevent the next ${e.n} damage to target ${e.legendary ? 'legendary ' : ''}creature this turn`,
   fight: e => (e.bite ? 'your creature deals damage to target creature' : 'fight target creature'),
   goad: e => (e.all ? 'goad every opposing creature' : 'goad target creature'),
   proliferate: () => 'proliferate',
@@ -2847,7 +3098,7 @@ const EFFECT_TEXT = {
   sacOwn: e => `sacrifice a ${e.what}`,
   minus: e => `${amount(e.n)} -1/-1 counter(s) on ${e.on}`,
   shrink: e => `target creature -${e.p}/-${e.t}`,
-  shrinkAll: e => `${e.opp ? "opponents' creatures" : 'all creatures'} -${e.p}/-${e.t}`,
+  shrinkAll: e => { const v = x => (x?.dyn === 'twiceX' ? '2X' : x?.dyn ? 'X' : x); return `${e.opp ? "opponents' creatures" : 'all creatures'} -${v(e.p)}/-${v(e.t)}`; },
   loseSelf: e => `you lose ${amount(e.n)} life`,
   pumpSelf: e => `this gets ${e.p || e.t ? `+${e.p}/+${e.t}` : ''}${e.kw.length ? ` ${e.kw.join(', ')}` : ''} until end of turn`.replace('gets  ', 'gains '),
   bounceOwn: e => `return a ${e.what} you control to hand`,
@@ -2869,6 +3120,7 @@ const EFFECT_TEXT = {
   exileSelf: () => 'exile this',
   untapSelf: () => 'untap this',
   evade: e => `${e.self ? 'this' : 'target creature'} can't be blocked this turn`,
+  kindCounter28: e => `${e.n > 1 ? e.n : 'a'} ${e.kind} counter${e.n > 1 ? 's' : ''} on ${{ target: `target ${e.what}`, own: 'a creature you control', each: 'each creature you control', 'each other': 'each other creature you control', it: 'it' }[e.on]}`,
   kwCounter: e => `${e.kw} counter on ${e.self ? 'this' : 'target creature'}`,
   // (Phase 2F-7)
   chooseType27: () => 'choose a creature type',
@@ -3048,6 +3300,50 @@ export function describeFx(fx) {
   if (fx.attackTax) out.push(`attacking you costs {${fx.attackTax}} per creature`);
   if (fx.handOnly) out.push('opponents can only cast spells from their hands');
   if (fx.flashback) out.push(`flashback ${fx.flashback}`);
+  if (fx.replicate) out.push(`replicate ${fx.replicate}`);
+  if (fx.conspire) out.push('conspire');
+  if (fx.emerge) out.push(`emerge ${fx.emerge}`);
+  if (fx.undaunted) out.push('undaunted');
+  if (fx.kw?.has?.('provoke')) out.push('provoke');
+  if (fx.kw?.has?.('banding')) out.push('banding');
+  if (fx.sunburst37) out.push('sunburst');
+  if (fx.splice38) out.push(`splice onto ${fx.splice38.onto} ${fx.splice38.cost}`);
+  if (fx.cipher41) out.push('cipher');
+  if (fx.demonstrate41) out.push('demonstrate');
+  if (fx.ripple41) out.push(`ripple ${fx.ripple41}`);
+  // (rules 43)
+  if (fx.livingMetal43) out.push('living metal (an artifact creature during your turn)');
+  if (fx.mtmte43) out.push(`more than meets the eye ${fx.mtmte43} (cast converted)`);
+  if (fx.teamwork43) out.push(`teamwork ${fx.teamwork43}`);
+  if (fx.storied43) out.push('storied');
+  if (fx.beam43) out.push(`beam me up ${fx.beam43} (cast from the graveyard, returning a creature you control)`);
+  if (fx.entersPrepared43) out.push('enters prepared');
+  // (rules 46)
+  if (fx.prowl46) out.push(`prowl ${fx.prowl46}`);
+  if (fx.freerun46) out.push(`freerunning ${fx.freerun46}`);
+  if (fx.web46) out.push(`web-slinging ${fx.web46} (returning a tapped creature you control)`);
+  if (fx.assist46) out.push('assist');
+  if (fx.kw?.has?.('ingest')) out.push('ingest');
+  if (fx.forecast41) out.push(`forecast ${fx.forecast41.cost}: ${list(fx.forecast41.effects)}`);
+  if (fx.unleash37) out.push('unleash');
+  if (fx.increment37) out.push('increment');
+  if (fx.graft37) out.push(`graft ${fx.graft37}`);
+  if (fx.tiered37) out.push(`tiered: ${fx.tiered37.map(x => `${x.cost} ${list(x.effects)}`).join(' / ')}`);
+  if (fx.bandsWith36) out.push(`bands with other ${fx.bandsWith36.name ? `creatures named ${fx.bandsWith36.name}` : fx.bandsWith36.legend ? 'legends' : fx.bandsWith36.sub}`);
+  if (fx.blockMax36) out.push("can't be blocked by more than one creature");
+  if (fx.attachBlockMax36) out.push("enchanted creature can't be blocked by more than one creature");
+  for (const k of ['frenzy', 'renown', 'firebending', 'saddle']) if (fx.kwN?.[k]) out.push(`${k} ${fx.kwN[k]}`);
+  if (fx.saddledAttack35) out.push(`attacks while saddled: ${list(fx.saddledAttack35)}`);
+  if (fx.retrace) out.push('retrace (cast from the graveyard by discarding a land card)');
+  if (fx.recover) out.push(`recover ${fx.recover}`);
+  if (fx.scavenge) out.push(`scavenge ${fx.scavenge}`);
+  if (fx.gravestorm) out.push('gravestorm');
+  if (fx.mayhem) out.push(`mayhem ${fx.mayhem}`);
+  if (fx.disturb) out.push(`disturb ${fx.disturb} (cast transformed from the graveyard)`);
+  if (fx.harmonize) out.push(`harmonize ${fx.harmonize}`);
+  if (fx.paradigm) out.push('paradigm');
+  if (fx.casualty) out.push(`casualty ${fx.casualty}`);
+  if (fx.renew) out.push(`renew ${fx.renew.cost} from the graveyard: ${list(fx.renew.effects)}`);
   if (fx.evoke) out.push(`evoke ${fx.evoke}`);
   if (fx.altFree) out.push(fx.altFree === 'pitch' ? 'free by exiling a card of the same color' : 'free while you control your commander');
   if (fx.handMana) out.push(`exile from hand: add ${fx.handMana.map(c => `{${c}}`).join('')}`);
@@ -3186,7 +3482,7 @@ const FLAG_TEXT = {
   attackCap: () => 'only one creature can attack each combat', needsBlessing: () => "can't attack or block without the city's blessing",
   protectAttackers: () => 'damage to your attacking creatures is prevented', attachSet: v => `enchanted creature becomes a ${v.p}/${v.t} with no abilities`, stationN: v => `a creature at ${v}+ charge counters`,
   station: () => 'station (tap another creature: charge counters equal to its power)', dredge: v => `dredge ${v}`, hideaway: v => `hideaway ${v} (the hidden card goes to your hand)`, overload: v => `overload ${v}`, umbra: () => 'umbra armor',
-  gift: v => `gift a ${v} (not promised)`, speed: () => 'start your engines (speed rises when opponents lose life on your turn)',
+  gift: v => `gift a ${v}`, speed: () => 'start your engines (speed rises when opponents lose life on your turn)',
   allLandsAdd: v => `every land also taps for {${v}}`, chargeKick: () => 'a charge counter if kicked', treasureTwo: () => 'your Treasures make two mana', oppGyExile: () => "opponents' cards go to exile instead of the graveyard", oppGyExile20: () => "opponents' cards go to exile instead of the graveyard",
   untapSelfOthers: () => "untaps during other players' untap steps", freeEquip: v => `equip {0}${v ? ` with ${v}+ artifacts` : ''}`, gyCastSelf: v => `can be cast from your graveyard${v.exile ? ' or exile' : ''}${v.cond ? ` while ${condText(v.cond)}` : ''}`,
   altLife: v => `may pay ${v.n} life instead of its mana cost${v.cond ? ` if ${condText(v.cond)}` : ''}`, attackTaxDyn: v => `attacking you costs {1} per ${v} its owner controls`, escalate: () => 'escalate (one mode here)',
@@ -3218,6 +3514,7 @@ const FLAG_TEXT = {
   convokeGrant: v => `${v === 'creature' ? 'creature spells' : 'spells cast from exile'} have convoke`, burnDouble: () => 'noncombat damage to opponents is doubled',
   gyCastOnce: v => `once each turn, cast ${v.types.length > 2 ? 'a permanent' : 'an instant or sorcery'} spell${v.maxMv != null ? ` with mana value ${v.maxMv} or less` : ''} from your graveyard`,
   gyFlashbackAll: () => 'instants and sorceries in your graveyard have flashback',
+  preventOwn31: v => `prevent ${v.kind ? v.kind + ' ' : ''}damage to your ${v.other ? 'other ' : ''}creatures`, vigor31: () => 'damage to your other creatures is prevented and becomes +1/+1 counters', altisaur31: v => `all but 1 damage to your other ${v.tribe}s is prevented`,
   counterHalfOpp: () => 'opponents put half as many counters', searchTop4: () => 'opponents search only the top four cards', manaMultBasic: () => '(basic lands only)', damageChosen: () => '(the chosen type only)',
   damageCounters: () => '(creatures with +1/+1 counters only)', untapOthersCond: v => `(only with ${v.n}+ ${v.kind} counters)`, fogBank: () => 'deals and takes no combat damage', noFlyAttack: () => "flyers can't attack you",
   goadNoBlock: () => "goaded opposing creatures can't block", attackTrample: () => 'creatures attacking your opponents have trample',
@@ -3227,7 +3524,7 @@ const FLAG_TEXT = {
 };
 Object.assign(EFFECT_TEXT, {
   doublePT: e => (e.all ? "double your creatures' power and toughness" : "double target creature's power"), pumpTrig: e => `that creature gets +${e.p}/+${e.t}${e.kw.length ? ' and ' + e.kw.join(', ') : ''}`,
-  copyTrig: () => 'copy that spell', shieldSelf: () => 'you gain protection from everything until your next turn', ring: () => 'the Ring tempts you', playerCounter: e => `you get ${e.n} ${e.kind} counter${e.n === 1 ? '' : 's'}`,
+  copyTrig: () => 'copy that spell', shieldSelf: () => 'you gain protection from everything until your next turn', ring: () => 'the Ring tempts you', playerCounter: e => `${e.who29 ? `${e.who29} gets` : 'you get'} ${e.n} ${e.kind} counter${e.n === 1 ? '' : 's'}`,
   pumpAttached: e => `enchanted creature gets +${e.p}/+${e.t}${e.kw.length ? ' and ' + e.kw.join(', ') : ''}`, uncounterNext: () => "your next spell this turn can't be countered", shieldSpells: () => "your spells can't be countered this turn", bottomSelf: () => 'put it on the bottom of the library',
   returnTrig: () => 'return that card to the battlefield', transform: () => 'transform', bounceAll: e => `return all ${e.what} creatures to hand`, roll: e => `roll a d${e.d}${e.table?.length ? ` (${e.table.length} results)` : ''}`,
   flashTurn: () => 'cast spells as though they had flash this turn', gyCastTurn: e => `cast ${e.types.join('/') || ''} spells from your graveyard this turn`.replace('cast  spells', 'cast spells'), stealAll: e => `gain control of that player's ${e.what}s`,
@@ -3236,6 +3533,14 @@ Object.assign(EFFECT_TEXT, {
   preventMe: () => 'prevent all damage to you this turn', millHalf: e => `${e.who} mills half their library`, doubleLife: () => "double a player's life total",
   shuffleSelf: () => 'shuffle it into its library', loseHalf: () => 'that player loses half their life', bounceOpp: () => "return all of a player's nonland permanents to hand",
   nonbasicBurn: e => `damage to each player equal to ${e.times === 2 ? 'twice ' : ''}their nonbasic lands`,
+  // (rules 43)
+  prepare43: () => 'it becomes prepared',
+  // (rules 45)
+  necro45: () => 'exile the top card of your library face down; it goes to your hand at your next end step', sylvan45: () => 'you may draw two more cards; for each of two cards drawn this turn, pay 4 life or put it back on top',
+  // (rules 42) keyword actions
+  fateseal42: e => `fateseal ${e.n}`, detain42: e => `detain target ${e.what} an opponent controls`, timeTravel42: () => 'time travel', harness42: () => 'harness it',
+  recruit42: () => 'recruit', empowerJace42: e => `empower Jace ${e.n}`, assimilate42: e => (e.on === 'bf' ? `assimilate target ${e.what} an opponent controls` : `assimilate a creature card from ${e.from === 'opp' ? "an opponent's graveyard" : 'a graveyard'}`),
+  villain42: e => `${e.who} faces a villainous choice: ${list(e.a)}, or ${list(e.b)}`,
   extraTurn: e => `take ${e.n === 2 ? 'two extra turns' : 'an extra turn'}`, extraLand: e => `play ${e.n > 1 ? `${e.n} additional lands` : 'an additional land'} this turn`,
   sacUnlessPay: e => `sacrifice it unless you pay {${e.n}}`, sacUnlessTap: () => 'sacrifice it unless you tap a permanent', noBlock: e => `target creature can't ${e.attack ? 'attack or ' : ''}block this turn`,
   keepOne: e => `${e.who === 'each' ? 'each player' : 'that player'} keeps ${e.n} creature${e.n > 1 ? 's' : ''} and sacrifices the rest`, gyExileTurn: () => 'your cards going to the graveyard this turn are exiled',

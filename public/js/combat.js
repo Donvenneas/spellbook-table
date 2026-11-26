@@ -3,6 +3,7 @@
 // a one-line method that calls it, so nothing else changes.
 import * as K from './kingdomsPlay.js';
 import { parseCost } from './engine.js';
+import { esc } from './util.js';
 
 /** @param {import('./engine.js').Game} g */
 export async function combat(g, p) {
@@ -86,15 +87,20 @@ export async function combat(g, p) {
   for (const [t, os] of byTarget) g.log(`${g.pn(p)} attacks ${g.pn(g.players[t])} with ${os.map(o => g.cn(o)).join(', ')}`, { kind: 'combat', rule: '508.1' });
   for (const t of byTarget.keys()) if (g.dealBetween(p.idx, t)) g.breakDeal(p, g.players[t]);
   for (const d of decl) if (d.obj) g.log(`${g.cn(d.o)} attacks ${g.cn(d.obj)}`, { kind: 'combat', rule: '506.3' });
+  // (rules 36, 702.22c) attacking creatures with banding form bands as they are declared
+  if (g.rules >= 36) await formBands36(g, p, decl);
   await g.beat(1.4);
   p.attackedTurn = g.turn;
   // (Phase 2D-8: how many creatures attacked this turn, for Windbrisk Heights)
   if (p.attackCount25?.turn !== g.turn) p.attackCount25 = { turn: g.turn, n: 0 };
   p.attackCount25.n += decl.length;
   g.attackKeywords(p, decl);
+  if (g.rules >= 35) await attackKeywords35(g, p, decl);
   if (g.rules >= 5) await g.enlist(p, decl);
   for (const d of decl) {
     g.trigger(d.o, 'attack');
+    // (rules 35) "whenever ~ attacks while saddled"
+    if (g.rules >= 35 && d.o.saddled35 === g.turn && d.o.fx.saddledAttack35?.length) g.queue.push({ o: d.o, effects: d.o.fx.saddledAttack35, label: 'attacks while saddled', p });
     g.fire('allyAttacks', { o: d.o, p: p.idx });
     g.fire('attachedAttacks', { o: d.o, p: p.idx });
   }
@@ -129,11 +135,25 @@ export async function combat(g, p) {
         used.add(b); b.blocking = a.iid; a.blockedBy.push(b);
       }
     }
+    // (rules 35, 702.39a) a provoked creature blocks the creature that provoked it if able (509.1c)
+    if (g.rules >= 35) for (const b of q.battlefield.filter(x => x.provokedTurn35 === g.turn && x.provoked35 != null)) {
+      const a = mine.find(x => x.iid === b.provoked35);
+      if (!a || b.blocking === a.iid || g.has(a, 'menace') || !g.canBlock(b, a)) continue;
+      const was = b.blocking != null ? mine.find(x => x.iid === b.blocking) : null;
+      if (!was && g.alive().reduce((s, x) => s + x.battlefield.filter(o => o.blocking != null).length, 0) >= cap) continue;
+      if (was) was.blockedBy = was.blockedBy.filter(x => x !== b);
+      used.add(b); b.blocking = a.iid; a.blockedBy.push(b);
+      g.log(`${g.cn(b)} blocks ${g.cn(a)} (provoked)`, { kind: 'combat', rule: '702.39a' });
+    }
     if (q.tells && !g.sim && q.battlefield.some(o => o.fx.type.creature && !o.tapped)) q.tells.faced++;
+    // (rules 36) "can't be blocked by more than one creature" (Outland Colossus, Alpha Authority)
+    if (g.rules >= 36) blockLimit36(g, mine);
     for (const a of mine) {
       if (g.has(a, 'menace') && a.blockedBy.length === 1) { a.blockedBy[0].blocking = null; a.blockedBy = []; }
       a.blocked = a.blockedBy.length > 0;
     }
+    // (rules 36, 702.22h) a creature blocking one member of a band blocks every creature in it
+    if (g.rules >= 36) bandUnion36(g, mine);
     const lines = mine.filter(a => a.blocked).map(a => `${a.blockedBy.map(b => g.cn(b)).join(' + ')} blocks ${g.cn(a)}`);
     g.log(lines.length ? `${g.pn(q)}: ${lines.join('; ')}` : `${g.pn(q)} declares no blockers`, { kind: 'combat', rule: '509.1' });
     g.blockKeywords(q, mine);
@@ -165,7 +185,110 @@ export async function combat(g, p) {
   // Decayed (702.147): sacrificed at end of combat after it attacked
   for (const o of attackers()) if (g.has(o, 'decayed')) g.sacrifice(p, o, ' (decayed)');
   for (const q of g.players) for (const o of q.battlefield) Object.assign(o, { attacking: null, blocking: null, blockedBy: [], blocked: false });
+  if (g.rules >= 36) for (const q of g.players) for (const o of q.battlefield) o.band36 = null;
   await g.sba();
+}
+// ---------- Banding (rules 36, mechanics audit batch 9: 702.22)
+// A [quality] for "bands with other [quality]": legends, a creature type, or creatures with a name
+export const bandQ36 = (o, q) => (q.name ? o.card.name.toLowerCase() === q.name : q.legend ? !!o.fx.type.legendary : o.fx.subtypes.includes(q.sub));
+// 702.22c: one or more creatures with banding and up to one without, or creatures of a quality with one that "bands with
+// other [quality]"; all attacking the same player, planeswalker or battle (702.22d)
+/** @param {import('./engine.js').Game} g */
+export function validBand36(g, os) {
+  if (os.length < 2 || new Set(os).size !== os.length) return false;
+  const t = os[0];
+  if (os.some(o => o.attacking == null || o.attacking !== t.attacking || (o.attackingObj || null) !== (t.attackingObj || null))) return false;
+  if (os.some(o => g.has(o, 'banding')) && os.filter(o => !g.has(o, 'banding')).length <= 1) return true;
+  return os.some(o => o.fx.bandsWith36 && !g.abilitiesOff(o) && os.every(x => bandQ36(x, o.fx.bandsWith36)));
+}
+// 702.22j: blocked by a creature with banding (or by a creature that "bands with other [quality]" and another of that
+// quality): the defending player divides the attacker's damage. 702.22k: the same test on the attackers a blocker blocks.
+/** @param {import('./engine.js').Game} g */
+export function banded36(g, os) {
+  return os.some(o => g.has(o, 'banding')) || os.some(o => o.fx.bandsWith36 && bandQ36(o, o.fx.bandsWith36) && os.some(x => x !== o && bandQ36(x, o.fx.bandsWith36)));
+}
+// The AI's bands: per attack target, every attacker with banding plus the most valuable attacker without it that the
+// defending player could block anyway (a band is blocked as one); then "bands with other" groups
+/** @param {import('./engine.js').Game} g */
+export function aiBands36(g, p, atk) {
+  const out = [], used = new Set();
+  const key = o => `${o.attacking}:${o.attackingObj?.iid ?? ''}`;
+  for (const k of new Set(atk.map(key))) {
+    const grp = atk.filter(o => key(o) === k);
+    const q = g.players[grp[0].attacking];
+    const banders = grp.filter(o => g.has(o, 'banding'));
+    if (banders.length) {
+      const extra = grp.filter(o => !g.has(o, 'banding') && q.battlefield.some(b => g.canBlock(b, o))).sort((a, b) => p.agent.value(g, b) - p.agent.value(g, a))[0];
+      const band = extra ? [...banders, extra] : banders;
+      if (band.length >= 2) { out.push(band); for (const o of band) used.add(o); }
+    }
+    for (const o of grp) {
+      if (!o.fx.bandsWith36 || used.has(o)) continue;
+      const band = grp.filter(x => !used.has(x) && bandQ36(x, o.fx.bandsWith36));
+      if (band.length >= 2 && validBand36(g, band)) { out.push(band); for (const x of band) used.add(x); }
+    }
+  }
+  return out;
+}
+/** @param {import('./engine.js').Game} g */
+export async function formBands36(g, p, decl) {
+  const atk = decl.map(d => d.o);
+  if (!atk.some(o => g.has(o, 'banding') || o.fx.bandsWith36)) return;
+  const bands = p.agent.bandAttackers36 ? await p.agent.bandAttackers36(g, p, atk) : aiBands36(g, p, atk);
+  const used = new Set();
+  for (const os of bands || []) {
+    if (!Array.isArray(os) || os.some(o => !atk.includes(o) || used.has(o)) || !validBand36(g, os)) continue;
+    for (const o of os) { used.add(o); o.band36 = os[0].iid; }
+    g.log(`${os.map(o => g.cn(o)).join(', ')} attack as a band`, { kind: 'combat', rule: '702.22c' });
+  }
+}
+/** @param {import('./engine.js').Game} g */
+export function blockLimit36(g, mine) {
+  for (const a of mine) {
+    const max = a.fx.blockMax36 || (g.attachments(a).some(x => x.fx.attachBlockMax36) ? 1 : 0);
+    if (!max || a.blockedBy.length <= max) continue;
+    for (const b of a.blockedBy.slice(max)) b.blocking = null;
+    a.blockedBy = a.blockedBy.slice(0, max);
+    g.log(`${g.cn(a)} can't be blocked by more than one creature`, { kind: 'minor', rule: '509.1b' });
+  }
+}
+/** @param {import('./engine.js').Game} g */
+export function bandUnion36(g, mine) {
+  for (const id of new Set(mine.map(a => a.band36).filter(x => x != null))) {
+    const band = mine.filter(a => a.band36 === id);
+    const bs = [...new Set(band.flatMap(a => a.blockedBy))];
+    if (band.length < 2 || !bs.length || band.every(a => a.blockedBy.length === bs.length)) continue;
+    for (const a of band) { a.blockedBy = [...bs]; a.blocked = true; }
+    g.log(`The band ${band.map(a => g.cn(a)).join(', ')} is blocked by ${bs.map(b => g.cn(b)).join(' + ')}`, { kind: 'combat', rule: '702.22h' });
+  }
+}
+// (rules 35) Attack keywords with a choice or mana: provoke (702.39a: a creature the defending player controls untaps and
+// must block it if able; a person picks, the AI one it kills without dying) and firebending (702.189a: {R}s that last
+// until end of combat: the mana pool empties only as the combat phase ends). Also "attacked this turn" for boast.
+/** @param {import('./engine.js').Game} g */
+export async function attackKeywords35(g, p, decl) {
+  for (const d of decl) {
+    const o = d.o;
+    o.attackedTurn35 = g.turn;
+    const fb = o.fx.kwN?.firebending;
+    if (fb) { for (let k = 0; k < fb; k++) p.pool.push({ colors: ['R'] }); g.log(`${g.cn(o)}: firebending ${fb} adds ${'{R}'.repeat(fb)} (until end of combat)`, { kind: 'minor', rule: '702.189a' }); g.emit('update'); }
+    if (!o.fx.kw.has('provoke')) continue;
+    const q = g.players[d.target];
+    if (!q || q.lost) continue;
+    const pool = q.battlefield.filter(x => x.fx.type.creature && g.canTarget(p, x));
+    if (!pool.length) continue;
+    let pick = null;
+    if (p.agent.human && p.agent.chooseCardsAsync) pick = (await p.agent.chooseCardsAsync(g, p, pool, 1, `<b>${esc(o.card.name)}</b>: provoke: make a creature untap and block it? (Done for none)`))?.[0] || null;
+    else {
+      const dt = g.has(o, 'deathtouch');
+      pick = pool.filter(x => g.power(x) < g.toughness(o) - o.damage && (dt || g.toughness(x) - x.damage <= g.power(o)) && !g.has(x, 'first strike') && !g.has(x, 'deathtouch'))
+        .sort((a, b) => q.agent.value(g, b) - q.agent.value(g, a))[0] || null;
+    }
+    if (!pick) continue;
+    if (pick.tapped) g.untapObj(pick);
+    pick.provoked35 = o.iid; pick.provokedTurn35 = g.turn;
+    g.log(`${g.cn(o)} provokes ${g.cn(pick)}: it untaps and must block if able`, { kind: 'combat', rule: '702.39a' });
+  }
 }
 // Attack keywords: exalted, battle cry, annihilator, melee, dethrone, training, mentor
 /** @param {import('./engine.js').Game} g */
@@ -196,7 +319,10 @@ export function attackKeywords(g, p, decl) {
 // Block keywords: bushido, rampage, flanking, afflict, and block/blocked watchers
 /** @param {import('./engine.js').Game} g */
 export function blockKeywords(g, q, attackers) {
+  const seen36 = new Set();
   for (const a of attackers) {
+    // (rules 35, 702.68a) frenzy: +N/+0 when it isn't blocked
+    if (!a.blocked && g.rules >= 35 && a.fx.kwN?.frenzy) { a.tempP += a.fx.kwN.frenzy; g.log(`${g.cn(a)} isn't blocked: +${a.fx.kwN.frenzy}/+0 (frenzy)`, { kind: 'minor', rule: '702.68a' }); }
     if (!a.blocked) continue;
     const bu = a.fx.kwN?.bushido;
     if (bu) { a.tempP += bu; a.tempT += bu; }
@@ -207,6 +333,8 @@ export function blockKeywords(g, q, attackers) {
     if (af) { q.life -= af; g.emit('life', { p: q.idx, d: -af }); g.log(`${g.pn(q)} loses ${af} life (afflict)`, { kind: 'damage', rule: '702.130a' }); }
     g.fire('blocked', { o: a, p: a.controller });
     for (const b of a.blockedBy) {
+      // (rules 36: a creature blocking a band blocks several attackers; its block triggers once)
+      if (g.rules >= 36) { if (seen36.has(b)) continue; seen36.add(b); }
       const bb = b.fx.kwN?.bushido;
       if (bb) { b.tempP += bb; b.tempT += bb; }
       g.fire('block', { o: b, p: q.idx });
@@ -253,7 +381,8 @@ export async function combatDamage(g, p, first, hadFirst) {
   const deals = o => (g.rules >= 16 ? deals16(o) : first ? fs(o) || ds(o) : !hadFirst || !fs(o) || ds(o));
   /** @type {any[]} */
   const evs = [];
-  for (const a of p.battlefield.filter(o => o.attacking != null)) {
+  const atk36 = p.battlefield.filter(o => o.attacking != null), done36 = new Set();
+  for (const a of atk36) {
     const blockers = a.blockedBy.filter(b => b.zone === 'battlefield');
     if (deals(a)) {
       let dmg = g.power(a);
@@ -262,6 +391,15 @@ export async function combatDamage(g, p, first, hadFirst) {
         const def = n => (a.attackingObj?.zone === 'battlefield' ? { src: a, obj: a.attackingObj, n, attacked: true } : { src: a, player: a.attacking, n });
         if (!a.blocked) evs.push(def(dmg));
         else if (!blockers.length) { if (tr) evs.push(def(dmg)); }
+        else if (g.rules >= 36 && banded36(g, blockers)) {
+          // (rules 36, 702.22j) blocked by a creature with banding: the defending player divides the damage among the
+          // blockers as they choose (none tramples over)
+          const q = g.players[blockers[0].controller];
+          const plan = g.validDamagePlan(await q.agent.divideBandDamage36?.(g, q, a, blockers, dmg, dt), blockers, dmg, false, dt)
+            || [{ obj: blockers[0], n: dmg }];
+          for (const x of plan) if (x.n > 0) evs.push({ src: a, obj: x.obj, n: x.n });
+          if (blockers.length > 1) g.log(`${g.pn(q)} divides ${g.cn(a)}'s damage: ${plan.filter(x => x.n > 0).map(x => `${x.n} to ${g.cn(x.obj)}`).join(', ')} (banding)`, { kind: 'combat', rule: '702.22j' });
+        }
         else {
           // The attacking player divides the damage among the blockers as they choose (510.1c); with trample, the
           // rest goes to the player once every blocker has been assigned lethal damage (702.19c). Rules 4: in order.
@@ -281,7 +419,21 @@ export async function combatDamage(g, p, first, hadFirst) {
         }
       }
     }
-    for (const b of blockers) if (deals(b) && g.power(b) > 0) evs.push({ src: b, obj: a, n: g.power(b) });
+    for (const b of blockers) {
+      if (!deals(b) || g.power(b) <= 0) continue;
+      if (g.rules < 36) { evs.push({ src: b, obj: a, n: g.power(b) }); continue; }
+      // (rules 36) a creature blocking a band deals its damage once, divided among the attackers it blocks: by the
+      // attacking player when one of them has banding (702.22k), else by its controller (510.1d)
+      if (done36.has(b)) continue;
+      done36.add(b);
+      const tg = atk36.filter(x => x.zone === 'battlefield' && x.blockedBy.includes(b)), n = g.power(b), bdt = g.has(b, 'deathtouch');
+      if (tg.length <= 1) { evs.push({ src: b, obj: a, n }); continue; }
+      const who = banded36(g, tg) ? p : g.players[b.controller];
+      const ask = who === p ? p.agent.divideBandDamage36?.(g, p, b, tg, n, bdt) : who.agent.assignCombatDamage?.(g, who, b, tg, n, false, bdt);
+      const plan = g.validDamagePlan(await ask, tg, n, false, bdt) || [{ obj: a, n }];
+      for (const x of plan) if (x.n > 0) evs.push({ src: b, obj: x.obj, n: x.n });
+      g.log(`${g.pn(who)} divides ${g.cn(b)}'s damage: ${plan.filter(x => x.n > 0).map(x => `${x.n} to ${g.cn(x.obj)}`).join(', ')}${who === p ? ' (banding)' : ''}`, { kind: 'combat', rule: who === p ? '702.22k' : '510.1d' });
+    }
   }
   if (!evs.length) return;
   const toPlayer = new Map();
@@ -293,14 +445,35 @@ export async function combatDamage(g, p, first, hadFirst) {
       const q = g.players[ev.player];
       if (q.lost) continue;
       g.damagePlayer(q, ev.n, ev.src, true);
+      // (rules 46, 702.76a, 702.173a) for prowl and freerunning: the creature types of sources that dealt combat damage to
+      // a player this turn, under their controller's control, and whether one was an Assassin or a commander
+      if (g.rules >= 46 && ev.n > 0) {
+        const c = g.players[ev.src.controller];
+        const r = c.prowl46?.turn === g.turn ? c.prowl46 : (c.prowl46 = { turn: g.turn, types: [], free: false });
+        for (const t of ev.src.fx.subtypes || []) if (!r.types.includes(t)) r.types.push(t);
+        if (ev.src.fx.kw?.has('changeling') && !r.types.includes('*')) r.types.push('*');
+        if ((ev.src.fx.subtypes || []).includes('assassin') || ev.src.isCommander) r.free = true;
+      }
       // (combat damage to the player with the initiative takes it from them: 725.2)
       if (g.rules >= 5 && g.initiative === ev.player && ev.src.controller !== ev.player && initiativeTo == null) initiativeTo = ev.src.controller;
       // Ragavan and other "deals combat damage to a player" triggers
+      // (rules 35, 702.112a) renown: the first time it deals combat damage to a player
+      // (rules 41) ingest (702.115a): that player exiles the top card of their library; cipher (702.99a): the cards
+      // encoded on it may be copied and cast free
+      if (g.rules >= 41) {
+        if (g.has(ev.src, 'ingest')) g.queue.push({ o: ev.src, effects: [{ k: 'ingest41' }], label: 'ingest', p: g.players[ev.src.controller], trig: { o: ev.src, target: ev.player } });
+        for (const c of ev.src.encoded41 || []) if (c.zone === 'exile' && c.encodedOn41 === ev.src) g.queue.push({ o: ev.src, effects: [{ k: 'cipherCast41', card: c }], label: 'cipher', p: g.players[ev.src.controller] });
+      }
+      if (g.rules >= 35 && ev.src.fx.kwN?.renown && !ev.src.renowned35) g.queue.push({ o: ev.src, effects: [{ k: 'renown35', n: ev.src.fx.kwN.renown }], label: 'renown', p: g.players[ev.src.controller] });
       if (ev.src.fx.combatDamage?.length) g.queue.push({ o: ev.src, effects: ev.src.fx.combatDamage, label: 'combat damage', p: g.players[ev.src.controller], trig: { o: ev.src, target: ev.player, n: ev.n } });
       const info = { o: ev.src, p: ev.src.controller, target: ev.player, n: ev.n };
       g.fire('allyCombat', info); g.fire('attachedDamage', info); g.fire('selfCombat', info);
       toPlayer.set(q, [...(toPlayer.get(q) || []), ev]);
-    } else { g.damageObj(ev.obj, ev.n, ev.src); g.fire('selfCombat', { o: ev.src, p: ev.src.controller }); }
+    } else {
+      const dealt = g.damageObj(ev.obj, ev.n, ev.src, true);
+      // (rules 28: damage a shield counter or protection replaced was never dealt, so "deals combat damage" doesn't trigger)
+      if (dealt !== false || g.rules < 28) g.fire('selfCombat', { o: ev.src, p: ev.src.controller });
+    }
   }
   for (const [q, list] of toPlayer) {
     const total = list.reduce((s, e) => s + e.n, 0);

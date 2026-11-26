@@ -175,6 +175,19 @@ export class Agent {
     return gain > 0 ? { crew, gain } : null;
   }
 
+  // (rules 35) Saddle a creature that gains by attacking saddled, with creatures that won't attack anyway
+  saddlePlan(g, p, o) {
+    if (!g.canSaddle35(p, o) || !o.fx.saddledAttack35?.length || o.tapped || (o.sick && !g.has(o, 'haste'))) return null;
+    const pool = p.battlefield.filter(c => c !== o && c.fx.type.creature && !c.tapped && g.power(c) > 0)
+      .sort((a, b) => (a.sick ? 0 : 1) - (b.sick ? 0 : 1) || g.power(a) - g.power(b));
+    const crew = [];
+    let pw = 0, lost = 0;
+    for (const c of pool) { if (pw >= o.fx.saddle35) break; crew.push(c); pw += g.power(c); if (!c.sick) lost += g.power(c); }
+    if (pw < o.fx.saddle35) return null;
+    const gain = 1 + o.fx.saddledAttack35.reduce((s, e) => s + Math.max(0, this.effectValue(g, p, o, e, false)), 0) - lost;
+    return gain > 0 ? { crew, gain } : null;
+  }
+
   // How close a permanent is to completing a known combo, judged only from what's on the battlefield
   comboDanger(g, o) {
     const list = g.combosFor(o.card);
@@ -601,6 +614,11 @@ export class Agent {
       case 'exchange': return this.bestEnemy(g, p, o => this.matches(o, e.what, g));
       case 'ignition': { const o = g.bestOwnCreature(p); return o ? { obj: o } : null; }
       case 'offer': { const q = [...g.opponents(p)].sort((a, b) => b.life - a.life || a.idx - b.idx)[0]; return q ? { player: q.idx } : null; }
+      // (rules 42) detain the opponent's best attacker or ability; assimilate its best creature; a villainous choice
+      // for the opponent with the most life (the one least able to answer it by losing life)
+      case 'detain42': return this.bestEnemy(g, p, o => this.matches(o, e.what, g) && !o.fx.type.land && !g.detained42(o));
+      case 'assimilate42': return e.on === 'bf' ? this.bestEnemy(g, p, o => o.fx.type.creature && !(e.what === 'nonartifact creature' && o.fx.type.artifact)) : null;
+      case 'villain42': { const q = [...g.opponents(p)].sort((a, b) => b.life - a.life || a.idx - b.idx)[0]; return q ? { player: q.idx } : null; }
       case 'tuck': return this.bestEnemy(g, p, o => this.matches(o, e.what === 'creature' ? 'creature' : 'nonland permanent', g) && !o.fx.type.land);
       // (an untapped creature that could block, or attack)
       case 'noBlock': return this.bestEnemy(g, p, o => o.fx.type.creature && !o.tapped);
@@ -662,6 +680,18 @@ export class Agent {
       case 'shrink': return this.bestEnemy(g, p, o => o.fx.type.creature && g.toughness(o) <= N0(e.t));
       case 'minus': return this.bestEnemy(g, p, o => o.fx.type.creature && g.toughness(o) <= N0(e.n)) || this.bestEnemy(g, p, o => o.fx.type.creature);
       case 'tap': return this.bestEnemy(g, p, o => this.matches(o, e.what, g) && !o.tapped && !o.fx.type.land);
+      // (rules 29) rad counters go to the opponent with the most life
+      case 'playerCounter': { const q = [...g.opponents(p)].sort((a, b) => b.life - a.life || a.idx - b.idx)[0]; return q ? { player: q.idx } : null; }
+      // (rules 32) a keyword counter on our best creature that lacks the keyword (before, no target was chosen and the
+      // counter was never put: older games keep that)
+      case 'kwCounter': { if (g.rules < 32) return null; const o = this.bestOwn(g, p, x => x.fx.type.creature && !g.has(x, e.kw) && g.canTarget(p, x)) || this.bestOwn(g, p, x => x.fx.type.creature && g.canTarget(p, x)); return o ? { obj: o, v: this.value(g, o) } : null; }
+      // (rules 31) the next N damage: our best creature the words allow
+      case 'preventNext31': { const o = this.bestOwn(g, p, x => x.fx.type.creature && (!e.legendary || x.fx.type.legendary) && g.canTarget(p, x)); return o ? { obj: o, v: this.value(g, o) } : null; }
+      // (rules 28) a shield counter on our best creature; a stun or finality counter on the opponent's best one
+      case 'kindCounter28': {
+        if (e.kind === 'shield') { const o = this.bestOwn(g, p, x => this.matches(x, e.what || 'creature', g) && g.canTarget(p, x)); return o ? { obj: o, v: this.value(g, o) } : null; }
+        return this.bestEnemy(g, p, o => this.matches(o, e.what || 'creature', g) && !o.fx.type.land);
+      }
       case 'goad': return this.bestEnemy(g, p, o => o.fx.type.creature && g.power(o) >= 2);
       case 'regen': { const o = this.bestOwn(g, p); return o ? { obj: o } : null; }
       case 'copySpell': {
@@ -980,7 +1010,7 @@ export class Agent {
     const fromElsewhere = [...p.exile.filter(c => c.mayPlay?.p === p.idx && !c.fx.type.land), ...(top && !top.fx.type.land && g.topPlayable(p, top) ? [top] : []), ...(g.rules >= 25 ? p.graveyard.filter(c => !c.fx.type.land && (c.mayPlay?.p === p.idx || p.gyCast?.turn === g.turn)) : []),
       // (another player's exiled cards it may cast: Mnemonic Betrayal)
       ...(g.rules >= 25 ? g.opponents(p).flatMap(q => q.exile.filter(c => c.mayPlay?.p === p.idx && !c.fx.type.land)) : [])];
-    for (const o of [...p.hand, ...p.command, ...fromElsewhere, ...p.graveyard.filter(c => c.fx.flashback || c.tempFlashback === g.turn || c.fx.escape || c.fx.jumpstart || (breach && !c.fx.type.land) || g.aftermath(c))]) {
+    for (const o of [...p.hand, ...p.command, ...fromElsewhere, ...p.graveyard.filter(c => c.fx.flashback || c.tempFlashback === g.turn || c.fx.escape || c.fx.jumpstart || (breach && !c.fx.type.land) || g.aftermath(c) || (g.rules >= 34 && (c.fx.retrace || c.fx.mayhem || c.fx.harmonize || c.fx.disturb)))]) {
       if (o.fx.type.land || held.has(o)) continue;
       // A ritual is worth more next turn when a ready combo is short on mana (planning a turn ahead)
       if (ready.length && !o.fx.type.permanent && o.fx.spell.some(e => e.k === 'addMana')) continue;
@@ -1040,6 +1070,9 @@ export class Agent {
       // Pitching a card is a real cost; free spells are mostly for responses
       if (mode.alt === 'pitch') s -= 4;
       if (mode.alt === 'jumpstart') s -= 1.5;
+      // (rules 34) retrace costs a land card; a disturbed card is its back face
+      if (mode.alt === 'retrace34') s -= p.battlefield.filter(x => x.fx.type.land).length >= 5 ? 0.5 : 2;
+      if (mode.alt === 'disturb34') { g.useFace(o, o.card.backCard); try { s = this.scoreCast(g, p, o, phase); } finally { g.mainFace(o); } }
       // Cards exiled "until end of turn" are lost if not played now
       if (o.zone === 'exile' && o.mayPlay?.until === g.turn) s += 2;
       // A dashed or blitzed creature only fights this turn
@@ -1095,6 +1128,10 @@ export class Agent {
       }
     }
     // Vehicles: crew with creatures that wouldn't attack anyway
+    if (phase === 'main1' && g.rules >= 35) for (const o of p.battlefield.filter(x => x.fx.saddle35)) {
+      const plan = this.saddlePlan(g, p, o);
+      if (plan) opts.push({ s: 2 + plan.gain * 0.6, why: `saddles ${o.card.name}`, run: () => g.saddle35(p, o, plan.crew) });
+    }
     if (phase === 'main1') for (const v of p.battlefield.filter(o => o.fx.crew)) {
       const plan = this.crewPlan(g, p, v);
       if (plan) opts.push({ s: 2 + plan.gain * 0.6, why: `crews ${v.card.name}`, run: () => g.crew(p, v, plan.crew) });
@@ -1112,7 +1149,8 @@ export class Agent {
     for (const o of p.graveyard) {
       const k = g.graveAbility(p, o);
       if (!k || ((k === 'unearth' || o.fx.graveReturn?.to === 'battlefield') && phase !== 'main1' && o.fx.type.creature)) continue;
-      const s = this.value(g, o) * (k === 'unearth' ? 0.5 : 0.9) + o.fx.etb.reduce((a, e) => a + Math.max(0, this.effectValue(g, p, o, e, false)), 0);
+      // (rules 32: renew is worth what its ability does)
+      const s = k === 'scavenge' ? 1 + Math.max(0, this.effectValue(g, p, o, { k: 'counters', n: g.basePower(o.card), on: 'target creature' }, false)) : k === 'renew' ? 1 + o.fx.renew.effects.reduce((a, e) => a + Math.max(0, this.effectValue(g, p, o, e, false)), 0) : this.value(g, o) * (k === 'unearth' ? 0.5 : 0.9) + o.fx.etb.reduce((a, e) => a + Math.max(0, this.effectValue(g, p, o, e, false)), 0);
       if (s > 2) opts.push({ s, why: `uses ${k} on ${o.card.name}`, run: () => g.useGraveAbility(p, o, k) });
     }
     // Activated abilities: sorcery-speed ones (and anything worth doing now) in either main phase;
@@ -1199,6 +1237,9 @@ export class Agent {
     if (f.mana && t.creature) s += round <= 5 ? 3 : 0.5;
     const effects = t.permanent ? (f.etbModes ? this.chooseModes(g, p, o, f.etbModes) : f.etb)
       : f.spree?.length ? f.spree.filter(sm => sm.effects.reduce((a, e) => a + this.effectValue(g, p, o, e, true), 0) > 0).flatMap(sm => sm.effects)
+      // (rules 37) tiered: the most useful mode the mana can pay for on top of the spell
+      : g.rules >= 37 && f.tiered37?.length ? (f.tiered37.filter(tm => { const c = parseCost(tm.cost); return c.generic + c.pips.length + (o.card.cmc || 0) <= g.availableMana(p); })
+        .map(tm => ({ tm, v: tm.effects.reduce((a, e) => a + this.effectValue(g, p, o, e, true), 0) })).sort((a, b) => b.v - a.v)[0]?.tm.effects || [])
         : (f.modes ? this.chooseModes(g, p, o, f.modes) : f.spell);
     if (f.modes && !effects.length) return 0;
     if (f.saga) s += f.saga.reduce((a, ch) => a + (ch || []).reduce((b, e) => b + Math.max(0, this.effectValue(g, p, o, e, false)), 0), 0) * 0.7;
@@ -1412,6 +1453,23 @@ export class Agent {
         return net > 4 ? net * 0.6 : (isSpell ? -100 : 0);
       }
       case 'tap': { const t = this.chooseTarget(g, p, e, src); return t ? Math.min(3, t.v * 0.2) : 0; }
+      // ---- rules 42: keyword actions
+      case 'detain42': { const t = this.chooseTarget(g, p, e, src); return t ? Math.min(4, t.v * 0.3) : 0; }
+      case 'fateseal42': return opps.length ? 0.3 * N(e.n) : 0;
+      case 'timeTravel42': return ((p.suspended || []).some(o => o.zone === 'exile' && o.timeCounters > 0) || p.battlefield.some(o => o.impending > 0 || (o.timeCounters > 0 && o.fx.kwN?.vanishing))) ? 1.5 : 0;
+      case 'harness42': return src.harnessed42 ? 0 : 4;
+      case 'recruit42': return 1.6;
+      case 'empowerJace42': return 1 + 0.6 * N(e.n);
+      case 'assimilate42': {
+        if (e.on === 'bf') { const t = this.chooseTarget(g, p, e, src); return t ? t.v + 1 : 0; }
+        const pool = (e.from === 'opp' ? opps : g.alive()).flatMap(q => q.graveyard).filter(o => o.fx.type.creature);
+        return pool.length ? Math.max(...pool.map(o => this.value(g, o))) + 1 : 0;
+      }
+      // (what the opponent leaves us: they pick the option worth less to us)
+      case 'villain42': {
+        const v = [e.a, e.b].map(es => es.reduce((/** @type {number} */ s, /** @type {any} */ x) => s + (this.effectValue(g, p, src, x, isSpell) || 0), 0));
+        return Math.max(0, Math.min(...v)) * (e.who === 'each opponent' ? opps.length : 1);
+      }
       case 'tapAll': return opps.reduce((s, q) => s + q.battlefield.filter(o => o.fx.type.creature && !o.tapped).length, 0) * 0.7;
       case 'goad': return e.all ? opps.reduce((s, q) => s + q.battlefield.filter(o => o.fx.type.creature).length, 0) * 1.2 : (this.chooseTarget(g, p, e, src) ? 2.5 : 0);
       case 'proliferate': return p.battlefield.filter(o => o.counters > 0 || o.fx.type.planeswalker).length * 0.8 + opps.filter(q => q.poison > 0).length * 1.5;
@@ -1445,6 +1503,18 @@ export class Agent {
       case 'mayCost': return Math.max(0, e.effects.reduce((s, x) => s + this.effectValue(g, p, src, x, false), 0) - this.costWorth(g, p, src, e.cost));
       case 'evade': return e.self ? (g.phase === 'main1' ? 1.5 : 0) : (myCreatures.length && g.phase === 'main1' ? 1.5 : 0);
       case 'kwCounter': return 2;
+      // (rules 37) fortify a land (worth a little once, nothing when it's already attached); aura swap for a better Aura
+      case 'fortify37': return src.attachedTo ? 0 : 0.6;
+      case 'auraSwap37': return Math.max(0, ...p.hand.filter(x => x.fx.type.enchantment && x.fx.subtypes.includes('aura')).map(x => this.value(g, x) - this.value(g, src))) * 0.5;
+      // (rules 31) prevention shields are worth little unless damage is coming; the AI keeps them for when they matter
+      case 'preventNext31': return 0.2;
+      // (rules 32) an Incubator with N counters, and turning it into an N/N
+      case 'incubate32': return Math.max(0, N(e.n)) * 0.9 + 0.3;
+      case 'incubatorFlip32': return src?.card?.name === 'Incubator' ? Math.max(0, src.counters) * 1.1 : 0;
+      case 'preventColors31': return 0.5;
+      case 'preventCombat31': return g.active !== p.idx && g.phase === 'combat' ? 3 : 0.3;
+      // (rules 28) a stun counter costs an opponent's creature a turn; a shield counter saves ours once
+      case 'kindCounter28': return e.kind === 'stun' ? (e.on === 'target' ? 1.5 : 0) : e.kind === 'shield' ? (e.on === 'target' || e.on === 'own' || e.on.startsWith('each') ? 2 : 0.5) : 0.3;
       case 'chooseType27': return 0;
       // (Phase 2F-1) a follow-up on what the effect before made or changed: haste and untapping are worth an attack or a blocker
       case 'them27': return (e.untap ? 0.5 : 0) + (e.kw?.length ? 0.3 * e.kw.length : 0) + (e.p || 0) * 0.3 + (e.kwc ? 1 : 0) - (e.end ? 0.5 : 0);
@@ -1491,7 +1561,8 @@ export class Agent {
       case 'copyTrig': return 3;
       case 'shieldSelf': return isSpell ? (opps.some(q => q.battlefield.filter(o => o.fx.type.creature).reduce((s, o) => s + g.power(o), 0) >= p.life) ? 12 : -100) : 4;
       case 'ring': return 2;
-      case 'playerCounter': return N(e.n) * 0.5;
+      // (rules 29) rad counters hurt whoever gets them: good on an opponent, nothing when everyone gets them
+      case 'playerCounter': return e.who29 ? (e.who29 === 'each player' ? 0 : N(e.n) * 0.6 * (e.who29 === 'each opponent' ? g.opponents(p).length : 1)) : e.kind === 'rad' && g.rules >= 29 ? -N(e.n) * 0.6 : N(e.n) * 0.5;
       case 'uncounterNext': return isSpell ? -100 : 0.3;
       // (held for the turn it matters: a combo, or an answer to a counterspell; see shieldResponse, item 106)
       case 'shieldSpells': return g.rules >= 5 && isSpell && !this.noVeil ? -100 : 0;
@@ -1662,6 +1733,79 @@ export class Agent {
       else { const last = out.find(x => x.n < lethal(x.obj)) || out[0]; last.n += left; }
     }
     return out;
+  }
+  // (rules 36, banding) dividing another creature's combat damage among your own creatures (702.22j, 702.22k): all of it
+  // on an indestructible one; else spread it so none dies; else all of it on the least valuable one
+  // (rules 39, 702.174) gift: promise it when what the promise adds is worth more than the gift, to the opponent it
+  // fears least
+  // (rules 43, 702.194) teamwork: when the creatures it taps couldn't attack this turn anyway (summoning sick, not our
+  // first main phase, or unable to attack)
+  teamwork43(g, p, o, crew) { return crew.every(x => x.sick || g.active !== p.idx || g.phase !== 'main1' || !g.canAttack(x)); }
+  // ---- rules 42: keyword actions
+  // (701.4) behold: a permanent already on the battlefield first (nothing is revealed), else a card from the hand
+  chooseBehold42(g, p, o, cands) { return cands.find(x => x.zone === 'battlefield') || cands[0] || null; }
+  // (701.29) fateseal: every nonland card goes to the bottom; lands stay on top once they have four (more land is a
+  // dead draw), go to the bottom before
+  fateseal42(g, p, q, seen) {
+    const lands = q.battlefield.filter(o => o.fx.type.land).length;
+    return seen.filter(o => !o.fx.type.land || lands < 4);
+  }
+  // (701.56) time travel: a counter off each suspended card and impending permanent (sooner), one onto each vanishing
+  // permanent (it stays longer); others are left alone
+  timeTravel42(g, p, objs) {
+    const m = new Map();
+    for (const o of objs) m.set(o, o.zone === 'exile' || o.impending > 0 ? -1 : o.fx.kwN?.vanishing ? 1 : 0);
+    return m;
+  }
+  // (701.55) facing a villainous choice: the option that costs us less. What it gives its caster counts as its value to
+  // them; what it takes from us: the creature we'd sacrifice, the life (all of it when that's lethal), the cards
+  villain42(g, q, p, src, e) {
+    const cost = (/** @type {any[]} */ es) => es.reduce((s, x) => {
+      if (x.k === 'edict' && x.that) { const pool = q.battlefield.filter(o => this.matches(o, x.what || 'creature', g) && (!x.nontoken || !o.token)); return s + (pool.length ? Math.min(...pool.map(o => this.value(g, o))) * (x.n || 1) : 0); }
+      if (x.k === 'loseThat' || (x.k === 'damage' && x.to === 'that player')) { const n = typeof x.n === 'number' ? x.n : 3; return s + (n >= q.life ? 1000 : n * (q.life <= 10 ? 1 : 0.4)); }
+      if (x.k === 'discard' && x.who === 'that player') return s + Math.min(typeof x.n === 'number' ? x.n : 1, q.hand.length) * 1.1;
+      return s + Math.max(0, this.effectValue(g, p, src, x, false) || 0);
+    }, 0);
+    return cost(e.b) < cost(e.a) ? 1 : 0;
+  }
+  chooseGift39(g, p, o) {
+    const es = o.fx.type.permanent ? o.fx.etb || [] : (g.rules >= 13 && o.fx.spell13) || o.fx.spell;
+    const prev = o.gift39;
+    const worth = (/** @type {any} */ v) => { o.gift39 = v; try { return es.reduce((s, e) => s + this.effectValue(g, p, o, e, true), 0); } finally { o.gift39 = prev; } };
+    const gain = worth({ to: -1 }) - worth(null);
+    const cost = ({ card: 2, food: 0.7, treasure: 1, 'tapped fish': 0.8, octopus: 6, 'extra turn': 12 })[o.fx.gift] ?? 3;
+    if (gain <= cost) return null;
+    return g.opponents(p).sort((a, b) => this.threat(g, p, a) - this.threat(g, p, b))[0]?.idx ?? null;
+  }
+  // (rules 38, 702.47a) splice: the cards whose effects are worth more than their splice cost (an extra mana each); a
+  // card that needs a target splices only when there is one
+  chooseSplice38(g, p, o, cands) {
+    return cands.map(s => {
+      const es = (g.rules >= 13 && s.fx.spell13) || s.fx.spell;
+      const c = parseCost(s.fx.splice38.cost);
+      const v = es.reduce((a, e) => a + this.effectValue(g, p, s, e, true), 0) - (c.generic + c.pips.length) * 0.5;
+      return { s, v };
+    }).filter(r => r.v > 0).sort((a, b) => b.v - a.v).map(r => r.s);
+  }
+  // (rules 37, 702.98a) unleash: the +1/+1 counter unless it's needed to block (its controller under pressure)
+  unleash37(g, p, o) {
+    const L = (g.startLife || 40) / 40;
+    return p.life > 15 * L;
+  }
+  // (rules 37, 702.58a) graft: move a counter onto your own creature, when this one isn't a creature or keeps its life
+  graftMove37(g, p, s, to) {
+    return to.controller === p.idx && (!s.fx.type.creature || g.toughness(s) - s.damage > 1);
+  }
+  divideBandDamage36(g, p, src, victims, dmg, dt) {
+    const ind = victims.find(v => g.has(v, 'indestructible'));
+    if (ind) return victims.map(v => ({ obj: v, n: v === ind ? dmg : 0 }));
+    const room = v => Math.max(0, g.lethalFor(v, dt) - 1);
+    if (dmg <= victims.reduce((s, v) => s + room(v), 0)) {
+      let left = dmg;
+      return victims.map(v => { const n = Math.min(left, room(v)); left -= n; return { obj: v, n }; });
+    }
+    const cheap = [...victims].sort((a, b) => this.value(g, a) - this.value(g, b))[0];
+    return victims.map(v => ({ obj: v, n: v === cheap ? dmg : 0 }));
   }
   // "Damage divided as you choose": kill the opponents' best creatures it can, the rest to the chosen target (or the
   // weakest opponent's face when players can be targeted)

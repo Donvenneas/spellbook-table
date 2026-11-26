@@ -1718,6 +1718,85 @@ chat or model can take any item). Reproductions: `node tests/audit-probes.mjs` (
 - [x] 221. A named scale for what sits on top of what.
   - Done: 1.33.0. Layer tokens in the stylesheet replace 24 separate numbers.
 
+## Round 9 (asked for 2026-11-24: "a complete audit of every mechanic", then the mechanics the rules define that the game doesn't handle)
+
+The audit is `COMPLETE_MECHANICS_AUDIT.md`; the batches are planned in `MECHANIC_IMPLEMENTATION_ROADMAP.md` and logged in
+`CHANGELOG_MECHANICS.md`. Items keep their numbers from the "Next: mechanics" list below.
+
+### Layers, the rest
+- [x] 732. Copy, control and color effects by timestamp, the rest of AUDIT-ROADMAP 212 (asked 2026-11-26, mechanics batch 21).
+  - Done: 1.88.0 (rules 47). A control change or copy that ends leaves the newest one still in force (before, a Threaten ending or Control Magic leaving gave the creature back even after someone else took it; a copy ending turned it back into its own card), and "becomes blue" or an Aura's color replaces the colors in timestamp order (Painter's Servant adds). Text-changing effects and general dependencies are listed as unsupported. 5 tests in tests/interactions.mjs.
+
+### Casting keywords
+- [x] 731. Prowl, freerunning, web-slinging and assist, the rest of item 701 (asked 2026-11-26, mechanics batch 20).
+  - Done: 1.87.0 (rules 46). Prowl (cheaper after a creature of a shared type dealt combat damage this turn), freerunning (after an Assassin or a commander did), web-slinging (cheaper by returning a tapped creature you control) and assist (a teammate in Two-Headed Giant pays part of the generic cost). 4 tests in tests/interactions.mjs.
+
+### Known approximations
+- [x] 730. Necropotence, Sylvan Library, extra turns, the round limit, AUDIT-ROADMAP 214 (asked 2026-11-26, mechanics batch 18).
+  - Done: 1.86.0 (rules 45). Necropotence's pay-1-life ability (cards come at your next end step), Sylvan Library as printed (draw two more; pay 4 life or put back), extra turns taken right after the turn they were created in by whoever got them (before, only the active player's and at most 8 a game), and a game ended by the round limit says so and doesn't count as a win in learning. 4 tests in tests/interactions.mjs.
+
+### Ability words
+- [x] 729. The conditions after ability words, item 709 (asked 2026-11-26, mechanics batch 17).
+  - Done: 1.85.0 (rules 44). Adamant (three mana of one color spent), addendum on Auras, celebration (two nonland permanents entered this turn), pack tactics (attacking power 6 or more; it was never met before) and descend (a permanent card went to your graveyard this turn) now work. Every ability word was checked on up to 8 cards each, with its count in COMPLETE_MECHANICS_AUDIT.md; bloodrush, grandeur, rulebreaker, voting and some counts are listed as unsupported. 5 tests in tests/interactions.mjs.
+
+### Universes Beyond keywords and token kinds
+- [x] 728. Living metal, more than meets the eye, job select, teamwork, storied, beam me up, expend, Lander and Mutagen tokens, prepared, items 706, 711 and 712 (asked 2026-11-26, mechanics batch 16).
+  - Done: 1.84.0 (rules 43). Transformers cast converted and are creatures on their controller's turn (living metal), job select Equipment come with a Hero, teamwork, storied (an enduring story), beam me up (cast from the graveyard by returning a creature), expend triggers, Lander and Mutagen tokens, and preparation cards (a copy of the prepare spell to cast while prepared). Space sculptor and double agenda are listed as unsupported; enweb is no card's keyword. 8 tests in tests/interactions.mjs.
+
+### Keyword actions
+- [x] 727. Fateseal, detain, behold, time travel, harness, villainous choice, recruit, empower Jace, assimilate, item 707 (asked 2026-11-26, mechanics batch 15).
+  - Done: 1.83.0 (rules 42). The nine keyword actions work: fateseal, detain (no attacks, blocks or abilities until your next turn), behold (as an extra cost, with "if a Dragon was beheld"), time travel, harness (the Infinity Stones' ∞ abilities work once harnessed), villainous choices (the opponent picks one option; before, both happened), recruit, empower Jace (a Jace token) and assimilate. Behold-and-exile, villainous options the reader can't read and assimilating from exile are listed as unsupported. 11 tests in tests/interactions.mjs.
+
+### Exile and hidden information
+- [x] 726. Cipher, ingest, ripple, demonstrate, forecast, item 705 (asked 2026-11-25, mechanics batch 14).
+  - Done: 1.82.0 (rules 41). Cipher (encode the spell on a creature; its combat damage casts a free copy), ingest, ripple (cast revealed cards of the same name free), demonstrate (you and an opponent each copy the spell) and forecast (used from your hand in your upkeep; before, Skyscribing's forecast line was part of the spell). Hidden agenda is listed as unsupported (conspiracy drafts only). 5 tests in tests/interactions.mjs.
+
+### Layers
+- [x] 725. Layers: abilities taken away, AUDIT-ROADMAP 212 (asked 2026-11-25, mechanics batch 13).
+  - Done: 1.81.0 (rules 40). Blood Moon makes nonbasic lands real Mountains (no fetching, no Urborg mana, shock lands enter untapped), Humility removes every creature ability (mana abilities and enter triggers too), Song of the Dryads, Imprisoned in the Moon and Kenrith's Transformation work fully; all of it comes back when the effect ends. Copy, control, text and color layers by timestamp are still open. 5 tests in tests/interactions.mjs.
+
+### Counters and permanents
+- [x] 722. Counters and permanents, item 704 (asked 2026-11-25, mechanics batch 10).
+  - Done: 1.78.0 (rules 37). Sunburst, graft, reinforce (from the hand), fortify, aura swap, transfigure, unleash (a person is asked), exhaust (now only once; before, no limit), tiered (one mode paid on top, a person picks; before, every mode at once), increment and power-up (now read; once, cheaper the turn it entered). 12 tests in tests/interactions.mjs.
+
+### Combat
+- [x] 721. Banding and "bands with other", the rest of item 703 (asked 2026-11-25, mechanics batch 9).
+  - Done: 1.77.0 (rules 36). Attacking bands (a person clicks the creatures), a creature blocking one member blocks the whole band, the attacking player divides that blocker's damage, the defending player divides an attacker's damage among blockers with banding (trample stopped); Outland Colossus can now be blocked by one creature (before: not at all), and Alpha Authority's limit works. Not yet: the AI's attack and block plans don't weigh bands; banding granted by other permanents. 6 tests in tests/interactions.mjs.
+- [x] 720. Combat keywords, item 703 without banding (asked 2026-11-25, mechanics batch 8).
+  - Done: 1.76.0 (rules 35). Provoke (the creature untaps and must block), frenzy, renown (and "as long as it's renowned"), boast (now only after attacking, once a turn; before, any time), saddle (a person clicks creatures as for crew; "attacks while saddled" no longer fires on every attack) and firebending (red mana until combat ends). Not yet: firebending X, "isn't saddled", "becomes renowned" triggers. Banding stays in item 703. 7 tests in tests/interactions.mjs.
+
+### Casting
+- [x] 724. Gift (asked 2026-11-25, mechanics batch 12).
+  - Done: 1.80.0 (rules 39). You can promise a gift to an opponent as you cast the spell; they get it (a card, a Food, a Treasure, a tapped Fish, an Octopus or an extra turn) and the spell does its "if the gift was promised" part. The AI promises when the bonus is worth more than the gift. Before, no gift was ever promised. 4 tests in tests/interactions.mjs.
+- [x] 723. Splice onto Arcane (asked 2026-11-25, mechanics batch 11).
+  - Done: 1.79.0 (rules 38). As you cast an Arcane spell, you can reveal cards with splice from your hand and pay their splice costs; the spell also does what they say (with their own targets) and they stay in your hand. The AI splices when it's worth the mana. 4 tests in tests/interactions.mjs.
+- [x] 719. Casting and returning from the graveyard, item 702 with disturb, harmonize and paradigm (asked 2026-11-25, mechanics batch 7).
+  - Done: 1.75.0 (rules 34). Retrace (a land card discarded), mayhem (if discarded this turn), harmonize (a creature tapped lowers the cost, then exiled), disturb (cast transformed, exiled instead of going to a graveyard), recover, scavenge, soulshift, gravestorm (a copy for each permanent put into a graveyard this turn, new targets) and paradigm (a free copy at each first main phase). Not yet: mayhem lands, recover with a life cost, harmonize with {X}. 9 tests in tests/interactions.mjs.
+- [x] 718. Optional costs and copies when casting, the first part of item 701 (asked 2026-11-25, mechanics batch 6).
+  - Done: 1.74.0 (rules 33). Bargain (a sacrifice offered as the spell is cast, before its cost; "if it was bargained" and "costs less if it's bargained" now happen), conspire, replicate (a person picks how many times), emerge (a casting mode when the full cost is out of reach), undaunted, and every copy of a spell (storm, casualty, conspire, replicate) chooses its own targets (707.10c). Prowl, freerunning, web-slinging and assist stay in item 701. 6 tests in tests/interactions.mjs.
+
+### Checks of rarely mentioned mechanics
+- [x] 700. Check the mechanics that are only mentioned once or twice and may not really work: Level Up (702.87),
+  Casualty (702.153), Disturb (702.146), Squad (702.157), Haunt (702.55), Epic (702.50), Offering (702.48), Surge
+  (702.117), Incubate (701.53), Collect Evidence (701.59) and Paradigm (702.192, 0 of 3 snapshot cards full). Mark each
+  as working (with a test) or move it into the items below.
+  - Done: 1.73.0 (mechanics batch 5, rules 32). Working, each with a test: Incubate (fixed: an Incubator token that transforms for {2}, not a creature at once), Casualty (fixed: read, a creature sacrificed as an instant or sorcery is cast, one copy). Not handled, with no card among the 3,500 snapshot cards: Level Up, Squad, Haunt, Epic, Offering, Surge, Collect Evidence (moved to item 717). Disturb and Paradigm: a few cards, not handled (listed in UNSUPPORTED_MECHANICS.md, batch 7).
+- [x] 713. Check the mechanics mentioned only once in the code and may not really work: Bargain (702.166), Strive,
+  Chroma, Kinship, Compleated (702.150), Augment and Host, Sneak (702.190), Harmonize (702.180) and Renew. Mark
+  each as working (with a test) or fix it.
+  - Done: 1.73.0 (mechanics batch 5, rules 32). Working, each with a test: Compleated (fixed: two fewer loyalty per Phyrexian symbol paid with life), Renew (fixed: Qarsi Revenant's graveyard ability; and keyword counters on a target, which neither the AI nor a person could target before). Read but not working in full: Bargain (no bargain cost can be paid), Strive (one target). Not handled, no snapshot card: Chroma, Kinship, Augment and Host, Sneak (item 717). Harmonize: one card, not handled (batch 7). Fuse, listed by the audit as plain text, works and is now tested.
+- [ ] 717. Mechanics with no card among the 3,500 most-played Commander cards and no handling: Level Up (702.87), Squad (702.157), Haunt (702.55), Epic (702.50), Offering (702.48), Surge (702.117), Collect Evidence (701.59), Chroma, Kinship, Augment and Host (702.149), Sneak (702.190). Lowest priority of the mechanics list; fetch a card for each before starting.
+
+### Damage
+- [x] 716. Damage to permanents through the replacement loop, and prevention cards (asked 2026-11-25, mechanics batch 4).
+  - Done: 1.72.0 (rules 31). Damage to a creature, planeswalker or battle is a `damageObj` event in `replacements.js` (`damageObjDefs`): damage doublers, prevention (attacking creatures, Teferi's Protection, protection, the new ones below) and shield counters, ordered by the permanent's controller for the least damage, then keeping a shield counter (616.1); "damage can't be prevented" leaves the shield counter working. New: Crystal Barricade, Vigor, Temple Altisaur, Surge of Salvation, Take the Bait (combat damage to you and your planeswalkers) and Eiganjo Castle ("prevent the next 2 damage", a shield used up as it prevents). 9 tests in tests/interactions.mjs.
+
+### Counters
+- [x] 715. Counter doublers on every kind of counter (asked 2026-11-25, mechanics batch 3).
+  - Done: 1.71.0 (rules 30). Each counter replacement reads what it covers (`fx.cs30`: +1/+1 only or any kind, which permanents, whose, who puts them, players too), and `resolve.js` `moreCounters`/`morePlayerCounters` apply them to every kind: shield, stun, named kinds, -1/-1 counters (also from wither and infect), loyalty (entering, and + costs for Vorinclex but not Doubling Season), poison, energy, experience, rad. Vorinclex and Lae'zel only for counters their controller puts; Vorinclex halves an opponent's. Proliferate gives one more of each kind (named, time, defense, player counters) through the doublers, and a person chooses the permanents. Card choice lists name another player's permanents. 9 tests in tests/interactions.mjs.
+- [x] 710. Counter kinds with their own rules: stun (122.1d), shield (122.1c), finality (122.1h), rad (122.1i and 729) and hone counters (122.1j), and experience counters.
+  - Done: 1.70.0 (rules 28 and 29). A stun counter is removed instead of untapping (the untap step and every untap effect, `Game.stunned`/`untapObj`); a shield counter instead of damage or destruction (`Game.shieldSaves` in `damageObj`, `destroy` and the lethal-damage check); a finality counter exiles instead of the graveyard (`replacements.js`); counters of named kinds go away when a permanent leaves the battlefield (400.7); rad counters mill at the start of the precombat main phase with 1 life and one counter per nonland card (`resolve.js` `radiation`); "each player gets X rad counters" (Nuclear Fallout, with its twice -X/-X); "for each experience counter you have" is counted (Otharri); hone counters give +1/+0. Mjölnir, Unstoppable Slasher, Titan of Industry and Nuclear Fallout read them. The table shows these counters as badges on permanents and chips beside each player (rad, experience, energy). 19 tests in tests/interactions.mjs. Left: Lulu, Stern Guardian and Meathook Massacre II (their triggers aren't read), Struggle for Project Purity's modes; the rad trigger resolves without using the stack (like the monarch's draw).
+
 ## Next: the design work list (asked for 2026-11-14: "the next 100+ improvements to the design, UI, functionality and accessibility")
 
 The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any
@@ -1730,7 +1809,7 @@ What's new window lists the newest "## Round" section, so an empty one would lea
 The plan is in `IMPROVE-ROADMAP.md`: a baseline of version 1.69.0 (all suites, self-test and interface test green),
 leads to start from, and hunts H0 to H10 that use the project agents (`fuzz-triager`, `rules-judge`, `card-fixer`,
 `ai-evaluator`, `design-worker`, `release-guard`) and plugins to list every improvement as findings numbered from 500.
-It is a survey: fixes come after, item by item. As with Round 8, start a "## Round 9" section only when the first
+It is a survey: fixes come after, item by item. As with Round 8, start a "## Round 10" section only when the first
 finding is fixed, so the What's new window never shows an empty round.
 
 ## Next: mechanics the rules define that the game doesn't handle (asked for 2026-11-24: "add them")
@@ -1744,43 +1823,48 @@ the engine behind a new RULES version (replays stay exact), an interactions or a
 use it, `node tests/cards.mjs` and the golden games unchanged unless meant. As with Rounds 8 and 9, start a
 "## Round" section only once the first item is finished.
 
-- [ ] 700. Check the mechanics that are only mentioned once or twice and may not really work: Level Up (702.87),
-  Casualty (702.153), Disturb (702.146), Squad (702.157), Haunt (702.55), Epic (702.50), Offering (702.48), Surge
-  (702.117), Incubate (701.53), Collect Evidence (701.59) and Paradigm (702.192, 0 of 3 snapshot cards full). Mark each
-  as working (with a test) or move it into the items below.
-- [ ] 701. Extra costs and copies when casting: Replicate (702.56), Conspire (702.78), Assist (702.132), Undaunted
+- 700: done (1.73.0), see "## Round 9" above.
+- [x] 701. Extra costs and copies when casting: Replicate (702.56), Conspire (702.78), Assist (702.132), Undaunted
   (702.125), Emerge (702.119), Prowl (702.76), Web-slinging (702.188), Freerunning (702.173).
-- [ ] 702. Casting and returning from the graveyard: Retrace (702.81), Recover (702.59), Scavenge (702.97), Soulshift
+  - Progress (1.74.0, item 718): replicate, conspire, emerge and undaunted done; still open: assist, prowl, web-slinging, freerunning.
+  - Done: 1.87.0 (item 731, mechanics batch 20): prowl, freerunning, web-slinging, assist (teammates only).
+- [x] 702. Casting and returning from the graveyard: Retrace (702.81), Recover (702.59), Scavenge (702.97), Soulshift
   (702.46), Gravestorm (702.69), Mayhem (702.187).
-- [ ] 703. Combat: Banding and "bands with other" (702.22), Provoke (702.39), Frenzy (702.68), Renown (702.112),
+  - Done: 1.75.0 (item 719, mechanics batch 7). All six, each with a test.
+- [x] 703. Combat: Banding and "bands with other" (702.22), Provoke (702.39), Frenzy (702.68), Renown (702.112),
   Boast (702.142), Saddle (702.171), Firebending (702.189).
-- [ ] 704. Counters and permanents: Sunburst (702.44), Graft (702.58), Reinforce (702.77), Fortify (702.67), Aura Swap
+  - Done: 1.76.0 (item 720) and 1.77.0 (item 721, banding).
+- [x] 704. Counters and permanents: Sunburst (702.44), Graft (702.58), Reinforce (702.77), Fortify (702.67), Aura Swap
   (702.65), Transfigure (702.71), Unleash (702.98), Exhaust (702.177), Tiered (702.183), Increment (702.191),
   Power-up (702.193).
-- [ ] 705. Exile and hidden information: Cipher (702.99), Ingest (702.115), Hidden Agenda (702.106, with the
+  - Done: 1.78.0 (item 722, mechanics batch 10). All eleven, each with a test.
+- [x] 705. Exile and hidden information: Cipher (702.99), Ingest (702.115), Hidden Agenda (702.106, with the
   conspiracy draft rules), Forecast (702.57), Ripple (702.60), Demonstrate (702.144).
-- [ ] 706. Universes Beyond keywords: Living Metal (702.161), More Than Meets the Eye (702.162), Space Sculptor
+  - Done: 1.82.0 (item 726, mechanics batch 14); hidden agenda is unsupported (no conspiracy drafts).
+- [x] 706. Universes Beyond keywords: Living Metal (702.161), More Than Meets the Eye (702.162), Space Sculptor
   (702.158), Job Select (702.182), ∞ (702.186), Teamwork (702.194), Storied (702.195), Beam me up (702.196).
-- [ ] 707. Keyword actions: Fateseal (701.29), Detain (701.35), Behold (701.4), Time Travel (701.56), Harness
+  - Done: 1.84.0 (item 728, mechanics batch 16; ∞ with harness in 1.83.0); space sculptor is unsupported.
+- [x] 707. Keyword actions: Fateseal (701.29), Detain (701.35), Behold (701.4), Time Travel (701.56), Harness
   (701.64), Face a Villainous Choice (701.55), Recruit (701.70), Assimilate (701.72), Empower Jace (701.71).
+  - Done: 1.83.0 (item 727, mechanics batch 15); the forms listed in UNSUPPORTED_MECHANICS.md are still unread.
 - [ ] 708. Attractions (Unfinity; only its non-acorn cards are tournament-legal): Open an Attraction (701.51) and Roll to
   Visit Your Attractions (701.52). Lowest priority; may be marked out of scope.
-- [ ] 709. Ability words (207.2c) have no rules meaning: the game reads the condition after them. Check that cards
+- [x] 709. Ability words (207.2c) have no rules meaning: the game reads the condition after them. Check that cards
   with the words the code never mentions are read: adamant, addendum, battlefront, bloodrush, celebration, cohort,
   council's dilemma, descend, domain, eerie, fathomless descent, federation, flurry, grandeur, infusion, inspired,
   join forces, pack tactics, paradox, parley, radiance, rally, repartee, rulebreaker, secret council, seek out,
   strange new worlds, undergrowth, valiant, vivid and will of the council.
+  - Done: 1.85.0 (item 729, mechanics batch 17); the parts listed in UNSUPPORTED_MECHANICS.md are still unread.
 
 Added from a second, fuller list of mechanics (2026-11-24), checked the same way:
 
-- [ ] 710. Counter kinds with their own rules: stun (122.1d), shield (122.1c), finality (122.1h), rad (122.1i and
-  729) and hone counters (122.1j), and experience counters (only mentioned once; check they work).
-- [ ] 711. Token kinds: Lander and Mutagen tokens, with their abilities read like Clues and Food.
-- [ ] 712. Prepared (0 of 4 snapshot cards fully read), Expend (an unread family from item 98), Enweb (the second
+- 710: done (1.70.0), see "## Round 9" above.
+- [x] 711. Token kinds: Lander and Mutagen tokens, with their abilities read like Clues and Food.
+  - Done: 1.84.0 (item 728, mechanics batch 16).
+- [x] 712. Prepared (0 of 4 snapshot cards fully read), Expend (an unread family from item 98), Enweb (the second
   half of Web-slinging, with item 701) and Double Agenda (with Hidden Agenda, item 705).
-- [ ] 713. Check the mechanics mentioned only once in the code and may not really work: Bargain (702.166), Strive,
-  Chroma, Kinship, Compleated (702.150), Augment and Host, Sneak (702.190), Harmonize (702.180) and Renew. Mark
-  each as working (with a test) or fix it.
+  - Done: 1.84.0 (item 728, mechanics batch 16): prepared and expend; double agenda is unsupported and no card has enweb.
+- 713: done (1.73.0), see "## Round 9" above.
 - [ ] 714. Un-set pieces (lowest priority, with item 708): Contraptions and Assemble (701.45), Gotcha, Stickers and
   Tickets. May be marked out of scope.
 

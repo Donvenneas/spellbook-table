@@ -111,6 +111,10 @@ export function moveDefs(g, ev) {
   // (unearth: a card returned with it is exiled instead of going anywhere else, 702.84a: decided before it "dies")
   if (o.unearthed) defs.push({ id: 'self:unearth', self: true, label: `${o.card.name} (unearth)`, applies: e => e.from === 'battlefield' && e.to !== 'exile', apply: e => { e.to = 'exile'; e.notes.push(`${o.card.name} is exiled (unearth)`); return e; } });
   if (o.fx.godEternal) defs.push({ id: 'self:eternal', self: true, label: `${o.card.name} (third from the top)`, applies: e => e.from === 'battlefield' && (e.to === 'graveyard' || e.to === 'exile') && !o.token && !o.isCommander, apply: e => { e.to = 'library'; e.opts = { ...e.opts, third: true }; e.notes.push(`${o.card.name} is put into its owner's library third from the top instead`); return e; } });
+  // (rules 28, 122.1h) a permanent with a finality counter that would go to a graveyard from the battlefield is exiled
+  // (rules 34, 702.146) a card cast with disturb has "if it would be put into a graveyard from anywhere, exile it instead"
+  if (g.rules >= 34 && o.disturbed34) defs.push({ id: 'disturb', label: `${o.card.name} (disturbed)`, applies: e => e.to === 'graveyard', apply: e => { e.to = 'exile'; e.notes.push(`${o.card.name} is exiled instead (disturb)`); return e; } });
+  if (g.rules >= 28 && o.named?.finality > 0) defs.push({ id: 'finality', label: `${o.card.name} (finality counter)`, applies: e => e.from === 'battlefield' && e.to === 'graveyard', apply: e => { e.to = 'exile'; e.notes.push(`${o.card.name} is exiled instead (finality counter)`); return e; } });
   const owner = g.players[o.owner];
   for (const q of g.alive()) for (const s of q.battlefield) {
     if (s.fx.rip) defs.push({ id: `rip:${s.iid}`, label: s.card.name, applies: e => e.to === 'graveyard', apply: e => { e.to = 'exile'; return e; } });
@@ -154,10 +158,58 @@ export function damageDefs(g, ev) {
   if (g.noPrevent()) return defs;
   if (q.shield >= g.turn) defs.push({ id: 'shield', label: 'protection from everything', applies: e => e.n > 0, apply: e => { e.notes.push(`${e.n} damage to ${q.name} is prevented`); e.n = 0; e.prevented = true; return e; } });
   if (q.preventTurn === g.turn) defs.push({ id: 'preventTurn', label: 'damage to them is prevented this turn', applies: e => e.n > 0, apply: e => { e.notes.push(`${e.n} damage to ${q.name} is prevented`); e.n = 0; e.prevented = true; return e; } });
+  // (rules 31, Take the Bait: combat damage to this player this turn)
+  if (g.rules >= 31 && q.preventCombat31?.turn === g.turn) defs.push({ id: 'preventCombat', label: 'combat damage prevented this turn', applies: e => e.n > 0 && !!e.combat, apply: e => { e.notes.push(e.n + ' combat damage to ' + q.name + ' is prevented'); e.n = 0; e.prevented = true; return e; } });
   for (const s of q.battlefield) if (s.fx.preventMe) defs.push({ id: `prevent:${s.iid}`, label: s.card.name, applies: e => e.n > 0, apply: e => { e.notes.push(`${e.n} damage to ${q.name} is prevented`); e.n = 0; e.prevented = true; return e; } });
   return defs;
 }
 export const damageScore = ev => -ev.n;
+
+/** (rules 31) Damage about to be dealt to a permanent: damage doublers and halvers (ev.ops, from resolve.moreDamageOps),
+ * prevention (protection, "prevent all damage" statics and shields, the next N damage), and shield counters (a
+ * replacement, 122.1c, so "damage can't be prevented" leaves it). The controller orders them for the least damage, then
+ * for keeping a shield counter or a prevention shield (616.1).
+ * @param {import('./engine.js').Game} g */
+export function damageObjDefs(g, ev) {
+  const { o, src } = ev, defs = [];
+  const ctl = g.players[o.controller];
+  const AMT = { plus: op => '+' + op.plus + ' damage', mul: () => 'twice the damage', half: () => 'half the damage' };
+  (ev.ops || []).forEach((op, i) => defs.push({ id: 'amount:' + i, label: op.plus != null ? AMT.plus(op) : op.mul != null ? AMT.mul() : AMT.half(), applies: e => e.n > 0,
+    apply: e => { e.n = op.plus != null ? e.n + op.plus : op.mul != null ? e.n * op.mul : Math.floor(e.n / 2); return e; } }));
+  if (!g.noPrevent()) {
+    const prevent = (id, label, test, extra = {}) => defs.push({ id, label, applies: e => e.n > 0 && test(e),
+      apply: e => { e.notes.push(e.n + ' damage to ' + o.card.name + ' is prevented (' + label + ')'); e.prevented = (e.prevented || 0) + e.n; if (extra.keep) e[extra.keep] = e.n; e.n = 0; return e; }, ...(extra.after ? { after: extra.after } : {}) });
+    const pa = o.attacking != null && ctl.battlefield.find(s => s.fx.protectAttackers && (s.fx.protectAttackers !== 'artifact' || (o.fx.type.artifact && src?.fx.type.creature)));
+    if (pa) prevent('attackers:' + pa.iid, pa.card.name, () => true);
+    if (ctl.shield >= g.turn) prevent('shield', 'protection from everything', () => true);
+    if (src && g.protectedFrom(o, src)) prevent('protection', o.card.name + "'s protection", () => true);
+    // (Take the Bait: combat damage to its caster's planeswalkers this turn)
+    if (ctl.preventCombat31?.turn === g.turn && ctl.preventCombat31.pw && o.fx.type.planeswalker) prevent('combatPw', 'combat damage prevented this turn', e => !!e.combat);
+    // (Surge of Salvation: damage from sources of these colors to creatures you control this turn)
+    const pc = ctl.preventColors31;
+    if (pc?.turn === g.turn && o.fx.type.creature && src && g.colorsOf(src).some(c => pc.colors.includes(c))) prevent('colors', pc.label || 'prevented this turn', () => true);
+    for (const s of ctl.battlefield) {
+      // (Crystal Barricade: noncombat damage to your other creatures)
+      const po = s.fx.preventOwn31;
+      if (po && o.fx.type.creature && !(po.other && s === o)) prevent('own:' + s.iid, s.card.name, e => (po.kind === 'noncombat' ? !e.combat : po.kind === 'combat' ? !!e.combat : true));
+      // (Vigor: prevented, and a +1/+1 counter for each 1 damage prevented this way)
+      if (s.fx.vigor31 && o.fx.type.creature && s !== o) prevent('vigor:' + s.iid, s.card.name, () => true, { keep: 'vigorN', after: (gg, e) => { if (e.vigorN > 0 && o.zone === 'battlefield') { const k = gg.moreCounters(o, e.vigorN); o.counters += k; gg.log(o.card.name + ' gets ' + k + ' +1/+1 counter' + (k === 1 ? '' : 's') + ' (' + s.card.name + ')', { kind: 'minor' }); } } });
+      // (Temple Altisaur: all but 1 of the damage to your other Dinosaurs)
+      const ta = s.fx.altisaur31;
+      if (ta && s !== o && g.isA(o, ta.tribe)) defs.push({ id: 'allBut1:' + s.iid, label: s.card.name, applies: e => e.n > 1, apply: e => { e.notes.push('all but 1 of the damage to ' + o.card.name + ' is prevented (' + s.card.name + ')'); e.n = 1; return e; } });
+    }
+    // (Eiganjo Castle: the next N damage to this permanent this turn)
+    const nx = o.preventNext31;
+    if (nx?.turn === g.turn && nx.n > 0) defs.push({ id: 'next', label: 'a shield preventing the next ' + nx.n + ' damage', applies: e => e.n > 0,
+      apply: e => { const m = Math.min(e.n, nx.n); e.notes.push(m + ' damage to ' + o.card.name + ' is prevented (the next ' + nx.n + ')'); e.n -= m; e.nextUsed = m; return e; },
+      after: (gg, e) => { nx.n -= e.nextUsed || 0; } });
+  }
+  if (o.named?.shield > 0) defs.push({ id: 'shieldCounter', label: 'a shield counter', applies: e => e.n > 0, apply: e => { e.shieldUsed = true; e.replacedN = e.n; e.n = 0; return e; },
+    after: (gg, e) => { gg.shieldSaves(o, 'being dealt ' + e.replacedN + ' damage'); } });
+  return defs;
+}
+// (the least damage; then keep the shield counter and the prevention shields)
+export const damageObjScore = ev => -ev.n * 100 - (ev.shieldUsed ? 2 : 0) - (ev.nextUsed || 0) * 0.1;
 
 /** Tokens about to be created: more of them, or others too @param {import('./engine.js').Game} g */
 export function tokenDefs(g, ev) {

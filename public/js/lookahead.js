@@ -32,7 +32,7 @@ class OverBudget extends Error { constructor() { super('look-ahead budget'); thi
 // ---------- copying a game
 export function cloneGame(g, seed, budget = LOOKAHEAD.steps) {
   const shared = new Set();
-  for (const o of g.objects.values()) { shared.add(o.card); shared.add(o.card.fx); shared.add(o.fx); if (o.baseCard) { shared.add(o.baseCard); shared.add(o.baseCard.fx); } }
+  for (const o of g.objects.values()) { shared.add(o.card); shared.add(o.card.fx); shared.add(o.fx); if (o.fxFull40) shared.add(o.fxFull40); if (o.baseCard) { shared.add(o.baseCard); shared.add(o.baseCard.fx); } }
   const ng = Object.create(Object.getPrototypeOf(g));
   const map = new Map([[g, ng]]);
   const cp = x => {

@@ -250,6 +250,16 @@ function build(raw, r8) {
     if (dfc && backImg) Object.assign(alt, { imgSmall: pic(backImg.small) || alt.imgSmall, imgLarge: pic(backImg.large) || alt.imgLarge, art: pic(backImg.art_crop) || alt.art });
     Object.defineProperty(card, 'altFace', { value: alt, enumerable: false });
   }
+  // (rules 43, 723) a preparation card's prepare spell: never cast itself; a copy is cast while the permanent is
+  // prepared (Game.prepare43)
+  if (faces.length > 1 && raw.layout === 'prepare' && faces[1].oracle_text !== undefined) {
+    const b = faces[1];
+    const cost = b.mana_cost || '';
+    /** @type {any} */
+    const prep = { ...card, name: b.name, frontName: b.name, typeLine: b.type_line || '', manaCost: cost, cmc: costMv(cost), text: b.oracle_text || '', power: b.power, toughness: b.toughness, colors: b.colors ?? card.colors, keywords: multi ? faceKeywords(raw.keywords, b.oracle_text) : [], produced: [], canBeCommander: false, isPrepare: true };
+    prep.fx = analyzeCard(prep);
+    Object.defineProperty(card, 'prepareFace', { value: prep, enumerable: false });
+  }
   // (rules 8) A split card's first half as a spell: only its own mana value exists on the stack (709.3b), and a Room
   // on the battlefield with only that door unlocked has only that door's mana cost (709.5); everywhere else the
   // card's mana value is both halves' (709.4b)

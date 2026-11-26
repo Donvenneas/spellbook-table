@@ -1,4 +1,4 @@
-# Spellbook Table: the improvement hunt (Round 9)
+# Spellbook Table: the improvement hunt (Round 10)
 
 Written 2026-11-23 against version 1.69.0 (rules 27, commit after `2e400c3`).
 This file is for a **new chat**. It plans a hunt for every worthwhile improvement to the game, using the Claude Code

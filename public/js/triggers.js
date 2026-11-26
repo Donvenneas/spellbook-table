@@ -7,6 +7,7 @@ import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './comb
 import { shuffle, esc, makeRng, yieldTick } from './util.js';
 import { loopWatch, loopEnded, backstop, preferredFirst } from './loops.js';
 import { stamp } from './stack.js';
+import { refreshLayers40 } from './layers.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
 
@@ -17,6 +18,8 @@ export function trigger(g, o, kind) {
   // (rules 20) a creature with no abilities (Humility) has no triggered abilities either; a dying creature is looked at
   // as it last was on the battlefield (603.10a), with the Humility that was there
   if (g.rules >= 20 && o.fx.type.creature) { const h = g.humilitySource(); if (h && h !== o) return; }
+  // (rules 42, 701.64) an "∞ —" trigger of a permanent that isn't harnessed doesn't exist yet
+  if (o.fx[kind]?.length && o.fx[kind].every((/** @type {any} */ e) => e.harness42) && !(g.rules >= 42 && o.harnessed42)) return;
   if (o.fx[kind]?.length || (kind === 'etb' && o.fx.etbModes)) g.queue.push({ o, kind, p: g.players[o.controller] });
 }
 // Elesh Norn, Mother of Machines (and Torpor Orb-style effects): entering doesn't trigger this player's abilities
@@ -300,6 +303,8 @@ export function gateOk(g, s, gate) {
   if (gate.kind === 'charge') return (s.named?.charge || 0) >= gate.n;
   if (gate.kind === 'level') return (s.level || 1) >= gate.n;
   if (gate.kind === 'speed') return (g.players[s.controller]?.speed || 0) >= gate.n;
+  // (rules 42, 701.64b) "∞ —": only while harnessed
+  if (gate.kind === 'harness42') return g.rules >= 42 && !!s.harnessed42;
   return true;
 }
 // A creature matching a description from card text: "artifact", "non-human", "ninja or rogue", "modified", plus "with power 4 or greater"…
@@ -425,6 +430,8 @@ export function evalCond(g, p, src, c, ctx = {}) {
   const bf = p.battlefield;
   switch (c.c) {
     case 'kicked': return !!(src?.kicked || ctx.kicked);
+    // (rules 35; before, an unread condition: met at rules 16 and earlier, not met after)
+    case 'renowned35': return g.rules >= 35 ? !!src?.renowned35 : g.rules < 17;
     case 'gy': return p.graveyard.length >= c.n;
     case 'gyTypes': return new Set(p.graveyard.flatMap(o => ['creature', 'artifact', 'enchantment', 'instant', 'sorcery', 'planeswalker', 'land', 'battle'].filter(t => o.fx.type[t]))).size >= c.n;
     case 'gyType': return p.graveyard.filter(o => c.types.some(t => o.fx.type[t])).length >= c.n;
@@ -454,7 +461,24 @@ export function evalCond(g, p, src, c, ctx = {}) {
     case 'bfCreatures': return g.alive().reduce((s, q) => s + q.battlefield.filter(o => o.fx.type.creature).length, 0) >= c.n;
     case 'castFromHand': return src?.castFrom === 'hand';
     case 'monarch': return g.monarch === p.idx;
-    case 'gift': return false;
+    // (rules 39) whether its gift was promised as it was cast (before, never)
+    case 'gift': return g.rules >= 39 ? !!src?.gift39 : false;
+    // (rules 42, 701.4b) whether something was beheld as it was cast (Game.cast); before, the condition wasn't read ('?')
+    case 'beheld': return g.rules >= 42 ? !!src?.beheld42 : g.rules < 17 ? true : g.rules >= 25 ? false : !ctx.resolving;
+    // (rules 44) adamant: at least three mana of one color spent on it (Game.cast keeps the colors paid); celebration:
+    // nonland permanents that entered under your control this turn (zones.js); pack tactics: the total power of your
+    // attacking creatures; descend: a permanent card put into your graveyard this turn (zones.js)
+    case 'adamant44': return ((src?.spentCols44 || {})[c.color] || 0) >= 3;
+    case 'celebrate44': return p?.entered44?.turn === g.turn && p.entered44.n >= c.n;
+    case 'packTactics44': return (p?.battlefield || []).filter((/** @type {any} */ o) => o.attacking != null && o.fx.type.creature).reduce((/** @type {number} */ s, /** @type {any} */ o) => s + Math.max(0, g.power(o)), 0) >= c.n;
+    case 'descended44': return p?.descended44 === g.turn;
+    // (rules 46) how the spell was cast: prowl, freerunning, web-slinging
+    case 'altWas46': return g.rules >= 46 && src?.castAlt === c.alt;
+    // (rules 43) an enduring story (702.195), cast using teamwork (702.194b); before, unread ('?')
+    case 'story': return g.rules >= 43 ? !!p?.story43 : g.rules < 17 ? true : g.rules >= 25 ? false : !ctx.resolving;
+    case 'teamwork': return g.rules >= 43 ? !!src?.teamwork43 : g.rules < 17 ? true : g.rules >= 25 ? false : !ctx.resolving;
+    // (rules 42, 701.64b) harnessed
+    case 'harnessed': return g.rules >= 42 && !!src?.harnessed42;
     case 'control': return bf.filter(o => (!c.other || o !== src) && g.isA(o, c.what)).length >= (c.n === 'X' ? 1 : c.n);
     // (item 206, rules 17) A condition read since the audit is checked through its reading (c.r). One that still can't
     // be read is not met when a conditional effect resolves (ctx.resolving: the effect is reported, never assumed);
@@ -467,6 +491,8 @@ export function evalCond(g, p, src, c, ctx = {}) {
       // (Phase 2D-1) conditions read at rules 25. From rules 25 a condition that can't be read is never met, also
       // outside resolution: a cost reduction, a permission to cast from the graveyard (Not of This World, The Indomitable)
       if (c.r25 && g.rules >= 25) return evalCond(g, p, src, c.r25, ctx);
+      // (rules 44) conditions after ability words, read since
+      if (c.r44 && g.rules >= 44) return evalCond(g, p, src, c.r44, ctx);
       return g.rules >= 25 ? false : !ctx.resolving;
     // A seeded flip as the effect resolves; a look ahead of time (the AI valuing the card) never flips
     case 'coin': return ctx.resolving ? (g.rand() < 0.5) === !!c.win : !!c.win;
@@ -513,7 +539,7 @@ export function evalCond(g, p, src, c, ctx = {}) {
     }
     case 'noneWithKw': return !bf.some(o => o.fx.type.creature && g.has(o, c.kw));
     case 'dungeonDone': return (p.dungeonsDone || 0) > 0;
-    case 'noGift': return true;
+    case 'noGift': return g.rules >= 39 ? !src?.gift39 : true;
     // (Phase 2D-1, rules 25: reached only through c.r25) What this ability has done so far (ctx.trail: the zone changes
     // since it began to resolve, each with the object as it was), the object as it last existed (o.lki), its costs
     // (src.costMoves) and the way it was cast
@@ -682,6 +708,8 @@ function sbaOnce(g) {
           if (t <= 0) { before(); g.move(o, 'graveyard'); g.log(`${g.cn(o)} dies (0 toughness)`, { rule: '704.5f', kind: 'death' }); again = true; }
           else if ((o.damage >= t || (o.deathtouched && (o.damage > 0 || o.deathtouched === 'counters'))) && !(pre?.get(o)?.ind ?? g.has(o, 'indestructible'))) {
             const dt = o.deathtouched && o.damage < t;
+            // (rules 28, 122.1c and 704.5g: destroyed, so a shield counter is removed instead; the damage stays marked)
+            if (g.shieldSaves(o, 'being destroyed')) continue;
             if (g.regenerate(o)) continue;
             before(); g.move(o, 'graveyard');
             g.log(`${g.cn(o)} dies`, { rule: dt ? '704.5h' : '704.5g', kind: 'death' }); again = true;
@@ -731,11 +759,17 @@ function sbaOnce(g) {
 }
 /** @param {import('./engine.js').Game} g */
 export async function sba(g) {
+  // (rules 40) abilities removed or restored by layer effects that started or stopped (layers.js)
+  refreshLayers40(g);
+  // (rules 43) living metal and storied (Game.refreshUB43)
+  g.refreshUB43();
   // Teferi, Time Raveler: this player's opponents can only cast spells at sorcery speed (read by the seats' instant-speed check)
   for (const q of g.players) q.sorceryLocked = g.opponents(q).some(x => x.battlefield.some(s => s.fx.oppSorcery));
   if (g.kingdoms) K.tick(g);
   for (let guard = 0; guard < 25 && !g.over; guard++) {
     let changed = g.sbaPass();
+    refreshLayers40(g);
+    g.refreshUB43();
     if (await g.commanderChoices()) changed = true;
     if (g.queue.length) { await g.flushTriggers(); changed = true; }
     if (!changed) break;

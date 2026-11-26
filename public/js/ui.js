@@ -302,6 +302,14 @@ export class TableView {
       if (o.dashed || o.blitzed || o.unearthed) badges += `<span class="bdg st" title="${o.dashed ? 'Dashed: returns to hand' : o.blitzed ? 'Blitzed: sacrificed' : 'Unearthed: exiled'} at end of turn">⌛</span>`;
       if (o.monstrous) badges += '<span class="bdg st" title="Monstrous">👹</span>';
       if (o.chosenType) badges += `<span class="bdg st" title="Chosen creature type">${esc(o.chosenType)}</span>`;
+      // (mechanics audit: counters with their own rules, then any other named kind in one badge)
+      const nm = o.named || {};
+      if (nm.stun > 0) badges += `<span class="bdg st" title="Stun counters: a stun counter is removed instead of untapping">💫${nm.stun}</span>`;
+      if (nm.shield > 0) badges += `<span class="bdg st" title="Shield counters: one is removed instead of damage or destruction">🔰${nm.shield}</span>`;
+      if (nm.finality > 0) badges += '<span class="bdg st" title="Finality counter: exiled instead of going to the graveyard">✖</span>';
+      if (nm.hone > 0) badges += `<span class="bdg st" title="Hone counters: +1/+0 each to the equipped creature">🗡${nm.hone}</span>`;
+      const other = Object.entries(nm).filter(([k, v]) => v > 0 && !['stun', 'shield', 'finality', 'hone'].includes(k));
+      if (other.length) badges += `<span class="bdg st" title="Counters: ${esc(other.map(([k, v]) => `${v} ${k}`).join(', '))}">◆${other.reduce((s, [, v]) => s + v, 0)}</span>`;
       if (o.permKw?.size) badges += `<span class="bdg st" title="Keyword counters: ${esc([...o.permKw].join(', '))}">✦${o.permKw.size}</span>`;
       if (g.dormant?.(o)) badges += '<span class="bdg st" title="Not a creature until devotion is high enough">💤</span>';
       if (o.animPT?.turn === g.turn && !o.card.power) badges += '<span class="bdg st" title="Animated until end of turn">⚡</span>';
@@ -433,6 +441,9 @@ export class TableView {
           return `<span class="polchip" style="--cc:${other.color}" title="Neither attacks the other until the end of round ${d.until}">🤝 ${{ gangUp: 'Allied', noCounter: 'Pact', tribute: 'Tribute' }[d.kind] || 'Truce'} with ${esc(other.name)} · ${left <= 0 ? 'ends this round' : `${left} more round${left === 1 ? '' : 's'}`}</span>`;
         }).join('')
         + (g.monarch === p.idx && !p.lost ? '<span class="polchip monarch" title="The monarch draws a card at their end step. Deal combat damage to them to take the crown.">👑 Monarch</span>' : '')
+        + (p.rad > 0 ? `<span class="polchip" title="Rad counters: at the start of this player's first main phase they mill that many and lose 1 life per nonland card">☢ Rad ${p.rad}</span>` : '')
+        + (p.experience > 0 ? `<span class="polchip" title="Experience counters">✨ Experience ${p.experience}</span>` : '')
+        + (p.energy > 0 ? `<span class="polchip" title="Energy counters">⚡ Energy ${p.energy}</span>` : '')
         + (p.poison > 0 ? `<span class="polchip poison" title="Ten poison counters and this player loses">☠ Poison ${p.poison}/10</span>` : '')
         + (p.pacts || []).map(x => `<span class="polchip pact" title="${esc(x.name)}: pay ${esc(x.cost)} at the next upkeep or lose the game">⚖ Owes ${esc(x.cost)}</span>`).join('')
         + (p.battlefield.length >= 10 && p.battlefield.some(o => o.fx.ascend) ? '<span class="polchip" title="Ten or more permanents with ascend: the city\'s blessing">🏙 Blessing</span>' : '')

@@ -31,7 +31,8 @@ export function recordGame(g) {
     const key = deckKey(p.learnAs || p.commanders || p.command.map(o => o.card));
     if (!key) continue;
     const d = all[key] ||= { games: 0, wins: 0, cards: {}, at: 0 };
-    const won = g.winner === p;
+    // (rules 45) a game decided by the round limit is a simulator result, not a win (AUDIT-ROADMAP 214)
+    const won = g.winner === p && !g.roundLimit45;
     d.games++;
     if (won) d.wins++;
     // Results per play style (batch runs and "Tune styles" fill this in)

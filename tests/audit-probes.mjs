@@ -28,13 +28,8 @@ const onStack = (g, i, name) => { const o = find(g, i, name, 'hand'); const item
 if (arg !== '--scan') {
   // (200 and 212's Humility probes pass since rules 20, Phase 2O: they are tests/rules.mjs R03 and R22)
 
-  // ---------- 212: layers (Humility is done; dependency in layer 4 is not)
-  await test(212, 'Blood Moon + Urborg: Urborg is a Mountain with no abilities, so an Island taps only for blue', ['Blood Moon', 'Urborg, Tomb of Yawgmoth', 'Island'], async () => {
-    const g = await scenario([{ battlefield: ['Blood Moon', 'Urborg, Tomb of Yawgmoth', 'Island'] }, {}]);
-    g.active = 0;
-    ok(g.tapForMana(P(g, 0), find(g, 0, 'Island')), 'Island tapped');
-    eq(P(g, 0).pool.map(u => u.colors.join('')), ['U'], 'mana from the Island');
-  });
+  // (212's Blood Moon + Urborg probe passes since rules 40, mechanics batch 13: it is the "Layers: Blood Moon makes Urborg" test
+  // in tests/interactions.mjs)
   console.log(out.join('\n'));
   console.log(`\nAudit probes: ${out.length} run, ${failed} still failing.`);
   process.exit(failed ? 1 : 0);

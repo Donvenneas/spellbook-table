@@ -164,14 +164,16 @@ one repairs.
   - Fix: Chrome Mox makes mana only of the imprinted card's colors, none when nothing is imprinted; amounts on The One Ring become a dyn count of its burden counters. Rules 17.
   - Done when: the probe passes and The One Ring draws 1, 2, 3 on three turns and costs 3 life on the upkeep after.
 
-- [ ] **212. Layers, and Humility.** (L, continues old item 90)
+- [x] **212. Layers, and Humility.** (L, continues old item 90)
   - Problem: Humility is not read at all (reported, so not hidden), and item 90 (layers by timestamp, rule 613) is only done for layer 7b. Opalescence, Blood Moon with Urborg, Darksteel Mutation style Auras and "loses all abilities" depend on it.
   - Evidence: probe `[212]`.
   - Fix: finish item 90 first (copy, control, text, type, color, ability, then power and toughness sublayers, each by timestamp, with dependency for the type-changing pairs), then "loses all abilities" as a layer 6 effect that `g.has`, `abilitiesOf`, triggers and statics all respect.
   - Done when: the probe passes, plus Humility with a creature's enter trigger (doesn't trigger) and Blood Moon with Urborg (Urborg is a Mountain with no ability).
+  - Done (rules 40, 1.81.0, mechanics batch 13, ROADMAP 725): `layers.js` takes abilities away in one place (Blood Moon with 305.7, Humility, "loses all abilities" and land-making Auras) and gives them back when the effect ends; the probe passes (moved to tests/interactions.mjs), Humility stops a creature's enter trigger, Blood Moon with Urborg leaves Urborg a Mountain with no ability. Copy, control, text and color by timestamp and a general 613.8 check are listed in UNSUPPORTED_MECHANICS.md.
   - Progress (rules 20, Phase 2O, 1.57.0): Humility is read (`fx.allLoseAbilities`) and applied through `Game.humility`: base P/T in 7b by timestamp, keywords, activated abilities, own and watched triggers and anthems from creatures (`tests/rules.mjs` R22: Humility + Anthem 2/2, Craterhoof's trigger doesn't trigger). Still open: other static abilities of creatures under Humility, the layer order by timestamp and dependency below 7b, and Blood Moon + Urborg (probe `[212]`, still failing).
 
-- [ ] **214. Known approximations to replace or report.** (M, pick by how often the card is played)
+- [x] **214. Known approximations to replace or report.** (M, pick by how often the card is played)
+  - Done: 1.86.0 (rules 45, mechanics batch 18): Necropotence and Sylvan Library as printed, extra turns by 500.7 (a chain over 40 is stopped and logged), the round limit named in the result and kept out of learning; the "play it this turn" cards the scan flags were already modelled in rules 25.
   - Necropotence: modelled as "at your end step pay up to 6 life, keep 15, draw that many" (`engine.js` `endSteps`). The card skips the draw step, exiles face down per life paid and discards exile. A person at the table can't choose how much to pay.
   - Sylvan Library: read as scry 2 (already listed as partial).
   - Extra turns: taken only by the active player right after their own turn, capped at 8 in a row; a player given an extra turn during someone else's turn waits. The cap ends real infinite-turn wins early; route them through the loop watcher (`loops.js`) instead.

@@ -5,12 +5,13 @@ Plain JavaScript ES modules in the browser, no build step and no npm packages. U
 history of every feature: `ROADMAP.md` (read its "Rules for every session" and the round you are working on).
 Open fix list from the 1.31.0 audit: `AUDIT-ROADMAP.md` (items 197 to 218; `node tests/audit-probes.mjs` reproduces them).
 Open work list for the look, interface and accessibility: `DESIGN-ROADMAP.md` (items 220 to 380; read its "Rules for every session" first).
-Improvement hunt (Round 9): `IMPROVE-ROADMAP.md` plans hunts H0 to H10 with the project agents and plugins; its findings are numbered from 500.
+Mechanics audit (2026-11-24): `COMPLETE_MECHANICS_AUDIT.md` (every mechanic with its status; rebuild the table with `node tools/mechanics-inventory.mjs`), `MECHANIC_IMPLEMENTATION_ROADMAP.md` (batches by rules version; the next task is at its end), `MECHANIC_TEST_MATRIX.md`, `UNSUPPORTED_MECHANICS.md`, `CHANGELOG_MECHANICS.md`; update all five after each batch.
+Improvement hunt (Round 10): `IMPROVE-ROADMAP.md` plans hunts H0 to H10 with the project agents and plugins; its findings are numbered from 500.
 
 ## Layout
 
 - `public/` — the game. Key modules in `public/js/`:
-  - `engine.js` (`Game`: turns, stack, casting, formats) with its sections in `combat.js`, `mana.js`, `resolve.js`, `zones.js`, `triggers.js` (functions taking the game as `g`; Game keeps one-line methods), `loops.js` (loops of triggers, rules 10), `comboplay.js` (combos played out with the real cards, rules 11), `replacements.js` (replacement and prevention effects, rules 14), `stack.js` (stack objects and the priority loop, rules 15), `effects.js` (card text → effects), `rules.js`, `invariants.js` (rules checker used by the self-test)
+  - `engine.js` (`Game`: turns, stack, casting, formats) with its sections in `combat.js`, `mana.js`, `resolve.js`, `zones.js`, `triggers.js` (functions taking the game as `g`; Game keeps one-line methods), `loops.js` (loops of triggers, rules 10), `comboplay.js` (combos played out with the real cards, rules 11), `replacements.js` (replacement and prevention effects, rules 14), `stack.js` (stack objects and the priority loop, rules 15), `layers.js` (abilities taken away by Blood Moon, Humility and Auras, rule 613, rules 40), `effects.js` (card text → effects), `rules.js`, `invariants.js` (rules checker used by the self-test)
   - `ai.js` (`Agent`, play styles), `combatai.js`, `lookahead.js` (main-phase look-ahead on a copied game), `combos.js` (Commander Spellbook), `learn.js` (per-deck learning)
   - `main.js` (setup screen and table UI), `windows.js` (Help, What's new, Storage, images), `cores.js` (games on every core), `prefs.js`, `ui.js`, `human.js` (human seat prompts), `remote.js` / `net.js` (online seats)
   - `decks.js`, `scryfall.js`, `formats.js`, `limited.js`, `builder.js`, `presets.js` (built-in cEDH decks)

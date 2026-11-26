@@ -11,6 +11,7 @@ import { esc, makeRng } from './util.js';
 import { targetFits, legalTargets, tutorFits } from './resolve.js';
 import { canAnnounce, announceLabel, announceHuman } from './kingdomsPlay.js';
 import { attackPlanner, declToRecord, recordToDecl } from './attackplan.js';
+import { aiBands36, validBand36 } from './combat.js';
 import { runLoopBlock, loopPanel, previewLoop, LoopProgress, actionText, clampReps } from './looprun.js';
 
 // The page says it is waiting for the person: a class on the body (the stylesheet lights their board) and the tab's title
@@ -404,6 +405,122 @@ export class HumanAgent extends Agent {
     }
     return blockers.map(b => ({ obj: b, n: plan.get(b) }));
   }
+  // (rules 36, 702.22c) Banding: put attacking creatures in bands, one creature at a time
+  async bandAttackers36(g, p, atk) {
+    const bands = [];
+    let cur = [];
+    const inBand = o => cur.includes(o) || bands.some(b => b.includes(o));
+    for (;;) {
+      const free = atk.filter(o => !inBand(o) && (cur.length ? validBand36(g, [...cur, o]) : atk.some(x => x !== o && !inBand(x) && validBand36(g, [o, x]))));
+      const ok = validBand36(g, cur);
+      if (!free.length && !cur.length) break;
+      const r = await this.ui.ask(`<b>Banding</b>: ${cur.length ? `band so far: ${cur.map(o => esc(o.card.name)).join(', ')}. Click another attacker${ok ? ', or make the band' : ''}.` : 'click attacking creatures to put them in a band. A creature blocking one of them blocks the whole band, and you divide its damage among the band.'}`, {
+        objs: free,
+        buttons: [...(ok ? [{ label: 'Make this band', value: 'band', primary: true }] : []), ...(cur.length ? [{ label: 'Start over', value: 'reset' }] : []),
+          { label: bands.length ? 'Done' : 'No bands', value: 'done' }, { label: 'Let the AI choose', value: 'ai' }],
+      });
+      if (r.button === 'ai') return aiBands36(g, p, atk);
+      if (r.obj && free.includes(r.obj)) { cur.push(r.obj); continue; }
+      if (r.button === 'band' && ok) { bands.push(cur); cur = []; continue; }
+      if (r.button === 'reset') { cur = []; continue; }
+      if (ok) bands.push(cur);
+      break;
+    }
+    return bands;
+  }
+  // (rules 39) gift: promise it to an opponent (who gets the gift) for the spell's bonus, or not
+  async chooseGift39Async(g, p, o) {
+    const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: promise the gift (${esc(o.fx.gift)})? The opponent you choose gets it, and the spell does its "if the gift was promised" part.`, {
+      buttons: [...g.opponents(p).map(q => ({ label: `Promise to ${q.name}`, value: q.idx })), { label: 'No gift', value: 'none', primary: true }],
+    });
+    return typeof r.button === 'number' ? r.button : null;
+  }
+  // (rules 43, 702.194) teamwork: tap these creatures for the spell's extra effect?
+  async teamwork43Async(g, p, o, crew) {
+    const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: use teamwork ${o.fx.teamwork43}? Tap ${crew.map(x => esc(x.card.name)).join(', ')}.`, {
+      buttons: [{ label: 'Use teamwork', value: true }, { label: 'No', value: false, primary: true }],
+    });
+    return r.button === true;
+  }
+  // ---- rules 42: keyword actions
+  // (701.4) behold: which card to reveal from your hand or permanent to choose (or none: pay instead, or go without)
+  async chooseBehold42Async(g, p, o, cands) {
+    const b = o.fx.behold42;
+    const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: behold ${/^[aeiou]/i.test(b.what) ? 'an' : 'a'} ${esc(b.what)}? Reveal one from your hand or choose one you control.`, {
+      buttons: [...cands.map(x => ({ label: `${x.card.name} (${x.zone === 'hand' ? 'reveal from hand' : 'on the battlefield'})`, value: x, iid: x.iid })), { label: b.orPay ? `Pay ${b.orPay} instead` : "Don't behold", value: 'none', primary: !cands.length }],
+    });
+    return r.button && typeof r.button === 'object' ? r.button : null;
+  }
+  // (701.29) fateseal: top or bottom for each card seen (the ones left on top keep their order)
+  async fateseal42Async(g, p, q, seen, src) {
+    const down = [];
+    for (const o of seen) {
+      const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: fateseal. ${esc(q.name)}'s library: <b>${esc(o.card.name)}</b>. Leave it on top or put it on the bottom?`, {
+        buttons: [{ label: 'Bottom', value: 'bottom' }, { label: 'Top', value: 'top', primary: true }], iid: o.iid,
+      });
+      if (r.button === 'bottom') down.push(o);
+    }
+    return down;
+  }
+  // (701.56) time travel: add or remove a time counter on each, or leave it
+  async timeTravel42Async(g, p, objs, src) {
+    const m = new Map();
+    for (const o of objs) {
+      const n = o.zone === 'battlefield' && o.impending > 0 ? o.impending : o.timeCounters;
+      const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: time travel. <b>${esc(o.card.name)}</b> ${o.zone === 'exile' ? '(suspended) ' : ''}has ${n} time counter${n === 1 ? '' : 's'}.`, {
+        buttons: [{ label: 'Remove one', value: -1 }, { label: 'Add one', value: 1 }, { label: 'Leave it', value: 0, primary: true }],
+      });
+      m.set(o, typeof r.button === 'number' ? r.button : 0);
+    }
+    return m;
+  }
+  // (701.55) facing a villainous choice: which option happens
+  async villain42Async(g, q, p, src, e) {
+    const r = await this.ui.ask(`<b>${esc(src.card.name)}</b> (${esc(p.name)}): you face a villainous choice.`, {
+      buttons: [{ label: e.texts[0], value: 0, primary: true }, { label: e.texts[1], value: 1 }],
+    });
+    return r.button === 1 ? 1 : 0;
+  }
+  // (rules 38) splice onto Arcane: which cards from your hand to splice onto this spell (each pays its splice cost)
+  async chooseSplice38Async(g, p, o, cands) {
+    const picks = [];
+    for (;;) {
+      const left = cands.filter(s => !picks.includes(s));
+      if (!left.length) break;
+      const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: splice cards from your hand onto it? Each stays in your hand; you pay its splice cost and the spell also does what it says.${picks.length ? ` (so far: ${picks.map(s => esc(s.card.name)).join(', ')})` : ''}`, {
+        buttons: [...left.map(s => ({ label: `${s.card.name} (${s.fx.splice38.cost})`, value: s, iid: s.iid })), { label: picks.length ? 'Done' : 'No splice', value: 'done', primary: true }],
+      });
+      if (!r.button || typeof r.button !== 'object') break;
+      picks.push(r.button);
+    }
+    return picks;
+  }
+  // (rules 37) unleash: a +1/+1 counter (it can't block while it has one)?
+  async unleash37Async(g, p, o) {
+    const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: unleash it? It enters with a +1/+1 counter, but can't block while it has one.`, { buttons: [{ label: 'Unleash', value: true, primary: true }, { label: 'No', value: false }] });
+    return r.button === true;
+  }
+  // (rules 37) graft: move a +1/+1 counter onto the creature that entered?
+  async graftMove37Async(g, p, s, to) {
+    const r = await this.ui.ask(`<b>${esc(s.card.name)}</b> (graft): move a +1/+1 counter onto <b>${esc(to.card.name)}</b>?`, { buttons: [{ label: 'Move it', value: true, primary: true }, { label: 'No', value: false }] });
+    return r.button === true;
+  }
+  // (rules 36, 702.22j/k) Banding: you divide another creature's combat damage among your creatures, as you choose
+  async divideBandDamage36(g, p, src, victims, dmg, dt) {
+    const plan = new Map(victims.map(v => [v, 0]));
+    let left = dmg;
+    while (left > 0) {
+      const r = await this.ui.ask(`<b>Banding</b>: you divide <b>${esc(src.card.name)}</b>'s ${dmg} combat damage among your creatures as you choose (<b>${left}</b> left). Click one. ${victims.map(v => `${esc(v.card.name)}: ${plan.get(v)} (lethal ${g.lethalFor(v, dt)})`).join(' · ')}`, {
+        objs: victims, buttons: [{ label: 'Divide it for me', value: 'ai' }],
+      });
+      if (r.button === 'ai' || !r.obj || !plan.has(r.obj)) return super.divideBandDamage36(g, p, src, victims, dmg, dt);
+      const v = r.obj, safe = Math.max(0, g.lethalFor(v, dt) - 1 - plan.get(v));
+      const amts = [...new Set([safe, 1, 2, 3, left].filter(n => n >= 1 && n <= left))].sort((x, y) => x - y);
+      const c = await this.ui.ask(`How much damage to <b>${esc(v.card.name)}</b>?`, { buttons: [...amts.map(n => ({ label: n === safe ? `${n} (it survives)` : n === left ? `${n} (all)` : `${n}`, value: n, primary: n === left })), { label: 'Back', value: 0 }] });
+      if (typeof c.button === 'number' && c.button > 0) { plan.set(v, plan.get(v) + c.button); left -= c.button; }
+    }
+    return victims.map(v => ({ obj: v, n: plan.get(v) }));
+  }
   // "Damage divided as you choose among …": pick targets and amounts
   async divideDamageAsync(g, p, src, e, n, tgt) {
     const plan = [];
@@ -570,6 +687,12 @@ export class HumanAgent extends Agent {
     }
     // (spree modes are picked by what the mana pays for)
     const spree = !!o.fx.spree?.length;
+    // (rules 37, 702.183a) tiered: you choose the mode, and pay its cost on top
+    if (g.rules >= 37 && o.fx.tiered37?.length) {
+      const r = await this.ui.ask(`<b>${esc(o.card.name)}</b> (tiered): choose one, and pay its cost as well`, { buttons: [...o.fx.tiered37.map((/** @type {any} */ tm, /** @type {number} */ k) => ({ label: `${tm.name} ${tm.cost}`, value: k, primary: k === 0 })), { label: 'Cancel', value: 'cancel' }] });
+      if (typeof r.button !== 'number') return false;
+      return g.cast(p, o, { tier37: r.button, auraTarget, response: extra.response, ...opt, mode: extra.mode });
+    }
     return g.cast(p, o, { targets: spree ? undefined : targets, effects: spree ? undefined : effects, auraTarget, response: extra.response, ...opt, mode: extra.mode });
   }
 
@@ -667,7 +790,7 @@ export class HumanAgent extends Agent {
       const outlets = p.battlefield.filter(o => o.fx.sacOutlet && !(o.fx.sacOutlet.tap && o.tapped));
       const cyclers = p.hand.filter(o => g.canCycle(p, o));
       const graveAbs = p.graveyard.filter(o => g.graveAbility(p, o) && !spells.includes(o));
-      const vehicles = p.battlefield.filter(o => o.fx.crew && !o.crewed && p.battlefield.some(c => c !== o && c.fx.type.creature && !c.tapped));
+      const vehicles = p.battlefield.filter(o => (o.fx.crew && !o.crewed && p.battlefield.some(c => c !== o && c.fx.type.creature && !c.tapped)) || g.canSaddle35(p, o));
       // Spirit Guides: exile from hand for mana (it stays in your pool until the phase ends)
       const guides = p.hand.filter(o => o.fx.handMana);
       const combos = this.readyCombos(g, p, phase).filter(r => r.payable);
@@ -785,6 +908,7 @@ export class HumanAgent extends Agent {
         // (rules 7) a creature spell with nothing to choose can be part of a loop (Food Chain + Squee)
         if (g.rules >= 7 && done && o.fx.type.creature && !o.fx.type.aura && !(o.card.manaCost || '').includes('{X}')) { this.acts.push({ k: 'cast', name: o.card.name, zone: from }); if (this.acts.length > 24) this.acts.shift(); continue; }
       } else if (graveAbs.includes(o)) await g.useGraveAbility(p, o, g.graveAbility(p, o));
+      else if (vehicles.includes(o) && !abilities.includes(o) && !o.fx.crew) await this.saddle35(g, p, o);
       else if (vehicles.includes(o) && !abilities.includes(o)) {
         const crew = [];
         for (;;) {
@@ -812,9 +936,10 @@ export class HumanAgent extends Agent {
       } else if (abilities.includes(o)) {
         const abs = g.abilitiesOf(o).filter(ab => usable(o, ab));
         let ab = abs[0];
-        if (abs.length > 1 || o.fx.crew) {
-          const c = await this.ui.ask(`<b>${esc(o.card.name)}</b>: which ability?`, { buttons: [...abs.map(a => ({ label: `${a.costs ? costText(a.costs) : `${a.cost}${a.tap ? '{T}' : ''}`}: ${a.text.slice(0, 50)}`, value: a })), ...(o.fx.crew ? [{ label: `Crew ${o.fx.crew}`, value: 'crew' }] : []), { label: 'Cancel', value: 'cancel' }] });
+        if (abs.length > 1 || o.fx.crew || g.canSaddle35(p, o)) {
+          const c = await this.ui.ask(`<b>${esc(o.card.name)}</b>: which ability?`, { buttons: [...abs.map(a => ({ label: `${a.costs ? costText(a.costs) : `${a.cost}${a.tap ? '{T}' : ''}`}: ${a.text.slice(0, 50)}`, value: a })), ...(o.fx.crew ? [{ label: `Crew ${o.fx.crew}`, value: 'crew' }] : []), ...(g.canSaddle35(p, o) ? [{ label: `Saddle ${o.fx.saddle35}`, value: 'saddle' }] : []), { label: 'Cancel', value: 'cancel' }] });
           ab = c.button === 'cancel' ? null : c.button;
+          if (ab === 'saddle') { await this.saddle35(g, p, o); ab = null; }
           if (ab === 'crew') {
             const crew = [];
             while (crew.reduce((s, x) => s + g.power(x), 0) < o.fx.crew) {
@@ -1134,7 +1259,8 @@ export class HumanAgent extends Agent {
     while (chosen.length < Math.min(n, cards.length)) {
       const left = cards.filter(o => !chosen.includes(o)).sort((a, b) => a.card.name.localeCompare(b.card.name));
       // Identical cards (25 Forests) share one button with a count
-      const label = o => `${o.card.name}${o.zone === 'graveyard' && o.owner !== p.idx ? ` (${g.players[o.owner].name})` : ''}`;
+      // (another player's permanent says whose it is, so two of the same name aren't one button)
+      const label = o => `${o.card.name}${o.zone === 'graveyard' && o.owner !== p.idx ? ` (${g.players[o.owner].name})` : o.zone === 'battlefield' && o.controller !== p.idx ? ` (${g.players[o.controller].name})` : ''}`;
       const groups = new Map();
       for (const o of left) { const k = label(o); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); }
       const r = await this.ui.ask(`${text}${n > 1 && n < 99 ? ` (${chosen.length} of up to ${n})` : ''}`, {
@@ -1208,6 +1334,16 @@ export class HumanAgent extends Agent {
   async chooseOfferAsync(g, q, p, src, e) {
     const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: let ${esc(p.name)} draw ${e.n} card${e.n === 1 ? '' : 's'}? If you refuse, they mill cards and you take damage or lose life equal to their total mana value.`, { buttons: [{ label: `Let them draw ${e.n}`, value: 'yes', primary: true }, { label: 'Refuse', value: 'no' }] });
     return r.button !== 'no';
+  }
+  // (rules 35) Saddle: click creatures to tap until their power adds up
+  async saddle35(g, p, o) {
+    const crew = [];
+    while (crew.reduce((s, x) => s + g.power(x), 0) < o.fx.saddle35) {
+      const x = await this.ui.ask(`<b>Saddle ${esc(o.card.name)}</b> (saddle ${o.fx.saddle35}): tap other creatures with total power ${o.fx.saddle35} or more`, { objs: p.battlefield.filter(y => y !== o && y.fx.type.creature && !y.tapped && !crew.includes(y)), buttons: [{ label: 'Cancel', value: 'cancel' }] });
+      if (!x.obj) return false;
+      crew.push(x.obj);
+    }
+    return g.saddle35(p, o, crew);
   }
   async confirmPayAsync(g, p, src, cost, what) {
     const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: pay ${esc(cost)} to ${esc(what)}?`, { buttons: [{ label: `Pay ${cost}`, value: 'pay', primary: true }, { label: "Don't pay", value: 'no' }] });

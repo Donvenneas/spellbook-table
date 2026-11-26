@@ -6,6 +6,7 @@ import { needsTarget, needsTargetIn, condText } from './effects.js';
 import { shuffle, esc } from './util.js';
 import * as K from './kingdomsPlay.js';
 import * as R from './replacements.js';
+import { tokenFx, createJace42 } from './zones.js';
 import { wayMatch } from './triggers.js';
 
 /** @param {import('./engine.js').Game} g */
@@ -129,6 +130,11 @@ export function legalTargets(g, p, e, src) {
     case 'bounce': case 'flickerDelay': return { objs: all.filter(o => matchesWhat(o, e.what, g) && !o.fx.type.land && g.canTarget(p, o)) };
     case 'steal': return { objs: all.filter(o => (o.controller !== p.idx || g.rules >= 17) && matchesWhat(o, e.what, g) && g.canTarget(p, o)) };
     case 'pump': case 'protect': case 'counters': return { objs: all.filter(o => o.fx.type.creature && !(g.rules >= 6 && g.dormant(o)) && g.canTarget(p, o)) };
+    case 'playerCounter': return e.who29?.startsWith('target') ? { players: g.alive().filter(q => e.who29 !== 'target opponent' || q !== p).map(q => q.idx) } : {};
+    // (rules 32) a keyword counter's target creature (before, none was offered)
+    case 'kwCounter': return g.rules >= 32 ? { objs: all.filter(o => o.fx.type.creature && g.canTarget(p, o)) } : {};
+    case 'preventNext31': return { objs: all.filter(o => o.fx.type.creature && (!e.legendary || o.fx.type.legendary) && g.canTarget(p, o)) };
+    case 'kindCounter28': return { objs: all.filter(o => matchesWhat(o, e.what || 'creature', g) && g.canTarget(p, o)) };
     case 'blink': return { objs: p.battlefield.filter(o => matchesWhat(o, e.what === 'creature' ? 'creature' : 'nonland permanent', g) && o !== src) };
     case 'loseLife': return { players: g.opponents(p).map(q => q.idx).concat(p.idx) };
     // (item 389, rules 24) "target player / target opponent draws … and loses … life"
@@ -137,6 +143,10 @@ export function legalTargets(g, p, e, src) {
     case 'copyToken': return g.rules >= 24 ? { objs: all.filter(o => matchesWhat(o, (g.rules >= 7 && e.what7) || e.what, g) && g.canTarget(p, o)) } : {};
     case 'fight': case 'shrink': case 'minus': case 'goad': return { objs: all.filter(o => o.fx.type.creature && o.controller !== p.idx && g.canTarget(p, o)) };
     case 'tap': return { objs: all.filter(o => matchesWhat(o, e.what, g) && g.canTarget(p, o)) };
+    // (rules 42) detain: a permanent an opponent controls; assimilate: an opponent's creature; a villainous choice: an opponent
+    case 'detain42': return { objs: all.filter(o => o.controller !== p.idx && matchesWhat(o, e.what, g) && g.canTarget(p, o)) };
+    case 'assimilate42': return e.on === 'bf' ? { objs: all.filter(o => o.controller !== p.idx && o.fx.type.creature && !(e.what === 'nonartifact creature' && o.fx.type.artifact) && g.canTarget(p, o)) } : {};
+    case 'villain42': return { players: g.opponents(p).map(q => q.idx) };
     case 'grantWatch': return { objs: all.filter(o => o.fx.type.creature && g.canTarget(p, o)) };
     // (Phase 2E-1, rules 26) Chandra's Ignition: a creature you control; Gilded Drake: an opponent's creature; a punisher:
     // an opponent
@@ -285,6 +295,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
   const S = g.cn(src);
   // (item 211, rules 17) "… for each burden counter on ~": the amount is counted now
   if (e.nPer && g.rules >= 17) e = { ...e, n: e.nPer };
+  // (rules 29) "… for each experience counter you have" (Otharri): counted now
+  if (e.nPer29 && g.rules >= 29) e = { ...e, n: e.nPer29 };
   // (rules 6: a second reading of the same words does nothing; see readRiders in effects.js)
   if (e.dup && g.rules >= 6) return;
   // (an effect read from rules 16 on: older games and their replays play without it)
@@ -380,7 +392,7 @@ export async function doEffect(g, p, src, e, ctx, i) {
       // (you choose which ones in your seat; the AI takes the best mana sources)
       if (e.n && list.length > e.n) list = p.agent.chooseCostAsync ? await p.agent.chooseCostAsync(g, p, list, e.n, `${S}: choose ${e.n === 1 ? 'a permanent' : `up to ${e.n} permanents`} to untap`)
         : eng && list[0] === eng ? list.slice(0, e.n) : list.sort((a, b) => (b.fx.mana?.amount || 0) - (a.fx.mana?.amount || 0)).slice(0, e.n);
-      for (const o of list) o.tapped = false;
+      for (const o of list) g.untapObj(o);
       if (list.length) g.log(`${S} untaps ${list.length === 1 ? g.cn(list[0]) : `${list.length} of ${g.pn(p)}'s permanents`}`, { kind: 'minor' });
       break;
     }
@@ -433,6 +445,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
       // (item 208, rules 17) A spell the counterspell's words don't fit isn't a legal target (608.2b), and
       // "unless its controller pays {N}": that player is asked and, paying, keeps the spell (118.12)
       if (g.rules >= 17 && tgt?.spell && !tgt.spell.ability) {
+        // (rules 42) Dispelling Exhale: a higher "unless" when a Dragon was beheld as it was cast
+        if (g.rules >= 42 && e.unless42 && src.beheld42) e = { ...e, unless: e.unless42 };
         if (!counterFits(g, e, tgt.spell, p)) { g.log(`${S}: ${g.cn(tgt.spell.o)} is not a legal target`, { kind: 'minor', rule: '608.2b' }); break; }
         const payer = tgt.spell.p, cost = { generic: e.unless || 0, pips: [], x: 0 };
         if (e.unless && payer && !payer.lost) {
@@ -494,6 +508,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
       o.controller = p.idx;
       p.battlefield.push(o);
       from.grudge[p.idx] += 5;
+      // (rules 47) kept with its timestamp and how long it lasts (Game.ctlApply47)
+      if (g.rules >= 47) g.ctlAdd47(o, p.idx, e.temp ? 'eot' : src && src !== o && (src.fx.controlAura || e.whileSrc) ? 'src' : 'perm', { src: src?.iid });
       if (e.temp) {
         // Threaten effects untap it and give it haste for the turn
         Object.assign(o, { tapped: false, sick: false, tempKw: new Set([...(o.tempKw || []), 'haste']) });
@@ -514,6 +530,7 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const a = g.players[src.controller], b = g.players[o.controller];
       a.battlefield.splice(a.battlefield.indexOf(src), 1); b.battlefield.splice(b.battlefield.indexOf(o), 1);
       src.controller = b.idx; o.controller = a.idx;
+      if (g.rules >= 47) { g.ctlAdd47(src, b.idx, 'perm'); g.ctlAdd47(o, a.idx, 'perm'); }
       b.battlefield.push(src); a.battlefield.push(o);
       src.sick = true; o.sick = true;
       b.grudge[a.idx] += 5;
@@ -596,11 +613,13 @@ export async function doEffect(g, p, src, e, ctx, i) {
       break;
     case 'extraTurn':
       p.extraTurns = (p.extraTurns || 0) + (e.n || 1);
+      // (rules 45, 500.7: in the order they were created, for Game.extraTurns45)
+      if (g.rules >= 45) for (let k = 0; k < (e.n || 1); k++) (g.extraStack45 ||= []).push(p.idx);
       g.log(`${g.pn(p)} will take ${e.n === 2 ? 'two extra turns' : 'an extra turn'} after this one`, { kind: 'turn', rule: '500.7' });
       break;
     case 'extraCombat':
       p.extraCombats = (p.extraCombats || 0) + (e.n || 1);
-      if (e.untap) for (const o of p.battlefield) if (o.fx.type.creature) o.tapped = false;
+      if (e.untap) for (const o of p.battlefield) if (o.fx.type.creature) g.untapObj(o);
       g.log(`${g.pn(p)} gets an additional combat phase${e.untap ? ' and untaps their creatures' : ''}`, { kind: 'turn', rule: '500.8' });
       break;
     case 'flickerDelay':
@@ -789,7 +808,7 @@ export async function doEffect(g, p, src, e, ctx, i) {
       if (g.rules >= 7 && (e.consult || e.pact)) { await exileUntil(g, p, src, e); break; }
       g.fire('search', { p: p.idx });
       // Transmute: a card with the same mana value
-      let c = e.sameMv ? (await g.pickCards(p, p.library.filter(x => (x.card.cmc || 0) === (src.card.cmc || 0)), 1, `${S}: choose a card with mana value ${src.card.cmc || 0}`))[0]
+      let c = e.sameMv ? (await g.pickCards(p, p.library.filter(x => (x.card.cmc || 0) === (src.card.cmc || 0) && (!e.transfig37 || x.fx.type.creature)), 1, `${S}: choose a card with mana value ${src.card.cmc || 0}`))[0]
         : p.agent.pickTutorAsync ? await p.agent.pickTutorAsync(g, p, e) : p.agent.pickTutor(g, p, e);
       // (Phase 2E-2, rules 26) only a card the search words allow ("a Dragon card"); otherwise nothing is found (701.19b)
       if (c && !tutorFits(g, e, c)) { g.log(`${S}: ${g.cn(c)} isn't a card this search can find`, { kind: 'minor' }); c = null; }
@@ -861,7 +880,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
       break;
     }
     case 'regrow': {
-      const pool = p.graveyard.filter(o => o !== src && (e.types?.length ? e.types.some(t => o.fx.type[t]) : !o.fx.type.land) && (e.maxMv == null || (o.card.cmc || 0) <= e.maxMv) && (g.rules < 25 || !e.tr25 || targetFits(g, p, e, o, src)));
+      // (rules 34: soulshift's "Spirit card", which may be the creature itself)
+      const pool = p.graveyard.filter(o => (o !== src || e.sub34) && (!e.sub34 || o.fx.subtypes.includes(e.sub34)) && (e.types?.length ? e.types.some(t => o.fx.type[t]) : !o.fx.type.land) && (e.maxMv == null || (o.card.cmc || 0) <= e.maxMv) && (g.rules < 25 || !e.tr25 || targetFits(g, p, e, o, src)));
       // ("at random": Exalted Flamer of Tzeentch)
       const got = e.random ? (pool.length ? [pool[Math.floor(g.rand() * pool.length)]] : []) : await g.pickCards(p, pool, e.n || 1, `${S}: choose ${e.n > 1 ? `up to ${e.n} cards` : 'a card'} to return to your hand`);
       for (const c of got) g.move(c, e.top ? 'library' : 'hand');
@@ -1029,7 +1049,44 @@ export function landDrops(g, p) {
 }
 // Hardened Scales (one more) and Doubling Season-style (twice as many) +1/+1 counter replacements
 /** @param {import('./engine.js').Game} g */
-export function moreCounters(g, o, n) {
+// (rules 30, 122.6 and 614.1) Counters about to be put: every replacement that covers this kind (Hardened Scales only
+// +1/+1 counters; Doubling Season, Vorinclex, Winding Constrictor every kind), this object (what it is and who controls
+// it) and this putter (Vorinclex and Lae'zel: "if you would put"; Vorinclex halves an opponent's). how: 'effect' (an
+// effect puts them), 'cost' (a loyalty cost: Doubling Season doesn't apply, 'if an effect would put'). The affected
+// object's controller orders them (616.1): the most counters, or the fewest of a harmful kind.
+const HARMFUL30 = new Set(['-1/-1', 'stun', 'rad', 'poison', 'age']);
+/** @param {any} o @param {string} on */
+const fitsOn30 = (o, on) => on === 'permanent' || (on === 'creature' ? o.fx.type.creature : on === 'artifact or creature' ? o.fx.type.creature || o.fx.type.artifact
+  : on === 'creature or planeswalker' ? o.fx.type.creature || o.fx.type.planeswalker : on === 'creature, spacecraft, or planet' ? o.fx.type.creature || ['spacecraft', 'planet'].some(t => o.fx.subtypes.includes(t)) : false);
+/** @param {import('./engine.js').Game} g */
+function counterOps30(g, test, kind, putter, how) {
+  const ops = [];
+  for (const q of g.alive()) for (const s of q.battlefield) for (const cs of s.fx.cs30 || []) {
+    if (cs.kinds === 'plus1' && kind !== '+1/+1') continue;
+    if (cs.effectOnly && how !== 'effect') continue;
+    if (cs.by === 'you' && putter !== q.idx) continue;
+    if (cs.by === 'opp' && !(putter != null && putter !== q.idx && g.opponents(q).some(x => x.idx === putter))) continue;
+    if (test(cs, q, s)) ops.push(cs.op);
+  }
+  return ops;
+}
+/** @param {import('./engine.js').Game} g @param {any} o */
+function moreCounters30(g, o, n, kind, how, putter = null) {
+  if (n <= 0) return n;
+  const by = putter ?? g.effectP ?? o.controller;
+  const ops = counterOps30(g, (cs, q, s) => cs.on !== 'none' && (cs.whose !== 'yours' || o.controller === q.idx) && !(cs.other && s === o) && fitsOn30(o, cs.on), kind, by, how);
+  return g.replaceInOrder(n, ops, HARMFUL30.has(kind) ? 'min' : 'max');
+}
+/** (rules 30) Counters a player is about to get: Vorinclex (any player), Lae'zel and Winding Constrictor (yourself)
+ * @param {import('./engine.js').Game} g @param {any} q */
+export function morePlayerCounters(g, q, n, kind, putter = null) {
+  if (g.rules < 30 || n <= 0) return n;
+  const by = putter ?? g.effectP ?? q.idx;
+  const ops = counterOps30(g, (cs, ctl) => cs.players === 'any' || (cs.players === 'self' && ctl.idx === q.idx), kind, by, 'effect');
+  return g.replaceInOrder(n, ops, HARMFUL30.has(kind) ? 'min' : 'max');
+}
+export function moreCounters(g, o, n, kind = '+1/+1', how = 'effect', putBy = null) {
+  if (g.rules >= 30) return moreCounters30(g, o, n, kind, how, putBy);
   if (n <= 0 || (!o.fx.type.creature && !g.players[o.controller]?.battlefield.some(s => s.fx.counterAny))) return n;
   const ops = [];
   if (o.fx.type.creature) for (const q of g.alive()) for (const s of q.battlefield) if (s.fx.counterBonusAll) ops.push({ mul: 2 });
@@ -1044,6 +1101,32 @@ export function moreCounters(g, o, n) {
   }
   // (Hardened Scales and Doubling Season: the permanent's controller orders them, for the most counters)
   return g.replaceInOrder(n, ops, 'max');
+}
+// (rules 30, 701.34a) Proliferate: choose any number of permanents and players with counters; each gets one more of
+// each kind it already has, through the doublers. A person chooses the permanents (every one with counters is offered);
+// the AI picks its own permanents with helpful counters and opponents' with harmful ones. Players: you for energy and
+// experience, opponents for poison and rad (the same choice for a person, see UNSUPPORTED_MECHANICS.md).
+/** @param {import('./engine.js').Game} g */
+async function proliferate30(g, p, S) {
+  const kindsOf = o => [...(o.counters > 0 ? ['+1/+1'] : o.counters < 0 ? ['-1/-1'] : []), ...(o.fx.type.planeswalker && o.loyalty > 0 ? ['loyalty'] : []), ...(o.timeCounters > 0 ? ['time'] : []),
+    ...(o.fx.type.battle && o.defense > 0 ? ['defense'] : []), ...Object.entries(o.named || {}).filter(([, v]) => v > 0).map(([k]) => k)];
+  const pool = g.alive().flatMap(q => q.battlefield).filter(o => kindsOf(o).length);
+  const good = o => { const ks = kindsOf(o); const harm = ks.filter(k => HARMFUL30.has(k)).length, help = ks.length - harm; return o.controller === p.idx ? help > harm : harm > help; };
+  // (a person picks; "Let the AI choose" with nothing picked gives the AI's choice, never every permanent)
+  const asked = p.agent.human && p.agent.chooseCardsAsync && pool.length ? await p.agent.chooseCardsAsync(g, p, pool, pool.length, `${S}: proliferate: choose the permanents that get another counter of each kind`) : null;
+  const chosen = asked || pool.filter(good);
+  let n = 0;
+  for (const o of chosen) for (const k of kindsOf(o)) {
+    const m = g.moreCounters(o, 1, k);
+    if (k === '+1/+1') o.counters += m; else if (k === '-1/-1') { o.counters -= m; o.hadMinus = true; } else if (k === 'loyalty') o.loyalty += m;
+    else if (k === 'time') o.timeCounters += m; else if (k === 'defense') o.defense += m; else o.named[k] += m;
+    n += m;
+  }
+  for (const q of g.alive()) for (const k of ['poison', 'rad', 'energy', 'experience']) {
+    if (!(q[k] > 0) || (q === p) !== (k === 'energy' || k === 'experience')) continue;
+    const m = morePlayerCounters(g, q, 1, k, p.idx); q[k] += m; n += m;
+  }
+  g.log(`${g.pn(p)} proliferates (${n} counter${n === 1 ? '' : 's'} added)`, { kind: 'minor', rule: '701.34a' });
 }
 // Several replacement effects on one event (616.1): the affected player chooses the order they apply in. Every
 // choice here is about an amount, so the order that's best for that player is used (most counters or life
@@ -1181,6 +1264,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       break;
     }
     case 'proliferate': {
+      if (g.rules >= 30) { await proliferate30(g, p, S); g.fire('proliferate', { p: p.idx }); if (!e.again && p.battlefield.some(s => s.fx.proliferateTwice)) await g.doEffectMore(p, src, { ...e, again: true }, ctx, tgt, X); break; }
       let n = 0;
       for (const o of p.battlefield) {
         if (o.counters > 0) { o.counters++; n++; }
@@ -1312,7 +1396,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       const objs = e.on.startsWith('target') ? (tgt?.obj ? [tgt.obj] : [])
         : e.on.includes('opponents') || e.on.includes("don't") ? g.opponents(p).flatMap(q => q.battlefield.filter(o => o.fx.type.creature))
           : g.alive().flatMap(q => q.battlefield.filter(o => o.fx.type.creature && (e.on.includes('other') ? o !== src : true)));
-      for (const o of objs) { o.counters -= X(e.n); o.hadMinus = true; }
+      for (const o of objs) { o.counters -= g.rules >= 30 ? g.moreCounters(o, X(e.n), '-1/-1') : X(e.n); o.hadMinus = true; }
       if (objs.length) g.log(`${S} puts ${X(e.n)} -1/-1 counter${X(e.n) === 1 ? '' : 's'} on ${objs.length === 1 ? g.cn(objs[0]) : objs.length + ' creatures'}`, { kind: 'removal', rule: '704.5q' });
       break;
     }
@@ -1343,8 +1427,8 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     }
     case 'namedCounter':
       // (a loyalty counter on a planeswalker is loyalty: Ral, Crackling Wit)
-      if (src.zone === 'battlefield' && e.kind === 'loyalty' && src.fx.type.planeswalker) { src.loyalty += X(e.n ?? 1); g.log(`${S} gets a loyalty counter (${src.loyalty})`, { kind: 'minor' }); }
-      else if (src.zone === 'battlefield') { const k = X(e.n ?? 1); (src.named ||= {})[e.kind] = (src.named[e.kind] || 0) + k; g.log(`${S} gets ${k === 1 ? 'a' : k} ${e.kind} counter${k === 1 ? '' : 's'} (${src.named[e.kind]})`, { kind: 'minor' }); }
+      if (src.zone === 'battlefield' && e.kind === 'loyalty' && src.fx.type.planeswalker) { src.loyalty += g.rules >= 30 ? g.moreCounters(src, X(e.n ?? 1), 'loyalty') : X(e.n ?? 1); g.log(`${S} gets a loyalty counter (${src.loyalty})`, { kind: 'minor' }); }
+      else if (src.zone === 'battlefield') { const k = g.rules >= 30 ? g.moreCounters(src, X(e.n ?? 1), e.kind) : X(e.n ?? 1); (src.named ||= {})[e.kind] = (src.named[e.kind] || 0) + k; g.log(`${S} gets ${k === 1 ? 'a' : k} ${e.kind} counter${k === 1 ? '' : 's'} (${src.named[e.kind]})`, { kind: 'minor' }); }
       break;
     case 'grantFlashback': {
       const pool = p.graveyard.filter(o => (o.fx.type.instant || o.fx.type.sorcery) && o !== src);
@@ -1556,12 +1640,261 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       if (src.zone === 'battlefield') { g.move(src, 'exile'); g.log(`${S} is exiled`, { kind: 'minor' }); }
       break;
     case 'untapSelf':
-      if (src.zone === 'battlefield' && src.tapped) { src.tapped = false; g.log(`${S} untaps`, { kind: 'minor' }); }
+      if (src.zone === 'battlefield' && src.tapped) { g.untapObj(src); if (!src.tapped) g.log(`${S} untaps`, { kind: 'minor' }); }
       // (rules 7) Basalt Monolith + Rings of Brighthearth: with the copy resolved first, the untapped Monolith can
       // be tapped for mana again (a mana ability, while the original still waits on the stack)
       if (g.rules >= 7 && e.retap && !src.tapped && src.fx.mana && p.agent.retapForMana?.(g, p, src) !== false) g.tapForMana(p, src);
       break;
     // ---- rules 7 (combo audit)
+    // ---- rules 42: keyword actions (mechanics audit batch 15)
+    // (701.29a) fateseal N: look at the top N cards of an opponent's library; any number go to the bottom, the rest stay
+    // on top. The opponent: a person picks; the AI takes the owner of the card this spell just put on top (Spin into
+    // Myth), or else the opponent it fears most. Only the counts are logged (the cards stay hidden from the others).
+    case 'fateseal42': {
+      const opps = g.opponents(p);
+      if (g.rules < 42 || !opps.length) break;
+      const last = ctx.used?.[ctx.used.length - 1];
+      let q = opps.length === 1 ? opps[0] : null;
+      if (!q && p.agent.human && p.agent.ui) q = g.players[(await p.agent.ui.ask(`<b>${esc(src.card.name)}</b>: fateseal ${e.n}: look at whose library?`, { buttons: opps.map(x => ({ label: x.name, value: x.idx })) })).button] || null;
+      if (!q) q = last && last.owner !== p.idx && !g.players[last.owner]?.lost ? g.players[last.owner] : [...opps].sort((a, b) => p.agent.threat(g, p, b) - p.agent.threat(g, p, a) || a.idx - b.idx)[0];
+      const seen = q.library.slice(-Math.min(e.n, q.library.length)).reverse();
+      if (!seen.length) break;
+      const bottom = (p.agent.fateseal42Async ? await p.agent.fateseal42Async(g, p, q, seen, src) : p.agent.fateseal42 ? p.agent.fateseal42(g, p, q, seen) : []) || [];
+      for (const o of seen) if (bottom.includes(o) && o.zone === 'library') { q.library.splice(q.library.indexOf(o), 1); q.library.unshift(o); }
+      const down = seen.filter(o => bottom.includes(o)).length;
+      g.log(`${g.pn(p)} fateseals ${seen.length}: ${down} of ${g.pn(q)}'s cards to the bottom, ${seen.length - down} left on top`, { kind: 'minor', rule: '701.29a' });
+      break;
+    }
+    // (701.35a) detain: until the detainer's next turn it can't attack or block and its activated abilities can't be
+    // activated (Game.detained42; the untap step ends it)
+    case 'detain42': if (g.rules >= 42 && tgt?.obj?.zone === 'battlefield') {
+      tgt.obj.detained42 = { by: p.idx, turn: g.turn };
+      g.log(`${S} detains ${g.tname(tgt)}: until ${g.pn(p)}'s next turn it can't attack or block, and its activated abilities can't be activated`, { kind: 'minor', rule: '701.35a' });
+    } break;
+    // (701.56a) time travel: for each suspended card you own and each permanent you control with a time counter, add or
+    // remove one (a person picks for each; the AI brings suspended cards and impending permanents closer and keeps its
+    // vanishing permanents longer). The last counter coming off does what suspend, vanishing or impending say.
+    case 'timeTravel42': {
+      if (g.rules < 42) break;
+      const objs = [...(p.suspended || []).filter(o => o.zone === 'exile' && o.timeCounters > 0 && o.owner === p.idx), ...p.battlefield.filter(o => (o.timeCounters > 0 && !o.fx.kwN?.fading) || o.impending > 0)];
+      if (!objs.length) { g.log(`${g.pn(p)} time travels: nothing has a time counter`, { kind: 'minor', rule: '701.56a' }); break; }
+      const ch = (p.agent.timeTravel42Async ? await p.agent.timeTravel42Async(g, p, objs, src) : p.agent.timeTravel42 ? p.agent.timeTravel42(g, p, objs) : null) || new Map();
+      const free = [];
+      for (const o of objs) {
+        const d = Math.sign(ch.get(o) || 0);
+        if (!d) continue;
+        const imp = o.zone === 'battlefield' && o.impending > 0;
+        if (imp) o.impending += d; else o.timeCounters += d;
+        const left = imp ? o.impending : o.timeCounters;
+        g.log(`${g.pn(p)} time travels: ${d > 0 ? 'a time counter onto' : 'a time counter off'} ${g.cn(o)} (${left} left)`, { kind: 'minor', rule: '701.56a' });
+        if (left > 0) continue;
+        if (imp) { o.fx = o.card.fx; g.log(`The last time counter comes off ${g.cn(o)}: it's a creature now`, { kind: 'minor', rule: '702.176a' }); }
+        else if (o.zone === 'battlefield' && o.fx.kwN?.vanishing) g.sacrifice(p, o, ' (vanishing: last time counter removed)');
+        else if (o.zone === 'exile') free.push(o);
+      }
+      // (702.62a) a suspended card whose last time counter came off is cast without paying its mana cost
+      for (const o of free) {
+        if (o.zone !== 'exile' || g.over || p.lost) continue;
+        p.suspended.splice(p.suspended.indexOf(o), 1);
+        g.log(`The last time counter comes off ${g.cn(o)}: it's cast without paying its mana cost`, { kind: 'minor', rule: '702.62a' });
+        const wasCreature = o.fx.type.creature;
+        await g.cast(p, o, { mode: { alt: 'free' } });
+        if (wasCreature && o.zone === 'battlefield') o.permKw = new Set([...(o.permKw || []), 'haste']);
+      }
+      break;
+    }
+    // (701.64a) harness: it becomes harnessed (once), and its "∞ —" abilities work (effects.js gate harness42)
+    case 'harness42': if (g.rules >= 42 && src.zone === 'battlefield' && !src.harnessed42) { src.harnessed42 = true; g.log(`${S} is harnessed: its ∞ ability is active`, { kind: 'minor', rule: '701.64a' }); } break;
+    // (701.70a) recruit: draw a card, then discard a card; a nonland card discarded makes a 1/1 white Human Soldier
+    case 'recruit42': {
+      if (g.rules < 42) break;
+      const sub = { ...ctx, targets: undefined, strict: false };
+      await g.runEffects(p, src, [{ k: 'draw', n: 1 }], sub);
+      const before = [...p.hand];
+      await g.runEffects(p, src, [{ k: 'discardSelf', n: 1 }], sub);
+      const gone = before.filter(o => !p.hand.includes(o));
+      g.log(`${g.pn(p)} recruits${gone.length ? `, discarding ${gone.map(o => g.cn(o)).join(', ')}` : ''}`, { kind: 'minor', rule: '701.70a' });
+      if (gone.some(o => !o.fx.type.land)) await g.runEffects(p, src, [{ k: 'token', n: 1, p: 1, t: 1, desc: 'white human soldier', kw: [] }], sub);
+      break;
+    }
+    // (701.71a) empower Jace N: a Jace planeswalker token (made first if you have none) gets N loyalty counters
+    case 'empowerJace42': {
+      if (g.rules < 42) break;
+      const j = p.battlefield.find(o => o.token && o.fx.type.planeswalker && o.fx.subtypes.includes('jace')) || createJace42(g, p, src);
+      const n = g.moreCounters(j, X(e.n), 'loyalty', 'effect', p.idx);
+      j.loyalty += n;
+      g.log(`${S}: empower Jace ${X(e.n)}: ${g.cn(j)} gets ${n} loyalty`, { kind: 'minor', rule: '701.71a' });
+      break;
+    }
+    // (701.72a, b) assimilate: gain control of the permanent, or put the card onto the battlefield under your control,
+    // with a +1/+1 counter; it's a Borg artifact creature with no other creature type (zones.js: until it leaves)
+    case 'assimilate42': {
+      if (g.rules < 42) break;
+      const borg = (/** @type {any} */ o) => { o.borg42 = true; o.fx = { ...o.fx, type: { ...o.fx.type, artifact: true, creature: true }, subtypes: ['borg'] }; o.counters += g.moreCounters(o, 1); };
+      if (e.on === 'bf') {
+        const o = tgt?.obj;
+        if (!o || o.zone !== 'battlefield') break;
+        if (o.controller !== p.idx) {
+          const from = g.players[o.controller];
+          from.battlefield.splice(from.battlefield.indexOf(o), 1);
+          o.controller = p.idx; p.battlefield.push(o); o.sick = true;
+          if (g.rules >= 47) g.ctlAdd47(o, p.idx, 'perm');
+          from.grudge[p.idx] += 5;
+        }
+        borg(o);
+        g.log(`${g.pn(p)} assimilates ${g.cn(o)}: a Borg artifact creature with a +1/+1 counter`, { kind: 'removal', rule: '701.72a' });
+        break;
+      }
+      const yards = e.from === 'opp' ? g.opponents(p) : g.alive();
+      const pool = yards.flatMap(q => q.graveyard).filter(o => o.fx.type.creature && o !== src);
+      const [c] = await g.pickCards(p, pool, 1, `${S}: choose a creature card to assimilate`);
+      if (!c) break;
+      g.move(c, 'battlefield', { under: p.idx });
+      if (c.zone !== 'battlefield') break;
+      borg(c);
+      g.log(`${g.pn(p)} assimilates ${g.cn(c)} from a graveyard: a Borg artifact creature with a +1/+1 counter`, { kind: 'minor', rule: '701.72b' });
+      g.trigger(c, 'etb');
+      break;
+    }
+    // (701.55a, d) a villainous choice: each player facing it, in turn order, picks one option and all of that one
+    // happens ("that player" in it is the one choosing); an impossible option may be chosen (701.55b)
+    case 'villain42': {
+      if (g.rules < 42) break;
+      const facing = e.who === 'each opponent' ? g.opponents(p) : e.who === 'target opponent' ? (tgt?.player != null ? [g.players[tgt.player]] : []) : e.who === 'defending player' ? [g.players[src.attacking ?? -1]] : [g.thatPlayer(p, ctx)];
+      for (const q of facing) {
+        if (!q || q.lost || g.over) continue;
+        const pick = (q.agent.villain42Async ? await q.agent.villain42Async(g, q, p, src, e) : q.agent.villain42 ? q.agent.villain42(g, q, p, src, e) : 0) === 1 ? 1 : 0;
+        g.log(`${g.pn(q)} faces a villainous choice (${S}) and chooses: ${esc(e.texts[pick])}`, { kind: 'minor', rule: '701.55a' });
+        await g.runEffects(p, src, pick ? e.b : e.a, { ...ctx, targets: undefined, strict: false, trig: { ...(ctx.trig || {}), target: q.idx } });
+      }
+      break;
+    }
+    // (rules 41) ingest (702.115a): the damaged player exiles the top card of their library
+    case 'ingest41': {
+      const q = g.players[ctx.trig?.target];
+      const top = q?.library[q.library.length - 1];
+      if (g.rules < 41 || !top) break;
+      g.move(top, 'exile');
+      g.log(`${g.pn(q)} exiles the top card of their library, ${g.cn(top)} (ingest)`, { kind: 'minor', rule: '702.115a' });
+      break;
+    }
+    // (rules 41) cipher (702.99a): copy the encoded card and cast the copy without paying its mana cost (a person may decline)
+    case 'cipherCast41': {
+      const c = e.card;
+      if (g.rules < 41 || c?.zone !== 'exile' || c.encodedOn41 !== src) break;
+      if (p.agent.human && p.agent.ui && (await p.agent.ui.ask(`<b>${esc(c.card.name)}</b> (cipher): cast a copy without paying its mana cost?`, { buttons: [{ label: 'Cast the copy', value: true, primary: true }, { label: 'No', value: false }] })).button !== true) break;
+      const copy = g.mk(c.card, p, { token: true });
+      copy.zone = 'copy';
+      copy.spellCopy = true;
+      g.log(`${g.pn(p)} casts a copy of ${g.cn(c)} encoded on ${S} (cipher)`, { kind: 'minor', rule: '702.99a' });
+      await g.cast(p, copy, { mode: { alt: 'free' } });
+      break;
+    }
+    // (rules 41) ripple N (702.60a): reveal the top N; cards with the same name may be cast free; the rest go to the bottom
+    case 'ripple41': {
+      if (g.rules < 41) break;
+      const seen = p.library.slice(-Math.min(e.n, p.library.length)).reverse();
+      if (!seen.length) break;
+      g.log(`${S}: ripple ${e.n} reveals ${seen.map(o => g.cn(o)).join(', ')}`, { kind: 'minor', rule: '702.60a' });
+      const hits = [];
+      for (const o of seen) {
+        if (o.card.name !== src.card.name) continue;
+        const yes = p.agent.human && p.agent.ui ? (await p.agent.ui.ask(`Ripple: cast <b>${esc(o.card.name)}</b> without paying its mana cost?`, { buttons: [{ label: 'Cast it', value: true, primary: true }, { label: 'No', value: false }] })).button === true : true;
+        if (yes) hits.push(o);
+      }
+      for (const o of seen) if (!hits.includes(o) && o.zone === 'library') { p.library.splice(p.library.indexOf(o), 1); p.library.unshift(o); }
+      for (const o of hits) if (o.zone === 'library') await g.cast(p, o, { mode: { alt: 'free' } });
+      break;
+    }
+    // (rules 39, 702.174d-i) the gift: the chosen opponent gets it
+    case 'gift39': {
+      const q = src.gift39 ? g.players[src.gift39.to] : null;
+      if (g.rules < 39 || !q || q.lost) break;
+      const kind = src.fx.gift;
+      g.log(`${g.pn(p)} gives ${g.pn(q)} a gift: ${esc(kind)}`, { kind: 'minor', rule: '702.174' });
+      const sub = { ...ctx, targets: undefined, strict: false };
+      if (kind === 'card') await g.runEffects(q, src, [{ k: 'draw', n: 1 }], sub);
+      else if (kind === 'food') await g.runEffects(q, src, [{ k: 'artifactToken', kind: 'food', n: 1 }], sub);
+      else if (kind === 'treasure') await g.runEffects(q, src, [{ k: 'treasure', n: 1 }], sub);
+      else if (kind === 'extra turn') await g.runEffects(q, src, [{ k: 'extraTurn' }], sub);
+      else if (kind === 'octopus') await g.runEffects(q, src, [{ k: 'token', n: 1, p: 8, t: 8, desc: 'blue octopus', kw: [] }], sub);
+      else if (kind === 'tapped fish') { const made = await tokens14(g, q, [{ kind: 'creature', n: 1, spec: { k: 'token', n: 1, p: 1, t: 1, desc: 'blue fish', kw: [] } }], src); for (const m of made || []) m.tapped = true; }
+      else g.noteUnread(src, `"gift ${kind}" isn't read, so the gift does nothing`);
+      g.fire('giftGiven', { p: p.idx, o: src });
+      break;
+    }
+    // (rules 37) graft (702.58a): if it still has a +1/+1 counter, its controller may move one onto the creature that entered
+    case 'graft37': {
+      const to = ctx.trig?.o;
+      if (g.rules < 37 || src.zone !== 'battlefield' || src.counters <= 0 || to?.zone !== 'battlefield') break;
+      const yes = p.agent.graftMove37Async ? await p.agent.graftMove37Async(g, p, src, to) : p.agent.graftMove37 ? p.agent.graftMove37(g, p, src, to) : false;
+      if (!yes) break;
+      src.counters--; to.counters += g.moreCounters(to, 1);
+      g.log(`${S} moves a +1/+1 counter onto ${g.cn(to)} (graft)`, { kind: 'minor', rule: '702.58a' });
+      break;
+    }
+    // (rules 37) increment (702.191a), an intervening if: still more mana than its power or toughness
+    case 'increment37': {
+      if (g.rules < 37 || src.zone !== 'battlefield' || !src.fx.type.creature || !(e.n > g.power(src) || e.n > g.toughness(src))) break;
+      src.counters += g.moreCounters(src, 1);
+      g.log(`${S}: increment, a +1/+1 counter (${e.n} mana spent)`, { kind: 'minor', rule: '702.191a' });
+      break;
+    }
+    // (rules 37) fortify (702.67a): attach this Fortification to a land you control
+    case 'fortify37': {
+      if (src.zone !== 'battlefield') break;
+      const lands = p.battlefield.filter(x => x.fx.type.land && x !== src.attachedTo && g.canTarget(p, x, src));
+      const land = p.agent.human && p.agent.chooseCardsAsync ? (await p.agent.chooseCardsAsync(g, p, lands, 1, `<b>${esc(src.card.name)}</b>: fortify which land?`))?.[0] : [...lands].sort((a, b) => (b.fx.type.basic ? 0 : 1) - (a.fx.type.basic ? 0 : 1) || p.agent.value(g, b) - p.agent.value(g, a))[0];
+      if (!land) break;
+      src.attachedTo = land;
+      g.log(`${S} fortifies ${g.cn(land)}`, { kind: 'minor', rule: '702.67a' });
+      break;
+    }
+    // (rules 37) aura swap (702.65a): exchange this Aura with an Aura card in your hand; the new one is attached to the same object
+    case 'auraSwap37': {
+      const on = src.attachedTo;
+      if (src.zone !== 'battlefield' || !on || on.zone !== 'battlefield') break;
+      const auras = p.hand.filter(x => x.fx.type.enchantment && x.fx.subtypes.includes('aura'));
+      const pick = p.agent.human && p.agent.chooseCardsAsync ? (await p.agent.chooseCardsAsync(g, p, auras, 1, `<b>${esc(src.card.name)}</b>: aura swap with which Aura card? (Done for none)`))?.[0]
+        : auras.filter(x => p.agent.value(g, x) > p.agent.value(g, src)).sort((a, b) => p.agent.value(g, b) - p.agent.value(g, a))[0];
+      if (!pick) break;
+      g.move(src, 'hand');
+      g.move(pick, 'battlefield');
+      pick.attachedTo = on;
+      g.log(`${g.pn(p)} swaps ${g.cn(src)} for ${g.cn(pick)}, attached to ${g.cn(on)} (aura swap)`, { kind: 'minor', rule: '702.65a' });
+      break;
+    }
+    case 'renown35': {
+      // (rules 35, 702.112a) intervening if: only if it isn't renowned yet
+      if (g.rules < 35 || src.zone !== 'battlefield' || src.renowned35) break;
+      src.counters += g.moreCounters(src, e.n);
+      src.renowned35 = true;
+      g.log(`${S} becomes renowned: ${e.n} +1/+1 counter${e.n === 1 ? '' : 's'}`, { kind: 'minor', rule: '702.112a' });
+      break;
+    }
+    case 'recover34': {
+      // (rules 34, 702.59a) pay the recover cost to return the card to its owner's hand; otherwise it is exiled
+      if (g.rules < 34 || src.zone !== 'graveyard') break;
+      const cost = parseCost(src.fx.recover);
+      const want = !!g.planPayment(p, cost, 0) && (p.agent.human && p.agent.confirmPayAsync ? await p.agent.confirmPayAsync(g, p, src, src.fx.recover, `return ${src.card.name} to your hand (recover)`) : true);
+      const plan = want && src.zone === 'graveyard' && g.planPayment(p, cost, 0);
+      if (plan) { g.commitPayment(p, plan); g.move(src, 'hand'); g.log(`${g.pn(p)} pays ${src.fx.recover} and returns ${g.cn(src)} to their hand (recover)`, { kind: 'minor', rule: '702.59a' }); }
+      else if (src.zone === 'graveyard') { g.move(src, 'exile'); g.log(`${g.cn(src)} is exiled (recover not paid)`, { kind: 'minor', rule: '702.59a' }); }
+      break;
+    }
+    case 'paradigmCast34': {
+      // (rules 34, 702.192a) paradigm: a copy of the card in exile, cast without paying its mana cost if wanted
+      if (g.rules < 34) break;
+      const card = src.baseCard || src.card;
+      const copy = g.mk(card, p, { token: true });
+      copy.zone = 'copy';
+      copy.spellCopy = true;
+      const worth = copy.fx.spell.reduce((/** @type {number} */ s, /** @type {any} */ x) => s + p.agent.effectValue(g, p, copy, x, true), 0);
+      const want = p.agent.human && p.agent.ui?.ask ? (await p.agent.ui.ask(`<b>${esc(card.name)}</b>: paradigm: cast a copy without paying its mana cost?`, { buttons: [{ label: 'Cast the copy', value: 'yes', primary: true }, { label: 'Not now', value: 'no' }] })).button === 'yes' : worth > 0;
+      if (want) g.log(`${g.pn(p)} casts a copy of ${g.cn(copy)} (paradigm)`, { kind: 'minor', rule: '702.192a' });
+      if (!want || !(await g.cast(p, copy, { mode: { alt: 'free' } }))) { if (copy.zone === 'copy') { copy.zone = 'gone'; g.objects.delete(copy.iid); } }
+      break;
+    }
     case 'castImprint': {
       // Isochron Scepter: copy the imprinted card and cast the copy without paying its mana cost
       if (g.rules < 7) break;
@@ -1594,7 +1927,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       // Grand Architect: target artifact creature becomes blue until end of turn
       const pool = p.battlefield.filter(o => g.isA(o, e.what) && !g.colorsOf(o).includes(e.color));
       const o = tgt?.obj && pool.includes(tgt.obj) ? tgt.obj : [...pool].sort((a, b) => g.abilitiesOf(b).length - g.abilitiesOf(a).length)[0];
-      if (o) { o.tempColor = { turn: g.turn, color: e.color }; g.log(`${g.cn(o)} becomes ${{ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[e.color]} until end of turn (${S})`, { kind: 'minor' }); }
+      if (o) { o.tempColor = { turn: g.turn, color: e.color, ...(g.rules >= 47 ? { ts: ++g.tsN } : {}) }; g.log(`${g.cn(o)} becomes ${{ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' }[e.color]} until end of turn (${S})`, { kind: 'minor' }); }
       break;
     }
     case 'evade': {
@@ -1612,7 +1945,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       for (const o of objs) {
         if (e.kw?.length) o.tempKw = new Set([...(o.tempKw || []), ...e.kw]);
         if (e.p || e.t) { o.tempP += e.p || 0; o.tempT += e.t || 0; }
-        if (e.untap) o.tapped = false;
+        if (e.untap) g.untapObj(o);
         if (e.attack) o.mustAttack27 = g.turn;
         if (e.kwc) (o.permKw ||= new Set()).add(e.kwc);
         if (e.end) (g.endLater27 ||= []).push({ o, ts: o.ts, act: e.end, mine: e.mine ? p.idx : null });
@@ -1631,6 +1964,66 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       const t = asked || g.bestType(p) || g.bestType(p, [...p.hand, ...p.library].filter(o => o.fx.type.creature)) || types[0] || 'human';
       src.chosenType = t;
       g.log(`${S}: ${g.pn(p)} chooses ${esc(t)}`, { kind: 'minor' });
+      break;
+    }
+    // (rules 28) stun, shield and finality counters (122.1c, 122.1d, 122.1h) on a target, a creature of yours, each of
+    // your creatures, or "it": what the effect before touched (the creature it returned, the target it tapped), else
+    // this permanent. Kept with the other named kinds in o.named, where the engine's replacements read them.
+    case 'kindCounter28': {
+      const n = Math.max(0, X(e.n ?? 1));
+      let objs = [];
+      if (e.on === 'target') objs = tgt?.obj ? [tgt.obj] : [];
+      else if (e.on === 'own') { const [c] = await g.pickCards(p, p.battlefield.filter(o => o.fx.type.creature), 1, `${S}: choose a creature you control to get a ${e.kind} counter`); objs = c ? [c] : []; }
+      else if (e.on === 'each' || e.on === 'each other') objs = p.battlefield.filter(o => o.fx.type.creature && (e.on === 'each' || o !== src));
+      else objs = ctx.them27?.length ? ctx.them27 : src.zone === 'battlefield' ? [src] : [];
+      for (const o of objs) {
+        if (o.zone !== 'battlefield' || !n) continue;
+        // (rules 30) doublers on every kind
+        const k = g.rules >= 30 ? g.moreCounters(o, n, e.kind) : n;
+        // ("return it to the battlefield tapped with two stun counters on it": it entered tapped)
+        if (e.tap) o.tapped = true;
+        (o.named ||= {})[e.kind] = (o.named[e.kind] || 0) + k;
+        touch27(g, o);
+        g.log(`${g.cn(o)} gets ${k === 1 ? 'a' : k} ${e.kind} counter${k === 1 ? '' : 's'} (${S})`, { kind: 'minor', rule: { stun: '122.1d', shield: '122.1c', finality: '122.1h' }[e.kind] });
+      }
+      break;
+    }
+    // (rules 32, 701.53a) Incubate N: an Incubator artifact token with N +1/+1 counters
+    case 'incubate32': {
+      const n = Math.max(0, X(e.n));
+      const t = g.createArtifactToken(p, 'incubator', src);
+      if (n) t.counters += g.moreCounters(t, n);
+      touch27(g, t);
+      g.log(`${g.pn(p)} incubates ${n}: an Incubator token with ${t.counters} +1/+1 counter${t.counters === 1 ? '' : 's'}`, { kind: 'minor', rule: '701.53a' });
+      break;
+    }
+    // (rules 32) The Incubator transforms: a 0/0 Phyrexian artifact creature that keeps its counters (not a new object)
+    case 'incubatorFlip32': {
+      if (src.zone !== 'battlefield' || src.card.name !== 'Incubator') break;
+      const card = { ...src.card, name: 'Phyrexian Token', frontName: 'Phyrexian Token', typeLine: 'Token Artifact Creature — Phyrexian', text: '', fullText: '', power: '0', toughness: '0' };
+      card.fx = tokenFx(card);
+      src.card = card; src.fx = card.fx;
+      g.log(`The Incubator transforms into a ${g.power(src)}/${g.toughness(src)} Phyrexian artifact creature`, { kind: 'minor', rule: '701.53b' });
+      break;
+    }
+    // (rules 31) prevention shields: Surge of Salvation's colors, Take the Bait's combat damage, Eiganjo Castle's next N
+    case 'preventColors31': {
+      const names = e.colors.map(c => ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' })[c]).join(' and/or ');
+      p.preventColors31 = { turn: g.turn, colors: e.colors, label: `${S}: damage from ${names} sources` };
+      g.log(`${S}: damage that ${names} sources would deal to ${g.pn(p)}'s creatures is prevented this turn`, { kind: 'minor', rule: '615.1' });
+      break;
+    }
+    case 'preventCombat31':
+      p.preventCombat31 = { turn: g.turn, pw: !!e.pw };
+      g.log(`${S}: combat damage to ${g.pn(p)}${e.pw ? ' and their planeswalkers' : ''} is prevented this turn`, { kind: 'minor', rule: '615.1' });
+      break;
+    case 'preventNext31': {
+      const o = tgt?.obj;
+      if (o?.zone === 'battlefield') {
+        const n = X(e.n);
+        o.preventNext31 = { turn: g.turn, n: (o.preventNext31?.turn === g.turn ? o.preventNext31.n : 0) + n };
+        g.log(`${S}: the next ${o.preventNext31.n} damage to ${g.cn(o)} this turn is prevented`, { kind: 'minor', rule: '615.7' });
+      }
       break;
     }
     case 'kwCounter': {
@@ -1719,7 +2112,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     }
     case 'poison': {
       const who = e.who === 'that player' ? [g.thatPlayer(p, ctx)].filter(Boolean) : e.who.startsWith('target') ? (tgt?.player != null ? [g.players[tgt.player]] : []) : e.who === 'each player' ? g.alive() : g.opponents(p);
-      for (const q of who) q.poison += X(e.n);
+      for (const q of who) q.poison += g.rules >= 30 ? morePlayerCounters(g, q, X(e.n), 'poison') : X(e.n);
       if (who.length) g.log(`${S}: ${who.map(q => `${g.pn(q)} (${q.poison}/10)`).join(', ')} get${who.length === 1 ? 's' : ''} ${X(e.n)} poison`, { kind: 'damage', rule: '122.1f' });
       break;
     }
@@ -1906,15 +2299,16 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       else if (src.zone === 'battlefield') g.sacrifice(p, src);
       break;
     }
-    case 'untapAttached': if (src.attachedTo?.zone === 'battlefield') { src.attachedTo.tapped = false; g.log(`${S} untaps ${g.cn(src.attachedTo)}`, { kind: 'minor' }); } break;
+    case 'untapAttached': if (src.attachedTo?.zone === 'battlefield') { g.untapObj(src.attachedTo); if (!src.attachedTo.tapped) g.log(`${S} untaps ${g.cn(src.attachedTo)}`, { kind: 'minor' }); } break;
     case 'insurrection': {
       const objs = g.opponents(p).flatMap(q => q.battlefield.filter(o => o.fx.type.creature).map(o => ({ o, q })));
       for (const { o, q } of objs) {
         q.battlefield.splice(q.battlefield.indexOf(o), 1); o.controller = p.idx; p.battlefield.push(o);
+        if (g.rules >= 47) g.ctlAdd47(o, p.idx, 'eot');
         Object.assign(o, { tapped: false, sick: false, tempKw: new Set([...(o.tempKw || []), 'haste']) });
         g.tempSteals.push({ o, back: q.idx });
       }
-      for (const o of p.battlefield) if (o.fx.type.creature) o.tapped = false;
+      for (const o of p.battlefield) if (o.fx.type.creature) g.untapObj(o);
       g.log(`${S}: ${g.pn(p)} untaps every creature and takes ${objs.length} until end of turn`, { kind: 'removal' });
       break;
     }
@@ -2002,7 +2396,15 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       break;
     }
     case 'playerCounter': {
-      const n = X(e.n) + (p.battlefield.some(s => s.fx.playerCounterPlus) ? 1 : 0);
+      // (rules 29) "each player / each opponent / target player gets N rad counters" (Nuclear Fallout)
+      if (e.who29) {
+        const who = e.who29 === 'each player' ? g.alive() : e.who29 === 'each opponent' ? g.opponents(p) : tgt?.player != null ? [g.players[tgt.player]].filter(q => !q.lost) : [];
+        const n0 = X(e.n);
+        for (const q of who) { const n = morePlayerCounters(g, q, n0, e.kind); q[e.kind] = (q[e.kind] || 0) + n; g.log(`${g.pn(q)} gets ${n} ${e.kind} counter${n === 1 ? '' : 's'} (${q[e.kind]}, ${S})`, { kind: 'minor', rule: e.kind === 'rad' ? '122.1i' : undefined }); }
+        break;
+      }
+      // (rules 30: Winding Constrictor's "you get that many plus one" and Vorinclex go through morePlayerCounters)
+      const n = g.rules >= 30 ? morePlayerCounters(g, p, X(e.n), e.kind) : X(e.n) + (p.battlefield.some(s => s.fx.playerCounterPlus) ? 1 : 0);
       p[e.kind] = (p[e.kind] || 0) + n;
       g.log(`${g.pn(p)} gets ${n} ${e.kind} counter${n === 1 ? '' : 's'} (${p[e.kind]})`, { kind: 'minor' });
       break;
@@ -2023,7 +2425,41 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       }
       break;
     }
+    // ---- rules 45: known approximations replaced (AUDIT-ROADMAP 214)
+    // Necropotence: the top card exiled face down, into the hand at the beginning of the next end step (engine.js endSteps)
+    case 'necro45': {
+      const top = p.library[p.library.length - 1];
+      if (g.rules < 45 || !top) break;
+      g.move(top, 'exile'); top.hiddenExile = true;
+      (p.necro45 ||= []).push({ o: top, turn: g.turn, phase: g.phase });
+      g.log(`${g.pn(p)} exiles the top card of their library face down (${S})`, { kind: 'minor' });
+      break;
+    }
+    // Sylvan Library: you may draw two more; then for each of two cards in your hand drawn this turn, pay 4 life or put it
+    // back on top (a person picks; the AI draws, then keeps a card only when it can spare the life and the card is good)
+    case 'sylvan45': {
+      if (g.rules < 45) break;
+      const yes = p.agent.human && p.agent.ui ? (await p.agent.ui.ask(`<b>${S}</b>: draw two additional cards?`, { buttons: [{ label: 'Draw two', value: true, primary: true }, { label: 'No', value: false }] })).button === true : p.library.length > 2;
+      if (!yes) break;
+      g.draw(p, 2);
+      const drawn = p.hand.filter(o => o.drawnTurn45 === g.turn);
+      const picked = drawn.length <= 2 ? drawn : p.agent.human && p.agent.chooseCardsAsync ? ((await p.agent.chooseCardsAsync(g, p, drawn, 2, `<b>${S}</b>: choose two cards drawn this turn (for each, pay 4 life or put it back)`)) || []).filter((/** @type {any} */ o) => drawn.includes(o)) : [...drawn].sort((a, b) => p.agent.value(g, a) - p.agent.value(g, b)).slice(0, 2);
+      // (two must be chosen: a person who picks fewer gets the last ones drawn added)
+      const two = [...picked, ...[...drawn].reverse().filter(o => !picked.includes(o))].slice(0, 2);
+      const L = (g.startLife || 40) / 40;
+      for (const o of two.slice(0, 2)) {
+        if (o.zone !== 'hand') continue;
+        const keep = p.life > 4 && (p.agent.human && p.agent.ui ? (await p.agent.ui.ask(`<b>${S}</b>: ${esc(o.card.name)}: pay 4 life to keep it, or put it on top of your library?`, { buttons: [{ label: 'Pay 4 life', value: true }, { label: 'Put it back', value: false, primary: true }], iid: o.iid })).button === true : p.life - 4 >= 24 * L && p.agent.value(g, o) >= 3);
+        if (keep) { p.life -= 4; g.emit('life', { p: p.idx, d: -4 }); g.log(`${g.pn(p)} pays 4 life to keep a card (${S})`, { kind: 'minor' }); }
+        else { g.move(o, 'library'); g.log(`${g.pn(p)} puts a card back on top of their library (${S})`, { kind: 'minor' }); }
+      }
+      break;
+    }
+    // (rules 43, 723.3a) it becomes prepared
+    case 'prepare43': if (g.rules >= 43) g.prepare43(src); break;
     case 'transform': {
+      // (rules 43: a card cast converted or disturbed has its front as baseCard, which it transforms back to)
+      if (g.rules >= 43 && src.zone === 'battlefield' && src.altFaceOn && src.baseCard?.backCard === src.card) { g.mainFace(src); g.log(`${g.cn(src)} transforms`, { kind: 'minor', rule: '701.28a' }); break; }
       const b = src.card.backCard;
       if (src.zone !== 'battlefield' || !b) { g.log(`${S} would transform (it has no other face here)`, { kind: 'minor' }); break; }
       src.frontCard ||= src.card;
@@ -2074,6 +2510,8 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       src.card = model.card;
       src.fx = keep.length ? { ...model.card.fx, abilities: [...model.card.fx.abilities, ...keep] } : model.card.fx;
       src.copyUntil = e.eot ? g.turn : null;
+      // (rules 47, 613.1a) kept with its timestamp, so the end of an earlier copy effect doesn't undo a later one
+      if (g.rules >= 47) (src.copy47 ||= []).push({ ts: ++g.tsN, card: src.card, fx: src.fx, eot: e.eot ? g.turn : null });
       if (e.haste) src.tempKw = new Set([...(src.tempKw || []), 'haste']);
       g.log(`${S} becomes a copy of ${esc(model.card.name)}${e.eot ? ' until end of turn' : ''}`, { kind: 'minor', rule: '707.2' });
       break;
@@ -2237,7 +2675,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       const q = g.thatPlayer(p, ctx);
       if (!q) break;
       const objs = q.battlefield.filter(o => g.isA(o, e.what));
-      for (const o of objs) { q.battlefield.splice(q.battlefield.indexOf(o), 1); o.controller = p.idx; p.battlefield.push(o); }
+      for (const o of objs) { q.battlefield.splice(q.battlefield.indexOf(o), 1); o.controller = p.idx; p.battlefield.push(o); if (g.rules >= 47) g.ctlAdd47(o, p.idx, 'perm'); }
       if (objs.length) g.log(`${g.pn(p)} gains control of ${objs.length} ${e.what}${objs.length === 1 ? '' : 's'} from ${g.pn(q)}`, { kind: 'removal' });
       break;
     }
@@ -2288,8 +2726,10 @@ export function noteCrime(g, p, targets) {
 }
 // Fiery Emancipation, Torbran-style: damage from your sources to opponents and their permanents is doubled
 /** @param {import('./engine.js').Game} g */
-export function moreDamage(g, src, victimIdx, n) {
-  if (!src || src.controller == null) return n;
+// The damage doublers, adders and halvers that apply (as amounts for replaceInOrder, or as definitions from rules 31)
+/** @param {import('./engine.js').Game} g @param {any} src @param {number} victimIdx @param {number} n @returns {any[]} */
+export function moreDamageOps(g, src, victimIdx, n) {
+  if (!src || src.controller == null) return [];
   const ops = [];
   // Torbran: +2 from (red) sources to opponents
   if (n > 0 && victimIdx !== src.controller) for (const s of g.players[src.controller].battlefield) if (s.fx.damagePlus && (!s.fx.damagePlus.color || g.colorsOf(src).includes(s.fx.damagePlus.color))) ops.push({ plus: s.fx.damagePlus.n });
@@ -2298,8 +2738,12 @@ export function moreDamage(g, src, victimIdx, n) {
   for (const q of g.alive()) for (const s of q.battlefield) if (s.fx.damageDoubleAll) ops.push({ mul: 2 });
   // Gisela: damage to her controller and their permanents is halved (rounded down)
   if (n > 0 && g.players[victimIdx]?.battlefield.some(s => s.fx.halveDamage)) ops.push({ half: true });
+  return ops;
+}
+export function moreDamage(g, src, victimIdx, n) {
+  if (!src || src.controller == null) return n;
   // (the player or the permanent's controller being dealt the damage orders them: the least damage)
-  return g.replaceInOrder(n, ops, 'min');
+  return g.replaceInOrder(n, moreDamageOps(g, src, victimIdx, n), 'min');
 }
 /** @param {import('./engine.js').Game} g */
 export function damagePlayer(g, q, n, src, combat) {
@@ -2322,9 +2766,9 @@ export function damagePlayer(g, q, n, src, combat) {
   // (rules 7) Curiosity on Niv-Mizzet: noncombat damage to an opponent by the enchanted creature
   if (!combat && g.rules >= 7 && sc != null && sc !== q.idx && src?.zone === 'battlefield') g.fire('attachedDamage', { o: src, p: sc, n, target: q.idx, noncombat: true });
   // Infect deals damage to players as poison counters (702.90b); toxic adds poison on top (702.164)
-  if (g.has(src, 'infect')) { q.poison += n; g.log(`${g.pn(q)} gets ${n} poison counter${n === 1 ? '' : 's'} (${q.poison}/10)`, { kind: 'damage', rule: '702.90b' }); }
+  if (g.has(src, 'infect')) { q.poison += g.rules >= 30 ? morePlayerCounters(g, q, n, 'poison', src.controller) : n; g.log(`${g.pn(q)} gets ${n} poison counter${n === 1 ? '' : 's'} (${q.poison}/10)`, { kind: 'damage', rule: '702.90b' }); }
   else { q.life -= n; g.emit('life', { p: q.idx, d: -n }); }
-  if (combat && src.fx.kwN?.toxic) { q.poison += src.fx.kwN.toxic; g.log(`${g.pn(q)} gets ${src.fx.kwN.toxic} poison (toxic, ${q.poison}/10)`, { kind: 'damage', rule: '702.164b' }); }
+  if (combat && src.fx.kwN?.toxic) { q.poison += g.rules >= 30 ? morePlayerCounters(g, q, src.fx.kwN.toxic, 'poison', src.controller) : src.fx.kwN.toxic; g.log(`${g.pn(q)} gets ${src.fx.kwN.toxic} poison (toxic, ${q.poison}/10)`, { kind: 'damage', rule: '702.164b' }); }
   q.damagedTurn = g.turn;
   // (Phase 2D-8: damage dealt to the player this turn, for Spinerock Knoll's "an opponent was dealt 7 or more damage")
   if (n > 0) { if (q.damageTurn25?.turn !== g.turn) q.damageTurn25 = { turn: g.turn, n: 0 }; q.damageTurn25.n += n; }
@@ -2339,8 +2783,33 @@ export function damagePlayer(g, q, n, src, combat) {
   // Combat damage to the monarch makes the attacker's controller the monarch (724.2)
   if (combat && g.monarch === q.idx && sp !== q) g.setMonarch(sp, `dealt combat damage to ${q.name}`);
 }
+// (rules 29, 729.1) The inherent rad counter trigger: mill one card per rad counter; for each nonland card milled
+// (wherever it went, 701.17c) lose 1 life and remove a rad counter. Resolved as the precombat main phase begins, like
+// the monarch's draw (it has no source to put on the stack: see UNSUPPORTED_MECHANICS.md).
+/** @param {import('./engine.js').Game} g @param {any} p */
+export function radiation(g, p) {
+  const n = Math.min(p.rad || 0, p.library.length);
+  const milled = [];
+  for (let j = 0; j < n; j++) { const c = p.library[p.library.length - 1]; g.move(c, 'graveyard'); milled.push(c); }
+  const hits = milled.filter(c => !c.fx.type.land).length;
+  g.log(`☢ ${g.pn(p)} mills ${milled.length} card${milled.length === 1 ? '' : 's'} for their rad counters${hits ? `, loses ${hits} life and removes ${hits} rad counter${hits === 1 ? '' : 's'}` : ', all lands: no life lost'}`, { kind: 'minor', rule: '729.1' });
+  if (hits) {
+    p.life -= hits; p.lostTurn = (p.lostTurn || 0); g.emit('life', { p: p.idx, d: -hits });
+    p.rad -= hits;
+  }
+  return hits;
+}
 /** @param {import('./engine.js').Game} g */
-export function damageObj(g, o, n, src) {
+export function damageObj(g, o, n, src, combat = false) {
+  // (rules 31) through the replacement loop (replacements.js damageObjDefs): doublers, prevention and shield counters in
+  // the order best for the permanent's controller (616.1); prevented or replaced damage is never dealt
+  if (g.rules >= 31) {
+    if (o.zone !== 'battlefield' || n <= 0) return false;
+    const ops = moreDamageOps(g, src, o.controller, n);
+    const ev0 = { type: 'damageObj', o, n, src, combat: !!combat, ops };
+    n = R.replace(g, ev0, R.damageObjDefs(g, ev0), R.damageObjScore, g.players[o.controller]).n;
+    if (n <= 0 || o.zone !== 'battlefield') return false;
+  } else {
   n = g.moreDamage(src, o.controller, n);
   // Prevent all damage to your attacking creatures; Teferi's Protection covers your permanents
   if (!g.noPrevent()) {
@@ -2349,12 +2818,15 @@ export function damageObj(g, o, n, src) {
   }
   if (n <= 0 || o.zone !== 'battlefield') return;
   // Protection from a color prevents damage from sources of that color (702.16e)
-  if (src && (g.rules >= 16 ? g.protectedFrom(o, src) : o.fx.prot?.some(c => g.colorsOf(src).includes(c)))) { g.log(`${g.cn(o)}'s protection prevents the damage`, { kind: 'minor', rule: '702.16e' }); return; }
+  if (src && (g.rules >= 16 ? g.protectedFrom(o, src) : o.fx.prot?.some(c => g.colorsOf(src).includes(c)))) { g.log(`${g.cn(o)}'s protection prevents the damage`, { kind: 'minor', rule: '702.16e' }); return false; }
+  // (rules 28, 122.1c) a shield counter is removed instead of the damage being dealt (a replacement, not prevention)
+  if (g.shieldSaves(o, `being dealt ${n} damage`)) return false;
+  }
   if (o.fx.type.planeswalker && !o.fx.type.creature) o.loyalty -= n;
   else if (o.fx.type.battle && !o.fx.type.creature) o.defense = Math.max(0, (o.defense || 0) - n);
   // Wither and infect deal damage to creatures as -1/-1 counters
   else if (src && (g.has(src, 'wither') || g.has(src, 'infect'))) {
-    o.counters -= n; o.hadMinus = true;
+    o.counters -= g.rules >= 30 ? g.moreCounters(o, n, '-1/-1', 'effect', src.controller) : n; o.hadMinus = true;
     // (rules 16) damage dealt as -1/-1 counters is still damage: deathtouch destroys the creature (702.2b, 704.5h)
     if (g.rules >= 16 && g.has(src, 'deathtouch') && !o.deathtouched) o.deathtouched = 'counters';
   }
@@ -2362,4 +2834,5 @@ export function damageObj(g, o, n, src) {
   g.emit('hit', { iid: o.iid, n });
   g.fire('damaged', { o, n });
   if (src && g.has(src, 'lifelink')) { const sp = g.players[src.controller]; const gained = g.lifeGain(sp, n); sp.life += gained; g.emit('life', { p: sp.idx, d: gained }); }
+  return true;
 }

@@ -472,6 +472,7 @@ export function dynValue(g, p, d, ctx = {}) {
   if (d.dyn === 'oppMax') return Math.max(0, ...g.opponents(p).map(q => g.countControlled(q, d.what)));
   if (d.dyn === 'devotionMax') return Math.max(...'WUBRG'.split('').map(c => g.dynValue(p, { dyn: 'devotion', color: c })));
   if (d.dyn === 'totalPower') return p.battlefield.filter(o => o.fx.type.creature).reduce((s, o) => s + Math.max(0, g.power(o)), 0);
+  if (d.dyn === 'twiceX') return 2 * (ctx.x || ctx.trig?.x || 0);
   if (d.dyn === 'halfX') return Math.floor((ctx.x || ctx.trig?.x || 0) / 2);
   if (d.dyn === 'defCount') { const q = g.players[ctx.src?.attacking ?? -1]; return q ? q.battlefield.filter(o => g.isA(o, d.what)).length : 0; }
   if (d.dyn === 'halfXup') return Math.ceil((ctx.x || ctx.trig?.x || 0) / 2);
@@ -562,6 +563,14 @@ export function spellFits(g, only, o) {
   g.payingFor = { o, ability: false };
   try { return spendFits(g, only); } finally { g.payingFor = prev; }
 }
+// (rules 34) Harmonize: payable as it is, or with one untapped creature's power off the generic part (that creature
+// isn't also tapped for mana)
+/** @param {import('./engine.js').Game} g */
+export function harmonizeOk34(g, p, o) {
+  const c = parseCost(o.fx.harmonize);
+  if (g.planPayment(p, c, 0)) return true;
+  return p.battlefield.some(x => x.fx.type.creature && !x.tapped && g.power(x) > 0 && !!g.planPayment(p, { ...c, generic: Math.max(0, c.generic - g.power(x)) }, 0, x));
+}
 /** @param {import('./engine.js').Game} g */
 export function castModeRaw(g, p, o) {
   // Morph, megamorph, disguise (702.37, 702.168): cast face down as a 2/2 for {3} at sorcery speed
@@ -595,6 +604,17 @@ export function castModeRaw(g, p, o) {
     // The card's own escape cost (702.138), and jump-start (mana cost plus a discard, 702.133)
     if (o.fx.escape && p.graveyard.length > o.fx.escape.n && g.planPayment(p, parseCost(o.fx.escape.cost), 0)) return { alt: 'escapeOwn' };
     if (o.fx.jumpstart && p.hand.length && g.planPayment(p, parseCost(o.card.manaCost), 0)) return { alt: 'jumpstart' };
+    // (rules 34) retrace (702.81: its own cost and a land card discarded), mayhem (702.187: if discarded this turn),
+    // harmonize (702.180: up to one creature tapped lowers it by its power), disturb (702.146: cast transformed)
+    if (g.rules >= 34 && o.owner === p.idx) {
+      if (o.fx.retrace && o.card.manaCost && p.hand.some(x => x.fx.type.land) && g.planPayment(p, g.costOf(p, o).c, 0)) return { alt: 'retrace34' };
+      if (o.fx.mayhem && o.discarded34 === g.turn && g.planPayment(p, parseCost(o.fx.mayhem), 0)) return { alt: 'mayhem34' };
+      if (o.fx.harmonize && harmonizeOk34(g, p, o)) return { alt: 'harmonize34' };
+      if (o.fx.disturb && o.card.backCard && g.planPayment(p, parseCost(o.fx.disturb), 0)) return { alt: 'disturb34' };
+    }
+    // (rules 43, 702.196a) beam me up: an instant or sorcery cast from the graveyard for its cost and a creature you control
+    // returned to hand (Game.cast), then exiled
+    if (g.rules >= 43 && o.owner === p.idx && o.fx.beam43 && (o.fx.type.instant || o.fx.type.sorcery) && p.battlefield.some(x => x.fx.type.creature) && g.planPayment(p, parseCost(o.fx.beam43), 0)) return { alt: 'beam43' };
     // Gravecrawler, Squee: castable from the graveyard (sometimes only while a condition holds)
     if (o.fx.gyCastSelf && o.owner === p.idx && (!o.fx.gyCastSelf.cond || g.evalCond(p, o, o.fx.gyCastSelf.cond, {})) && g.planPayment(p, g.costOf(p, o).c, 0)) return { alt: null };
     // Yawgmoth's Will, Chainer: cast (some) spells from your graveyard this turn
@@ -642,11 +662,37 @@ export function castModeRaw(g, p, o) {
   // (chosen over paying: an alternative cost, 118.9; X is 0)
   if (g.rules >= 25 && o.card.manaCost && !(parseCost(o.card.manaCost).x) && p.battlefield.some(s => s.fx.free25 && (!s.fx.free25.hand || o.zone === 'hand') && spellFits(g, s.fx.free25, o))) return { alt: 'free' };
   if (o.card.manaCost && g.planPayment(p, c, extra, null, null, g.helpUnits(p, o))) return { alt: null };
+  // (rules 46, 702.132a) assist: a teammate's mana can pay part of the generic cost (Game.cast asks them)
+  if (g.rules >= 46 && o.fx.assist46 && o.card.manaCost && c.generic > 0) {
+    const help = Math.max(0, ...g.alive().filter(q => q !== p && !g.opponents(p).includes(q)).map(q => g.availableMana(q)));
+    if (help > 0 && g.planPayment(p, { ...c, generic: Math.max(0, c.generic - help) }, extra, null, null, g.helpUnits(p, o))) return { alt: null };
+  }
+  // (rules 33) "costs less if it's bargained": castable when a bargain sacrifice (not also needed as mana) makes it affordable
+  if (g.rules >= 33 && o.card.manaCost && o.fx.kw?.has?.('bargain') && o.fx.selfReduce?.cond?.c === 'kicked' && !o.kicked) {
+    const fodder = p.battlefield.filter(x => x !== o && (x.fx.type.artifact || x.fx.type.enchantment || x.token));
+    o.kicked = true;
+    try { const b = g.costOf(p, o); if (fodder.some(f => g.planPayment(p, b.c, b.extra, f, null, g.helpUnits(p, o)))) return { alt: null }; } finally { o.kicked = false; }
+  }
   if (faceDownOk) return { alt: 'morph' };
   // Suspend (702.62): exiled with time counters for its suspend cost, cast free later (only on its owner's own turn, at sorcery timing)
   if (o.fx.suspend && o.zone === 'hand' && g.active === p.idx && (g.phase === 'main1' || g.phase === 'main2') && !g.stack.length && g.planPayment(p, parseCost(o.fx.suspend.cost), 0)) return { alt: 'suspend' };
   // Cheaper ways in when the full cost is out of reach: dash and blitz (haste, back at end of turn), spectacle
   if (o.fx.dash && g.planPayment(p, parseCost(o.fx.dash), 0)) return { alt: 'dash' };
+  // (rules 46) prowl (a source with one of its creature types dealt combat damage to a player this turn), freerunning
+  // (an Assassin or a commander did), web-slinging (a tapped creature you control returns to hand: Game.cast)
+  if (g.rules >= 46 && o.zone === 'hand') {
+    const r = p.prowl46?.turn === g.turn ? p.prowl46 : null;
+    if (o.fx.prowl46 && r && (r.types.includes('*') || o.fx.kw?.has('changeling') ? r.types.length > 0 : o.fx.subtypes.some((/** @type {string} */ t) => r.types.includes(t))) && g.planPayment(p, parseCost(o.fx.prowl46), 0)) return { alt: 'prowl46' };
+    if (o.fx.freerun46 && r?.free && g.planPayment(p, parseCost(o.fx.freerun46), 0)) return { alt: 'freerun46' };
+    if (o.fx.web46 && p.battlefield.some(x => x.fx.type.creature && x.tapped) && g.planPayment(p, parseCost(o.fx.web46), 0)) return { alt: 'web46' };
+  }
+  // (rules 43, 702.162a) more than meets the eye: cast converted for its cost
+  if (g.rules >= 43 && o.zone === 'hand' && o.fx.mtmte43 && o.card.backCard && g.planPayment(p, parseCost(o.fx.mtmte43), 0)) return { alt: 'mtmte43' };
+  // (rules 33, 702.119a) Emerge: sacrifice a creature; the emerge cost is reduced by its mana value
+  if (g.rules >= 33 && o.fx.emerge && o.zone === 'hand') {
+    const most = Math.max(-1, ...p.battlefield.filter(x => x.fx.type.creature).map(x => x.card.cmc || 0));
+    if (most >= 0) { const ec = parseCost(o.fx.emerge); if (g.planPayment(p, { ...ec, generic: Math.max(0, ec.generic - most) }, 0)) return { alt: 'emerge33' }; }
+  }
   if (o.fx.blitz && g.planPayment(p, parseCost(o.fx.blitz), 0)) return { alt: 'blitz' };
   if (o.fx.spectacle && g.opponents(p).some(q => q.lostLifeTurn === g.turn) && g.planPayment(p, parseCost(o.fx.spectacle), 0)) return { alt: 'spectacle' };
   if (o.fx.altFree === 'commander' && p.battlefield.some(x => x.isCommander)) return { alt: 'free' };
@@ -701,6 +747,8 @@ export function costOf(g, p, o) {
   }
   // Affinity for artifacts (702.41)
   if (o.fx.affinity) c.generic = Math.max(0, c.generic - p.battlefield.filter(x => x.fx.type.artifact).length);
+  // (rules 33, 702.125a) Undaunted: {1} less for each opponent
+  if (g.rules >= 33 && o.fx.undaunted) c.generic = Math.max(0, c.generic - g.opponents(p).length);
   // "~ costs {1} less to cast for each creature on the battlefield", "… if you control …"
   const sr = o.fx.selfReduce;
   if (sr) {
@@ -740,7 +788,7 @@ export function topPlayable(g, p, o) {
 // The cost of an alternative way to cast (or extra costs added on top)
 /** @param {import('./engine.js').Game} g */
 export function altCost(g, o, alt) {
-  const k = { morph: '{3}', bestow: o.fx.bestow, mutate: o.fx.mutate, madness: o.fx.madness, cleave: o.fx.cleave, aftermath: o.card.manaCost, fuse: o.card.altFace ? `${o.card.manaCost}${o.card.altFace.manaCost}` : null, foretold: o.fx.foretell, foretell: '{2}', plot: o.fx.plot, impending: o.fx.impending?.cost, flashback: o.tempFlashback === g.turn && !o.fx.flashback ? o.card.manaCost : o.fx.flashback, evoke: o.fx.evoke, miracle: o.fx.miracle, suspend: o.fx.suspend?.cost, overload: o.fx.overload, altMana: o.fx.altMana, escape: o.card.manaCost, escapeOwn: o.fx.escape?.cost, jumpstart: o.card.manaCost, dash: o.fx.dash, blitz: o.fx.blitz, spectacle: o.fx.spectacle }[alt];
+  const k = { retrace34: o.card.manaCost, mayhem34: o.fx.mayhem, harmonize34: o.fx.harmonize, disturb34: (o.baseCard?.fx || o.fx).disturb, mtmte43: (o.baseCard?.fx || o.fx).mtmte43, beam43: o.fx.beam43, prowl46: o.fx.prowl46, freerun46: o.fx.freerun46, web46: o.fx.web46, emerge33: o.fx.emerge, morph: '{3}', bestow: o.fx.bestow, mutate: o.fx.mutate, madness: o.fx.madness, cleave: o.fx.cleave, aftermath: o.card.manaCost, fuse: o.card.altFace ? `${o.card.manaCost}${o.card.altFace.manaCost}` : null, foretold: o.fx.foretell, foretell: '{2}', plot: o.fx.plot, impending: o.fx.impending?.cost, flashback: o.tempFlashback === g.turn && !o.fx.flashback ? o.card.manaCost : o.fx.flashback, evoke: o.fx.evoke, miracle: o.fx.miracle, suspend: o.fx.suspend?.cost, overload: o.fx.overload, altMana: o.fx.altMana, escape: o.card.manaCost, escapeOwn: o.fx.escape?.cost, jumpstart: o.card.manaCost, dash: o.fx.dash, blitz: o.fx.blitz, spectacle: o.fx.spectacle }[alt];
   return k != null ? parseCost(k) : { generic: 0, pips: [], x: 0 };
 }
 /** @param {import('./engine.js').Game} g */
@@ -786,7 +834,22 @@ export function noPrevent(g) { return g.alive().some(q => q.battlefield.some(s =
 // (Phase 2D-3) Converge (702.? "the number of colors of mana spent"): the most different colors the units a payment
 // used can count as. A unit that could be several colors counts as one not yet counted (the payer chooses, 106.4);
 // units with fewer choices are placed first.
+// (rules 37) the amount of mana a payment spent (increment, 702.191a): the units it used, not cards exiled for delve
 /** @param {any} plan */
+export function spentOf37(plan) {
+  if (!plan?.units || !plan.used) return 0;
+  return [...plan.used].filter((/** @type {number} */ i) => plan.units[i] && !plan.units[i].delve).length;
+}
+/** @param {any} plan */
+// (rules 44) the mana spent, counted by color (W U B R G and C); a unit that could be paid as several colors counts for
+// each of them (the player chooses which color it was)
+export function colorsSpent44(plan) {
+  /** @type {Record<string, number>} */
+  const out = {};
+  if (!plan?.units || !plan.used) return out;
+  for (const i of plan.used) { const u = plan.units[i]; for (const c of new Set(u?.colors || [])) out[c] = (out[c] || 0) + 1; }
+  return out;
+}
 export function convergeOf(plan) {
   if (!plan?.units || !plan.used) return 0;
   const us = [...plan.used].map((/** @type {number} */ i) => plan.units[i]).filter(Boolean).map((/** @type {any} */ u) => (u.colors || []).filter((/** @type {string} */ c) => c !== 'C'));
