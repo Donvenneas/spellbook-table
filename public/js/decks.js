@@ -65,6 +65,8 @@ function parseMoxfield(j) {
 }
 
 const SIDE_SECTIONS = /^(sideboard|side)\b/i;
+// (rules 48, 718.2) an Attraction deck, outside the main deck
+const ATTR_SECTIONS = /^(attractions?|attraction deck)\b/i;
 const SKIP_SECTIONS = /^(maybeboard|maybe|considering|tokens?)\b/i;
 const COMPANION_SECTIONS = /^companions?\b/i;
 const CMD_SECTIONS = /^(commanders?|command zone)\b/i;
@@ -132,6 +134,7 @@ export function parseText(text, { commander: wantCommander = true } = {}) {
     if (!/^\d/.test(line)) {
       if (CMD_SECTIONS.test(header)) section = 'commander';
       else if (COMPANION_SECTIONS.test(header)) section = 'companion';
+      else if (ATTR_SECTIONS.test(header)) section = 'attraction';
       else if (SIDE_SECTIONS.test(header)) section = 'side';
       else if (SKIP_SECTIONS.test(header)) section = 'skip';
       else if (MAIN_SECTIONS.test(header)) section = 'main';
@@ -152,9 +155,9 @@ export function parseText(text, { commander: wantCommander = true } = {}) {
     else ident = { name };
     const side = sbLine || section === 'side';
     if (side) commander = false;
-    const entry = { qty: +m[1], commander, side, name, ident, ...(section === 'companion' ? { companion: true, commander: false } : {}) };
+    const entry = { qty: +m[1], commander, side, name, ident, ...(section === 'companion' ? { companion: true, commander: false } : {}), ...(section === 'attraction' ? { attraction: true, commander: false } : {}) };
     entries.push(entry);
-    if (!side && !entry.companion) blocks.at(-1).push(entry);
+    if (!side && !entry.companion && !entry.attraction) blocks.at(-1).push(entry);
   }
   if (!wantCommander) {
     // MTGO/Goldfish 60-card lists: the sideboard is the trailing block after a blank line
@@ -179,6 +182,15 @@ export function parseText(text, { commander: wantCommander = true } = {}) {
   return { deckName, entries };
 }
 
+// (718.2a) a constructed Attraction deck: at least ten, each with a different English name
+/** @param {{ card: any, qty: number }[]} list */
+export function attractionNotes(list) {
+  const out = [];
+  const n = list.reduce((s, x) => s + x.qty, 0);
+  if (n < 10) out.push(`The Attraction deck has ${n} card${n === 1 ? '' : 's'}; constructed play asks for at least ten`);
+  if (list.some(x => x.qty > 1)) out.push('Each Attraction in a constructed Attraction deck must have a different name');
+  return out;
+}
 async function resolve(parsed, onStatus, format = 'commander') {
   const f = formatOf(format);
   const { entries } = parsed;
@@ -203,7 +215,7 @@ async function resolve(parsed, onStatus, format = 'commander') {
   // (1.56.0) cards Scryfall sent with damaged data are left out and named, never used
   for (const r of rejected || []) warnings.push(`Scryfall sent damaged data for ${r}: left out`);
   let commanders = [];
-  const main = [], sideboard = [];
+  const main = [], sideboard = [], attractions = [];
   let companion = null;
   for (const e of entries) {
     const card = cards.get(key(e.ident));
@@ -212,12 +224,15 @@ async function resolve(parsed, onStatus, format = 'commander') {
     const isCompanion = /^companion\b/im.test(card.text || '');
     if (e.companion && !isCompanion) { warnings.push(`${card.name} isn't a companion: left out`); continue; }
     if (e.companion || (e.side && !companion && isCompanion)) { companion = card; if (!e.side) continue; }
+    // (718.2) Attractions make their own deck, wherever they were listed; they don't count toward the deck's size
+    if (e.attraction || /\battraction\b/i.test(card.typeLine || '')) { attractions.push({ card, qty: e.qty }); continue; }
     if (e.side) { if (f.sideboard) sideboard.push({ card, qty: e.qty }); }
     else if (e.commander && f.commander) commanders.push(card);
     else main.push({ card, qty: e.qty });
   }
   if (!f.commander) {
-    const deck = { deckName: parsed.deckName || `Imported ${f.name} deck`, commanders: [], cards: main, sideboard, warnings, format, companion };
+    const deck = { deckName: parsed.deckName || `Imported ${f.name} deck`, commanders: [], cards: main, sideboard, warnings, format, companion, ...(attractions.length ? { attractions } : {}) };
+    if (attractions.length) warnings.push(...attractionNotes(attractions));
     warnings.push(...checkDeck(deck, format));
     return deck;
   }
@@ -231,7 +246,8 @@ async function resolve(parsed, onStatus, format = 'commander') {
     if (--pick.qty <= 0) main.splice(main.indexOf(pick), 1);
     warnings.push(`No ${f.signature ? 'oathbreaker' : 'commander'} marked; guessed ${pick.card.name}.`);
   }
-  const deck = { deckName: parsed.deckName || `${commanders.map(c => c.name).join(' & ')}`, commanders, cards: main, sideboard: [], warnings, format, companion };
+  const deck = { deckName: parsed.deckName || `${commanders.map(c => c.name).join(' & ')}`, commanders, cards: main, sideboard: [], warnings, format, companion, ...(attractions.length ? { attractions } : {}) };
+  if (attractions.length) warnings.push(...attractionNotes(attractions));
   warnings.push(...checkDeck(deck, format));
   return deck;
 }

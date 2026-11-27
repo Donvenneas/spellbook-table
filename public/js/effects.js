@@ -187,6 +187,9 @@ const PATTERNS = [
   // (rules 42) keyword actions: fateseal (701.29), detain (701.35), time travel (701.56), harness (701.64), recruit
   // (701.70), empower Jace (701.71), assimilate (701.72)
   [/\bfateseal (\w+)/, m => ({ k: 'fateseal42', n: num(m[1]), since: 42 })],
+  // (rules 48) Attractions: open one (701.51), roll to visit them (701.52)
+  [/\bopen an attraction\b/, () => ({ k: 'openAttr48', since: 48 })],
+  [/\broll to visit your attractions\b/, () => ({ k: 'visit48', since: 48 })],
   // (rules 43) Lander and Mutagen tokens (111.10u, v); convert (701.28, a transform); becoming prepared (723.3a)
   [new RegExp(`(?:^|[^s] )create ${N} (lander|mutagen) tokens?`), m => ({ k: 'artifactToken', kind: m[2], n: num(m[1]) === 'X' ? 'X' : num(m[1]), since: 43 })],
   [/\bconvert ~/, () => ({ k: 'transform', since: 43 })],
@@ -1968,6 +1971,8 @@ export function analyzeCard(card) {
     let forecastLine = false;
     const fm = /^forecast\s*—/.test(lines[li]) ? line.match(/^((?:\{[^}]+\})+), reveal ~ from your hand: (.*)/) : null;
     if (fm) { fx.forecast41 = { cost: fm[1].toUpperCase(), effects: parseEffects(fm[2]) }; fx.kw.add('forecast'); forecastLine = true; }
+    // (rules 48, 702.159) "Visit — …": an Attraction's visit ability (Game.rollVisit48)
+    if (/^visit — /.test(lines[li])) { const e = parseEffects(lines[li].slice('visit — '.length)); if (e.length) { fx.visit48 = e; continue; } }
     // (rules 37) power-up (702.193) names its ability with a hyphen
     if (/^power-up — {/.test(line)) line = line.slice('power-up — '.length);
     // (rules 42, 701.64) "∞ — …": the ability works only once the permanent is harnessed (Game.gateOk)
@@ -3318,6 +3323,8 @@ export function describeFx(fx) {
   if (fx.storied43) out.push('storied');
   if (fx.beam43) out.push(`beam me up ${fx.beam43} (cast from the graveyard, returning a creature you control)`);
   if (fx.entersPrepared43) out.push('enters prepared');
+  // (rules 48)
+  if (fx.visit48) out.push(`visit: ${list(fx.visit48)}`);
   // (rules 46)
   if (fx.prowl46) out.push(`prowl ${fx.prowl46}`);
   if (fx.freerun46) out.push(`freerunning ${fx.freerun46}`);
@@ -3535,6 +3542,8 @@ Object.assign(EFFECT_TEXT, {
   nonbasicBurn: e => `damage to each player equal to ${e.times === 2 ? 'twice ' : ''}their nonbasic lands`,
   // (rules 43)
   prepare43: () => 'it becomes prepared',
+  // (rules 48)
+  openAttr48: () => 'open an Attraction', visit48: () => 'roll to visit your Attractions',
   // (rules 45)
   necro45: () => 'exile the top card of your library face down; it goes to your hand at your next end step', sylvan45: () => 'you may draw two more cards; for each of two cards drawn this turn, pay 4 life or put it back on top',
   // (rules 42) keyword actions

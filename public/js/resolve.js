@@ -2425,6 +2425,9 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       }
       break;
     }
+    // ---- rules 48: Attractions
+    case 'openAttr48': if (g.rules >= 48) g.openAttraction48(p, src); break;
+    case 'visit48': if (g.rules >= 48) g.rollVisit48(p); break;
     // ---- rules 45: known approximations replaced (AUDIT-ROADMAP 214)
     // Necropotence: the top card exiled face down, into the hand at the beginning of the next end step (engine.js endSteps)
     case 'necro45': {

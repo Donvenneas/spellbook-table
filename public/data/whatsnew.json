@@ -1,7 +1,13 @@
 {
- "version": "1.88.0",
+ "version": "1.89.0",
  "round": "Round 9",
  "items": [
+  {
+   "n": 733,
+   "section": "Un-set pieces",
+   "title": "Attractions; Contraptions and Stickers decided, items 708 and 714 (asked 2026-11-26, mechanics batch 19).",
+   "done": "1.89.0 (rules 48)."
+  },
   {
    "n": 732,
    "section": "Layers, the rest",

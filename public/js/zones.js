@@ -198,6 +198,9 @@ export function move(g, o, to, opts = {}) {
       to = 'command';
     }
   }
+  // (rules 48, 718.6) an Attraction going anywhere but the battlefield, exile or the command zone goes to its owner's
+  // junkyard instead (a pile in the command zone)
+  if (g.rules >= 48 && o.card.lights48 && !['battlefield', 'exile', 'command', 'stack'].includes(to)) { to = 'junkyard48'; p.junkyard48 ||= []; g.log(`${g.cn(o)} goes to ${g.pn(p)}'s junkyard`, { kind: 'minor', rule: '718.6' }); }
   o.zone = to;
   if (to === 'battlefield') {
     o.controller = opts.under ?? o.owner; g.players[o.controller].battlefield.push(o);

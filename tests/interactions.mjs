@@ -3286,6 +3286,47 @@ await test('Layer 1: a copy until end of turn ending goes back to an earlier las
   eq(await run(46), ['Sol Ring', 'Mirage Mirror'], 'rules 46: back to Mirage Mirror itself');
 });
 
+// ---------- Attractions (rules 48, mechanics audit batch 19): 718, 701.51, 701.52, 702.159
+await test('Attractions: Deadbeat Attendant opens Information Booth; a 2 visits it (a card), a 3 doesn\'t; leaving, it goes to the junkyard (rules 48)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Deadbeat Attendant'] }, {}], { rules });
+    const p = P(g, 0), { card } = await import('./scenario.mjs');
+    const booth = g.mk(card('Information Booth'), p); booth.zone = 'attractionDeck'; p.attractionDeck48 = [booth];
+    const da = find(g, 0, 'Deadbeat Attendant');
+    await g.runEffects(p, da, da.fx.etb, { strict: false }); await settle(g);
+    if (booth.zone !== 'battlefield') return [booth.zone];
+    const h = p.hand.length;
+    g.rollVisit48(p, 2); await settle(g);
+    const after2 = p.hand.length - h;
+    g.rollVisit48(p, 3); await settle(g);
+    const after3 = p.hand.length - h;
+    g.move(booth, 'graveyard');
+    return [after2, after3, booth.zone, (p.junkyard48 || []).length, p.graveyard.length];
+  };
+  eq(await run(48), [1, 1, 'junkyard48', 1, 0], 'opened; visited on a 2 only; to the junkyard, not the graveyard');
+  eq(await run(47), ['attractionDeck'], 'rules 47: not opened');
+});
+await test('Attractions: an "Attractions" section in a decklist is its own deck, and a game shuffles it into an Attraction deck (rules 48)', async () => {
+  const { parseText, attractionNotes } = await import('../public/js/decks.js');
+  const d = parseText('Commander\n1 Deadbeat Attendant\nDeck\n1 Line Cutter\nAttractions\n1 Information Booth\n1 Foam Weapons Kiosk');
+  const att = d.entries.filter(e => e.attraction).map(e => e.name);
+  eq([att, d.entries.find(e => e.name === 'Line Cutter')?.attraction ?? false], [['Information Booth', 'Foam Weapons Kiosk'], false], 'two Attractions, the main deck untouched');
+  const { card } = await import('./scenario.mjs');
+  eq(attractionNotes([{ card: card('Information Booth'), qty: 2 }]).length, 2, 'fewer than ten, and a repeated name: two notes');
+  const { Game } = await import('../public/js/engine.js');
+  const { Agent } = await import('../public/js/ai.js');
+  const seats = rules => [0, 1].map(k => ({ playerName: `P${k + 1}`, deckName: 'x', color: '#888', agent: new Agent('balanced'), commanders: [], cards: [{ card: card('Grizzly Bears'), qty: 30 }], attractions: [{ card: card('Information Booth'), qty: 1 }, { card: card('Foam Weapons Kiosk'), qty: 1 }] }));
+  const g = new Game(seats(48), { beat: async () => {} }, { seed: 7, noLearning: true, format: 'commander' });
+  const old = new Game(seats(47), { beat: async () => {} }, { seed: 7, noLearning: true, format: 'commander', rules: 47 });
+  eq([g.players[0].attractionDeck48?.length, old.players[0].attractionDeck48?.length ?? 0], [2, 0], 'an Attraction deck of two; rules 47: none');
+});
+await test('Attractions: card data with impossible lit-up numbers is refused (carddata.js)', async () => {
+  const { check } = await import('../public/js/carddata.js');
+  const { readFileSync } = await import('node:fs');
+  const raw = JSON.parse(readFileSync(new URL('./interaction-cards.json', import.meta.url), 'utf8'))['information booth'];
+  eq([check(raw).ok, check({ ...raw, attraction_lights: [7] }).ok, check({ ...raw, attraction_lights: 'x' }).ok], [true, false, false], 'lights 2 and 6 accepted; 7 and text refused');
+});
+
 const failed = results.filter(([, e]) => e);
 for (const [n, e] of failed) console.log(`FAIL ${n}\n     ${e.message.split('\n')[0]}`);
 console.log(`Interactions: ${results.length} tests, ${results.length - failed.length} passed, ${failed.length} failed.`);

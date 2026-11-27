@@ -14,7 +14,7 @@ const byId = new Map();
 // (replaydata.js), and its hash tells when Scryfall's data for a card has changed.
 const CARD_KEYS = ['id', 'oracle_id', 'name', 'layout', 'oracle_text', 'mana_cost', 'cmc', 'type_line', 'power', 'toughness', 'loyalty', 'defense',
   'colors', 'color_identity', 'keywords', 'produced_mana', 'set', 'set_name', 'collector_number', 'artist', 'rarity', 'scryfall_uri',
-  'legalities', 'game_changer'];
+  'legalities', 'game_changer', 'attraction_lights'];
 const FACE_KEYS = ['name', 'oracle_text', 'mana_cost', 'type_line', 'power', 'toughness', 'loyalty', 'defense', 'colors'];
 const IMG_KEYS = ['small', 'normal', 'large', 'art_crop'];
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
@@ -221,6 +221,8 @@ function build(raw, r8) {
     gameChanger: !!raw.game_changer,
     canBeCommander: /can be your commander/i.test(raw.oracle_text || faces.map(f => f.oracle_text).join(' ')),
   };
+  // (rules 48, 718) an Attraction's lit-up numbers (Scryfall's attraction_lights; carddata.js checks them)
+  if (Array.isArray(raw.attraction_lights) && raw.attraction_lights.length) Object.assign(card, { lights48: raw.attraction_lights.filter((/** @type {any} */ n) => Number.isInteger(n) && n >= 1 && n <= 6) });
   const multi = r8 && front !== raw;
   if (multi) card.keywords = faceKeywords(raw.keywords, front.oracle_text);
   card.fx = analyzeCard(card);

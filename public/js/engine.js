@@ -129,7 +129,7 @@ export const COLORS = ['W', 'U', 'B', 'R', 'G'];
 // deals combat damage to a player), ingest, ripple (cast revealed cards of the same name free), demonstrate (a copy for
 // you and one for an opponent) and forecast (used from the hand in your upkeep; before, the forecast line of an instant
 // or sorcery was read as part of the spell). Replays at 4-40 play as before)
-export const RULES = 47;
+export const RULES = 48;
 
 export class Abort extends Error { constructor() { super('aborted'); this.name = 'Abort'; } }
 
@@ -277,6 +277,12 @@ export class Game {
         if (this.format.signature) { if (o.fx.type.planeswalker) o.oathbreaker = true; else if (o.fx.type.instant || o.fx.type.sorcery) o.signature = true; }
       }
       for (const { card, qty } of s.cards) for (let k = 0; k < qty; k++) { const o = this.mk(card, p); o.zone = 'library'; p.library.push(o); }
+      // (rules 48, 718.2) an Attraction deck, in the command zone and shuffled (its own list, not a zone of the table)
+      if (this.rules >= 48 && s.attractions?.length) {
+        p.attractionDeck48 = [];
+        for (const { card, qty } of s.attractions) for (let k = 0; k < qty; k++) { const o = this.mk(card, p); o.zone = 'attractionDeck'; p.attractionDeck48.push(o); }
+        shuffle(p.attractionDeck48, this.rand);
+      }
       p.combos = this.comboBook.combosIn([...p.command, ...p.library].map(o => o.card));
       // (win-the-game combos do nothing in Kingdoms)
       if (this.kingdoms) p.combos = p.combos.filter(c => c.result !== 'win');
@@ -679,6 +685,25 @@ export class Game {
     const p = this.players[o.controller];
     const dev = p.battlefield.reduce((s, x) => s + parseCost(x.card.manaCost).pips.filter(pip => pip.some(c => gd.colors.includes(c))).length, 0);
     return dev < gd.n;
+  }
+  // ---- rules 48: Attractions (718, 701.51, 701.52)
+  // Open an Attraction: the top of the Attraction deck onto the battlefield (nothing without one)
+  openAttraction48(p, src) {
+    const o = p.attractionDeck48?.pop();
+    if (!o) { this.log(`${this.pn(p)} has no Attraction to open`, { kind: 'minor', rule: '701.51a' }); return null; }
+    o.zone = 'battlefield'; o.controller = p.idx; o.ts = ++this.tsN; p.battlefield.push(o);
+    this.log(`${this.pn(p)} opens an Attraction: ${this.cn(o)} (lit up: ${(o.card.lights48 || []).join(', ')})`, { kind: 'minor', rule: '701.51b' });
+    this.entered(o);
+    this.trigger(o, 'etb');
+    return o;
+  }
+  // Roll to visit: a six-sided die; each Attraction with that number lit up is visited and its visit ability triggers
+  rollVisit48(p, forced = null) {
+    const roll = forced ?? 1 + Math.floor(this.rand() * 6);
+    const hit = p.battlefield.filter(o => o.card.lights48?.includes(roll) && o.fx.visit48?.length);
+    this.log(`${this.pn(p)} rolls to visit their Attractions: ${roll}${hit.length ? ` (${hit.map(o => this.cn(o)).join(', ')})` : ''}`, { kind: 'minor', rule: '701.52a' });
+    for (const o of hit) this.queue.push({ o, effects: o.fx.visit48, label: 'visit', p });
+    return roll;
   }
   // ---- rules 47: control (layer 2, 613.1b) and copy (layer 1, 613.1a) effects kept with their timestamps
   // A control change: who it gives control to, until when (eot: this turn; src: while that permanent stays; perm)
@@ -3641,6 +3666,8 @@ export class Game {
     if (this.rules >= 29 && p.rad > 0) { this.radiation(p); await this.sba(); if (this.over || p.lost) return; }
     // (rules 34, 702.192a) paradigm: a copy of each such spell, which may be cast without paying its mana cost
     if (this.rules >= 34 && p.paradigm34?.length) for (const x of p.paradigm34) { const src = this.objects.get(x.iid); if (src) this.queue.push({ o: src, effects: [{ k: 'paradigmCast34' }], label: 'paradigm', p }); }
+    // (rules 48, 718.4) a player with Attractions rolls to visit them as the precombat main phase begins
+    if (this.rules >= 48 && p.battlefield.some(o => o.card.lights48)) this.rollVisit48(p);
     this.fire('main1', { p: p.idx });
     if (this.rules >= 13) this.fireLater('main', p);
     // Sagas get a lore counter after the draw step

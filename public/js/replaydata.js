@@ -16,7 +16,7 @@ import { hashText, stableJson } from './util.js';
 export const REPLAY_FORMAT = 7;
 
 /** Every card a deck holds: commanders, the main deck, the sideboard and a companion */
-export const deckCards = d => [...(d.commanders || []), ...(d.cards || []).map(c => c.card), ...(d.sideboard || []).map(c => c.card), ...(d.companion ? [d.companion] : [])].filter(Boolean);
+export const deckCards = d => [...(d.commanders || []), ...(d.cards || []).map(c => c.card), ...(d.sideboard || []).map(c => c.card), ...(d.companion ? [d.companion] : []), ...(d.attractions || []).map((/** @type {any} */ c) => c.card)].filter(Boolean);
 
 // How the card reader read a card (every face and reading the game can use)
 export function readingHash(card) {

@@ -75,6 +75,8 @@ export function check(raw) {
   if (raw.color_identity === undefined) warn.push('no color identity');
   if (raw.keywords !== undefined && !strList(raw.keywords)) fatal.push('invalid keywords');
   if (raw.produced_mana !== undefined && !strList(raw.produced_mana, MANA)) warn.push('unusual produced mana');
+  // (an Attraction's lit-up numbers: whole numbers from 1 to 6)
+  if (raw.attraction_lights !== undefined && !(Array.isArray(raw.attraction_lights) && raw.attraction_lights.length <= 6 && raw.attraction_lights.every((/** @type {any} */ n) => Number.isInteger(n) && n >= 1 && n <= 6))) fatal.push('invalid attraction lights');
   if (raw.legalities !== undefined && (typeof raw.legalities !== 'object' || raw.legalities === null || Object.values(raw.legalities).some(v => !isStr(v)))) fatal.push('invalid legalities');
   const imgs = [raw.image_uris, ...(Array.isArray(raw.card_faces) ? raw.card_faces.map(f => f?.image_uris) : [])].filter(Boolean);
   for (const u of imgs) for (const [k, v] of Object.entries(u)) if (v != null && !safeImageUrl(v)) { warn.push(`picture ${k} is not a Scryfall picture address`); break; }

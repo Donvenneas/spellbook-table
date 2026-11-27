@@ -1723,6 +1723,10 @@ chat or model can take any item). Reproductions: `node tests/audit-probes.mjs` (
 The audit is `COMPLETE_MECHANICS_AUDIT.md`; the batches are planned in `MECHANIC_IMPLEMENTATION_ROADMAP.md` and logged in
 `CHANGELOG_MECHANICS.md`. Items keep their numbers from the "Next: mechanics" list below.
 
+### Un-set pieces
+- [x] 733. Attractions; Contraptions and Stickers decided, items 708 and 714 (asked 2026-11-26, mechanics batch 19).
+  - Done: 1.89.0 (rules 48). An "Attractions" section of a decklist is an Attraction deck; open an Attraction, roll to visit (each precombat main phase and when a card says so), visit abilities by lit-up number, and the junkyard. Contraptions are on silver-bordered cards no format here allows; Stickers need sticker sheets and are listed as not simulated. 3 tests in tests/interactions.mjs.
+
 ### Layers, the rest
 - [x] 732. Copy, control and color effects by timestamp, the rest of AUDIT-ROADMAP 212 (asked 2026-11-26, mechanics batch 21).
   - Done: 1.88.0 (rules 47). A control change or copy that ends leaves the newest one still in force (before, a Threaten ending or Control Magic leaving gave the creature back even after someone else took it; a copy ending turned it back into its own card), and "becomes blue" or an Aura's color replaces the colors in timestamp order (Painter's Servant adds). Text-changing effects and general dependencies are listed as unsupported. 5 tests in tests/interactions.mjs.
@@ -1847,8 +1851,9 @@ use it, `node tests/cards.mjs` and the golden games unchanged unless meant. As w
 - [x] 707. Keyword actions: Fateseal (701.29), Detain (701.35), Behold (701.4), Time Travel (701.56), Harness
   (701.64), Face a Villainous Choice (701.55), Recruit (701.70), Assimilate (701.72), Empower Jace (701.71).
   - Done: 1.83.0 (item 727, mechanics batch 15); the forms listed in UNSUPPORTED_MECHANICS.md are still unread.
-- [ ] 708. Attractions (Unfinity; only its non-acorn cards are tournament-legal): Open an Attraction (701.51) and Roll to
+- [x] 708. Attractions (Unfinity; only its non-acorn cards are tournament-legal): Open an Attraction (701.51) and Roll to
   Visit Your Attractions (701.52). Lowest priority; may be marked out of scope.
+  - Done: 1.89.0 (item 733, mechanics batch 19).
 - [x] 709. Ability words (207.2c) have no rules meaning: the game reads the condition after them. Check that cards
   with the words the code never mentions are read: adamant, addendum, battlefront, bloodrush, celebration, cohort,
   council's dilemma, descend, domain, eerie, fathomless descent, federation, flurry, grandeur, infusion, inspired,
@@ -1865,8 +1870,9 @@ Added from a second, fuller list of mechanics (2026-11-24), checked the same way
   half of Web-slinging, with item 701) and Double Agenda (with Hidden Agenda, item 705).
   - Done: 1.84.0 (item 728, mechanics batch 16): prepared and expend; double agenda is unsupported and no card has enweb.
 - 713: done (1.73.0), see "## Round 9" above.
-- [ ] 714. Un-set pieces (lowest priority, with item 708): Contraptions and Assemble (701.45), Gotcha, Stickers and
+- [x] 714. Un-set pieces (lowest priority, with item 708): Contraptions and Assemble (701.45), Gotcha, Stickers and
   Tickets. May be marked out of scope.
+  - Done: 1.89.0 (item 733): Contraptions are on silver-bordered cards (no format here); Stickers and tickets are listed as not simulated.
 
 ## Notes from sessions
 

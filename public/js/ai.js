@@ -1458,6 +1458,9 @@ export class Agent {
       case 'fateseal42': return opps.length ? 0.3 * N(e.n) : 0;
       case 'timeTravel42': return ((p.suspended || []).some(o => o.zone === 'exile' && o.timeCounters > 0) || p.battlefield.some(o => o.impending > 0 || (o.timeCounters > 0 && o.fx.kwN?.vanishing))) ? 1.5 : 0;
       case 'harness42': return src.harnessed42 ? 0 : 4;
+      // (rules 48) an Attraction opened, or a roll to visit those you have
+      case 'openAttr48': return p.attractionDeck48?.length ? 2 : 0;
+      case 'visit48': return p.battlefield.some(o => o.card.lights48) ? 1 : 0;
       case 'recruit42': return 1.6;
       case 'empowerJace42': return 1 + 0.6 * N(e.n);
       case 'assimilate42': {

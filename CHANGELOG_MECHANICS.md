@@ -4,6 +4,37 @@ Every mechanic implemented or fixed in the mechanics audit (asked for 2026-11-24
 rules version that gates it (older replays play the old way), the files changed, the tests added and what the suites
 showed. The project-wide history stays in `ROADMAP.md`.
 
+## Batch 19: Attractions; Contraptions and Stickers decided (rules 48, version 1.89.0, 2026-11-26)
+
+Rules: 718 (Attraction cards), 701.51 (open an Attraction), 701.52 (roll to visit), 702.159 (visit). ROADMAP items 708 and
+714. Asked for after the planned batches ("finish the rest"); none of the 3,500 most-played Commander cards uses these.
+
+Before: Attraction cards in a decklist went into the main deck; "open an Attraction" and "roll to visit your Attractions"
+did nothing.
+
+Card data: Scryfall's `attraction_lights` is kept (`scryfall.js` CARD_KEYS, `card.lights48`) and checked
+(`carddata.js`: whole numbers 1 to 6). Decks (`decks.js`): an "Attractions" section, or any card with the Attraction
+type, makes the Attraction deck (`deck.attractions`, notes when it has fewer than ten or repeats a name, 718.2a); replays
+save its cards (`replaydata.js` deckCards).
+
+Engine (gated by `rules >= 48`): the Attraction deck is shuffled in the command zone at setup; `Game.openAttraction48`
+puts its top card onto the battlefield; `Game.rollVisit48` rolls a six-sided die as the precombat main phase begins (and
+when a card says to) and each Attraction with that number lit up has its "Visit —" ability triggered; an Attraction
+going anywhere but the battlefield, exile or the command zone goes to its owner's junkyard instead (718.6).
+
+Decided, not simulated: Contraptions (Unstable's silver-bordered cards, legal in no format the table offers) and
+Stickers with tickets (47 Commander-legal Unfinity cards; they need sticker sheets, which a decklist doesn't hold).
+
+Tests added (`tests/interactions.mjs`, 3): Deadbeat Attendant opening Information Booth, visited on a 2 but not a 3,
+then going to the junkyard; a decklist's Attractions section and the Attraction deck a game makes from it (and none at
+rules 47); card data with impossible lit-up numbers refused.
+
+Results (2026-11-26, run, not assumed): all 27 node suites pass (interactions 386 of 386, card data 30 of 30, replays 10
+of 10, card readings unchanged; fuzz 12 games 0 errors; rules 26 pass and 5 known; hidden information 0 decisions
+changed; type check 0 findings). Golden games: the 6 rules 48 games are identical to rules 47; older rules unchanged.
+Self-test 19 of 19 (0 simulator errors, determinism 6 of 6, Kingdoms 10 of 10). Interface test 20 passed, 0 failed, 1
+not run (online seats, by design).
+
 ## Batch 21: the rest of the layer system (rules 47, version 1.88.0, 2026-11-26)
 
 Rules: 613.1a (copy), 613.1b (control), 613.1e (color), 613.7 (timestamps). The rest of AUDIT-ROADMAP 212; batch 13 did the

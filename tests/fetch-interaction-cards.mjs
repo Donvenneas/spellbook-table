@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 const FILE = new URL('./interaction-cards.json', import.meta.url);
 const out = existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : {};
 const names = process.argv.slice(2).filter(n => !out[n.toLowerCase()]);
-const keep = ['id', 'oracle_id', 'name', 'layout', 'mana_cost', 'cmc', 'type_line', 'oracle_text', 'power', 'toughness', 'loyalty', 'defense', 'colors', 'color_identity', 'keywords', 'produced_mana', 'game_changer', 'legalities', 'rarity'];
+const keep = ['id', 'oracle_id', 'name', 'layout', 'mana_cost', 'cmc', 'type_line', 'oracle_text', 'power', 'toughness', 'loyalty', 'defense', 'colors', 'color_identity', 'keywords', 'produced_mana', 'game_changer', 'legalities', 'rarity', 'attraction_lights'];
 const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 for (let i = 0; i < names.length; i += 75) {
   const r = await fetch('https://api.scryfall.com/cards/collection', {
