@@ -49,7 +49,7 @@ person and the AI), L (a change to how a whole system works).
 
 ## The next task
 
-The planned batches are done (1 to 18, 20 and 21; batch 19, the Un-set pieces, stays out of scope unless asked). What is
+The planned batches are done (1 to 21). After them, rules 49 (1.90.0) read the activation restrictions and other skipped restrictions of 30 cards, and rules 50 (1.91.0) read the 131 cards that had no ability read at all (public/js/cards50.js; CHANGELOG_MECHANICS.md). What is
 left is listed in UNSUPPORTED_MECHANICS.md with its batch number. The most played gaps first: text-changing effects
 (layer 3), power and toughness sublayers 7c and 7d by timestamp, the counts some ability words need (opponents attacked
 this turn, colors among permanents, differently named lands), voting between named choices, bloodrush, and the AI using

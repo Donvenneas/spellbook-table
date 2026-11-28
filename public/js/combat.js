@@ -2,6 +2,7 @@
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
 import * as K from './kingdomsPlay.js';
+import * as C50 from './cards50.js';
 import { parseCost } from './engine.js';
 import { esc } from './util.js';
 
@@ -45,7 +46,7 @@ export async function combat(g, p) {
   }
   // Propaganda-style taxes: each attacker costs mana, and any that can't be paid for stay home
   for (const t of new Set(decl.map(d => d.target))) {
-    const tax = g.players[t].battlefield.reduce((s, o) => s + (o.fx.attackTax || 0) + (o.fx.attackTaxDyn ? g.countControlled(g.players[t], o.fx.attackTaxDyn) : 0), 0);
+    const tax = g.players[t].battlefield.reduce((s, o) => s + (o.fx.attackTax || 0) + (o.fx.attackTaxDyn ? g.countControlled(g.players[t], o.fx.attackTaxDyn) : 0) + C50.attackTax50(g, o), 0);
     if (!tax) continue;
     const mine = decl.filter(d => d.target === t).sort((a, b) => g.power(b.o) - g.power(a.o));
     let paid = 0;
@@ -76,6 +77,8 @@ export async function combat(g, p) {
       decl = decl.filter(d => d.obj !== s || at.includes(d));
     }
     decl = decl.filter(d => !g.players[d.target]?.battlefield.some(s => s.fx.noAttackNamed26 && d.o.card.name.toLowerCase() === s.fx.noAttackNamed26));
+    // (rules 50) a vow counter: it can't attack that player (Promise of Loyalty)
+    if (g.rules >= 50) decl = decl.filter(d => !C50.attackBan50(g, d.o, d.target));
   }
   if (!decl.length) { await g.beat(0.3); return; }
   for (const d of decl) {
@@ -118,7 +121,8 @@ export async function combat(g, p) {
     const used = new Set();
     // Silent Arbiter: no more than one creature can block each combat
     const cap = g.alive().some(x => x.battlefield.some(o => o.fx.blockCap)) ? 1 : Infinity;
-    for (const { b, a } of await q.agent.declareBlockers(g, q, mine)) {
+    // (rules 50) Odric, Master Tactician: the attacking player chooses the blocks (none)
+    for (const { b, a } of C50.odricBlocks50(g, p) ? [] : await q.agent.declareBlockers(g, q, mine)) {
       if (used.has(b) || !mine.includes(a) || !g.canBlock(b, a)) continue;
       if (g.alive().reduce((s, x) => s + x.battlefield.filter(o => o.blocking != null).length, 0) >= cap) break;
       used.add(b); b.blocking = a.iid; a.blockedBy.push(b);
@@ -135,6 +139,8 @@ export async function combat(g, p) {
         used.add(b); b.blocking = a.iid; a.blockedBy.push(b);
       }
     }
+    // (rules 50) Archangel of Tithes: blocking costs {1} for each blocker while it attacks
+    C50.blockTax50(g, q, mine);
     // (rules 35, 702.39a) a provoked creature blocks the creature that provoked it if able (509.1c)
     if (g.rules >= 35) for (const b of q.battlefield.filter(x => x.provokedTurn35 === g.turn && x.provoked35 != null)) {
       const a = mine.find(x => x.iid === b.provoked35);
@@ -329,7 +335,7 @@ export function blockKeywords(g, q, attackers) {
     const ra = a.fx.kwN?.rampage;
     if (ra && a.blockedBy.length > 1) { a.tempP += ra * (a.blockedBy.length - 1); a.tempT += ra * (a.blockedBy.length - 1); }
     if (g.has(a, 'flanking')) for (const b of a.blockedBy) if (!g.has(b, 'flanking')) { b.tempP--; b.tempT--; }
-    const af = a.fx.kwN?.afflict;
+    const af = (a.fx.kwN?.afflict || 0) + C50.afflict50(g, a);
     if (af) { q.life -= af; g.emit('life', { p: q.idx, d: -af }); g.log(`${g.pn(q)} loses ${af} life (afflict)`, { kind: 'damage', rule: '702.130a' }); }
     g.fire('blocked', { o: a, p: a.controller });
     for (const b of a.blockedBy) {
@@ -343,8 +349,10 @@ export function blockKeywords(g, q, attackers) {
 }
 /** @param {import('./engine.js').Game} g */
 export async function ninjutsu(g, p, ninja, out) {
-  const plan = g.planPayment(p, parseCost(ninja.fx.ninjutsu), 0);
-  if (!plan || ninja.zone !== 'hand' || out.zone !== 'battlefield' || out.blocked) return false;
+  // (rules 50, 702.49d) commander ninjutsu: from the hand or the command zone
+  const cost = ninja.fx.ninjutsu || (g.rules >= 50 ? ninja.fx.cmdNinjutsu50 : null);
+  const plan = cost && g.planPayment(p, parseCost(cost), 0);
+  if (!plan || !(ninja.zone === 'hand' || (ninja.zone === 'command' && !ninja.fx.ninjutsu)) || out.zone !== 'battlefield' || out.blocked) return false;
   g.commitPayment(p, plan);
   const target = out.attacking;
   g.move(out, 'hand');

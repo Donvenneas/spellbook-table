@@ -2,14 +2,15 @@
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
 import { parseCost, COLORS } from './engine.js';
+import * as C50 from './cards50.js';
 import { lkiIs } from './triggers.js';
 
 /** @param {import('./engine.js').Game} g */
 export function sources(g, p, exclude) {
   return p.battlefield.filter(o => o !== exclude && !o.tapped && o.fx.mana && g.canTapNow(p, o)
-    && (!o.fx.mana.gate || g.gateOk(o, o.fx.mana.gate)) && (o.fx.type.land || !g.abilityLocked(p, o))
+    && (!o.fx.mana.gate || g.gateOk(o, o.fx.mana.gate)) && (o.fx.type.land || !g.abilityLocked(p, o)) && !g.locked49(o)
     && g.spendOk(o.fx.mana.only) && landsOk(g, p, o) && (g.rules < 16 || !o.fx.mana.cond16 || manaColors16(g, p, o, o.fx.mana.colors).length > 0)
-    && (g.rules < 25 || !(o.fx.mana.spend25 || o.fx.mana.cond25) || manaColors25(g, p, o, o.fx.mana.colors).length > 0));
+    && (g.rules < 25 || !(o.fx.mana.spend25 || o.fx.mana.cond25 || (g.rules >= 49 && o.fx.mana.cond49)) || manaColors25(g, p, o, o.fx.mana.colors).length > 0));
 }
 // (Phase 2D-2, rules 25) The colors a source may make for what is being paid now: a color only a restricted line adds
 // ("Spend this mana only to cast a legendary spell") only when the spell or ability fits; a color only a line with an
@@ -20,7 +21,8 @@ export function manaColors25(g, p, o, colors) {
   const m = o.fx.mana;
   if (g.rules < 25 || !m) return colors;
   const bad = new Set();
-  for (const c of m.cond25 || []) if (!g.evalCond(p, o, c.cond, {})) for (const x of c.colors) bad.add(x);
+  // (rules 49) the corrected reading of the lines' conditions (effects.js cond49), when the card has one
+  for (const c of (g.rules >= 49 && m.cond49) || m.cond25 || []) if (!g.evalCond(p, o, c.cond, {})) for (const x of c.colors) bad.add(x);
   if (!g.payingFor?.all) for (const s of m.spend25 || []) if (!spendFits(g, s.only, o.chosenType)) for (const x of s.colors) bad.add(x);
   return bad.size ? colors.filter((/** @type {string} */ c) => !bad.has(c)) : colors;
 }
@@ -54,7 +56,7 @@ export function spendFits(g, only, chosenType) {
 // (rules 16) "Activate only if you control a Swamp / an artifact / three or more artifacts" (effects.js cond16): the
 // colors the source may make now; colors no condition covers are always allowed (the source itself counts)
 export function manaColors16(g, p, o, colors) {
-  const cs = g.rules >= 16 && o.fx.mana?.cond16;
+  const cs = g.rules >= 16 && !(g.rules >= 49 && o.fx.mana?.cond49) && o.fx.mana?.cond16;
   if (!cs) return colors;
   const has = (/** @type {string} */ w, /** @type {number} */ n) => p.battlefield.filter(x => (w === 'legendary' ? x.fx.type.legendary : x.fx.type[w] || x.fx.subtypes.includes(w))).length >= n;
   const bad = new Set(cs.filter((/** @type {any} */ c) => !c.need.any.some((/** @type {string} */ w) => has(w, c.need.n))).flatMap((/** @type {any} */ c) => c.colors));
@@ -110,6 +112,16 @@ export function manaAmount(g, p, s) {
   for (const o of p.battlefield) if (o.fx.manaMult && (!o.fx.manaMultBasic || (s.fx.type.basic && s.fx.type.land))) n *= o.fx.manaMult;
   return n;
 }
+// (rules 50) The larger amount a second mana line makes, when its condition holds and (not tapped by hand) what is being
+// paid fits its spending restriction (effects.js alt50)
+/** @param {import('./engine.js').Game} g */
+function alt50(g, p, s) {
+  const a = s.fx.mana?.alt50;
+  if (!a) return null;
+  if (a.cond && !g.evalCond(p, s, a.cond, {})) return null;
+  if (a.spend && (g.payingFor?.all || !spendFits(g, a.spend))) return null;
+  return { n: a.dyn ? g.countControlled(p, a.dyn) : a.amount, colors: a.colors };
+}
 /** @param {import('./engine.js').Game} g */
 export function units(g, p, exclude) {
   const u = p.pool.filter(x => g.spendOk(x.only)).map(x => {
@@ -140,19 +152,31 @@ export function units(g, p, exclude) {
     // a colorless card, or the card gone from exile
     const mox = g.rules >= 17 && s.fx.mana.imprintColors ? (s.imprintedObj?.zone === 'exile' ? g.colorsOf(s.imprintedObj) : []) : null;
     if (mox && !mox.length) continue;
-    const n = g.manaAmount(p, s) + (boost && !s.fx.type.land ? 1 : 0);
+    let n = g.manaAmount(p, s) + (boost && !s.fx.type.land ? 1 : 0);
+    // (rules 50) a second line that makes more (Eldrazi Temple, Shrine, Urza's Workshop), when what is being paid fits
+    const alt = g.rules >= 50 ? alt50(g, p, s) : null;
+    /** @type {any} */ let plaza50 = null;
     // Blood Moon: nonbasic lands only make {R}
     const moon = s.fx.type.land && !s.fx.type.basic && g.alive().some(q => q.battlefield.some(o => o.fx.bloodMoon));
     let colors = moon ? ['R'] : anyColor && s.fx.type.land ? COLORS : s.fx.type.land && addCols.length ? [...new Set([...s.fx.mana.colors, ...addCols])] : mox || s.fx.mana.colors;
+    if (alt && !moon && alt.n > n) { n = alt.n; colors = alt.colors; }
+    // (rules 50) Plaza of Heroes: {C}, any color for a legendary spell, or a color among your legendary permanents
+    if (g.rules >= 50 && s.fx.mana.among50 && !moon && !anyColor) {
+      const leg = [...new Set(p.battlefield.filter(o => o.fx.type.legendary).flatMap(o => g.colorsOf(o)))];
+      const fits = !g.payingFor?.all && spendFits(g, { spells: [['legendary']], abilities: null });
+      colors = [...new Set(['C', ...leg, ...(fits || g.payingFor?.all ? ['W', 'U', 'B', 'R', 'G'] : [])])];
+      // (tapped by hand: the colors only the restricted line adds keep "only for a legendary spell" in the pool)
+      if (g.payingFor?.all) plaza50 = { spend25: [{ colors: ['W', 'U', 'B', 'R', 'G'].filter(c => !leg.includes(c)), only: { spells: [['legendary']], abilities: null } }] };
+    }
     // (rules 13) Cavern of Souls: any color (and can't-be-countered) for a creature spell of the chosen type, else {C}
     // (under Blood Moon it is a Mountain, which makes {R})
     const cav = g.rules >= 13 && s.fx.mana.cavern && !moon, cavOk = cav && cavernSpell(g, s);
     // (rules 16) colors behind an unmet "activate only if you control" condition aren't offered
     if (g.rules >= 16 && s.fx.mana.cond16 && !moon) colors = manaColors16(g, p, s, colors);
     // (Phase 2D-2, rules 25) spending restrictions and activation conditions of the line that adds each color
-    const r25 = g.rules >= 25 && (s.fx.mana.spend25 || s.fx.mana.cond25) && !moon && !(anyColor && s.fx.type.land);
+    const r25 = g.rules >= 25 && (s.fx.mana.spend25 || s.fx.mana.cond25 || (g.rules >= 49 && s.fx.mana.cond49)) && !moon && !(anyColor && s.fx.type.land);
     if (r25) { colors = manaColors25(g, p, s, colors); if (!colors.length) continue; }
-    const tag25 = r25 && s.fx.mana.spend25 ? { spend25: s.fx.mana.spend25, chosenType: s.chosenType } : {};
+    const tag25 = plaza50 || (r25 && s.fx.mana.spend25 ? { spend25: s.fx.mana.spend25, chosenType: s.chosenType } : {});
     // (the "that spell can't be countered" rider of a line that fits what is being paid: Delighted Halfling)
     const unc25 = r25 && !g.payingFor?.all && (s.fx.mana.spend25 || []).some((/** @type {any} */ x) => x.only.uncounter && spendFits(g, x.only, s.chosenType)) ? { cavern: true } : {};
     // (rules 16: tapped by hand, it keeps both choices in the pool until the mana is spent: units() above)
@@ -171,7 +195,7 @@ export function units(g, p, exclude) {
     // (Gemhide Sliver, Esika: only creatures of a kind)
     const tribal = [...kinds].filter(k => typeof k === 'object');
     for (const c of p.battlefield) {
-      if (c === exclude || !c.fx.type.creature || c.fx.mana || c.tapped || !g.canTapNow(p, c)) continue;
+      if (c === exclude || !c.fx.type.creature || c.fx.mana || c.tapped || !g.canTapNow(p, c) || g.locked49(c)) continue;
       // (Incubation Druid: creatures with counters; Jaheira: tokens; Ashaya: nontoken creatures are Forests)
       const any = kinds.has(true) || (kinds.has('counters') && c.counters > 0) || (kinds.has('tokensAny') && c.token) || g.attachments(c).some(a => a.fx.attachMana)
         || tribal.some(k => g.isA(c, k.tribe) && (!k.other || !c.fx.manaAnthem));
@@ -182,7 +206,7 @@ export function units(g, p, exclude) {
   // Spirit Guides: exile from hand for one mana (used last)
   for (const c of p.hand) if (c.fx.handMana) for (const col of c.fx.handMana) u.push({ guide: c, colors: [col] });
   // Chromatic Orrery: mana can be spent as though it were any color
-  if (p.battlefield.some(o => o.fx.anyColorSpend)) for (const x of u) x.colors = [...COLORS, 'C'];
+  if (p.battlefield.some(o => o.fx.anyColorSpend) || C50.anyColorMana50(g)) for (const x of u) x.colors = [...COLORS, 'C'];
   return u;
 }
 // The mana one permanent would make if tapped now (restricted mana included; it keeps its restriction in the pool)
@@ -362,6 +386,10 @@ export function commitPayment(g, p, plan) {
   for (const s of plan.srcs) {
     s.tapped = true;
     if (s.fx.watch?.length || p.battlefield.some(x => x.fx.watch?.some(w => w.ev === 'tapped'))) g.fire('tapped', { o: s, p: p.idx });
+    // (rules 50) The Warring Triad mills a card as it is tapped for mana
+    C50.manaTapped50(g, p, s);
+    // (rules 50) "whenever a player taps a land / an artifact for mana" (Manabarbs, Treasure Nabber)
+    if (g.rules >= 50 && plan.units.some((u) => u.src === s && !u.convoke)) g.fire('manaTap50', { o: s, p: p.idx });
     plan.units.forEach((u, i) => { if (u.src === s && !plan.used.has(i) && !u.convoke) p.pool.push({ colors: u.colors, only: u.only, ...(u.cavernType ? { cavernType: u.cavernType } : {}), ...(u.spend25 ? { spend25: u.spend25, chosenType: u.chosenType } : {}) }); });
     // (rules 6) Painlands, Talismans: colored mana deals damage to you; Ancient Tomb, Mana Confluence: any mana
     const pain = s.fx.mana?.pain;
@@ -418,6 +446,8 @@ const COLOR_WORDS = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 export function isA(g, o, what) {
   if (!what || what === 'permanent' || what === 'any') return true;
   return what.split(/\s+/).every(w => {
+    // (rules 50) Mycosynth Lattice: every permanent is an artifact
+    if (w === 'artifact' && C50.allArtifacts50(g, o)) return true;
     if (w === 'nontoken') return !o.token;
     if (w === 'token') return o.token;
     if (w === 'nonland') return !o.fx.type.land;
@@ -573,6 +603,8 @@ export function harmonizeOk34(g, p, o) {
 }
 /** @param {import('./engine.js').Game} g */
 export function castModeRaw(g, p, o) {
+  // (rules 50) Darksteel Monolith ({0} for a colorless spell from the hand), Quilled Greatwurm (from the graveyard)
+  { const m50 = C50.castMode50(g, p, o); if (m50) return m50; }
   // Morph, megamorph, disguise (702.37, 702.168): cast face down as a 2/2 for {3} at sorcery speed
   const faceDownOk = g.canCastFaceDown(p, o);
   if (o.fx.type.land && faceDownOk) return { alt: 'morph' };
@@ -764,12 +796,16 @@ export function costOf(g, p, o) {
   // (Phase 2E-2, rules 26) "mana of any type can be spent to cast it" (Mnemonic Betrayal): every mana symbol is paid as
   // generic mana
   if (g.rules >= 26 && o.mayPlay?.anyMana && o.mayPlay.p === p.idx && o.zone === 'exile') { c.generic += c.pips.length; c.pips = []; }
+  // (rules 50) cards50.js cost changes (Ancient Cellarspawn)
+  { const d50 = C50.costMod50(g, p, o); if (d50) c.generic = Math.max(0, c.generic + d50); }
   return { c, extra: o.zone === 'command' ? 2 * (p.castCount[o.iid] || 0) : 0 };
 }
 // The top card of p's library, when a permanent lets them play it (Courser of Kruphix, Future Sight)
 /** @param {import('./engine.js').Game} g */
 export function topPlayable(g, p, o) {
   if (p.library[p.library.length - 1] !== o) return false;
+  // (rules 50) Gwenom: the top card of your library this turn
+  if (C50.topPlay50(g, p)) return true;
   return p.battlefield.some(s => {
     const k = s.fx.playTop;
     if (!k) return false;
@@ -788,7 +824,7 @@ export function topPlayable(g, p, o) {
 // The cost of an alternative way to cast (or extra costs added on top)
 /** @param {import('./engine.js').Game} g */
 export function altCost(g, o, alt) {
-  const k = { retrace34: o.card.manaCost, mayhem34: o.fx.mayhem, harmonize34: o.fx.harmonize, disturb34: (o.baseCard?.fx || o.fx).disturb, mtmte43: (o.baseCard?.fx || o.fx).mtmte43, beam43: o.fx.beam43, prowl46: o.fx.prowl46, freerun46: o.fx.freerun46, web46: o.fx.web46, emerge33: o.fx.emerge, morph: '{3}', bestow: o.fx.bestow, mutate: o.fx.mutate, madness: o.fx.madness, cleave: o.fx.cleave, aftermath: o.card.manaCost, fuse: o.card.altFace ? `${o.card.manaCost}${o.card.altFace.manaCost}` : null, foretold: o.fx.foretell, foretell: '{2}', plot: o.fx.plot, impending: o.fx.impending?.cost, flashback: o.tempFlashback === g.turn && !o.fx.flashback ? o.card.manaCost : o.fx.flashback, evoke: o.fx.evoke, miracle: o.fx.miracle, suspend: o.fx.suspend?.cost, overload: o.fx.overload, altMana: o.fx.altMana, escape: o.card.manaCost, escapeOwn: o.fx.escape?.cost, jumpstart: o.card.manaCost, dash: o.fx.dash, blitz: o.fx.blitz, spectacle: o.fx.spectacle }[alt];
+  const k = { retrace34: o.card.manaCost, mayhem34: o.fx.mayhem, harmonize34: o.fx.harmonize, disturb34: (o.baseCard?.fx || o.fx).disturb, mtmte43: (o.baseCard?.fx || o.fx).mtmte43, counters50: o.card.manaCost, beam43: o.fx.beam43, prowl46: o.fx.prowl46, freerun46: o.fx.freerun46, web46: o.fx.web46, emerge33: o.fx.emerge, morph: '{3}', bestow: o.fx.bestow, mutate: o.fx.mutate, madness: o.fx.madness, cleave: o.fx.cleave, aftermath: o.card.manaCost, fuse: o.card.altFace ? `${o.card.manaCost}${o.card.altFace.manaCost}` : null, foretold: o.fx.foretell, foretell: '{2}', plot: o.fx.plot, impending: o.fx.impending?.cost, flashback: o.tempFlashback === g.turn && !o.fx.flashback ? o.card.manaCost : o.fx.flashback, evoke: o.fx.evoke, miracle: o.fx.miracle, suspend: o.fx.suspend?.cost, overload: o.fx.overload, altMana: o.fx.altMana, escape: o.card.manaCost, escapeOwn: o.fx.escape?.cost, jumpstart: o.card.manaCost, dash: o.fx.dash, blitz: o.fx.blitz, spectacle: o.fx.spectacle }[alt];
   return k != null ? parseCost(k) : { generic: 0, pips: [], x: 0 };
 }
 /** @param {import('./engine.js').Game} g */
@@ -808,6 +844,8 @@ export function castThisTurn(g, p) { return p.castList?.turn === g.turn ? p.cast
 // Rule of Law, Deafening Silence, Ethersworn Canonist: one spell (of a kind) per player each turn
 /** @param {import('./engine.js').Game} g */
 export function spellCapped(g, p, o) {
+  // (rules 50) Void Winnower and the other cards50.js casting bans
+  if (C50.castBan50(g, p, o)) return true;
   for (const q of g.alive()) for (const s of q.battlefield) {
     const cap = s.fx.spellCap;
     if (!cap) continue;

@@ -1,3 +1,4 @@
+import * as C50 from './cards50.js';
 // Triggered abilities (603) and state-based actions (704), losing and winning.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
@@ -21,6 +22,8 @@ export function trigger(g, o, kind) {
   // (rules 42, 701.64) an "∞ —" trigger of a permanent that isn't harnessed doesn't exist yet
   if (o.fx[kind]?.length && o.fx[kind].every((/** @type {any} */ e) => e.harness42) && !(g.rules >= 42 && o.harnessed42)) return;
   if (o.fx[kind]?.length || (kind === 'etb' && o.fx.etbModes)) g.queue.push({ o, kind, p: g.players[o.controller] });
+  // (rules 50) enter abilities read by cards50.js, kept apart so older games never see them
+  if (kind === 'etb' && g.rules >= 50 && o.fx.etb50?.length) g.queue.push({ o, kind, effects: o.fx.etb50, p: g.players[o.controller] });
 }
 // Elesh Norn, Mother of Machines (and Torpor Orb-style effects): entering doesn't trigger this player's abilities
 /** @param {import('./engine.js').Game} g */
@@ -342,6 +345,8 @@ export function watchLabel(g, ev, info) {
 }
 /** @param {import('./engine.js').Game} g */
 export function watchMatches(g, w, s, q, info) {
+  // (rules 50) cards50.js watchers decide for themselves
+  if (w.m50) return C50.match50(g, w, s, q, info);
   const mine = info.p === q.idx;
   if (w.self && info.o !== s) return false;
   // A background's granted trigger needs a commander on the battlefield
@@ -433,6 +438,16 @@ export function evalCond(g, p, src, c, ctx = {}) {
     // (rules 35; before, an unread condition: met at rules 16 and earlier, not met after)
     case 'renowned35': return g.rules >= 35 ? !!src?.renowned35 : g.rules < 17;
     case 'gy': return p.graveyard.length >= c.n;
+    // (rules 49) activation conditions (effects.js cond49)
+    case 'selfPower49': return !!src && g.power(src) >= c.n;
+    case 'gyPermTypes49': return new Set(p.graveyard.flatMap(o => ['creature', 'artifact', 'enchantment', 'planeswalker', 'land', 'battle'].filter(t => o.fx.type[t]))).size >= c.n;
+    case 'sameName49': { const by = new Map(); for (const o of bf) if (o.fx.type.land) by.set(o.card.name, (by.get(o.card.name) || 0) + 1); return Math.max(0, ...by.values()) >= c.n; }
+    case 'handGE49': return p.hand.length >= c.n;
+    // (rules 50) cards50.js activation conditions
+    case 'technoOk50': case 'vatOk50': return C50.cond50(g, p, src, c);
+    case 'lifeOver49': return p.life >= (g.startLife ?? 40) + c.n;
+    case 'fits49': return bf.some(o => o.fx.type.creature && fits(g, o, c.what, ''));
+    case 'colorPerm49': return bf.filter(o => g.colorsOf(o).includes(c.color)).length >= c.n;
     case 'gyTypes': return new Set(p.graveyard.flatMap(o => ['creature', 'artifact', 'enchantment', 'instant', 'sorcery', 'planeswalker', 'land', 'battle'].filter(t => o.fx.type[t]))).size >= c.n;
     case 'gyType': return p.graveyard.filter(o => c.types.some(t => o.fx.type[t])).length >= c.n;
     case 'died': return g.diedTurn === g.turn;
@@ -446,7 +461,8 @@ export function evalCond(g, p, src, c, ctx = {}) {
     case 'lifeLE': return p.life <= c.n;
     case 'lifeGE': return p.life >= c.n;
     case 'commander': return bf.some(o => o.isCommander);
-    case 'blessing': return bf.length >= 10 && bf.some(o => o.fx.ascend);
+    // (rules 50: once had, kept for the rest of the game, 702.131c)
+    case 'blessing': return (g.rules >= 50 && !!p.blessed50) || (bf.length >= 10 && bf.some(o => o.fx.ascend));
     case 'named': return (c.kind === '+1/+1' ? src?.counters || 0 : src?.named?.[c.kind] || 0) >= c.n;
     case 'selfAttacking': return src?.attacking != null;
     case 'selfUntapped': return !!src && !src.tapped !== !!c.neg;
@@ -734,7 +750,8 @@ function sbaOnce(g) {
           again = true;
           continue;
         }
-        if (o.fx.type.aura && o.zone === 'battlefield' && (!o.attachedTo || o.attachedTo.zone !== 'battlefield')) {
+        // (rules 50) an Aura with "enchant player" stays while its player is in the game (704.5m, 303.4d)
+        if (o.fx.type.aura && o.zone === 'battlefield' && (!o.attachedTo || o.attachedTo.zone !== 'battlefield') && !C50.onPlayer50(g, o)) {
           if (o.bestowed) { g.unbestow(o); g._sbaFacts = sbaFacts(g); } else g.move(o, 'graveyard');
           again = true;
         }
@@ -763,6 +780,11 @@ export async function sba(g) {
   refreshLayers40(g);
   // (rules 43) living metal and storied (Game.refreshUB43)
   g.refreshUB43();
+  // (rules 50) cards50.js state checks (Dark Depths)
+  C50.sba50(g);
+  // (rules 50, 702.131b-c) the city's blessing: a player with a permanent with ascend and ten or more permanents gets it
+  // for the rest of the game
+  if (g.rules >= 50) for (const q of g.players) if (!q.blessed50 && q.battlefield.length >= 10 && q.battlefield.some(o => o.fx.ascend)) q.blessed50 = true;
   // Teferi, Time Raveler: this player's opponents can only cast spells at sorcery speed (read by the seats' instant-speed check)
   for (const q of g.players) q.sorceryLocked = g.opponents(q).some(x => x.battlefield.some(s => s.fx.oppSorcery));
   if (g.kingdoms) K.tick(g);
@@ -794,7 +816,7 @@ export async function commanderChoices(g) {
   return any;
 }
 /** @param {import('./engine.js').Game} g */
-export function cantLose(g, q) { return q.cantLoseTurn === g.turn || q.battlefield.some(s => s.fx.cantLose); }
+export function cantLose(g, q) { return q.cantLoseTurn === g.turn || q.battlefield.some(s => s.fx.cantLose) || C50.everybody50(g); }
 /** @param {import('./engine.js').Game} g */
 // (Phase 2J, rules 18) Several players losing in one state-based check leave at the same time: they share a place, and
 // the game is checked for its end once, after all of them have left. Nobody left is a draw (104.4a). Kingdoms and team
@@ -895,6 +917,8 @@ function leaveGame18(g, q) {
 /** @param {import('./engine.js').Game} g @param {any} winner @param {string} why @param {any[] | null} [team] */
 export function finish(g, winner, why, team = null) {
   if (g.over) return;
+  // (rules 50) Everybody Lives!: nobody wins the game this turn
+  if (winner && C50.everybody50(g) && g.alive().length > 1) { g.log(`${g.pn(winner)} can't win the game this turn`, { kind: 'minor' }); return; }
   g.over = true;
   g.winner = winner || null;
   // (Kingdoms: a whole team can win together)

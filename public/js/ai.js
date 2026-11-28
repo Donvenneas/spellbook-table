@@ -4,6 +4,7 @@
 // combo can win, bait out counterspells, fight counter wars, break opponents' combos, and
 // spend mana they held up on instants at the end of other players' turns.
 import { parseCost } from './engine.js';
+import * as C50 from './cards50.js';
 import { spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits } from './resolve.js';
 import { combosIn, comboState, comboBlocked, comboPlay } from './combos.js';
 import { esc } from './util.js';
@@ -155,7 +156,9 @@ export class Agent {
   // Ninjutsu: trade an unblocked attacker for a ninja worth more in combat
   ninjutsu(g, p, unblocked) {
     if (!unblocked.length) return null;
-    for (const ninja of p.hand.filter(o => o.fx.ninjutsu && g.planPayment(p, parseCost(o.fx.ninjutsu), 0))) {
+    // (rules 50, 702.49d) commander ninjutsu: from the hand or the command zone
+    const cost = (/** @type {any} */ o) => o.fx.ninjutsu || (g.rules >= 50 ? o.fx.cmdNinjutsu50 : null);
+    for (const ninja of [...p.hand, ...(g.rules >= 50 ? p.command.filter((/** @type {any} */ o) => o.fx.cmdNinjutsu50) : [])].filter(o => cost(o) && g.planPayment(p, parseCost(cost(o)), 0))) {
       const out = [...unblocked].sort((a, b) => this.value(g, a) - this.value(g, b))[0];
       const gain = g.basePower(ninja.card) - g.power(out) + (ninja.fx.combatDamage.length ? 3 : 0) + (out.token ? -0.5 : 0) + (out.fx.etb.length ? 1 : 0);
       if (gain > 0.5) return { ninja, out };
@@ -598,6 +601,8 @@ export class Agent {
     return t;
   }
   chooseTarget0(g, p, e, src) {
+    // (rules 50) cards50.js effects
+    if (e.k === 'c50') return C50.aiTarget50(g, p, e, src);
     // (a counter ability used in response: the spell it answers, item 97)
     if (e.k === 'counter' && this.spellHint) return { spell: this.spellHint };
     // (an ability's X is already paid while its targets are chosen: g.xNow)
@@ -1259,7 +1264,8 @@ export class Agent {
     // Additional costs (sacrifice a creature, discard a card) are part of the price
     if (f.addCost) { s -= this.extraCostValue(g, p, o, f.addCost, { spell: o }); if (s <= 0) return 0; }
     if (t.aura && f.controlAura) { const tg = this.bestEnemy(g, p, x => x.fx.type.creature); return tg ? tg.v * 1.3 : 0; }
-    if (t.aura) { if (!this.chooseAuraTarget(g, p, o)) return 0; s += 2 + (f.attachBuff ? Math.abs(f.attachBuff.p) + Math.abs(f.attachBuff.t) * 0.5 : 2); }
+    if (t.aura && C50.enchantsPlayer50(g, o)) s += 2 + C50.playerAuraValue50(g, p, o);
+    else if (t.aura) { if (!this.chooseAuraTarget(g, p, o)) return 0; s += 2 + (f.attachBuff ? Math.abs(f.attachBuff.p) + Math.abs(f.attachBuff.t) * 0.5 : 2); }
     if (t.equipment) s += 2 + (p.battlefield.some(c => c.fx.type.creature) ? 2 : 0);
     if (f.anthem) s += 2 + p.battlefield.filter(c => c.fx.type.creature).length * (f.anthem.p + f.anthem.t) * 0.5;
     if ((t.artifact || t.enchantment || t.battle) && s === 0) s = 1 + (o.card.cmc || 0) * 0.4;
@@ -1425,6 +1431,8 @@ export class Agent {
       case 'flickerDelay': { const t = this.chooseTarget(g, p, e, src); return t ? t.v * 0.45 : (isSpell ? -100 : 0); }
       case 'extraTurn': return 14;
       case 'extraCombat': return 2 + myCreatures.filter(o => g.power(o) > 0).reduce((s, o) => s + g.power(o), 0) * 0.5;
+      // (rules 50) cards50.js effects
+      case 'c50': return C50.value50(g, p, src, e);
       case 'counter': case 'counterAbility': case 'copySpell': case 'protect': return isSpell ? -100 : 0;
       case 'if': {
         const ok = g.evalCond(p, src, e.cond, { x: e.cond.c === 'x' ? N('X') : 0, kicked: g.availableMana(p) >= (src.card.cmc || 0) + 2 });
@@ -2186,7 +2194,9 @@ export class Agent {
       return null;
     }
     return (g.rules >= 5 && !this.noVeil && this.shieldResponse(g, q, item)) || this.counterResponse(g, q, item) || this.protectResponse(g, q, item)
-      || this.redirectResponse(g, q, item) || this.pingResponse(g, q, item) || this.wipeSacResponse(g, q, item) || this.punishResponse(g, q, item) || this.copyResponse(g, q, item);
+      || this.redirectResponse(g, q, item) || this.pingResponse(g, q, item) || this.wipeSacResponse(g, q, item) || this.punishResponse(g, q, item) || this.copyResponse(g, q, item)
+      // (rules 50) Spellskite takes the hit
+      || C50.skiteResponse50(g, q, item);
   }
 
   // Veil of Summer and friends (rules 5, item 106): held until a counterspell is aimed at a spell of ours that matters,

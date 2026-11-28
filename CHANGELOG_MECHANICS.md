@@ -4,6 +4,111 @@ Every mechanic implemented or fixed in the mechanics audit (asked for 2026-11-24
 rules version that gates it (older replays play the old way), the files changed, the tests added and what the suites
 showed. The project-wide history stays in `ROADMAP.md`.
 
+## Cards with no ability read (rules 50, version 1.91.0, 2026-11-28)
+
+ROADMAP item 735. Asked: "fix all unsupported cards": the four mana lands and three limits left by rules 49, then the 131
+cards tests/card-coverage.md listed as "Not read at all".
+
+Before: those 131 cards did nothing (or, for a few, only their keywords worked). Eldrazi Temple, Shrine of the Forsaken
+Gods, Urza's Workshop, Fanatic of Rhonas and Tablet of Discovery never used their second mana ability; Castle Garenbrig's
+six {G} paid for anything; Plaza of Heroes made any color for any spell; edicts chose for a person; Arch of Orazca lost the
+city's blessing when the permanents were gone.
+
+New module `public/js/cards50.js`: the reader (`effects.js`) asks `read50` about each line; a card's line is read into
+watchers with an `m50` matcher (`triggers.js` watchMatches), effects of kind 'c50' (`resolve.js`), statics in `fx.s50`
+asked by the engine, and its description in `fx.c50`. New events from rules 50: tapped for mana, untapped, a player dealt
+damage, an ability activated, -1/-1 counters put, and the source of damage to a permanent.
+
+Engine changes beyond the cards (gated by `rules >= 50`):
+- a permanent spell enters under its controller's control whoever owns the card (608.3a; before, its owner's), which
+  every "cast a card another player owns" effect needed (Gonti, Villainous Wealth, Plargg and Nassari);
+- Auras that enchant a player (303.4d): cast on an opponent (a Curse) or yourself, kept while that player is in the game;
+- an additional beginning phase (Sphinx of the Second Sun) or upkeep step (Paradox Haze); ending the turn (Sundial of
+  the Infinite); commander ninjutsu (Yuriko); meld (Gisela and Bruna into Brisela); soulbond; changing a spell's target
+  to a permanent (Spellskite, Hydroelectric Specimen), with Spellskite used by the AI in response;
+- Gold tokens; a person chooses what to sacrifice to an edict; the city's blessing is kept for the rest of the game
+  (702.131c); second mana lines that make more, Castle Garenbrig's restricted mana and Plaza of Heroes' colors.
+
+Limits (UNSUPPORTED_MECHANICS.md): Odric lets the attacking player choose no blocks only; Everybody Lives! gives players
+no hexproof; Mycosynth Lattice's artifact type is seen where the engine asks "is it an artifact" (isA), not where a card
+reads its printed types; Killian and Esior use the targets the caster gives, or the card's words (the cost is worked out
+before targets are chosen); Multiversal Passage picks its type and the 2 life for a person too; Aminatou's Augury,
+Villainous Wealth, Tinybones and the other "you may cast" effects cast as they resolve; Quilled Greatwurm counts combat
+damage to players only; Brisela is built from its printed characteristics because meld results aren't in the card data;
+the engine chooses for a person in Selective Obliteration (the color), Kindred Summons (the type), Phyrexian
+Obliterator's sacrifices, Archangel of Tithes' block tax and the "target player" of several cards (Tree of Perdition,
+Keen Duelist, Gonti, Settle the Wreckage, Oblivion Sower), and player hexproof isn't checked there; Phyrexian Vindicator
+always hits the opponent with the least life; Doppelgang copies your own permanents only; Scheming Symmetry is you and
+one opponent; Commit can't target a spell; Mesmeric Orb only sees untap-step untaps; Harsh Mentor and Runic Armasaur
+don't see equip, crew, saddle or loyalty abilities; leftover mana from Eldrazi Temple-style lines loses its spending
+restriction.
+
+A rules-judge review before release found, and this batch fixed:
+- the new enter and cast triggers went on the stack in older games (now kept apart: fx.etb50, fx.castSelf50), and older
+  games stopped reporting the lines cards50.js reads;
+- the caster's permanent entered under its owner first (608.3a);
+- Sundial of the Infinite didn't end the turn from the upkeep or the first main phase;
+- Everybody Lives! let life be paid; Dark Depths' counters came from a state check; Tinybones couldn't cast in combat;
+  revealed cards were cast "from exile"; Ardenn attached illegally;
+- smaller ones: Curse of Opulence, Wedding Ring, Satoru, Kodama, The Mindskinner, stagger, Sphinx's untap, Coat of Arms,
+  Marit Lage, Goblin Welder, Tree of Perdition, and Counterbalance looking at its own top card.
+The new statics are looked up from a cached set (cards50.js flags50): before, they scanned the battlefield on every
+power, keyword and cost check, and the loop suite went from 5 seconds to over 10 minutes.
+
+Tests added (`tests/interactions.mjs`, 137), each with its rules 49 check: one or more for every one of the 131 cards
+(Tree of Redemption through Runic Armasaur's test), the mana lands, Plaza of Heroes, edicts, the city's blessing, and one
+for each review fix (older games see no new trigger, 608.3a, life payment, Sundial, cards cast from the library).
+`tests/replacements.mjs` test 7 now checks Pariah's "not modelled" report at rules 49.
+
+Suites: all 27 pass (interactions 530/530, replacements 15/15, loops 18/18 in 6 s, hidden information 0 decisions
+changed, typecheck 0 findings). Golden games: rules 4 to 49 unchanged (rules 48 and 49 replayed against their stored
+hashes: 12 of 12 identical); the rules 50 games are identical to rules 49. Fuzz: 12 games and 60 more from seed 7000,
+0 simulator errors, 0 broken rules. Self-test 19/19; interface test 20 passed, 0 failed, 1 not run (online seats).
+Coverage: unsupported 131 to 0, restriction 56 to 51, fully read 2,846 to 2,982.
+
+## Card restrictions after the audit (rules 49, version 1.90.0, 2026-11-26)
+
+Rules: 602.5b (activation restrictions), 307.1 and 602.5d (sorcery timing), 701.21 (sacrifice), 723.3c. ROADMAP item 734.
+Picked from tests/card-coverage.md, "Restrictions not read": 86 cards before, 56 after.
+
+Before: an activated ability's "Activate only if …" and "Activate only during your turn" were skipped, and "Activate only as a
+sorcery" was only kept by the AI, so a person could use those abilities at any time. Nimbus Maze read "a Plains" as "plain"
+(its {U} never worked and its {W} had no condition). Plaguecrafter's edict took only creatures and nobody discarded. Orim's
+Chant kicked, Sundering Eruption's "creatures without flying can't block" and Koma's "its activated abilities can't be
+activated this turn" did nothing. Risen Reef and Planar Genesis never put the card into your hand.
+
+Reader (`effects.js`): `onlyIf49` puts `only49` (a parseCond reading, or `cond49`: power of this creature, permanent types in
+the graveyard, lands with the same name, cards in hand, permanents of a color, an attacking modified creature, life above the
+starting total), `myTurn49` and `sorcery49` on the ability; `fx.mana.cond49` (each conditional mana line's colors); edict
+`pw49` and `edictMiss49`; `noAttackAll49`, `noBlockAll49`; tap `lock49`; dig `elseHand49`. Mox Diamond's pattern now
+includes its third sentence (same reading).
+
+Engine (gated by `rules >= 49`): `Game.canActivateRaw` checks sorcery timing, "your turn" and the condition; `mana.js` uses
+cond49 in place of cond16/cond25; `resolve.js` edict and dig; `canAttack`/`canBlock` and `attackplan.js`; `abilityLocked`
+and mana sources (`lockTurn49`). The rules watcher (`invariants.js`) no longer reports a prepared permanent's copy in exile
+as a token there (723.3c makes it an exception to 704.5e); a fuzz game at rules 49 reached one.
+
+After a rules-judge review: Speaker of the Heavens counts from the game's starting life (`g.startLife`, not 40); Vivi
+Ornitier's "and only once each turn" (`once49`); Koma's lock (`Game.locked49`) also stops loyalty, equip, crew and saddle
+abilities and creatures tapping for mana through Cryptolith Rite, and ends when the object changes zones (400.7); a person
+who cancels Planar Genesis's hand pick gets the most valuable card (the sentence isn't optional).
+
+Tests added (`tests/interactions.mjs`, 7), each with its rules 48 check: six activation restrictions on one board; Nimbus
+Maze with an Island and with a Plains; Plaguecrafter with an empty board and with Jace; Orim's Chant kicked and Sundering
+Eruption; Koma on Llanowar Elves; Risen Reef and Planar Genesis; Speaker at 27 life in a 20-life game, Vivi once a turn,
+Koma on Jace Beleren and on a creature that left and came back.
+
+Suites: all 27 pass. Golden games: rules 4 to 48 unchanged; at rules 49, 5 of 6 games are identical to rules 48, and seed
+50003 differs because Weathered Wayfarer can no longer search when no opponent has more lands (same winner, 22 rounds instead
+of 17). Fuzz: 12 games and 60 more from seed 7000, 0 simulator errors, 0 broken rules. Self-test 19/19; interface test 20
+passed, 0 failed, 1 not run.
+
+Not done: Castle Garenbrig, Eldrazi Temple, Shrine of the Forsaken Gods and Urza's Workshop are listed as restrictions but
+their bigger mana ability isn't used at all (they play weaker, not stronger); Plaza of Heroes' "any color among legendary
+permanents you control" is read as any color; Plaguecrafter's choice between a creature and a planeswalker is the
+engine's, not asked of a person (as for every edict); Arch of Orazca's condition checks ten permanents now rather than a
+lasting city's blessing (702.131); the rest of the 56 are mostly whole abilities the reader skips.
+
 ## Batch 19: Attractions; Contraptions and Stickers decided (rules 48, version 1.89.0, 2026-11-26)
 
 Rules: 718 (Attraction cards), 701.51 (open an Attraction), 701.52 (roll to visit), 702.159 (visit). ROADMAP items 708 and

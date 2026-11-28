@@ -1,7 +1,19 @@
 {
- "version": "1.89.0",
+ "version": "1.91.0",
  "round": "Round 9",
  "items": [
+  {
+   "n": 735,
+   "section": "Cards read at last",
+   "title": "Every card the reader read nothing of, and the rest of the restriction fixes (asked 2026-11-28).",
+   "done": "1.91.0 (rules 50)."
+  },
+  {
+   "n": 734,
+   "section": "Card restrictions",
+   "title": "Restrictions the reader skipped, so cards played stronger than printed (asked 2026-11-26, after the mechanics audit).",
+   "done": "1.90.0 (rules 49)."
+  },
   {
    "n": 733,
    "section": "Un-set pieces",

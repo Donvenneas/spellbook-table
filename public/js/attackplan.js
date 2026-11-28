@@ -5,6 +5,7 @@
 // human seat's record), so replays and undo play it back exactly.
 // The first half is plain logic (no page needed; tests/attacks.mjs checks it), the second half draws the planner.
 import { Agent } from './ai.js';
+import * as C50 from './cards50.js';
 import * as K from './kingdomsPlay.js';
 import { esc, makeRng } from './util.js';
 
@@ -16,6 +17,7 @@ export function whyCantAttack(g, o) {
   if (o.tapped) return 'tapped';
   if (o.sick && !g.has(o, 'haste')) return 'summoning sick';
   if (o.noAttackTurn === g.turn) return "can't attack this turn";
+  if (g.rules >= 49 && g.noAttackAll49 === g.turn) return "creatures can't attack this turn";
   const q = g.players[o.controller];
   if (q.battlefield.some(s => s.fx.noAttack)) return "your creatures can't attack";
   if (g.pacified(o)) return "can't attack (an Aura or effect)";
@@ -35,6 +37,7 @@ export function targetRefusal(g, p, o, t) {
   if (g.rules >= 25 && o.fx.attackOnce25 && o.attackedPlayers25?.turn === g.turn && o.attackedPlayers25.list.includes(q.idx)) return 'already attacked that player this turn';
   if (g.has(o, 'flying') && q.battlefield.some(s => s.fx.noFlyAttack)) return "creatures with flying can't attack that player";
   if (g.rules >= 26 && q.battlefield.some(s => s.fx.noAttackNamed26 && o.card.name.toLowerCase() === s.fx.noAttackNamed26)) return "can't attack that player";
+  if (C50.attackBan50(g, o, q.idx)) return "can't attack that player (a vow counter)";
   return '';
 }
 
@@ -45,7 +48,7 @@ export function attackOptions(g, p) {
   const unavailable = creatures.filter(o => !g.canAttack(o)).map(o => ({ o, why: whyCantAttack(g, o) || "can't attack" }));
   const targets = [];
   for (const q of g.opponents(p)) {
-    const tax = q.battlefield.reduce((s, o) => s + (o.fx.attackTax || 0) + (o.fx.attackTaxDyn ? g.countControlled(q, o.fx.attackTaxDyn) : 0), 0);
+    const tax = q.battlefield.reduce((s, o) => s + (o.fx.attackTax || 0) + (o.fx.attackTaxDyn ? g.countControlled(q, o.fx.attackTaxDyn) : 0) + C50.attackTax50(g, o), 0);
     const caps = q.battlefield.filter(o => o.fx.attackMeCap && (!o.fx.attackMeCap.tapped || o.tapped)).map(o => o.fx.attackMeCap.n);
     const notes = [];
     if (tax) notes.push(`costs {${tax}} per attacker`);

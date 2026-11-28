@@ -2,6 +2,7 @@
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
 import { parseCost, COLORS, Abort } from './engine.js';
+import * as C50 from './cards50.js';
 import { analyzeCard, needsTarget, condText, droppedSentences } from './effects.js';
 import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './combos.js';
 import { shuffle, esc, makeRng } from './util.js';
@@ -118,7 +119,13 @@ export function move(g, o, to, opts = {}) {
     // (rules 36, 702.22f) a creature removed from combat leaves its band
     o.band36 = null;
     // (rules 42) detained and harnessed end with the object; an assimilated Borg is its card again (701.72a)
-    o.detained42 = null; o.harnessed42 = false;
+    o.detained42 = null; o.harnessed42 = false; o.lockTurn49 = null;
+    // (rules 50) cards50.js marks that belong to the permanent, not the card (400.7)
+    if (o.passage50 || o.gauntlet50 || o.triad50) { o.fx = o.card.fx; o.passage50 = null; o.gauntlet50 = false; o.triad50 = false; }
+    o.pair50 = null; o.kodama50 = false;
+    // (rules 50) a melded permanent's two cards go where it goes (Brisela)
+    if (o.melded50) C50.meldLeave50(g, o, to);
+    o.set50 = null; o.vow50 = null; o.ice50 = false; o.lage50 = false; o.attachedPlayer50 = null; o.exertTurn50 = null;
     // (rules 47) control and copy effects end with the object
     o.ctl47 = null; o.copy47 = null;
     // (rules 43) living metal's reading, a prepared copy and teamwork end with the object
@@ -165,6 +172,8 @@ export function move(g, o, to, opts = {}) {
   // Graveyard watchers: cards leaving your graveyard (Insidious Roots), cards arriving (The Gitrog Monster)
   if (from === 'graveyard' && to !== 'graveyard') g.fire('gyLeave', { o, p: o.owner });
   if (to === 'graveyard' && !o.token && from !== 'graveyard') g.fire('toGy', { o, p: o.owner, from });
+  // (rules 50) Fraying Sanity counts the cards put into each graveyard this turn
+  if (to === 'graveyard' && from !== 'graveyard') C50.toGy50(g, o);
   // (rules 44, 700.11) descend: a permanent card put into its owner's graveyard this turn: that player descended
   if (g.rules >= 44 && to === 'graveyard' && !o.token && ['creature', 'artifact', 'enchantment', 'land', 'planeswalker', 'battle'].some(t => o.card.fx?.type?.[t] ?? o.fx.type[t])) g.players[o.owner].descended44 = g.turn;
   // A face-down permanent or spell is turned face up as it goes anywhere else (708.9)
@@ -201,6 +210,8 @@ export function move(g, o, to, opts = {}) {
   // (rules 48, 718.6) an Attraction going anywhere but the battlefield, exile or the command zone goes to its owner's
   // junkyard instead (a pile in the command zone)
   if (g.rules >= 48 && o.card.lights48 && !['battlefield', 'exile', 'command', 'stack'].includes(to)) { to = 'junkyard48'; p.junkyard48 ||= []; g.log(`${g.cn(o)} goes to ${g.pn(p)}'s junkyard`, { kind: 'minor', rule: '718.6' }); }
+  // (rules 50) a permanent entering or leaving changes which cards50.js statics are there
+  if (g.rules >= 50 && (to === 'battlefield' || from === 'battlefield')) C50.moved50(g);
   o.zone = to;
   if (to === 'battlefield') {
     o.controller = opts.under ?? o.owner; g.players[o.controller].battlefield.push(o);
@@ -221,6 +232,8 @@ export function move(g, o, to, opts = {}) {
     if (!r14 && g.opponents(g.players[o.controller]).some(q => q.battlefield.some(s => s.fx.oppEnterTapped && kinds[s.fx.oppEnterTapped]?.(o)))) opts = { ...opts, tapped: true };
     // (rules 9) shock, check, fast and reveal lands: tapped unless their condition holds as they enter
     if (g.rules >= 9 && o.fx.enterCond9 && from !== 'battlefield' && !opts.tapped && g.entersTappedNow(o, g.players[o.controller], opts.payLife)) opts = { ...opts, tapped: true };
+    // (rules 50) Multiversal Passage: a basic land type, and 2 life or tapped
+    if (g.rules >= 50 && o.fx.s50?.passage && from !== 'battlefield' && C50.passage50(g, o)) opts = { ...opts, tapped: true };
     // (rules 14) Whether it enters tapped, through the replacement-effect loop: an opponent's "enter tapped" (Authority of
     // the Consuls) and your "lands enter untapped" (Amulet of Vigor) both apply, in the order you choose (616.1)
     if (r14) { const ev = R.replace(g, { type: 'enter', o, tapped: !!opts.tapped }, R.enterDefs(g, { o }), R.enterScore, g.players[o.controller]); opts = { ...opts, tapped: ev.tapped, enterDone: true }; }
@@ -293,7 +306,10 @@ export function entered(g, o) {
   if (g.touched27) g.touched27.push(o);
   o.monstrous = false;
   // (rules 14) Replacement text this card has that the reader didn't read: said once a game, never applied approximately
-  if (g.rules >= 14 && !g.sim) for (const x of R.replacementGaps(o.card, [...(o.fx.unread || []), ...droppedSentences(o.card)])) R.gap(g, o.card, x.line, x.why);
+  if (g.rules >= 14 && !g.sim) for (const x of R.replacementGaps(o.card, [...(o.fx.unread || []), ...(g.rules < 50 ? o.fx.read50Lines || [] : []), ...droppedSentences(o.card)])) R.gap(g, o.card, x.line, x.why);
+  // (rules 50) "enters with" counters read by cards50.js (Dark Depths, 614.1c); tokens enter here without a move
+  if (g.rules >= 50) C50.moved50(g);
+  C50.entered50(g, o);
   // "Choose a creature type": the commonest type among the controller's creatures (Kindred Discovery, Vanquisher's Banner)
   if (o.fx.chooseType && !o.chosenType) {
     const n = {};
@@ -581,7 +597,7 @@ export function sacrifice(g, p, o, why = '') {
 export function discard(g, p, cards, why = '') {
   for (const c of cards) {
     // Madness (702.35): a discarded madness card is exiled instead, and its owner may cast it for the madness cost
-    if (c.fx.madness && g.rules >= 5 && c.zone === 'hand') {
+    if (c.fx.madness && g.rules >= 5 && c.zone === 'hand' && (!c.fx.madness50 || g.rules >= 50)) {
       g.move(c, 'exile');
       c.madnessPending = true;
       g.queue.push({ o: c, effects: [{ k: 'madnessCast' }], label: 'madness', p: g.players[c.owner] });
@@ -654,6 +670,8 @@ export function createArtifactToken(g, p, kind, src) {
     lander: '{2}, {T}, Sacrifice this artifact: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.',
     mutagen: '{1}, {T}, Sacrifice this artifact: Put a +1/+1 counter on target creature. Activate only as a sorcery.',
     incubator: '{2}: Transform this artifact.',
+    // (rules 50, 111.10c) Curse of Opulence
+    gold: 'Sacrifice this artifact: Add one mana of any color.',
   };
   const name = kind[0].toUpperCase() + kind.slice(1);
   const card = {
@@ -663,6 +681,8 @@ export function createArtifactToken(g, p, kind, src) {
   card.fx = tokenFx(card);
   // (rules 32) the Incubator's transform ability (the shared token fx is copied, never changed)
   if (kind === 'incubator') card.fx = { ...card.fx, abilities: [{ cost: '{2}', tap: false, effects: [{ k: 'incubatorFlip32' }], text: 'transform' }] };
+  // (rules 50) a Gold token's mana ability (sacrifice it, no tap): mana the payment planner can use
+  if (kind === 'gold') card.fx = { ...card.fx, abilities: [], mana: { amount: 1, colors: [...COLORS], sac: true } };
   const o = g.mk(card, p, { token: true });
   o.zone = 'battlefield';
   p.battlefield.push(o);

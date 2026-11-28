@@ -124,11 +124,11 @@ await test('6. Glacial Chasm: damage to its controller is prevented, so no damag
   ok(lines(g).some(l => /3 damage to P1 is prevented/.test(l)), 'the prevention is logged');
   eq(applied(g), ['damage: Glacial Chasm'], 'replacement applied');
 });
-await test('7. Damage changed: Torbran adds 2 to a red source\'s damage; Pariah\'s redirection is reported as unsupported, not approximated', async () => {
+await test('7. Damage changed: Torbran adds 2 to a red source\'s damage; Pariah\'s redirection is reported as unsupported, not approximated (rules 49; from rules 50 cards50.js plays it)', async () => {
   const g = await table({ battlefield: ['Torbran, Thane of Red Fell'] }, {});
   g.damagePlayer(P(g, 1), 1, find(g, 0, 'Torbran, Thane of Red Fell'), false);
   eq(P(g, 1).life, 37, '1 + 2 damage');
-  const g2 = await table({ hand: ['Pariah'] }, { battlefield: ['Grizzly Bears'] });
+  const g2 = await table({ hand: ['Pariah'] }, { battlefield: ['Grizzly Bears'] }, { rules: 49 });
   const pariah = find(g2, 0, 'Pariah', 'hand');
   g2.move(pariah, 'battlefield'); await settle(g2);
   ok(g2.replaceGaps?.some(x => x.card === 'Pariah' && /redirection is not modelled/.test(x.why)), `reported: ${JSON.stringify(g2.replaceGaps)}`);

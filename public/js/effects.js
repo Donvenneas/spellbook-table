@@ -1,3 +1,4 @@
+import { read50 } from './cards50.js';
 // Turns Oracle text into effects the simulator can execute.
 // This covers the common Commander staples (removal, wipes, draw, ramp, tokens, burn, counters,
 // anthems, equipment, auras, planeswalkers, ETB/attack/upkeep/dies triggers). Anything else is
@@ -156,7 +157,7 @@ const PATTERNS = [
   [/(untap all creatures (?:that attacked this turn|you control)[^.]*\. )?after this (?:main )?phase, there is an additional combat phase/, m => ({ k: 'extraCombat', untap: !!m[1] })],
   [/exile (?:up to one )?(?:another )?target (?:[\w-]+ )*?(creature|nonland permanent|permanent)[^.]*\. return (?:that card|it|the exiled card) to the battlefield under its owner's control at the beginning of the next end step/, m => ({ k: 'flickerDelay', what: m[1] })],
   [/return (?:up to (\w+) )?(?:another )?target ([\w ]*?)cards? from your graveyard to your hand/, m => ({ k: 'regrow', n: m[1] ? num(m[1]) : 1, types: typeWords(m[2]) })],
-  [/(each opponent|each other player|target player|target opponent|that player) sacrifices (a|an|one|two|three|x|\d+) (nontoken )?(creature or planeswalker|creatures?|permanents?|nonland permanents?|artifacts?|enchantments?|lands?)(?: of their choice)?/, m => ({ k: 'edict', n: num(m[2]) === 'X' ? 1 : num(m[2]), nontoken: !!m[3], what: m[4].replace(/s$/, '').replace(' or planeswalker', ''), that: m[1] === 'that player' })],
+  [/(each opponent|each other player|target player|target opponent|that player) sacrifices (a|an|one|two|three|x|\d+) (nontoken )?(creature or planeswalker|creatures?|permanents?|nonland permanents?|artifacts?|enchantments?|lands?)(?: of their choice)?/, m => ({ k: 'edict', n: num(m[2]) === 'X' ? 1 : num(m[2]), nontoken: !!m[3], what: m[4].replace(/s$/, '').replace(' or planeswalker', ''), that: m[1] === 'that player', ...(/or planeswalker/.test(m[4]) ? { pw49: true } : {}) })],
   [/that player loses (\d+|x) life/, m => ({ k: 'loseThat', n: num(m[1]) })],
   [/that player discards (a|an|one|two|\d+) cards?/, m => ({ k: 'discard', who: 'that player', n: num(m[1]) })],
   [/(each player|each opponent|target player|target opponent) gets? (a|an|one|two|three|\d+) poison counters?/, m => ({ k: 'poison', who: m[1], n: num(m[2]) })],
@@ -222,7 +223,9 @@ const PATTERNS = [
   [new RegExp(`each player draws ${N} cards?`), m => ({ k: 'drawEach', n: num(m[1]) })],
   [new RegExp(`(?:^|[.,] |then |and )discard ${N} cards?`), m => ({ k: 'discardSelf', n: num(m[1]) })],
   [/(?:^|[.,] |then )sacrifice (?:a|an|another) (creature|artifact|land|enchantment|permanent|nonland permanent)(?! you)/, m => ({ k: 'sacOwn', what: m[1] })],
-  [/each player sacrifices (a|an|one|two|three|x|\d+) (nontoken )?(creatures?|permanents?|nonland permanents?)/, m => ({ k: 'edict', all: true, n: num(m[1]) === 'X' ? 1 : num(m[1]), nontoken: !!m[2], what: m[3].replace(/s$/, '') })],
+  [/each player sacrifices (a|an|one|two|three|x|\d+) (nontoken )?(creatures?|permanents?|nonland permanents?)( or planeswalker)?/, m => ({ k: 'edict', all: true, n: num(m[1]) === 'X' ? 1 : num(m[1]), nontoken: !!m[2], what: m[3].replace(/s$/, ''), ...(m[4] ? { pw49: true } : {}) })],
+  // (rules 49) Plaguecrafter: "Each player who can't discards a card" (after an edict)
+  [/\beach player who can't discards a card\b/, () => ({ k: 'edictMiss49', since: 49 })],
   [new RegExp(`(?:put|place) ${N} -1\\/-1 counters? on (target creature(?: an opponent controls| you don't control)?|each creature(?: your opponents control| you don't control)?|each other creature)`), m => ({ k: 'minus', n: num(m[1]), on: m[2] })],
   [/target creature (?:an opponent controls |you don't control )?gets -(\d+|x)\/-(\d+|x) until end of turn/, m => ({ k: 'shrink', p: num(m[1]), t: num(m[2]) })],
   [/(creatures your opponents control|creatures you don't control|all creatures|each creature|all other creatures) gets? -(\d+|x)\/-(\d+|x) until end of turn/, m => ({ k: 'shrinkAll', p: num(m[2]), t: num(m[3]), opp: /opponent|don't/.test(m[1]) })],
@@ -454,6 +457,9 @@ const PATTERNS = [
   [/sacrifice it unless you tap an untapped permanent you control/, () => ({ k: 'sacUnlessTap' })],
   [/target (?:creature|creature you don't control) can't block this turn/, () => ({ k: 'noBlock' })],
   [/target creature can't attack or block this turn/, () => ({ k: 'noBlock', attack: true })],
+  // (rules 49) every creature, this turn (Orim's Chant kicked; Sundering Eruption)
+  [/(?:^|\. )creatures can't attack this turn/, () => ({ k: 'noAttackAll49', since: 49 })],
+  [/(?:^|\. )creatures without flying can't block this turn/, () => ({ k: 'noBlockAll49', noFly: true, since: 49 })],
   [/target player gains (\d+) life/, m => ({ k: 'gain', n: +m[1] })],
   [/each player chooses a creature or planeswalker they control, then sacrifices the rest/, () => ({ k: 'keepOne', n: 1, who: 'each', pw: true })],
   [/that player chooses up to two creatures they control, then sacrifices the rest/, () => ({ k: 'keepOne', n: 2, who: 'that player' })],
@@ -771,6 +777,46 @@ function cond44(s) {
   if ((m = s.match(/^(?:its|~'s|this spell's) (prowl|freerunning) cost was paid$/))) return { c: 'altWas46', alt: m[1] === 'prowl' ? 'prowl46' : 'freerun46' };
   if ((m = s.match(/^(?:~|this spell|it) was cast using (web-slinging|freerunning|prowl)$/))) return { c: 'altWas46', alt: { 'web-slinging': 'web46', freerunning: 'freerun46', prowl: 'prowl46' }[m[1]] };
   return null;
+}
+// (rules 49) Conditions of "Activate only if …" that parseCond doesn't read (used only for activation: onlyIf49)
+/** @param {string} s */
+function cond49(s) {
+  let m;
+  if ((m = s.match(/^(?:~|this creature)(?:'s)? power is (\d+) or greater$/))) return { c: 'selfPower49', n: +m[1] };
+  if (/^this creature is attacking$/.test(s)) return { c: 'selfAttacking' };
+  // (parseCond's lifeGE takes a starting life of 40; this one uses the game's)
+  if ((m = s.match(/^you have at least (\d+) life more than your starting life total$/))) return { c: 'lifeOver49', n: +m[1] };
+  if ((m = s.match(/^you control an? ((?:attacking|modified)(?: (?:attacking|modified))*) creature$/))) return { c: 'fits49', what: m[1] };
+  if ((m = s.match(new RegExp(`^there are ${COUNTW} or more permanent types among cards in your graveyard$`)))) return { c: 'gyPermTypes49', n: num(m[1]) };
+  if ((m = s.match(new RegExp(`^you control ${COUNTW} or more lands with the same name$`)))) return { c: 'sameName49', n: num(m[1]) };
+  if ((m = s.match(new RegExp(`^you have ${COUNTW} or more cards in (?:your )?hand$`)))) return { c: 'handGE49', n: num(m[1]) };
+  if ((m = s.match(new RegExp(`^you control ${COUNTW} or more (white|blue|black|red|green) permanents$`)))) return { c: 'colorPerm49', n: num(m[1]), color: COLOR_NAME[m[2]] };
+  return null;
+}
+// (rules 50) a condition read by parseCond or cond49, or null
+/** @param {string} s */
+function cond50x(s) {
+  s = s.trim().replace(/\.$/, '');
+  const c = parseCond(s);
+  return cond49(s) || (c && (c.c !== '?' || c.r || c.r24 || c.r25 || c.r44) ? c : null);
+}
+// (rules 49, 602.5) An activated ability's "Activate only if …" and "Activate only during your turn" (Game.canActivateRaw).
+// A condition neither reader knows is left out, so the sentence stays reported as unread.
+/** @param {string} text */
+function onlyIf49(text) {
+  /** @type {any} */
+  const out = {};
+  const m = text.match(/activate (?:this ability )?only if (.+?)(?: and only (?:once each turn|as a sorcery))?(?:\.|$)/);
+  if (m) {
+    const s = m[1].trim();
+    const c = parseCond(s);
+    const ok = cond49(s) || (c && (c.c !== '?' || c.r || c.r24 || c.r25 || c.r44) ? c : null);
+    if (ok) out.only49 = ok;
+  }
+  if (/activate (?:this ability )?only during your turn/.test(text)) out.myTurn49 = true;
+  if (/activate only (?:if|during) .+ and only once each turn/.test(text)) out.once49 = true;
+  if (/activate only if .+ and only as a sorcery/.test(text)) out.sorcery49 = true;
+  return out;
 }
 // (Phase 2D-1, rules 25) The shapes the Phase 2C audit found among unread conditions. Each is checked against facts
 // the engine now records: the zone changes made while this spell or ability resolves (ctx.trail, zones.js move), the
@@ -1694,6 +1740,11 @@ function readRiders(t, found, effects) {
     if (x.e.k === 'counter' && /if the spell is countered this way, exile it with (three|two|four) time counters on it instead of putting it into its owner's graveyard/.test(t)) x.e.suspend26 = num(t.match(/exile it with (three|two|four) time counters/)[1]);
     if (x.e.k === 'counter' && /counter target spell\. its controller can't cast spells this turn/.test(t)) x.e.silenceCtl26 = true;
     if (x.e.k === 'exileGy' && /mana of any type can be spent to cast them/.test(t)) x.e.anyMana26 = true;
+    // (rules 49) Koma: "Tap target permanent. Its activated abilities can't be activated this turn."
+    // (rules 49) Risen Reef, Planar Genesis: "If you don't (put the card onto the battlefield), put it / a card from among
+    // them into your hand"
+    if (x.e.k === 'dig' && x.e.bf && /if you don't(?: put (?:the|that) card onto the battlefield)?, put (?:it|that card|a card from among them) into your hand/.test(t)) x.e.elseHand49 = true;
+    if (x.e.k === 'tap' && /tap target [\w ]+\. its activated abilities can't be activated this turn/.test(t)) x.e.lock49 = true;
   }
   // (Phase 2E-3, used from rules 26) A token's ability in quotes ('… creature tokens with "Sacrifice this token: Add {C}."')
   // belongs to the token: the source no longer adds the mana itself, and the token is made with that text (zones.js
@@ -1844,6 +1895,8 @@ export function needsTargetIn(e, rules) {
   return needsTarget(e) && !(rules >= 6 && (e.dup || e.gyCard));
 }
 export function needsTarget(e) {
+  // (rules 50) cards50.js effects with a target
+  if (e.k === 'c50') return !!e.tg;
   if (e.k === 'copyToken' && e.of) return false;
   if (['remove', 'bounce', 'loseLife', 'pump', 'blink', 'copySpell', 'counter', 'counterAbility', 'steal', 'flickerDelay', 'copyToken', 'redirect', 'fight', 'tap', 'shrink', 'noBlock', 'tuck', 'equipAttach'].includes(e.k)) return true;
   if (e.k === 'goad') return !e.all;
@@ -1971,6 +2024,8 @@ export function analyzeCard(card) {
     let forecastLine = false;
     const fm = /^forecast\s*—/.test(lines[li]) ? line.match(/^((?:\{[^}]+\})+), reveal ~ from your hand: (.*)/) : null;
     if (fm) { fx.forecast41 = { cost: fm[1].toUpperCase(), effects: parseEffects(fm[2]) }; fx.kw.add('forecast'); forecastLine = true; }
+    // (rules 50) a card the reader read nothing of, read from its own sentences (cards50.js)
+    if (read50(line, fx)) continue;
     // (rules 48, 702.159) "Visit — …": an Attraction's visit ability (Game.rollVisit48)
     if (/^visit — /.test(lines[li])) { const e = parseEffects(lines[li].slice('visit — '.length)); if (e.length) { fx.visit48 = e; continue; } }
     // (rules 37) power-up (702.193) names its ability with a hyphen
@@ -2364,7 +2419,7 @@ export function analyzeCard(card) {
     if ((m = line.match(/^\{t\}: add \{([wubrgc])\} for each charge counter on ~/))) { fx.mana = { amount: 1, colors: [m[1].toUpperCase()], sac: false, dyn: 'charge' }; continue; }
     if (/^~ enters with a charge counter on it for each time it was kicked/.test(line)) { fx.chargeKick = true; continue; }
     // (Mox Diamond: from rules 25 the discard is a replacement as it enters, not a cost: moxDiamond25, engine.js)
-    if (/^if ~ would enter, you may discard a land card instead\. if you do, put ~ onto the battlefield/.test(line)) { fx.addCost = { ...parseCostText('discard a land card') }; fx.moxDiamond25 = true; continue; }
+    if (/^if ~ would enter, you may discard a land card instead\. if you do, put ~ onto the battlefield\. if you don't, put it into its owner's graveyard/.test(line)) { fx.addCost = { ...parseCostText('discard a land card') }; fx.moxDiamond25 = true; continue; }
     // (Phase 2D-7, used from rules 25) attack restrictions and rule changes the reader didn't read
     if (/^~ can't attack a player it has already attacked this turn\.?$/.test(line)) { fx.attackOnce25 = true; continue; }
     if (/^players can't activate planeswalkers' loyalty abilities\.?$/.test(line)) { fx.noLoyalty25 = true; continue; }
@@ -2788,7 +2843,22 @@ export function analyzeCard(card) {
         const sp = line.match(/spend this mana only to (.+?)\.?$/);
         const cw = line.match(/activate only if (.+?)\.?$/);
         const cond25 = cw && !(firstMana && landsNeed) && !(need && need.any.every(w => MANA_COND.test(w))) ? parseCond(cw[1]) : null;
-        manaLines.push({ cols, need: need && need.any.every(w => MANA_COND.test(w)) ? need : cm && !(firstMana && landsNeed) ? { unread: true } : null, spend: sp ? spendWords(sp[1]) : null, cond25 });
+        manaLines.push({ cols, need: need && need.any.every(w => MANA_COND.test(w)) ? need : cm && !(firstMana && landsNeed) ? { unread: true } : null, spend: sp ? spendWords(sp[1]) : null, cond25, c49: cw && !(firstMana && landsNeed) ? parseCond(cw[1]) : null });
+      }
+      // (rules 50) a later line that makes more than the first (Eldrazi Temple, Shrine of the Forsaken Gods): the larger
+      // amount when its spending restriction and condition fit (mana.js alt50)
+      if (!firstMana && fx.mana && !m[1] && !m[2]) {
+        const syms50 = m[3].match(/\{[wubrgc]\}/g) || [];
+        const each50 = m[3].match(/^\{([wubrgc])\} for each ([\w' -]+?) you control$/);
+        if (each50 && !fx.mana.dyn) {
+          const cw50 = line.match(/activate only if (.+?)\.?$/);
+          fx.mana.alt50 = { dyn: each50[2], colors: [each50[1].toUpperCase()], cond: cw50 ? cond50x(cw50[1]) : null };
+        } else if (syms50.length > (fx.mana.amount || 1) && syms50.every(x => x === syms50[0])) {
+          const sp50 = line.match(/spend this mana only to (.+?)\.(?: |$)/), cw50 = line.match(/activate only if (.+?)\.?$/);
+          fx.mana.alt50 = { amount: syms50.length, colors: [syms50[0][1].toUpperCase()], spend: sp50 ? spendWords(sp50[1]) : null, cond: cw50 ? cond50x(cw50[1]) : null };
+        }
+        // Plaza of Heroes: "one mana of any color among legendary permanents you control"
+        if (/add one mana of any color among legendary permanents you control/.test(line)) fx.mana.among50 = 'legendary';
       }
       // (a second mana ability, a pain land's damage or a spending restriction doesn't change what it makes)
       pending = null;
@@ -2846,6 +2916,9 @@ export function analyzeCard(card) {
             // entered. An ability whose every effect is read from rules 37 doesn't exist in older games.
             ...(/^exhaust\s*—/.test(lines[li]) ? { exhaust37: true } : {}),
             ...(/^power-up\s*—/.test(lines[li]) ? { powerUp37: true, minRules: 37 } : {}),
+            ...onlyIf49(m[2]),
+            // (rules 50) Castle Garenbrig: the mana keeps the ability's spending restriction (resolve.js 'addMana')
+            ...((/** @type {any} */ sp) => { if (sp) for (const e of effects) if (e.k === 'addMana') e.spend50 = spendWords(sp[1]); return {}; })(m[2].match(/spend this mana only to (.+?)\.?$/)),
             ...(effects.every(e => (e.since || 0) >= 37) ? { minRules: 37 } : {}),
           });
         continue;
@@ -2905,6 +2978,15 @@ export function analyzeCard(card) {
     const cond25 = manaLines.filter(l => l.cond25).map(l => ({ colors: l.cols.filter(c => !free.has(c)), cond: l.cond25 })).filter(x => x.colors.length);
     if (spend25.length) fx.mana.spend25 = spend25;
     if (cond25.length) fx.mana.cond25 = cond25;
+  }
+  // (rules 49) "Activate only if you control a Plains": the rules 16 and 25 readings took it for "plain", so that line
+  // never worked and a filter land's other condition was dropped with it (Nimbus Maze). Each conditional line's colors
+  // with its condition, used in place of cond16 and cond25 from rules 49 (mana.js).
+  if (fx.mana && manaLines.some(l => l.c49?.c === 'control' && l.c49.what === 'plain')) {
+    const free = new Set(manaLines.filter(l => !l.c49 && !l.spend).flatMap(l => l.cols));
+    const fix = (/** @type {any} */ c) => c.c === 'control' && c.what === 'plain' ? { ...c, what: 'plains' } : c;
+    const cond49 = manaLines.filter(l => l.c49).map(l => ({ colors: l.cols.filter(c => !free.has(c)), cond: fix(l.c49) })).filter(x => x.colors.length);
+    if (cond49.length) fx.mana.cond49 = cond49;
   }
   // (item 211, used from rules 17) Chrome Mox: mana only of the imprinted card's colors (mana.js units)
   if (fx.mana && fx.imprint && /add one mana of any of the exiled card's colors/.test(t)) fx.mana.imprintColors = true;
@@ -3268,6 +3350,8 @@ export function coverage(deck) {
 
 export function describeFx(fx) {
   const out = [];
+  // (rules 50) what cards50.js read
+  if (fx.c50) out.push(...fx.c50);
   if (fx.mana) out.push(`mana: ${fx.mana.amount}× {${fx.mana.colors.join('/')}}${fx.mana.sac ? ' (sacrifice)' : ''}${fx.mana.discardHand ? ' (discard your hand)' : ''}${fx.mana.only === 'creatureAbility' ? ' (only for creature abilities)' : fx.mana.only === 'creatureSpell' ? ' (only for creature spells)' : ''}${fx.mana.pain ? ` (${fx.mana.pain.life ? 'pay' : 'deals you'} ${fx.mana.pain.n}${fx.mana.pain.life ? ' life' : ' damage'}${fx.mana.pain.colored ? ' for colored mana' : ''})` : ''}`);
   if (fx.breach) out.push('cards in your graveyard have escape (mana cost + exile three others)');
   if (fx.sacAtEnd) out.push('sacrificed at the end step');
@@ -3543,6 +3627,8 @@ Object.assign(EFFECT_TEXT, {
   // (rules 43)
   prepare43: () => 'it becomes prepared',
   // (rules 48)
+  edictMiss49: () => "each player who couldn't sacrifice discards a card",
+  noAttackAll49: () => "creatures can't attack this turn", noBlockAll49: () => "creatures without flying can't block this turn",
   openAttr48: () => 'open an Attraction', visit48: () => 'roll to visit your Attractions',
   // (rules 45)
   necro45: () => 'exile the top card of your library face down; it goes to your hand at your next end step', sylvan45: () => 'you may draw two more cards; for each of two cards drawn this turn, pay 4 life or put it back on top',

@@ -2,6 +2,7 @@
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
 import { parseCost, COLORS } from './engine.js';
+import * as C50 from './cards50.js';
 import { needsTarget, needsTargetIn, condText } from './effects.js';
 import { shuffle, esc } from './util.js';
 import * as K from './kingdomsPlay.js';
@@ -126,6 +127,7 @@ export function legalTargets(g, p, e, src) {
   e = withKinds(g, e);
   const all = g.players.flatMap(q => q.battlefield);
   switch (e.k) {
+    case 'c50': return C50.targets50(g, p, e);
     case 'remove': return { objs: all.filter(o => matchesWhat(o, e.what, g) && !(e.nonbasic && g.rules >= 6 && o.fx.type.basic) && g.canTarget(p, o)) };
     case 'bounce': case 'flickerDelay': return { objs: all.filter(o => matchesWhat(o, e.what, g) && !o.fx.type.land && g.canTarget(p, o)) };
     case 'steal': return { objs: all.filter(o => (o.controller !== p.idx || g.rules >= 17) && matchesWhat(o, e.what, g) && g.canTarget(p, o)) };
@@ -605,7 +607,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
     case 'addMana':
       // ("RG": one mana of either color, Orcish Lumberjack)
       // (Phase 2D-2, rules 25: "until end of turn, you don't lose this mana as steps and phases end": keepTurn)
-      for (const c of e.syms) p.pool.push({ colors: c === '*' ? [...COLORS] : c.split(''), ...(g.rules >= 7 && e.only ? { only: e.only } : {}), ...(g.rules >= 25 && e.keep25 ? { keepTurn: g.turn } : {}) });
+      // (rules 50) an activated mana ability's spending restriction travels with its mana (Castle Garenbrig: e.spend50)
+      for (const c of e.syms) p.pool.push({ colors: c === '*' ? [...COLORS] : c.split(''), ...(g.rules >= 7 && e.only ? { only: e.only } : {}), ...(g.rules >= 25 && e.keep25 ? { keepTurn: g.turn } : {}), ...(g.rules >= 50 && e.spend50 ? { spend25: [{ colors: c === '*' ? [...COLORS] : c.split(''), only: e.spend50 }] } : {}) });
       g.log(`${g.pn(p)} adds ${e.syms.map(c => (c === '*' ? '{any}' : `{${c}}`)).join('')}`, { kind: 'minor' });
       break;
     case 'sacSelf':
@@ -894,7 +897,17 @@ export async function doEffect(g, p, src, e, ctx, i) {
       for (const q of victims) for (let k = 0; k < (e.n || 1); k++) {
         const c = what === 'creature' && !e.nontoken ? q.agent.pickSacrifice(g, q)
           : q.battlefield.filter(o => g.isA(o, what.replace('nonland permanent', 'nonland')) && (!e.nontoken || !o.token)).sort((a, b) => q.agent.value(g, a) - q.agent.value(g, b))[0];
-        if (c) g.sacrifice(q, c);
+        // (rules 49) "a creature or planeswalker": the less valuable of the two; a player who sacrificed nothing is noted
+        // for "each player who can't discards a card" (edictMiss49)
+        let pick = c;
+        if (g.rules >= 49 && e.pw49) { const pw = q.battlefield.filter(o => o.fx.type.planeswalker).sort((a, b) => q.agent.value(g, a) - q.agent.value(g, b))[0]; if (pw && (!pick || q.agent.value(g, pw) < q.agent.value(g, pick))) pick = pw; }
+        // (rules 50, 701.21a "of their choice") a person picks what to sacrifice (the engine's pick if they cancel)
+        if (g.rules >= 50 && q.agent.human && pick) {
+          const pool = q.battlefield.filter(o => (g.isA(o, what.replace('nonland permanent', 'nonland')) || (e.pw49 && o.fx.type.planeswalker)) && (!e.nontoken || !o.token));
+          if (pool.length > 1) { const [x] = await g.pickCards(q, pool, 1, `${S}: choose a ${e.pw49 ? 'creature or planeswalker' : what} to sacrifice`); if (x) pick = x; }
+        }
+        if (pick) g.sacrifice(q, pick);
+        else if (g.rules >= 49 && !ctx.edictMiss49?.includes(q)) (ctx.edictMiss49 ||= []).push(q);
       }
       break;
     }
@@ -1225,6 +1238,14 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       p.library.push(...take);
       for (const o of take) g.move(o, e.bf && o.fx.type.permanent ? 'battlefield' : 'hand');
       for (const o of take) if (o.zone === 'battlefield') g.trigger(o, 'etb');
+      // (rules 49) "If you don't, put it / a card from among them into your hand" (Risen Reef, Planar Genesis)
+      if (g.rules >= 49 && e.elseHand49 && !take.some(o => o.zone === 'battlefield') && seen.length) {
+        const pool = seen.filter(o => !take.includes(o));
+        let [h] = seen.length === 1 ? seen : await g.pickCards(p, pool, 1, `${S}: choose a card to put into your hand`);
+        // (not optional: a person who cancels gets the most valuable one)
+        if (!h && pool.length) h = [...pool].sort((a, b) => p.agent.value(g, b) - p.agent.value(g, a))[0];
+        if (h && !take.includes(h)) { take.push(h); p.library.push(h); g.move(h, 'hand'); }
+      }
       const rest = seen.filter(o => !take.includes(o));
       // (Phase 2D-5, rules 25) "… and exile one of them. You may play the exiled card this turn" (Expressive Iteration):
       // one of the rest is exiled with a permission; the others go where they were going
@@ -1350,6 +1371,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     case 'tap': if (tgt?.obj) {
       tgt.obj.tapped = true; g.log(`${S} taps ${g.tname(tgt)}`, { kind: 'minor' });
       // (Phase 2D-4, rules 25: "it doesn't untap during its controller's next untap step", kept like exert)
+      if (e.lock49 && g.rules >= 49) { tgt.obj.lockTurn49 = g.turn; g.log(`${g.tname(tgt)}'s activated abilities can't be activated this turn`, { kind: 'minor' }); }
       if (e.frozen25 && g.rules >= 25) { tgt.obj.exerted = true; g.log(`${g.tname(tgt)} doesn't untap during its controller's next untap step`, { kind: 'minor' }); }
     } break;
     // (Phase 2D-4, rules 25) The target gains a triggered ability until end of turn (Hunter's Insight: "whenever that
@@ -1396,7 +1418,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       const objs = e.on.startsWith('target') ? (tgt?.obj ? [tgt.obj] : [])
         : e.on.includes('opponents') || e.on.includes("don't") ? g.opponents(p).flatMap(q => q.battlefield.filter(o => o.fx.type.creature))
           : g.alive().flatMap(q => q.battlefield.filter(o => o.fx.type.creature && (e.on.includes('other') ? o !== src : true)));
-      for (const o of objs) { o.counters -= g.rules >= 30 ? g.moreCounters(o, X(e.n), '-1/-1') : X(e.n); o.hadMinus = true; }
+      for (const o of objs) { const k50 = g.rules >= 30 ? g.moreCounters(o, X(e.n), '-1/-1') : X(e.n); o.counters -= k50; o.hadMinus = true; if (g.rules >= 50) g.fire('minusPut50', { o, by: p.idx, n: k50 }); }
       if (objs.length) g.log(`${S} puts ${X(e.n)} -1/-1 counter${X(e.n) === 1 ? '' : 's'} on ${objs.length === 1 ? g.cn(objs[0]) : objs.length + ' creatures'}`, { kind: 'removal', rule: '704.5q' });
       break;
     }
@@ -2425,6 +2447,14 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       }
       break;
     }
+    // ---- rules 50: cards50.js
+    case 'c50': await C50.run50(g, p, src, e, ctx, tgt, X); break;
+    // ---- rules 49: each player who couldn't sacrifice discards a card (Plaguecrafter)
+    case 'edictMiss49':
+      if (g.rules >= 49) for (const q of ctx.edictMiss49 || []) { if (q.lost || !q.hand.length) continue; const cards = (await q.agent.chooseDiscard(g, q, 1)) || []; g.discard(q, cards); }
+      break;
+    case 'noAttackAll49': if (g.rules >= 49) { g.noAttackAll49 = g.turn; g.log(`${S}: creatures can't attack this turn`, { kind: 'minor' }); } break;
+    case 'noBlockAll49': if (g.rules >= 49) { g.noBlockAll49 = g.turn; g.log(`${S}: creatures without flying can't block this turn`, { kind: 'minor' }); } break;
     // ---- rules 48: Attractions
     case 'openAttr48': if (g.rules >= 48) g.openAttraction48(p, src); break;
     case 'visit48': if (g.rules >= 48) g.rollVisit48(p); break;
@@ -2715,6 +2745,8 @@ export function setMonarch(g, p, why = '') {
 // Boon Reflection, Rhox Faithmender: life gained is doubled
 /** @param {import('./engine.js').Game} g */
 export function lifeGain(g, p, n) {
+  // (rules 50) Grievous Wound
+  if (C50.noGain50(g, p)) return 0;
   // Erebos, Sulfuric Vortex, Rampaging Ferocidon: no life is gained
   if (g.alive().some(q => q.battlefield.some(s => s.fx.noGain === 'all' || (s.fx.noGain === 'opp' && q !== p)))) return 0;
   if (n <= 0) return n;
@@ -2739,6 +2771,8 @@ export function moreDamageOps(g, src, victimIdx, n) {
   for (const s of g.players[src.controller].battlefield) if (s.fx.damageDouble && (s.fx.damageAny || victimIdx !== src.controller) && (!s.fx.creatureDamageOnly || src.fx.type.creature) && (!s.fx.damageChosen || (s.chosenType && g.isA(src, s.chosenType))) && (!s.fx.damageCounters || src.counters > 0)) ops.push({ mul: s.fx.damageDouble === true ? 2 : s.fx.damageDouble });
   // Dictate of the Twin Gods: every source's damage is doubled
   for (const q of g.alive()) for (const s of q.battlefield) if (s.fx.damageDoubleAll) ops.push({ mul: 2 });
+  // (rules 50) Lightning, Army of One's stagger
+  if (n > 0) ops.push(...C50.damageOps50(g, victimIdx));
   // Gisela: damage to her controller and their permanents is halved (rounded down)
   if (n > 0 && g.players[victimIdx]?.battlefield.some(s => s.fx.halveDamage)) ops.push({ half: true });
   return ops;
@@ -2764,6 +2798,10 @@ export function damagePlayer(g, q, n, src, combat) {
   if (g.rules >= 14) { if (n > 0) n = R.replace(g, { type: 'damage', q, n, src, combat }, R.damageDefs(g, { q }), R.damageScore, q).n; }
   else if ((q.shield >= g.turn || q.preventTurn === g.turn || q.battlefield.some(s => s.fx.preventMe)) && !g.noPrevent()) n = 0;
   if (g.kingdoms && !g.has(src, 'infect') && !g.noPrevent()) n = K.damageHook(g, q, n, src, combat);
+  // (rules 50) Deflecting Palm and the other cards50.js damage effects
+  if (g.rules >= 50 && n > 0) n = C50.mindskinner50(g, q, n, src);
+  if (g.rules >= 50 && n > 0) n = C50.pariah50(g, q, n, src);
+  if (g.rules >= 50 && n > 0) n = C50.playerDamage50(g, q, n, src);
   if (n <= 0 || q.lost) return;
   if (!combat && sc != null && sc !== q.idx) g.fire('noncombat', { o: src, p: sc, n, target: q.idx });
   // (rules 7) Curiosity on Niv-Mizzet: noncombat damage to an opponent by the enchanted creature
@@ -2785,6 +2823,8 @@ export function damagePlayer(g, q, n, src, combat) {
   if (g.has(src, 'lifelink')) { const gained = g.lifeGain(sp, n); sp.life += gained; g.emit('life', { p: sp.idx, d: gained }); }
   // Combat damage to the monarch makes the attacker's controller the monarch (724.2)
   if (combat && g.monarch === q.idx && sp !== q) g.setMonarch(sp, `dealt combat damage to ${q.name}`);
+  // (rules 50) "whenever a creature deals damage to you" (No Mercy)
+  if (g.rules >= 50) g.fire('playerDamaged50', { o: src, p: sc, n, target: q.idx, combat: !!combat });
 }
 // (rules 29, 729.1) The inherent rad counter trigger: mill one card per rad counter; for each nonland card milled
 // (wherever it went, 701.17c) lose 1 life and remove a rad counter. Resolved as the precombat main phase begins, like
@@ -2811,6 +2851,8 @@ export function damageObj(g, o, n, src, combat = false) {
     const ops = moreDamageOps(g, src, o.controller, n);
     const ev0 = { type: 'damageObj', o, n, src, combat: !!combat, ops };
     n = R.replace(g, ev0, R.damageObjDefs(g, ev0), R.damageObjScore, g.players[o.controller]).n;
+    // (rules 50) Comeuppance on your planeswalkers, Phyrexian Vindicator
+    if (g.rules >= 50 && n > 0) n = C50.objDamage50(g, o, n, src);
     if (n <= 0 || o.zone !== 'battlefield') return false;
   } else {
   n = g.moreDamage(src, o.controller, n);
@@ -2829,13 +2871,15 @@ export function damageObj(g, o, n, src, combat = false) {
   else if (o.fx.type.battle && !o.fx.type.creature) o.defense = Math.max(0, (o.defense || 0) - n);
   // Wither and infect deal damage to creatures as -1/-1 counters
   else if (src && (g.has(src, 'wither') || g.has(src, 'infect'))) {
-    o.counters -= g.rules >= 30 ? g.moreCounters(o, n, '-1/-1', 'effect', src.controller) : n; o.hadMinus = true;
+    const k50 = g.rules >= 30 ? g.moreCounters(o, n, '-1/-1', 'effect', src.controller) : n;
+    o.counters -= k50; o.hadMinus = true;
+    if (g.rules >= 50) g.fire('minusPut50', { o, by: src.controller, n: k50 });
     // (rules 16) damage dealt as -1/-1 counters is still damage: deathtouch destroys the creature (702.2b, 704.5h)
     if (g.rules >= 16 && g.has(src, 'deathtouch') && !o.deathtouched) o.deathtouched = 'counters';
   }
   else { o.damage += n; if (src && g.has(src, 'deathtouch')) o.deathtouched = true; }
   g.emit('hit', { iid: o.iid, n });
-  g.fire('damaged', { o, n });
+  g.fire('damaged', { o, n, ...(g.rules >= 50 ? { src50: src } : {}) });
   if (src && g.has(src, 'lifelink')) { const sp = g.players[src.controller]; const gained = g.lifeGain(sp, n); sp.life += gained; g.emit('life', { p: sp.idx, d: gained }); }
   return true;
 }

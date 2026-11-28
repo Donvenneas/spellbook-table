@@ -15,7 +15,8 @@ export function checkInvariants(g, afterSba = false) {
       if (o.zone !== z) bad('zone', `${o.card.name} is in ${p.name}'s ${z} but marked as ${o.zone}`);
       if (seen.has(o.iid)) bad('twice', `${o.card.name} is in two places (${seen.get(o.iid)} and ${p.name}'s ${z})`);
       seen.set(o.iid, `${p.name}'s ${z}`);
-      if (o.token && z !== 'battlefield') bad('token', `a ${o.card.name} token is in ${p.name}'s ${z}`);
+      // (723.3c: a prepared permanent's copy stays in exile, an exception to 704.5e)
+      if (o.token && z !== 'battlefield' && !(z === 'exile' && o.prepOf43)) bad('token', `a ${o.card.name} token is in ${p.name}'s ${z}`);
       if (z !== 'battlefield' && o.owner !== p.idx) bad('owner', `${o.card.name} (${g.players[o.owner]?.name}'s) is in ${p.name}'s ${z}`);
     }
     for (const o of p.battlefield) {

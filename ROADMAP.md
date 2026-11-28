@@ -1723,6 +1723,14 @@ chat or model can take any item). Reproductions: `node tests/audit-probes.mjs` (
 The audit is `COMPLETE_MECHANICS_AUDIT.md`; the batches are planned in `MECHANIC_IMPLEMENTATION_ROADMAP.md` and logged in
 `CHANGELOG_MECHANICS.md`. Items keep their numbers from the "Next: mechanics" list below.
 
+### Cards read at last
+- [x] 735. Every card the reader read nothing of, and the rest of the restriction fixes (asked 2026-11-28).
+  - Done: 1.91.0 (rules 50). The 131 cards with no ability read ("Not read at all" in tests/card-coverage.md) are read from their own sentences in public/js/cards50.js and played from rules 50: unsupported cards 131 to 0, fully read cards 2,876 to 2,982. Also: second mana lines that make more (Eldrazi Temple, Shrine of the Forsaken Gods, Urza's Workshop, Fanatic of Rhonas, Tablet of Discovery), Castle Garenbrig's mana only for creatures, Plaza of Heroes' colors, a person choosing what to sacrifice to an edict, the city's blessing kept for the game, a permanent spell entering under its caster's control when another player owns the card (608.3a), Auras that enchant players, Gold tokens. 137 tests in tests/interactions.mjs.
+
+### Card restrictions
+- [x] 734. Restrictions the reader skipped, so cards played stronger than printed (asked 2026-11-26, after the mechanics audit).
+  - Done: 1.90.0 (rules 49). "Activate only if …", "Activate only during your turn" and "only as a sorcery" are checked on every activated ability (Inventors' Fair, Rivendell, Barad-dûr, Minas Tirith, Weathered Wayfarer, Humble Defector and 17 more); Nimbus Maze's "a Plains" condition; Plaguecrafter (creature or planeswalker, and a player who can't discards); Orim's Chant kicked and Sundering Eruption; Koma's lock; Risen Reef and Planar Genesis put the card into your hand. Cards with unread restrictions: 86 to 56. 7 tests in tests/interactions.mjs.
+
 ### Un-set pieces
 - [x] 733. Attractions; Contraptions and Stickers decided, items 708 and 714 (asked 2026-11-26, mechanics batch 19).
   - Done: 1.89.0 (rules 48). An "Attractions" section of a decklist is an Attraction deck; open an Attraction, roll to visit (each precombat main phase and when a card says so), visit abilities by lit-up number, and the junkyard. Contraptions are on silver-bordered cards no format here allows; Stickers need sticker sheets and are listed as not simulated. 3 tests in tests/interactions.mjs.
