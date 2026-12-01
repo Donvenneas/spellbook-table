@@ -1,6 +1,6 @@
 // Scryfall: card data + official card images for every printing.
 import { sleep, imgUrl, hashText, stableJson } from './util.js';
-import { analyzeCard, shortNameMisread } from './effects.js';
+import { analyzeCard, shortNameMisread, needsFix51 } from './effects.js';
 import { getCards, putCards } from './cardcache.js';
 import { check, safeImageUrl } from './carddata.js';
 import { bulkAnswer, bulkCard } from './bulk.js';
@@ -177,6 +177,9 @@ export function normalize(raw) {
     v.fx = analyzeCard(v);
     Object.defineProperty(card, 'v26', { value: v, enumerable: false });
   }
+  // (rules 51) A card a deck audit found misread (cards51.js): its corrected reading, used by games at rules 51 and later
+  // (Game.mk); older games keep the readings above
+  if (needsFix51(card.v26 || card)) Object.defineProperty(card, 'v51', { value: build(raw, (raw.card_faces || []).length > 1, true), enumerable: false });
   byId.set(id, card);
   return card;
 }
@@ -185,7 +188,7 @@ export function normalize(raw) {
 const pic = u => imgUrl(safeImageUrl(u));
 
 /** @returns {any} */
-function build(raw, r8) {
+function build(raw, r8, f51 = false) {
   const faces = raw.card_faces || [];
   const front = faces.length && !raw.oracle_text && faces[0].oracle_text !== undefined ? faces[0] : raw;
   const img = raw.image_uris || faces[0]?.image_uris || {};
@@ -225,6 +228,8 @@ function build(raw, r8) {
   if (Array.isArray(raw.attraction_lights) && raw.attraction_lights.length) Object.assign(card, { lights48: raw.attraction_lights.filter((/** @type {any} */ n) => Number.isInteger(n) && n >= 1 && n <= 6) });
   const multi = r8 && front !== raw;
   if (multi) card.keywords = faceKeywords(raw.keywords, front.oracle_text);
+  // (rules 51) the corrected reading (cards51.js): not enumerable, so the faces and copies built from it don't take it
+  if (f51) { Object.defineProperty(card, 'fix51', { value: true, enumerable: false }); if (shortNameMisread(card)) card.noShort26 = true; }
   card.fx = analyzeCard(card);
   // The back face of a transforming card, for "transform ~"
   if (faces.length > 1 && /transform|flip|meld/.test(raw.layout || '') && faces[1].oracle_text !== undefined) {

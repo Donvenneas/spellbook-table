@@ -3,6 +3,7 @@
 // a one-line method that calls it, so nothing else changes.
 import * as K from './kingdomsPlay.js';
 import * as C50 from './cards50.js';
+import * as C51 from './cards51.js';
 import { parseCost } from './engine.js';
 import { esc } from './util.js';
 
@@ -10,6 +11,8 @@ import { esc } from './util.js';
 export async function combat(g, p) {
   g.setPhase('combat');
   g.fire('begCombat', { p: p.idx });
+  // (rules 51) Tezzeret, Cruel Captain's emblem
+  C51.begCombat51(g, p);
   if (g.queue.length) { await g.sba(); if (g.over || p.lost) return; }
   await g.stopFor('combat', p);
   if (g.over || p.lost) return;

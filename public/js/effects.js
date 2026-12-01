@@ -1,4 +1,5 @@
 import { read50 } from './cards50.js';
+import { fix51, needs51 } from './cards51.js';
 // Turns Oracle text into effects the simulator can execute.
 // This covers the common Commander staples (removal, wipes, draw, ramp, tokens, burn, counters,
 // anthems, equipment, auras, planeswalkers, ETB/attack/upkeep/dies triggers). Anything else is
@@ -1897,6 +1898,8 @@ export function needsTargetIn(e, rules) {
 export function needsTarget(e) {
   // (rules 50) cards50.js effects with a target
   if (e.k === 'c50') return !!e.tg;
+  // (rules 51) cards51.js effects with a target
+  if (e.k === 'c51') return !!e.tg;
   if (e.k === 'copyToken' && e.of) return false;
   if (['remove', 'bounce', 'loseLife', 'pump', 'blink', 'copySpell', 'counter', 'counterAbility', 'steal', 'flickerDelay', 'copyToken', 'redirect', 'fight', 'tap', 'shrink', 'noBlock', 'tuck', 'equipAttach'].includes(e.k)) return true;
   if (e.k === 'goad') return !e.all;
@@ -3004,6 +3007,8 @@ export function analyzeCard(card) {
     else if (/if (?:this creature|~) has a \+1\/\+1 counter on it, add three mana of that type instead/.test(t)) fx.mana.cond27 = { counter: true, amount: 3 };
   }
   comboReadings(t, fx);
+  // (rules 51) the corrected reading of a card a deck audit found misread (cards51.js; scryfall.js builds it as card.v51)
+  if (card.fix51) fix51(fx, t, { parseEffects, parseCostText });
   readings13(t, fx);
   return fx;
 }
@@ -3115,6 +3120,8 @@ export const amount = n => (n && typeof n === 'object' ? ({ devotion: `devotion 
 const compText = e => (!e.comp ? '' : ', its controller ' + [e.comp.gain === 'power' ? 'gains life equal to its power' : e.comp.gain ? `gains ${e.comp.gain} life` : '', e.comp.land ? `may get a basic land${e.comp.land.tapped ? ' (tapped)' : ''}` : '', e.comp.land27 ? 'may get a land with a basic land type' : '', e.comp.token ? `gets ${e.comp.token.n} ${e.comp.token.p}/${e.comp.token.t} token${e.comp.token.n > 1 ? 's' : ''}` : '', e.comp.treasure ? `gets ${e.comp.treasure} Treasure` : ''].filter(Boolean).join(' and '));
 
 const EFFECT_TEXT = {
+  // (rules 51) cards51.js effects, in words
+  c51: e => ({ tezUntap: 'untap an artifact or creature', tezEmblem: 'get an emblem', tezCounters: 'three +1/+1 counters on an artifact', oswald: 'search for an artifact one mana value higher', karnstruct: 'create a Construct token', silenceNC: "opponents can't cast noncreature spells", untapLandsX: 'untap X lands', moogle: 'find an artifact card with mana value 2 or less', torque: 'a permanent becomes an artifact', kozScry: 'scry X, then draw', kozExile: 'exile up to X cards from graveyards', tappedTreasure: 'create a tapped Treasure', damage4: '4 damage to a creature', phaseOut: 'a creature phases out', cauldron: 'exile a card from a graveyard', apple: "exile an opponent's hand to play this turn", twoDraw: 'two players each draw a card', sevinne: 'copy it', stones: 'you and an opponent each create a tapped Powerstone', rite: "add {R} for each Rite of Flame in graveyards", untapOther: 'untap another artifact' })[/** @type {string} */ (e.id)] || 'its ability',
   discard: e => `${e.who} discards ${amount(e.n)}`,
   addMana: e => `add ${e.syms.map(c => (c === '*' ? '{any}' : `{${c}}`)).join('')}`,
   silence: e => `${e.who} can't cast spells this turn`,
@@ -3310,7 +3317,8 @@ export function droppedSentences(card) {
   const out = [];
   const lines = card.text.replace(/\([^)]*\)/g, '').split('\n');
   const unread = new Set(card.fx.unread || []);
-  const whole = fxPrint(analyzeCard({ ...card, text: lines.join('\n') }));
+  // (rules 51: a corrected reading is compared with the corrected reading of the shortened text)
+  const whole = fxPrint(analyzeCard({ ...card, fix51: card.fix51, text: lines.join('\n') }));
   // (a threaten effect untaps what it takes and gives it haste by itself: resolve.js 'steal', 'insurrection')
   const threaten = /"k":"steal"[^{}]*"temp":true|"k":"insurrection"/.test(whole);
   const covered = (/** @type {string} */ x) => HARMLESS.test(x) || (threaten && /^(?:untap (?:that|those|them|it)\b[^.]*|(?:they|it) gains? haste until end of turn)\.?$/i.test(x));
@@ -3325,7 +3333,7 @@ export function droppedSentences(card) {
     if (ss.length < 2 && !head) return;
     // (a line the reader skipped entirely is already reported as unread)
     if (unread.has(cleanText(line, card.frontName || card.name).trim())) return;
-    const same = (/** @type {number[]} */ drop) => fxPrint(analyzeCard({ ...card, text: lines.map((l, k) => (k === li ? ss.map((s, j) => (!drop.includes(j) ? s : j === 0 && head ? head[1].trim() : '')).filter(Boolean).join(' ') : l)).join('\n') })) === whole;
+    const same = (/** @type {number[]} */ drop) => fxPrint(analyzeCard({ ...card, fix51: card.fix51, text: lines.map((l, k) => (k === li ? ss.map((s, j) => (!drop.includes(j) ? s : j === 0 && head ? head[1].trim() : '')).filter(Boolean).join(' ') : l)).join('\n') })) === whole;
     const cand = ss.map((_, si) => si).filter(si => same([si]));
     // (two sentences that each say enough on their own, like a shockland's "pay 2 life" and "if you don't, it enters
     // tapped", aren't dropped: only one that can go together with any other candidate is)
@@ -3352,6 +3360,8 @@ export function describeFx(fx) {
   const out = [];
   // (rules 50) what cards50.js read
   if (fx.c50) out.push(...fx.c50);
+  // (rules 51) what cards51.js corrected
+  if (fx.c51) out.push(...fx.c51);
   if (fx.mana) out.push(`mana: ${fx.mana.amount}× {${fx.mana.colors.join('/')}}${fx.mana.sac ? ' (sacrifice)' : ''}${fx.mana.discardHand ? ' (discard your hand)' : ''}${fx.mana.only === 'creatureAbility' ? ' (only for creature abilities)' : fx.mana.only === 'creatureSpell' ? ' (only for creature spells)' : ''}${fx.mana.pain ? ` (${fx.mana.pain.life ? 'pay' : 'deals you'} ${fx.mana.pain.n}${fx.mana.pain.life ? ' life' : ' damage'}${fx.mana.pain.colored ? ' for colored mana' : ''})` : ''}`);
   if (fx.breach) out.push('cards in your graveyard have escape (mana cost + exile three others)');
   if (fx.sacAtEnd) out.push('sacrificed at the end step');
@@ -3687,3 +3697,6 @@ function gyWords25(s) {
   const types25 = words.filter(w => ['artifact', 'creature', 'enchantment', 'instant', 'sorcery', 'planeswalker', 'battle', 'land'].includes(w));
   return { one25: m[1] === 'target', n25: 1, types25, subs25: words.filter(w => !types25.includes(w)) };
 }
+// (rules 51) Does this card get a corrected reading (cards51.js)? scryfall.js normalize then builds card.v51
+/** @param {any} card */
+export function needsFix51(card) { return needs51(cleanText(card.text || '', card.frontName || card.name, !!card.noShort26)); }

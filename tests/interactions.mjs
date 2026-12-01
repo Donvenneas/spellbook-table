@@ -535,7 +535,8 @@ await test('Pili-Pala + Grand Architect: Pili-Pala made blue taps for {C}{C} and
   eq(trace, [1, 2, 3, 4], 'one mana more each loop');
 });
 await test('Isochron Scepter + Dramatic Reversal: each activation untaps the rocks that paid for it (net +1)', async () => {
-  const g = await scenario([{ battlefield: ['Sol Ring', 'Arcane Signet'], hand: ['Isochron Scepter', 'Dramatic Reversal'] }, {}]);
+  // (rules 51: Arcane Signet makes only the commander's colors, so a blue commander)
+  const g = await scenario([{ battlefield: ['Sol Ring', 'Arcane Signet'], hand: ['Isochron Scepter', 'Dramatic Reversal'], commander: 'Kess, Dissident Mage' }, {}]);
   mana(g, 0); await cast(g, 0, 'Isochron Scepter', { imprint: find(g, 0, 'Dramatic Reversal', 'hand') }); P(g, 0).infiniteMana = 0;
   const sc = find(g, 0, 'Isochron Scepter');
   for (const o of P(g, 0).battlefield) o.tapped = false;
@@ -4396,6 +4397,295 @@ await both50('Sunbird\'s Invocation casts a revealed card from the library, not 
   g.fire('anyCast', { p: 0, o: find(g, 0, 'Serra Angel', 'hand'), nth: 1, from: 'hand' }); await settle(g);
   return [names(g, 0).includes('Llanowar Elves'), life - P(g, 1).life];
 }, [true, 0], [false, 0]);
+
+// ---------- Rules 51: a Zirda artifact deck audited card by card (cards51.js). Each test checks the corrected reading,
+// and that rules 50 games (older replays) keep the old one.
+const both51 = async (name, fn, want51, want50) => test(`${name} (rules 51; rules 50 as before)`, async () => { eq(await fn(51), want51, 'rules 51'); eq(await fn(50), want50, 'rules 50'); });
+const C51m = await import('../public/js/cards51.js');
+const R51 = await import('../public/js/resolve.js');
+const T51 = await import('../public/js/triggers.js');
+const { parseCost: parseCost51 } = await import('../public/js/engine.js');
+const run51 = async (g, i, o, effects, targets = [], extra = {}) => { await g.runEffects(P(g, i), o, effects, { targets, strict: false, ...extra }); await settle(g); };
+await both51('Tezzeret, Cruel Captain 0: untaps an artifact (before: a counter on Tezzeret)', async rules => {
+  const g = await scenario([{ battlefield: ['Tezzeret, Cruel Captain', 'Sol Ring', { name: 'Walking Ballista', counters: 1 }] }, {}], { rules });
+  const tz = find(g, 0, 'Tezzeret, Cruel Captain'), sol = find(g, 0, 'Sol Ring'), wb = find(g, 0, 'Walking Ballista');
+  sol.tapped = true;
+  const zero = tz.fx.pw.find(a => a.cost === 0);
+  await run51(g, 0, tz, zero.effects, [tgtObj(sol)]);
+  const c0 = wb.counters;
+  await run51(g, 0, tz, zero.effects, [tgtObj(wb)]);
+  return [sol.tapped, wb.counters - c0];
+}, [false, 1], [true, 0]);
+await both51('Tezzeret, Cruel Captain −3: only an artifact card with mana value 1 or less', async rules => {
+  const g = await scenario([{ battlefield: ['Tezzeret, Cruel Captain'], library: ['Basalt Monolith'], filler: 0 }, {}], { rules });
+  const tz = find(g, 0, 'Tezzeret, Cruel Captain');
+  await run51(g, 0, tz, tz.fx.pw.find(a => a.cost === -3).effects);
+  return names(g, 0, 'hand');
+}, [], ['Basalt Monolith']);
+await test('Tezzeret, Cruel Captain −7: the emblem puts three +1/+1 counters on an artifact each combat, a noncreature one becomes a 0/0 Robot', async () => {
+  const g = await scenario([{ battlefield: ['Tezzeret, Cruel Captain', 'Sol Ring'] }, {}]);
+  const tz = find(g, 0, 'Tezzeret, Cruel Captain'), sol = find(g, 0, 'Sol Ring');
+  await run51(g, 0, tz, tz.fx.pw.find(a => a.cost === -7).effects);
+  g.active = 0; C51m.begCombat51(g, P(g, 0)); await settle(g);
+  eq([sol.counters, !!sol.fx.type.creature, g.power(sol), g.toughness(sol)], [3, true, 3, 3], 'Sol Ring a 3/3 Robot'); noErrors(g);
+});
+await both51('Oswald Fiddlebender: finds an artifact with mana value one more than the sacrificed one', async rules => {
+  const g = await scenario([{ battlefield: ['Oswald Fiddlebender', 'Sol Ring'], library: ['Basalt Monolith'], filler: 0 }, {}], { rules });
+  mana(g, 0); g.phase = 'main1';
+  const osw = find(g, 0, 'Oswald Fiddlebender');
+  ok(await g.activate(P(g, 0), osw, osw.fx.abilities[0]), 'activated'); await settle(g);
+  return names(g, 0).filter(n => /Monolith/.test(n));
+}, [], ['Basalt Monolith']);
+await both51('Metalworker: {C}{C} for each artifact card in hand (before: always {C}{C}, as an ability)', async rules => {
+  const g = await scenario([{ battlefield: ['Metalworker'], hand: ['Sol Ring', 'Mana Vault', 'Lightning Bolt'] }, {}], { rules });
+  const mw = find(g, 0, 'Metalworker');
+  return mw.fx.mana ? g.manaAmount(P(g, 0), mw) : 'ability';
+}, 4, 'ability');
+await both51('Staff of Compleation: "destroy target permanent you own" (before: any permanent)', async rules => {
+  const g = await scenario([{ battlefield: ['Staff of Compleation', 'Mana Vault'] }, { battlefield: ['Sol Ring'] }], { rules });
+  const st = find(g, 0, 'Staff of Compleation'), e = st.fx.abilities.find(a => /destroy/.test(a.text)).effects[0];
+  return [R51.targetFits(g, P(g, 0), e, find(g, 1, 'Sol Ring'), st), R51.targetFits(g, P(g, 0), e, find(g, 0, 'Mana Vault'), st)];
+}, [false, true], [true, true]);
+await both51('Remote Farm: two depletion counters, {W}{W} each, sacrificed with the last (before: {W} for ever)', async rules => {
+  const g = await scenario([{ battlefield: ['Remote Farm'] }, {}], { rules });
+  const p = P(g, 0), farm = find(g, 0, 'Remote Farm');
+  const out = [farm.named?.depletion || 0];
+  for (let k = 0; k < 2; k++) {
+    farm.tapped = false; p.pool = [];
+    const plan = g.planPayment(p, parseCost51('{W}'), 0);
+    if (!plan) { out.push('none'); continue; }
+    g.commitPayment(p, plan);
+    out.push(1 + p.pool.length);
+  }
+  out.push(farm.zone);
+  return out;
+}, [2, 2, 2, 'graveyard'], [0, 1, 1, 'battlefield']);
+await both51('Gemstone Caverns: {C}, any color only with a luck counter (before: any color)', async rules => {
+  const g = await scenario([{ battlefield: ['Gemstone Caverns'] }, {}], { rules });
+  const gc = find(g, 0, 'Gemstone Caverns');
+  const plain = g.units(P(g, 0)).filter(u => u.src === gc).flatMap(u => u.colors).sort().join('');
+  gc.named = { luck: 1 };
+  const lucky = g.units(P(g, 0)).filter(u => u.src === gc).flatMap(u => u.colors).sort().join('');
+  return [plain, lucky];
+}, ['C', 'BGRUW'], ['BCGRUW', 'BCGRUW']);
+await both51('Talon Gates of Madara: {C}, a {1} filter for any color, and its creature phases out (before: free colors, hexproof)', async rules => {
+  const g = await scenario([{ battlefield: ['Talon Gates of Madara'] }, { battlefield: ['Grizzly Bears'] }], { rules });
+  const tg = find(g, 0, 'Talon Gates of Madara'), bears = find(g, 1, 'Grizzly Bears');
+  const cols = g.units(P(g, 0)).filter(u => u.src === tg).flatMap(u => u.colors).sort().join('');
+  await run51(g, 0, tg, tg.fx.etb, [tgtObj(bears)]);
+  return [cols, tg.fx.abilities.some(a => a.cost === '{1}' && a.effects.some(e => e.k === 'addMana')), bears.zone];
+}, ['C', true, 'phased'], ['BCGRUW', false, 'battlefield']);
+await test('Talon Gates of Madara: {4} puts it from the hand onto the battlefield (Zirda makes it {2}); no land drop is used', async () => {
+  const g = await scenario([{ hand: ['Talon Gates of Madara'], battlefield: ['Zirda, the Dawnwaker'] }, {}]);
+  const tg = find(g, 0, 'Talon Gates of Madara', 'hand');
+  eq(g.cycleCost(P(g, 0), tg).generic, 2, 'cost with Zirda');
+  mana(g, 0);
+  ok(await g.cycle(P(g, 0), tg), 'put onto the battlefield');
+  eq([tg.zone, P(g, 0).landsPlayed], ['battlefield', 0], 'zone, land drops'); noErrors(g);
+});
+await both51("Urza's Saga: chapter II gives a Construct-making ability, chapter III finds only an artifact with mana cost {0} or {1}", async rules => {
+  const g = await scenario([{ battlefield: ["Urza's Saga", 'Sol Ring', 'Mana Vault'], library: ['Grim Monolith', 'Mox Opal'], filler: 0 }, {}], { rules });
+  const us = find(g, 0, "Urza's Saga"), p = P(g, 0);
+  mana(g, 0); g.phase = 'main1';
+  us.lore = 1;
+  const ab = us.fx.abilities.find(a => a.gate?.kind === 'lore51');
+  const early = ab ? g.canActivate(p, us, ab) : 'no ability';
+  us.lore = 2;
+  if (ab) { ok(await g.activate(p, us, ab), 'construct'); await settle(g); }
+  const k = find(g, 0, 'Construct');
+  await run51(g, 0, us, us.fx.saga[2]);
+  return [early, k ? g.power(k) : null, names(g, 0).filter(n => /Grim|Mox/.test(n))];
+}, [false, 4, ['Mox Opal']], ['no ability', null, ['Grim Monolith']]);
+await both51('Moonsilver Key: only an artifact with a mana ability or a basic land', async rules => {
+  const g = await scenario([{ battlefield: ['Moonsilver Key'] }, {}], { rules });
+  const e = find(g, 0, 'Moonsilver Key').fx.abilities[0].effects[0];
+  const { card } = await import('./scenario.mjs');
+  return ['Walking Ballista', 'Sol Ring', 'Plains'].map(n => R51.tutorFits(g, e, g.mk(card(n), P(g, 0))));
+}, [false, true, true], [true, true, false]);
+await both51("Ranger-Captain of Eos: a creature with mana value 1 or less; opponents can't cast noncreature spells", async rules => {
+  const g = await scenario([{ battlefield: ['Ranger-Captain of Eos'] }, { hand: ['Lightning Bolt', 'Grizzly Bears'] }], { rules });
+  const rc = find(g, 0, 'Ranger-Captain of Eos');
+  const { card } = await import('./scenario.mjs');
+  const fitsBig = R51.tutorFits(g, rc.fx.etb[0], g.mk(card('Craterhoof Behemoth'), P(g, 0)));
+  await run51(g, 0, rc, rc.fx.abilities[0].effects);
+  const q = P(g, 1);
+  return [fitsBig, g.spellCapped(q, find(g, 1, 'Lightning Bolt', 'hand')) || g.silenced[1] === g.turn, g.spellCapped(q, find(g, 1, 'Grizzly Bears', 'hand')) || g.silenced[1] === g.turn];
+}, [false, true, false], [true, true, true]);
+await test('Wandering Archaic and Esper Sentinel: the taxes ({2}; Esper Sentinel: its power)', async () => {
+  const g = await scenario([{ battlefield: ['Wandering Archaic', 'Esper Sentinel'] }, {}]);
+  eq([find(g, 0, 'Wandering Archaic').fx.onOppCast.tax, find(g, 0, 'Esper Sentinel').fx.onOppCast.taxPower51], [2, true], 'taxes');
+});
+await both51('Damping Sphere: a land that taps for two makes {C}; each spell costs {1} more for each other spell cast this turn', async rules => {
+  const g = await scenario([{ battlefield: ['Damping Sphere', 'Ancient Tomb'], hand: ['Sol Ring'] }, {}], { rules });
+  const p = P(g, 0), at = find(g, 0, 'Ancient Tomb');
+  const n = g.units(p).filter(u => u.src === at).length;
+  p.castList = { turn: g.turn, list: [{}, {}] };
+  return [n, g.costOf(p, find(g, 0, 'Sol Ring', 'hand')).c.generic];
+}, [1, 3], [2, 1]);
+await both51('Disruptor Flute: names a card; its activated abilities (not mana abilities) are stopped', async rules => {
+  const g = await scenario([{ hand: ['Disruptor Flute'] }, { battlefield: [{ name: 'Walking Ballista', counters: 1 }] }], { rules });
+  const wb = find(g, 1, 'Walking Ballista'); wb.counters = 1;
+  mana(g, 0); g.active = 0; g.phase = 'main1';
+  await cast(g, 0, 'Disruptor Flute');
+  const fl = find(g, 0, 'Disruptor Flute');
+  mana(g, 1);
+  return [fl.chosenName51 || null, g.canActivate(P(g, 1), wb, wb.fx.abilities[0])];
+}, ['Walking Ballista', false], [null, true]);
+await both51('Avarice Totem: {5}: exchange control with a nonland permanent', async rules => {
+  const g = await scenario([{ battlefield: ['Avarice Totem'] }, { battlefield: ['Sol Ring'] }], { rules });
+  const at = find(g, 0, 'Avarice Totem'), sol = find(g, 1, 'Sol Ring');
+  if (!at.fx.abilities.length) return 'unread';
+  await run51(g, 0, at, at.fx.abilities[0].effects, [tgtObj(sol)]);
+  return [at.controller, sol.controller];
+}, [1, 0], 'unread');
+await both51('Candelabra of Tawnos: {X}, {T}: untap X lands', async rules => {
+  const g = await scenario([{ battlefield: ['Candelabra of Tawnos', 'Ancient Tomb', 'City of Traitors', 'Plateau'] }, {}], { rules });
+  const cd = find(g, 0, 'Candelabra of Tawnos');
+  for (const o of P(g, 0).battlefield) if (o.fx.type.land) o.tapped = true;
+  if (!cd.fx.abilities.length) return 'unread';
+  await run51(g, 0, cd, cd.fx.abilities[0].effects, [], { x: 2 });
+  return P(g, 0).battlefield.filter(o => o.fx.type.land && !o.tapped).map(o => o.card.name).sort();
+}, ['Ancient Tomb', 'City of Traitors'], 'unread');
+await both51('Delivery Moogle: an artifact card with mana value 2 or less from the library or the graveyard', async rules => {
+  const g = await scenario([{ hand: ['Delivery Moogle'], graveyard: ['Sol Ring'], library: ['Basalt Monolith'], filler: 0 }, {}], { rules });
+  const dm = find(g, 0, 'Delivery Moogle', 'hand');
+  await run51(g, 0, dm, dm.fx.etb);
+  return names(g, 0, 'hand').filter(n => n !== 'Delivery Moogle');
+}, ['Sol Ring'], []);
+await both51('Liquimetal Torque: a nonland permanent is an artifact until end of turn', async rules => {
+  const g = await scenario([{ battlefield: ['Liquimetal Torque'] }, { battlefield: ['Grizzly Bears'] }], { rules });
+  const lt = find(g, 0, 'Liquimetal Torque'), bears = find(g, 1, 'Grizzly Bears');
+  const ab = lt.fx.abilities.find(a => /becomes an artifact/.test(a.text));
+  if (!ab) return 'unread';
+  await run51(g, 0, lt, ab.effects, [tgtObj(bears)]);
+  const during = !!bears.fx.type.artifact;
+  C51m.cleanup51(g);
+  return [during, !!bears.fx.type.artifact];
+}, [true, false], 'unread');
+await both51("Kozilek's Command: target player scries X and draws; exile up to X cards from graveyards", async rules => {
+  const g = await scenario([{ hand: ["Kozilek's Command"] }, { graveyard: ['Sol Ring', 'Mana Vault', 'Grim Monolith'] }], { rules });
+  const kc = find(g, 0, "Kozilek's Command", 'hand');
+  const h1 = P(g, 1).hand.length, h0 = P(g, 0).hand.length;
+  await run51(g, 0, kc, kc.fx.modes.modes[1], [tgtPlayer(1)], { x: 2 });
+  const drew = [P(g, 0).hand.length - h0, P(g, 1).hand.length - h1];
+  if (kc.fx.modes.modes[3]) await run51(g, 0, kc, kc.fx.modes.modes[3], [], { x: 2 });
+  return [drew, P(g, 1).graveyard.length];
+}, [[0, 1], 1], [[1, 0], 3]);
+await both51("Liberator, Urza's Battlethopter: a counter only when more mana than its power was spent", async rules => {
+  const g = await scenario([{ battlefield: ["Liberator, Urza's Battlethopter"] }, {}], { rules });
+  const lb = find(g, 0, "Liberator, Urza's Battlethopter"), c = lb.fx.onCast.effects[0].cond;
+  return [1, 5].map(n => T51.evalCond(g, P(g, 0), lb, c, { trig: { o: { spent37: n } } }));
+}, [false, true], [false, false]);
+await both51('Tataru Taru: a tapped Treasure only when an opponent draws outside their turn', async rules => {
+  const g = await scenario([{ battlefield: ['Tataru Taru'] }, {}], { rules });
+  g.active = 1;
+  g.draw(P(g, 1), 1); await settle(g);
+  const own = all(g, 0, 'Treasure').length;
+  g.turn++; g.active = 0;
+  g.draw(P(g, 1), 1); await settle(g);
+  const ts = all(g, 0, 'Treasure');
+  return [own, ts.length, ts.every(o => o.tapped)];
+}, [0, 1, true], [0, 0, true]);
+await both51('Mjölnir: 4 damage as it enters, double damage, equips only a worthy creature', async rules => {
+  const g = await scenario([{ battlefield: ['Mjölnir, Hammer of Thor', 'Zirda, the Dawnwaker', { name: 'Walking Ballista', counters: 1 }] }, { battlefield: ['Craterhoof Behemoth'] }], { rules });
+  const mj = find(g, 0, 'Mjölnir, Hammer of Thor'), z = find(g, 0, 'Zirda, the Dawnwaker'), hoof = find(g, 1, 'Craterhoof Behemoth');
+  await run51(g, 0, mj, mj.fx.etb, [tgtObj(hoof)]);
+  mj.attachedTo = z;
+  return [hoof.damage, g.moreDamage(z, 1, 3), C51m.equipOk51(g, mj, z), C51m.equipOk51(g, mj, find(g, 0, 'Walking Ballista'))];
+}, [4, 6, true, false], [0, 3, true, true]);
+await both51("Agatha's Soul Cauldron: a creature card it exiles gives its activated abilities to your creatures with +1/+1 counters", async rules => {
+  const g = await scenario([{ battlefield: ["Agatha's Soul Cauldron", 'Grizzly Bears'] }, { graveyard: ['Goblin Engineer'] }], { rules });
+  const ac = find(g, 0, "Agatha's Soul Cauldron"), bears = find(g, 0, 'Grizzly Bears');
+  const before = g.abilitiesOf(bears).length;
+  await run51(g, 0, ac, ac.fx.abilities[0].effects, [{ card: find(g, 1, 'Goblin Engineer', 'graveyard') }, tgtObj(bears)]);
+  return [before, bears.counters, g.abilitiesOf(bears).length];
+}, [0, 1, 1], [0, 1, 0]);
+await both51("Apple of Eden: an opponent's hand exiled face down, playable this turn, back at the end step", async rules => {
+  const g = await scenario([{ battlefield: ['Apple of Eden, Isu Relic'] }, { hand: ['Lightning Bolt', 'Plateau'] }], { rules });
+  const ap = find(g, 0, 'Apple of Eden, Isu Relic');
+  await run51(g, 0, ap, ap.fx.abilities[0].effects, [tgtPlayer(1)]);
+  const ex = P(g, 1).exile.filter(o => o.mayPlay?.p === 0).length;
+  C51m.endStep51(g);
+  return [ex, P(g, 1).hand.length];
+}, [2, 2], [0, 2]);
+await both51('Gleaming Splendor: two target players each draw a card', async rules => {
+  const g = await scenario([{ battlefield: ['Gleaming Splendor'] }, {}], { rules });
+  const gs = find(g, 0, 'Gleaming Splendor'), h0 = P(g, 0).hand.length, h1 = P(g, 1).hand.length;
+  await run51(g, 0, gs, gs.fx.abilities[0].effects);
+  return [P(g, 0).hand.length - h0, P(g, 1).hand.length - h1];
+}, [1, 1], [1, 0]);
+await both51('Trouble in Pairs: you draw when an opponent draws their second card in a turn', async rules => {
+  const g = await scenario([{ battlefield: ['Trouble in Pairs'] }, {}], { rules });
+  const h0 = P(g, 0).hand.length;
+  g.draw(P(g, 1), 1); await settle(g); g.draw(P(g, 1), 1); await settle(g);
+  return P(g, 0).hand.length - h0;
+}, 1, 0);
+await both51("Sevinne's Reclamation: cast from a graveyard, a copy returns a second permanent card", async rules => {
+  const g = await scenario([{ graveyard: ["Sevinne's Reclamation", 'Sol Ring', 'Mana Vault'] }, {}], { rules });
+  const sr = find(g, 0, "Sevinne's Reclamation", 'graveyard');
+  sr.castAlt = 'flashback';
+  await run51(g, 0, sr, sr.fx.spell, [{ card: find(g, 0, 'Sol Ring', 'graveyard') }]);
+  return names(g, 0).length;
+}, 2, 1);
+await both51('Thran Spider: you and target opponent each create a tapped Powerstone', async rules => {
+  const g = await scenario([{ hand: ['Thran Spider'] }, {}], { rules });
+  const ts = find(g, 0, 'Thran Spider', 'hand');
+  await run51(g, 0, ts, ts.fx.etb, [tgtPlayer(1)]);
+  return [all(g, 0, 'Powerstone').map(o => o.tapped), all(g, 1, 'Powerstone').map(o => o.tapped)];
+}, [[true], [true]], [[false], []]);
+await both51('Rite of Flame: {R} more for each Rite of Flame in each graveyard', async rules => {
+  const g = await scenario([{ hand: ['Rite of Flame'] }, { graveyard: ['Rite of Flame'] }], { rules });
+  const rf = find(g, 0, 'Rite of Flame', 'hand');
+  await run51(g, 0, rf, rf.fx.spell);
+  return P(g, 0).pool.length;
+}, 3, 2);
+await both51("Grand Abolisher: during your turn opponents can't activate abilities of artifacts or creatures (mana abilities too)", async rules => {
+  const g = await scenario([{ battlefield: ['Grand Abolisher'] }, { battlefield: [{ name: 'Walking Ballista', counters: 1 }, 'Sol Ring', 'Plateau', 'Sacred Foundry', 'Ancient Tomb'] }], { rules });
+  g.active = 0;
+  const wb = find(g, 1, 'Walking Ballista'); wb.counters = 1;
+  return [g.canActivate(P(g, 1), wb, wb.fx.abilities[0]), g.sources(P(g, 1)).some(o => o.card.name === 'Sol Ring')];
+}, [false, false], [true, true]);
+await both51("Command Tower and Arcane Signet: only the commander's colors", async rules => {
+  const g = await scenario([{ battlefield: ['Command Tower', 'Arcane Signet'], commander: 'Zirda, the Dawnwaker' }, {}], { rules });
+  const cols = n => g.units(P(g, 0)).filter(u => u.src.card.name === n).flatMap(u => u.colors).sort().join('');
+  return [cols('Command Tower'), cols('Arcane Signet')];
+}, ['RW', 'RW'], ['BGRUW', 'BGRUW']);
+await both51("Manifold Key: untaps another artifact, never itself", async rules => {
+  const g = await scenario([{ battlefield: ['Manifold Key', 'Basalt Monolith'] }, {}], { rules });
+  const mk = find(g, 0, 'Manifold Key'), bm = find(g, 0, 'Basalt Monolith');
+  bm.tapped = true; mk.tapped = true;
+  const e = mk.fx.abilities[0].effects[0];
+  const selfOk = e.k === 'c51' ? R51.legalTargets(g, P(g, 0), e, mk).objs.includes(mk) : null;
+  await run51(g, 0, mk, mk.fx.abilities[0].effects, [tgtObj(bm)]);
+  return [bm.tapped, selfOk];
+}, [false, false], [false, null]);
+await both51('Gamble: the discard is at random (the found card can be the one discarded)', async rules => {
+  // (the AI always discards the same card it likes least; at random, both cards get discarded over a few seeds)
+  const gone = new Set();
+  for (let seed = 1; seed <= 12; seed++) {
+    const g = await scenario([{ hand: ['Gamble', 'Plateau'], library: ['Sol Ring'], filler: 0 }, {}], { rules, seed });
+    const gb = find(g, 0, 'Gamble', 'hand'); g.move(gb, 'graveyard');
+    await run51(g, 0, gb, gb.fx.spell);
+    for (const o of P(g, 0).graveyard) if (o !== gb) gone.add(o.card.name);
+  }
+  return gone.size;
+}, 2, 1);
+await both51('Abstergo Entertainment: returns only a historic card', async rules => {
+  const g = await scenario([{ battlefield: ['Abstergo Entertainment'], graveyard: ['Lightning Bolt'] }, {}], { rules });
+  const ae = find(g, 0, 'Abstergo Entertainment'), a = ae.fx.abilities.find(x => /historic/.test(x.text));
+  await run51(g, 0, ae, a.effects.filter(e => e.k === 'regrow'));
+  return names(g, 0, 'hand');
+}, [], ['Lightning Bolt']);
+await both51("Agatha's Soul Cauldron: any mana pays your creatures' activated abilities", async rules => {
+  const g = await scenario([{ battlefield: ["Agatha's Soul Cauldron", 'Goblin Engineer'] }, {}], { rules });
+  const ge = find(g, 0, 'Goblin Engineer'), k = g.abilityCost(P(g, 0), ge, ge.fx.abilities[0]);
+  return [k.generic, k.pips.length];
+}, [1, 0], [0, 1]);
+await test("Zirda with the deck's untappers: Basalt Monolith {3}→{1}, Grim Monolith {4}→{2}, Manifold Key stays {1}, Walking Ballista {4}→{2}", async () => {
+  const g = await scenario([{ battlefield: ['Zirda, the Dawnwaker', 'Basalt Monolith', 'Grim Monolith', 'Manifold Key', { name: 'Walking Ballista', counters: 1 }] }, {}]);
+  const c = n => { const o = find(g, 0, n); const a = o.fx.abilities.find(x => x.cost); const k = g.abilityCost(P(g, 0), o, a); return k.generic + k.pips.length; };
+  eq(['Basalt Monolith', 'Grim Monolith', 'Manifold Key', 'Walking Ballista'].map(c), [1, 2, 1, 2], 'costs');
+});
 
 const failed = results.filter(([, e]) => e);
 for (const [n, e] of failed) console.log(`FAIL ${n}\n     ${e.message.split('\n')[0]}`);

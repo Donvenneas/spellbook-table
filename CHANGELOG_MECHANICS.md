@@ -4,6 +4,66 @@ Every mechanic implemented or fixed in the mechanics audit (asked for 2026-11-24
 rules version that gates it (older replays play the old way), the files changed, the tests added and what the suites
 showed. The project-wide history stays in `ROADMAP.md`.
 
+## A deck audited card by card (rules 51, version 1.92.0, 2026-11-30)
+
+ROADMAP item 736. Asked: audit every card of a Bracket 5 Zirda, the Dawnwaker artifact deck (100 cards) and fix the ones
+not played as the rules say.
+
+How: every card's reading was printed next to its text and compared by hand, and the coverage checks were run on the deck
+alone. 36 cards were wrong although most counted as "fully read". Each gets a corrected reading: `scryfall.js` builds
+`card.v51` for a card one of the lines in the new `public/js/cards51.js` matches, `effects.js` analyzeCard calls `fix51`
+at its end for it, and `Game.mk` uses `card.v51` from rules 51 only, so older games and replays keep the old reading.
+New effects are of kind 'c51'; statics are fields ending in 51 that the engine asks through small hooks (mana sources and
+amounts, spell costs, casting bans, activation bans, damage, equip, granted abilities, entering, leylines, combat, end step).
+
+Fixed (before → now):
+- Tezzeret, Cruel Captain: 0 put a counter on Tezzeret → untaps an artifact or creature (+1/+1 counter on an artifact
+  creature); −3 found any artifact → mana value 1 or less; −7 did nothing → the emblem works each combat.
+- Oswald Fiddlebender: any artifact → mana value exactly one more than the sacrificed artifact (the cost's sacrifice is
+  recorded as the ability is activated).
+- Metalworker: always {C}{C}, not a mana source → {C}{C} for each artifact card in hand, used by the payment planner.
+- Staff of Compleation: destroyed any permanent → only one you own.
+- Remote Farm: tapped for {W} for ever → two depletion counters, {W}{W} each, sacrificed with the last.
+- Gemstone Caverns: any color, a leyline for everyone → {C} unless it has a luck counter; only a player who isn't the
+  starting player begins with it (with a luck counter, exiling a card from the hand).
+- Talon Gates of Madara, Abstergo Entertainment: "{1}, {T}: any color" was free any color → {C}, and {1}, {T} for a
+  color; Talon Gates' creature phases out (was: hexproof and indestructible) and {4} puts it from the hand onto the
+  battlefield (Zirda makes it {2}); Abstergo returns only a historic card.
+- Urza's Saga: chapter I added {C} once, chapter II made a 0/0 token once (it died), III found any artifact → chapter II
+  gives "{2}, {T}: a Construct with +1/+1 for each artifact", III finds only an artifact with mana cost {0} or {1}.
+- Moonsilver Key: any artifact → an artifact with a mana ability or a basic land. Ranger-Captain of Eos: any creature →
+  mana value 1 or less; its sacrifice stopped every spell → only noncreature spells.
+- Wandering Archaic: no {2} tax → the caster may pay {2}. Esper Sentinel: tax {1} → its power.
+- Damping Sphere, Disruptor Flute, Avarice Totem, Candelabra of Tawnos, Delivery Moogle, Liquimetal Torque: did nothing
+  → as printed.
+- Kozilek's Command: mode 2 drew for you → target player scries X and draws; mode 4 (exile up to X cards from
+  graveyards) added (its known-defects entry is removed).
+- Liberator: the counter's condition was unread → more mana spent than its power. Tataru Taru: unread "if it isn't that
+  player's turn" → checked, and the Treasure is tapped.
+- Mjölnir, Hammer of Thor: 4 damage as it enters, double damage and "equip worthy" were unread → as printed.
+- Agatha's Soul Cauldron: always put a counter, no abilities granted → creatures with +1/+1 counters have the exiled
+  creature cards' activated abilities; any mana pays your creatures' abilities.
+- Apple of Eden: looked and drew → exiles the hand face down, playable this turn with any mana, owner draws per card
+  played, the rest come back at the end step.
+- Gleaming Splendor: you drew → two target players each draw. Trouble in Pairs: also the second draw and second spell.
+- Sevinne's Reclamation: the copy when cast from a graveyard. Thran Spider: the opponent's Powerstone, tapped, and only an
+  artifact from the dig. Rite of Flame: {R} per Rite of Flame in graveyards.
+- Grand Abolisher: opponents' artifact, creature and enchantment abilities (mana and equip abilities too) stopped on your
+  turn.
+- Command Tower, Arcane Signet: any color → the commander's color identity (none without a commander, 903.4f).
+- Manifold Key: untapped one of your own permanents, maybe itself → another target artifact.
+- Gamble, Reckless Handling: the discard was chosen → at random.
+
+Checked and right already: the other 64 cards, among them Zirda (its one-mana floor), Walking Ballista, Basalt and Grim
+Monolith, Underworld Breach (escape exiles three others), Goblin Welder, Lion's Eye Diamond, Mox Opal, Chrome Mox, Mox
+Diamond, Mana Vault, Clock of Omens, Grinding Station.
+
+Not done: _____ Goblin's name sticker (stickers aren't played, item 714): it adds {R} once.
+
+Tests: 38 in `tests/interactions.mjs` (each with its rules 50 check), one older test given a commander (Arcane Signet). 8
+full AI games with the deck against the built-in cEDH decks: no simulator errors. Golden games: rules 4-25 unchanged;
+the current-rules games re-recorded.
+
 ## Cards with no ability read (rules 50, version 1.91.0, 2026-11-28)
 
 ROADMAP item 735. Asked: "fix all unsupported cards": the four mana lands and three limits left by rules 49, then the 131

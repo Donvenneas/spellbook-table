@@ -5,6 +5,7 @@
 // spend mana they held up on instants at the end of other players' turns.
 import { parseCost } from './engine.js';
 import * as C50 from './cards50.js';
+import * as C51 from './cards51.js';
 import { spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits } from './resolve.js';
 import { combosIn, comboState, comboBlocked, comboPlay } from './combos.js';
 import { esc } from './util.js';
@@ -603,6 +604,8 @@ export class Agent {
   chooseTarget0(g, p, e, src) {
     // (rules 50) cards50.js effects
     if (e.k === 'c50') return C50.aiTarget50(g, p, e, src);
+    // (rules 51) cards51.js effects
+    if (e.k === 'c51') return C51.aiTarget51(g, p, e, src);
     // (a counter ability used in response: the spell it answers, item 97)
     if (e.k === 'counter' && this.spellHint) return { spell: this.spellHint };
     // (an ability's X is already paid while its targets are chosen: g.xNow)
@@ -1433,6 +1436,7 @@ export class Agent {
       case 'extraCombat': return 2 + myCreatures.filter(o => g.power(o) > 0).reduce((s, o) => s + g.power(o), 0) * 0.5;
       // (rules 50) cards50.js effects
       case 'c50': return C50.value50(g, p, src, e);
+      case 'c51': return C51.value51(g, p, src, e);
       case 'counter': case 'counterAbility': case 'copySpell': case 'protect': return isSpell ? -100 : 0;
       case 'if': {
         const ok = g.evalCond(p, src, e.cond, { x: e.cond.c === 'x' ? N('X') : 0, kicked: g.availableMana(p) >= (src.card.cmc || 0) + 2 });

@@ -3,11 +3,14 @@
 // a one-line method that calls it, so nothing else changes.
 import { parseCost, COLORS } from './engine.js';
 import * as C50 from './cards50.js';
+import * as C51 from './cards51.js';
 import { lkiIs } from './triggers.js';
 
 /** @param {import('./engine.js').Game} g */
 export function sources(g, p, exclude) {
   return p.battlefield.filter(o => o !== exclude && !o.tapped && o.fx.mana && g.canTapNow(p, o)
+    // (rules 51) Remote Farm needs a depletion counter; Grand Abolisher stops artifacts and creatures on its turn
+    && C51.sourceOk51(g, o) && !C51.manaBan51(g, p, o)
     && (!o.fx.mana.gate || g.gateOk(o, o.fx.mana.gate)) && (o.fx.type.land || !g.abilityLocked(p, o)) && !g.locked49(o)
     && g.spendOk(o.fx.mana.only) && landsOk(g, p, o) && (g.rules < 16 || !o.fx.mana.cond16 || manaColors16(g, p, o, o.fx.mana.colors).length > 0)
     && (g.rules < 25 || !(o.fx.mana.spend25 || o.fx.mana.cond25 || (g.rules >= 49 && o.fx.mana.cond49)) || manaColors25(g, p, o, o.fx.mana.colors).length > 0));
@@ -97,6 +100,8 @@ export function manaAmount(g, p, s) {
     for (const o of p.battlefield) if (o.fx.type.creature) for (const t of o.fx.subtypes) k[t] = (k[t] || 0) + 1;
     n = Math.max(m.floor || 0, Math.max(0, ...Object.values(k)) - (m.less || 0));
   } else if (m.dyn === 'charge') n = s.named?.charge || 0;
+  // (rules 51) Metalworker: {C}{C} for each artifact card revealed from the hand
+  else if (m.dyn === 'artHand51') n = C51.manaAmount51(g, p, s) ?? 0;
   else n = m.dyn ? g.countControlled(p, m.dyn) : m.amount;
   // (Phase 2F-7, rules 27) "… add {C}{C}{C} instead" when its condition holds (effects.js cond27)
   const c27 = g.rules >= 27 ? m.cond27 : null;
@@ -168,6 +173,9 @@ export function units(g, p, exclude) {
       // (tapped by hand: the colors only the restricted line adds keep "only for a legendary spell" in the pool)
       if (g.payingFor?.all) plaza50 = { spend25: [{ colors: ['W', 'U', 'B', 'R', 'G'].filter(c => !leg.includes(c)), only: { spells: [['legendary']], abilities: null } }] };
     }
+    // (rules 51) Damping Sphere, Gemstone Caverns' luck counter, a commander's color identity (Command Tower)
+    ({ n, colors } = C51.manaUnits51(g, p, s, n, colors));
+    if (!n) continue;
     // (rules 13) Cavern of Souls: any color (and can't-be-countered) for a creature spell of the chosen type, else {C}
     // (under Blood Moon it is a Mountain, which makes {R})
     const cav = g.rules >= 13 && s.fx.mana.cavern && !moon, cavOk = cav && cavernSpell(g, s);
@@ -388,6 +396,8 @@ export function commitPayment(g, p, plan) {
     if (s.fx.watch?.length || p.battlefield.some(x => x.fx.watch?.some(w => w.ev === 'tapped'))) g.fire('tapped', { o: s, p: p.idx });
     // (rules 50) The Warring Triad mills a card as it is tapped for mana
     C50.manaTapped50(g, p, s);
+    // (rules 51) Remote Farm: a depletion counter is removed, and it is sacrificed with the last
+    C51.tappedForMana51(g, p, s);
     // (rules 50) "whenever a player taps a land / an artifact for mana" (Manabarbs, Treasure Nabber)
     if (g.rules >= 50 && plan.units.some((u) => u.src === s && !u.convoke)) g.fire('manaTap50', { o: s, p: p.idx });
     plan.units.forEach((u, i) => { if (u.src === s && !plan.used.has(i) && !u.convoke) p.pool.push({ colors: u.colors, only: u.only, ...(u.cavernType ? { cavernType: u.cavernType } : {}), ...(u.spend25 ? { spend25: u.spend25, chosenType: u.chosenType } : {}) }); });
@@ -798,6 +808,8 @@ export function costOf(g, p, o) {
   if (g.rules >= 26 && o.mayPlay?.anyMana && o.mayPlay.p === p.idx && o.zone === 'exile') { c.generic += c.pips.length; c.pips = []; }
   // (rules 50) cards50.js cost changes (Ancient Cellarspawn)
   { const d50 = C50.costMod50(g, p, o); if (d50) c.generic = Math.max(0, c.generic + d50); }
+  // (rules 51) Damping Sphere, Disruptor Flute
+  C51.costMod51(g, p, o, c);
   return { c, extra: o.zone === 'command' ? 2 * (p.castCount[o.iid] || 0) : 0 };
 }
 // The top card of p's library, when a permanent lets them play it (Courser of Kruphix, Future Sight)
@@ -846,6 +858,8 @@ export function castThisTurn(g, p) { return p.castList?.turn === g.turn ? p.cast
 export function spellCapped(g, p, o) {
   // (rules 50) Void Winnower and the other cards50.js casting bans
   if (C50.castBan50(g, p, o)) return true;
+  // (rules 51) Ranger-Captain of Eos: no noncreature spells this turn
+  if (C51.castBan51(g, p, o)) return true;
   for (const q of g.alive()) for (const s of q.battlefield) {
     const cap = s.fx.spellCap;
     if (!cap) continue;

@@ -3,6 +3,7 @@
 // a one-line method that calls it, so nothing else changes.
 import { parseCost, COLORS, Abort } from './engine.js';
 import * as C50 from './cards50.js';
+import * as C51 from './cards51.js';
 import { analyzeCard, needsTarget, condText, droppedSentences } from './effects.js';
 import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './combos.js';
 import { shuffle, esc, makeRng } from './util.js';
@@ -310,6 +311,8 @@ export function entered(g, o) {
   // (rules 50) "enters with" counters read by cards50.js (Dark Depths, 614.1c); tokens enter here without a move
   if (g.rules >= 50) C50.moved50(g);
   C50.entered50(g, o);
+  // (rules 51) named counters it enters with (Remote Farm), the name Disruptor Flute names
+  C51.entered51(g, o);
   // "Choose a creature type": the commonest type among the controller's creatures (Kindred Discovery, Vanquisher's Banner)
   if (o.fx.chooseType && !o.chosenType) {
     const n = {};

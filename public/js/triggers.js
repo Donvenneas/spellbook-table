@@ -1,4 +1,5 @@
 import * as C50 from './cards50.js';
+import * as C51 from './cards51.js';
 // Triggered abilities (603) and state-based actions (704), losing and winning.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
@@ -308,6 +309,8 @@ export function gateOk(g, s, gate) {
   if (gate.kind === 'speed') return (g.players[s.controller]?.speed || 0) >= gate.n;
   // (rules 42, 701.64b) "∞ —": only while harnessed
   if (gate.kind === 'harness42') return g.rules >= 42 && !!s.harnessed42;
+  // (rules 51) Urza's Saga: the ability chapter II gives it
+  if (gate.kind === 'lore51') return g.rules >= 51 && (s.lore || 0) >= gate.n;
   return true;
 }
 // A creature matching a description from card text: "artifact", "non-human", "ninja or rogue", "modified", plus "with power 4 or greater"…
@@ -438,6 +441,8 @@ export function evalCond(g, p, src, c, ctx = {}) {
     // (rules 35; before, an unread condition: met at rules 16 and earlier, not met after)
     case 'renowned35': return g.rules >= 35 ? !!src?.renowned35 : g.rules < 17;
     case 'gy': return p.graveyard.length >= c.n;
+    // (rules 51) cards51.js conditions (Liberator's mana spent, Tataru Taru's "isn't that player's turn")
+    case 'c51': return C51.cond51(g, p, src, c, ctx);
     // (rules 49) activation conditions (effects.js cond49)
     case 'selfPower49': return !!src && g.power(src) >= c.n;
     case 'gyPermTypes49': return new Set(p.graveyard.flatMap(o => ['creature', 'artifact', 'enchantment', 'planeswalker', 'land', 'battle'].filter(t => o.fx.type[t]))).size >= c.n;

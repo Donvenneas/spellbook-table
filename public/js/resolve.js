@@ -3,6 +3,7 @@
 // a one-line method that calls it, so nothing else changes.
 import { parseCost, COLORS } from './engine.js';
 import * as C50 from './cards50.js';
+import * as C51 from './cards51.js';
 import { needsTarget, needsTargetIn, condText } from './effects.js';
 import { shuffle, esc } from './util.js';
 import * as K from './kingdomsPlay.js';
@@ -128,6 +129,7 @@ export function legalTargets(g, p, e, src) {
   const all = g.players.flatMap(q => q.battlefield);
   switch (e.k) {
     case 'c50': return C50.targets50(g, p, e);
+    case 'c51': { const prev = g.targetSrc; g.targetSrc = src; try { return C51.targets51(g, p, e); } finally { g.targetSrc = prev; } }
     case 'remove': return { objs: all.filter(o => matchesWhat(o, e.what, g) && !(e.nonbasic && g.rules >= 6 && o.fx.type.basic) && g.canTarget(p, o)) };
     case 'bounce': case 'flickerDelay': return { objs: all.filter(o => matchesWhat(o, e.what, g) && !o.fx.type.land && g.canTarget(p, o)) };
     case 'steal': return { objs: all.filter(o => (o.controller !== p.idx || g.rules >= 17) && matchesWhat(o, e.what, g) && g.canTarget(p, o)) };
@@ -222,6 +224,8 @@ function wordsFit(g, p, r, o, src) {
   if (r.noKw && g.has(o, r.noKw)) return false;
   if (r.ctl === 'you' && o.controller !== p.idx) return false;
   if (r.ctl === 'opp' && o.controller === p.idx) return false;
+  // (rules 51) "target permanent you own" (Staff of Compleation)
+  if (r.own51 && o.owner !== p.idx) return false;
   return true;
 }
 /** (items 200 and 209, rules 17) Is t a legal target for the effect e: for a permanent, one of the effect kind's
@@ -239,6 +243,8 @@ export function targetLegal(g, p, e, t, src) {
 /** @param {import('./engine.js').Game} g @param {any} e @param {any} o */
 export function tutorFits(g, e, o) {
   if (e.types?.length && !e.types.some((/** @type {string} */ t) => o.fx.type[t])) return false;
+  // (rules 51) the search words the old reading dropped (cards51.js: mana value, mana cost, a mana ability)
+  if (e.fit51 && g.rules >= 51 && !C51.fits51(e, o)) return false;
   if (g.rules < 26 || !e.subs26) return true;
   const COL = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
   /** @param {string} w @returns {boolean} */
@@ -884,7 +890,7 @@ export async function doEffect(g, p, src, e, ctx, i) {
     }
     case 'regrow': {
       // (rules 34: soulshift's "Spirit card", which may be the creature itself)
-      const pool = p.graveyard.filter(o => (o !== src || e.sub34) && (!e.sub34 || o.fx.subtypes.includes(e.sub34)) && (e.types?.length ? e.types.some(t => o.fx.type[t]) : !o.fx.type.land) && (e.maxMv == null || (o.card.cmc || 0) <= e.maxMv) && (g.rules < 25 || !e.tr25 || targetFits(g, p, e, o, src)));
+      const pool = p.graveyard.filter(o => (o !== src || e.sub34) && (!e.sub34 || o.fx.subtypes.includes(e.sub34)) && (e.types?.length ? e.types.some(t => o.fx.type[t]) : !o.fx.type.land) && (e.maxMv == null || (o.card.cmc || 0) <= e.maxMv) && (g.rules < 25 || !e.tr25 || targetFits(g, p, e, o, src)) && (!e.fit51 || g.rules < 51 || C51.fits51(e, o)));
       // ("at random": Exalted Flamer of Tzeentch)
       const got = e.random ? (pool.length ? [pool[Math.floor(g.rand() * pool.length)]] : []) : await g.pickCards(p, pool, e.n || 1, `${S}: choose ${e.n > 1 ? `up to ${e.n} cards` : 'a card'} to return to your hand`);
       for (const c of got) g.move(c, e.top ? 'library' : 'hand');
@@ -1404,7 +1410,11 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       break;
     }
     case 'discardSelf': {
-      const cards = (await p.agent.chooseDiscard(g, p, Math.min(X(e.n), p.hand.length))) || [];
+      // (rules 51) "discard a card at random" (Gamble, Reckless Handling)
+      const rnd = g.rules >= 51 && e.random51;
+      /** @type {any[]} */ let cards = [];
+      if (rnd) { const pool = [...p.hand]; for (let k = 0, n = Math.min(X(e.n), pool.length); k < n; k++) cards.push(pool.splice(Math.floor(g.rand() * pool.length), 1)[0]); }
+      else cards = (await p.agent.chooseDiscard(g, p, Math.min(X(e.n), p.hand.length))) || [];
       g.discard(p, cards);
       break;
     }
@@ -2449,6 +2459,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     }
     // ---- rules 50: cards50.js
     case 'c50': await C50.run50(g, p, src, e, ctx, tgt, X); break;
+    case 'c51': await C51.run51(g, p, src, e, ctx, tgt, X); break;
     // ---- rules 49: each player who couldn't sacrifice discards a card (Plaguecrafter)
     case 'edictMiss49':
       if (g.rules >= 49) for (const q of ctx.edictMiss49 || []) { if (q.lost || !q.hand.length) continue; const cards = (await q.agent.chooseDiscard(g, q, 1)) || []; g.discard(q, cards); }
@@ -2773,6 +2784,8 @@ export function moreDamageOps(g, src, victimIdx, n) {
   for (const q of g.alive()) for (const s of q.battlefield) if (s.fx.damageDoubleAll) ops.push({ mul: 2 });
   // (rules 50) Lightning, Army of One's stagger
   if (n > 0) ops.push(...C50.damageOps50(g, victimIdx));
+  // (rules 51) Mjölnir: double all damage the equipped creature would deal
+  if (n > 0) ops.push(...C51.damageOps51(g, src));
   // Gisela: damage to her controller and their permanents is halved (rounded down)
   if (n > 0 && g.players[victimIdx]?.battlefield.some(s => s.fx.halveDamage)) ops.push({ half: true });
   return ops;

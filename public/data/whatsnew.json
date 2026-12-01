@@ -1,7 +1,13 @@
 {
- "version": "1.91.0",
+ "version": "1.92.0",
  "round": "Round 9",
  "items": [
+  {
+   "n": 736,
+   "section": "Deck audits",
+   "title": "Audit every card of a Commander deck (Zirda, the Dawnwaker artifact combo) and fix the ones not played as printed (asked 2026-11-30).",
+   "done": "1.92.0 (rules 51)."
+  },
   {
    "n": 735,
    "section": "Cards read at last",

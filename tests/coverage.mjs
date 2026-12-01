@@ -117,9 +117,10 @@ const byKeyword = new Map();
 
 const rows = [];
 for (const [i, raw] of snap.entries()) {
-  // (Phase 2E: the reading games at the current rules use: a non-legendary card's rules 26 reading, card.v26)
+  // (Phase 2E: the reading games at the current rules use: a non-legendary card's rules 26 reading, card.v26; rules 51:
+  // a card a deck audit corrected, card.v51)
   const card0 = normalize({ ...raw, legalities: raw.legalities || {}, image_uris: {} });
-  const card = card0.v26 || card0;
+  const card = card0.v51 || card0.v26 || card0;
   const fx = card.fx;
   const ign = ignoredText(card);
   const unread = fx.unread || [];

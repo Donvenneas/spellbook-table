@@ -1,6 +1,7 @@
 // Four-player Commander game engine. Rule numbers in the log refer to the Comprehensive Rules.
 import { analyzeCard, needsTarget, needsTargetIn, condText } from './effects.js';
 import * as C50 from './cards50.js';
+import * as C51 from './cards51.js';
 import { makeComboBook, comboState, comboBlocked, cardKey, RESULT_TEXT, comboPlay } from './combos.js';
 import { shuffle, esc, makeRng } from './util.js';
 import { learnedBonus, learnedPerson } from './learn.js';
@@ -130,7 +131,11 @@ export const COLORS = ['W', 'U', 'B', 'R', 'G'];
 // deals combat damage to a player), ingest, ripple (cast revealed cards of the same name free), demonstrate (a copy for
 // you and one for an opponent) and forecast (used from the hand in your upkeep; before, the forecast line of an instant
 // or sorcery was read as part of the spell). Replays at 4-40 play as before)
-export const RULES = 50;
+// (rules 51, deck audit: a Zirda artifact deck read card by card. Cards the reader misread or left unread get a corrected
+// reading, card.v51 (cards51.js): Tezzeret, Cruel Captain, Oswald Fiddlebender, Metalworker, Urza's Saga, Remote Farm,
+// Gemstone Caverns, filter lands, Damping Sphere, Disruptor Flute, Grand Abolisher, Mjölnir, Agatha's Soul Cauldron,
+// Kozilek's Command and others. Replays at 4-50 play as before)
+export const RULES = 51;
 
 export class Abort extends Error { constructor() { super('aborted'); this.name = 'Abort'; } }
 
@@ -218,6 +223,11 @@ export class Game {
     this.everybody50 = -1;
     // (rules 50) Odric's combat (the attacker chooses the blocks) and the turn Sundial of the Infinite ended
     /** @type {any} */ this.odric50 = null;
+    // (rules 51) cards51.js: players who can't cast noncreature spells this turn (Ranger-Captain of Eos), permanents
+    // that are artifacts until end of turn (Liquimetal Torque), and Apple of Eden's exiled hands to give back
+    /** @type {Record<number, number>} */ this.ncSilenced51 = {};
+    /** @type {any[]} */ this.untilEot51 = [];
+    /** @type {any[]} */ this.appleBack51 = [];
     /** @type {any} */ this.castChoice50 = null;
     // (rules 50) the cards50.js statics on the battlefield (cards50.js flags50)
     /** @type {Set<string> | null} */ this.s50flags = null;
@@ -370,10 +380,13 @@ export class Game {
   async beat(w = 1) { this.steps++; this.emit('update'); await this.clock.beat(this.loopFast ? 0 : w); }
 
   mk(card, p, x = {}) {
+    const base = card;
     // (rules 8) multi-faced cards use their corrected reading (scryfall.js normalize)
     if (this.rules >= 8 && card.v8) card = card.v8;
     // (Phase 2E-2, rules 26) a non-legendary card read without its first word taken for its name (scryfall.js)
     if (this.rules >= 26 && card.v26) card = card.v26;
+    // (rules 51) a card a deck audit found misread: its corrected reading (scryfall.js, cards51.js)
+    if (this.rules >= 51 && base.v51) card = base.v51;
     /** @type {any} (an object in play: its fields are filled in as it moves between zones) */
     const o = {
       iid: this.nextId++, card, fx: card.fx, owner: p.idx, controller: p.idx, zone: null, tapped: false, sick: false,
@@ -599,7 +612,9 @@ export class Game {
       const granted = o.zone === 'battlefield' && o.fx.type.creature ? this.attachments(o).flatMap(a => a.fx.grants || []) : [];
       // (rules 50) abilities lands are granted (Bootleggers' Stash, Squirrel Nest)
       const g50 = C50.granted50(this, o);
-      if (extra.length || granted.length || g50.length) return [...this.abilitiesOf0(o), ...extra, ...granted, ...g50];
+      // (rules 51) Agatha's Soul Cauldron: the activated abilities of the creature cards it exiled
+      const g51 = C51.granted51(this, o);
+      if (extra.length || granted.length || g50.length || g51.length) return [...this.abilitiesOf0(o), ...extra, ...granted, ...g50, ...g51];
     }
     return this.abilitiesOf0(o);
   }
@@ -966,6 +981,8 @@ export class Game {
   // Exile and return (blink): a new object with fresh ETB triggers, no counters, auras fall off
   blink(o) { return zones.blink(this, o); }
   createToken(p, e, src) { return zones.createToken(this, p, e, src); }
+  // (rules 51) a token's reading, shared like the other tokens' (cards51.js Urza's Saga Construct)
+  tokenFxOf(card) { return zones.tokenFx(card); }
   createTreasure(p, src) { return zones.createTreasure(this, p, src); }
   // Treasure, Clue, Food, Blood, Map and Powerstone tokens, with their own abilities written out as text
   createArtifactToken(p, kind, src) { return zones.createArtifactToken(this, p, kind, src); }
@@ -1108,6 +1125,7 @@ export class Game {
     this.move(o, 'battlefield', { tapped: o.fx.entersTapped, payLife });
     this.log(`${this.pn(p)} plays ${this.cn(o)}${(this.rules >= 9 ? o.tapped : o.fx.entersTapped) ? ' (tapped)' : ''}`, { kind: 'land' });
     this.fire('landPlay', { o, p: p.idx });
+    C51.played51(this, p, o);
     await this.beat(0.6);
     if (o.fx.fetch) {
       this.move(o, 'graveyard');
@@ -1749,6 +1767,8 @@ export class Game {
       this.log(`${this.pn(p)} extorts: each opponent loses 1 life and ${this.pn(p)} gains ${opps.length}`, { kind: 'minor', rule: '702.101a' });
     }
     this.fire('anyCast', { o, p: p.idx, nth: p.turnSpells?.turn === this.turn ? p.turnSpells.n : 1, from: o.castFrom });
+    // (rules 51) Apple of Eden: a card cast this way: its owner draws
+    C51.played51(this, p, o);
     // (rules 37, 702.191a) increment: more mana spent than its power or its toughness
     if (this.rules >= 37) for (const s of p.battlefield) if (s.fx.increment37 && s !== o && s.fx.type.creature && ((o.spent37 || 0) > this.power(s) || (o.spent37 || 0) > this.toughness(s))) this.queue.push({ o: s, effects: [{ k: 'increment37', n: o.spent37 }], label: 'increment', p });
     // Rhystic Study and friends: the caster pays the tax, or the watcher gets the effect
@@ -1760,7 +1780,10 @@ export class Game {
       // Esper Sentinel: only each player's first such spell each turn
       if (oc.first) { const key = `${this.turn}:${p.idx}`; if (s.firstSeen === key) continue; s.firstSeen = key; }
       // A tax ("unless that player pays {1}") is decided when the trigger resolves (603.3, 117.12)
-      const effects = oc.tax ? [{ k: 'tax', tax: oc.tax, payer: p.idx, effects: oc.effects }] : oc.effects;
+      // (rules 51) Esper Sentinel: the tax is its power (0: paying {0} is always done)
+      const tax = this.rules >= 51 && oc.taxPower51 ? Math.max(0, this.power(s)) : oc.tax;
+      if (this.rules >= 51 && oc.taxPower51 && !tax) continue;
+      const effects = tax ? [{ k: 'tax', tax, payer: p.idx, effects: oc.effects }] : oc.effects;
       this.queue.push({ o: s, effects, label: `${p.name} cast ${o.card.name}`, p: q });
     }
   }
@@ -2178,6 +2201,8 @@ export class Game {
   }
   async equip(p, eq, target) {
     if (this.locked49(eq)) return false;
+    // (rules 51) equip is an activated ability of an artifact: Grand Abolisher, Disruptor Flute
+    if (C51.abilityBan51(this, p, eq, null)) return false;
     const plan = this.planPayment(p, this.equipCost(p, eq), 0);
     if (!plan) return false;
     // (rules 50) Bruenor Battlehammer: the first equip ability each turn
@@ -2187,7 +2212,7 @@ export class Game {
     // (protection from the equipment, shroud), the cost is paid, and the ability uses the stack; it attaches on
     // resolution if the creature is still a legal target (resolve.js 'equipAttach')
     if (this.rules >= 16) {
-      if (!target || target.zone !== 'battlefield' || target.controller !== p.idx || !target.fx.type.creature || !this.canTarget(p, target, eq)) return false;
+      if (!target || target.zone !== 'battlefield' || target.controller !== p.idx || !target.fx.type.creature || !this.canTarget(p, target, eq) || !C51.equipOk51(this, eq, target)) return false;
       this.commitPayment(p, plan);
       await this.stackAbility(p, eq, [{ k: 'equipAttach' }], eq.fx.reconfigure ? 'reconfigure' : 'equip', 'ability', null, 0, [{ obj: target }]);
       return eq.attachedTo === target;
@@ -2217,6 +2242,8 @@ export class Game {
     if (this.loyaltyLocked()) { this.log(`${this.cn(pw)}'s loyalty abilities can't be activated`, { kind: 'minor' }); return false; }
     if (this.detained42(pw)) { this.log(`${this.cn(pw)} is detained: its loyalty abilities can't be activated`, { kind: 'minor', rule: '701.35a' }); return false; }
     if (this.locked49(pw)) { this.log(`${this.cn(pw)}'s activated abilities can't be activated this turn`, { kind: 'minor', rule: '602.5' }); return false; }
+    // (rules 51) Disruptor Flute naming the planeswalker
+    if (C51.abilityBan51(this, p, pw, ab)) { this.log(`${this.cn(pw)}'s loyalty abilities can't be activated`, { kind: 'minor', rule: '602.5' }); return false; }
     // (rules 30) a + loyalty cost puts counters: Vorinclex doubles them, Doubling Season doesn't (it's not an effect)
     pw.loyalty += this.rules >= 30 && ab.cost > 0 ? this.moreCounters(pw, ab.cost, 'loyalty', 'cost', p.idx) : ab.cost;
     pw.usedPW = true;
@@ -2295,6 +2322,8 @@ export class Game {
     if (ab.gate && !this.gateOk(o, ab.gate)) return false;
     if (ab.levelTo && (o.level || 1) !== ab.levelTo - 1) return false;
     if (this.abilityLocked(p, o)) return false;
+    // (rules 51) Grand Abolisher, Disruptor Flute
+    if (C51.abilityBan51(this, p, o, ab)) return false;
     if (!this.canPayCosts(p, o, ab.costs || { life: ab.life || 0, discard: ab.discard ? { n: ab.discard, types: [] } : null })) return false;
     // (creatures tapped for a "tap an untapped creature" cost can't also pay mana)
     return !!this.planPayment(p, this.abilityCost(p, o, ab), 0, ab.tap ? o : null);
@@ -2319,6 +2348,8 @@ export class Game {
       if (r && (!r.nonMana || !manaAbility) && (r.what === 'any' || this.spellIs(o, r.what))) c.generic = Math.max(0, c.generic - r.n);
     }
     for (const a of this.attachments(o)) if (a.fx.attachReduce && !manaAbility) c.generic = Math.max(0, c.generic - a.fx.attachReduce);
+    // (rules 51) Agatha's Soul Cauldron: mana of any color pays your creatures' abilities
+    C51.abilityCost51(this, p, o, c);
     if (before > 0 && c.generic + c.pips.length < 1) c.generic = 1;
     return c;
   }
@@ -2828,7 +2859,15 @@ export class Game {
     o.usedAbility = this.turn;
     this.log(`${this.pn(p)} activates ${this.cn(o)}${hasX ? ` with X = ${x}` : ''}${ab.text ? `: ${esc(ab.text.replace(/\.$/, '').slice(0, 80))}` : ''}`, { kind: 'minor' });
     // Other costs: life, discards, sacrifices, tapping other permanents… (Clue, Food, Survival of the Fittest, Springleaf Drum)
-    await this.payCosts(p, o, ab.costs || { life: ab.life || 0, discard: ab.discard ? { n: ab.discard, types: [] } : null, sacSelf: !!ab.sacSelf });
+    // (rules 51) what the costs moved, for "the sacrificed artifact's mana value" (Oswald Fiddlebender)
+    const costTrail51 = [], prevTrail51 = this.trail;
+    if (this.rules >= 51) this.trail = costTrail51;
+    try { await this.payCosts(p, o, ab.costs || { life: ab.life || 0, discard: ab.discard ? { n: ab.discard, types: [] } : null, sacSelf: !!ab.sacSelf }); } finally { if (this.rules >= 51) this.trail = prevTrail51; }
+    let effs1 = effs0;
+    if (this.rules >= 51 && effs0.some((/** @type {any} */ e) => e.k === 'c51' && e.needSac)) {
+      const sac = costTrail51.find((/** @type {any} */ m) => m.from === 'battlefield' && m.to === 'graveyard');
+      effs1 = effs0.map((/** @type {any} */ e) => (e.k === 'c51' && e.needSac ? { ...e, sacMv: sac ? sac.o.card.cmc || 0 : null } : e));
+    }
     // Rings of Brighthearth: pay {2} to copy an ability that isn't a mana ability (the copy resolves first).
     // Copying "untap ~" gains nothing here, since mana can't be made between the copy and the original.
     // (rules 7: an untap ability is copied too; the untapped permanent can tap for mana again before the original
@@ -2842,7 +2881,7 @@ export class Game {
         await this.stackAbility(p, o, this.rules >= 7 ? ab.effects.map(e => (e.k === 'untapSelf' ? { ...e, retap: true } : e)) : ab.effects, `${ab.text || 'ability'} (copy)`, 'ability', null, x);
       }
     }
-    await this.stackAbility(p, o, effs0, ab.text, 'ability', null, x, pre);
+    await this.stackAbility(p, o, effs1, ab.text, 'ability', null, x, pre);
     await this.sba();
     return true;
   }
@@ -2885,6 +2924,8 @@ export class Game {
     const cost = parseCost(c.cost);
     const less = !o.fx.cycling && this.rules >= 27 ? o.fx.channel?.less27 : null;
     if (less) cost.generic = Math.max(0, cost.generic - less.n * p.battlefield.filter((/** @type {any} */ x) => x.fx.type.creature && x.fx.type.legendary).length);
+    // (rules 51) Talon Gates of Madara's "{4}: put this card from your hand onto the battlefield" is an activated ability (Zirda)
+    if (this.rules >= 51 && c.toBf51) return this.reducedEquip(p, o, cost);
     return cost;
   }
   canCycle(p, o) {
@@ -2898,6 +2939,14 @@ export class Game {
     const plan = this.planPayment(p, this.cycleCost(p, o), 0);
     if (!plan || o.zone !== 'hand') return false;
     this.commitPayment(p, plan);
+    // (rules 51) Talon Gates of Madara: put from the hand onto the battlefield (it isn't played: no land drop is used)
+    if (this.rules >= 51 && ch && ch.toBf51) {
+      this.move(o, 'battlefield', { tapped: o.fx.entersTapped });
+      this.log(`${this.pn(p)} pays ${c.cost}: ${this.cn(o)} is put onto the battlefield from their hand`, { kind: 'land' });
+      this.trigger(o, 'etb');
+      await this.sba();
+      return true;
+    }
     this.discard(p, [o], null);
     // (rules 16) Cycling and landcycling are activated abilities (702.29a): paying and discarding is the cost, the draw
     // or search uses the stack; "when you cycle" triggers go on the stack above it and resolve first
@@ -3595,8 +3644,11 @@ export class Game {
     this.round = 1;
     // Leylines start on the battlefield
     for (const p of this.players) for (const o of p.hand.filter(x => x.fx.leyline)) {
+      // (rules 51) Gemstone Caverns: only a player who isn't the starting player, with a luck counter, exiling a card
+      if (!C51.leyline51(this, p, o)) continue;
       this.move(o, 'battlefield');
       this.log(`${this.pn(p)} begins the game with ${this.cn(o)} on the battlefield`, { kind: 'minor' });
+      await C51.afterLeyline51(this, p, o);
     }
     this.log(this.firstPlayer != null ? `${this.pn(this.players[this.active])} goes first` : `${this.pn(this.players[this.active])} is randomly chosen to go first`, { rule: '103.1', kind: 'turn' });
   }
@@ -3832,6 +3884,7 @@ export class Game {
     this.setPhase('end');
     // (rules 50) cards50.js delayed actions (a commander back to the command zone, Treasure Nabber's control ending)
     C50.endStep50(this, p);
+    C51.endStep51(this);
     // (item 109: a person ending their turn with mana held up and cards in hand)
     if (p.tells && !this.sim) { p.holdTurn = null; p.tells.turns++; if (p.hand.length && this.availableMana(p) >= 2) { p.tells.held++; p.holdTurn = this.turn; } }
     // (rules 45, AUDIT-ROADMAP 214) Necropotence's exiled cards come to the hand at their owner's next end step (one
@@ -3934,6 +3987,8 @@ export class Game {
       }
     };
     wearOff();
+    // (rules 51) Liquimetal Torque: "becomes an artifact until end of turn" ends
+    C51.cleanup51(this);
     // "Until end of turn" control changes end (rules 47: the newest control effect still in force decides, 613.7)
     if (this.rules >= 47) for (const { o } of this.tempSteals.splice(0)) {
       if (!o.ctl47) continue;
