@@ -575,6 +575,8 @@ Every game is generated from a random seed, and any decisions you made are recor
 - **Save replay**: download the game as a file (it holds the decks' card data, so it's a few hundred KB)
 - **Export log**: download the game log as text
 
+When a game ends, the results screen offers **Menu** (back to the start menu) and **Change decks** (back to the setup screen) besides the rematch buttons.
+
 **Watch replay** on the results screen restarts the game from the beginning. **Load replay…** on the setup screen opens a saved file. It reloads the decks and plays the identical game, including your decisions if you played a seat. When a loaded replay runs out of recorded decisions, you continue playing live.
 
 Replays saved from version 1.24.0 on keep everything the game was played with: each card's Scryfall data as it was (Oracle text, costs, types), a hash of each card, the Commander Spellbook combos found for the decks (with their prerequisites), a fingerprint of the built-in combo list, and the rules version. Loading one asks neither Scryfall nor Commander Spellbook, so later card updates or different Spellbook answers can't change it. Each game also has its own combo list: combos found for another deck you loaded can't change a game they weren't part of. The log of a loaded replay says when something may differ: Scryfall has changed a card since (the replay still uses the card as it was), or this version reads a card's text differently. A file whose card data doesn't match its hashes, or one from a newer version, isn't loaded, and you're told why. Replays from earlier versions still load, but with today's card data and Spellbook combos, and the log says so.

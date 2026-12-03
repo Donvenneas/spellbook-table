@@ -2160,6 +2160,8 @@ syncFormatUI();
 renderSeats();
 $('btnWatchReplay').addEventListener('click', () => { $('results').hidden = true; jumpTo(0); if (canRewind()) togglePlay(); });
 $('btnChangeDecks').addEventListener('click', () => { $('results').hidden = true; $('btnDecks').click(); });
+// (the finished game stays behind the menu; showMenu closes the results)
+$('btnResultsMenu').addEventListener('click', showMenu);
 
 // ---------- batch mode: many games at full speed, then a win-rate report per deck
 let batchStop = false;

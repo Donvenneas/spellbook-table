@@ -4,8 +4,18 @@
     {
       "name": "skin-previews",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["design/skins/tools/serve.mjs"],
+      "runtimeArgs": [
+        "design/skins/tools/serve.mjs"
+      ],
       "port": 8790
+    },
+    {
+      "name": "spellbook",
+      "runtimeExecutable": "./Spellbook Table.exe",
+      "runtimeArgs": [
+        "--no-window"
+      ],
+      "port": 8777
     }
   ]
 }
