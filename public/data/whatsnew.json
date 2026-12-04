@@ -1,5 +1,5 @@
 {
- "version": "1.92.1",
+ "version": "1.93.0",
  "round": "Round 9",
  "items": [
   {
@@ -13,6 +13,12 @@
    "section": "Interface",
    "title": "A way back to the start menu or the setup screen from the end-of-game results (asked 2026-12-02).",
    "done": "1.92.1."
+  },
+  {
+   "n": 738,
+   "section": "Interface",
+   "title": "Ship the card database in the shared package so card data works offline on any PC (asked 2026-12-04).",
+   "done": "1.93.0."
   },
   {
    "n": 735,

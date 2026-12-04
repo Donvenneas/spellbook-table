@@ -59,6 +59,8 @@ The whole game lives in this one folder, so you can move or copy it anywhere: an
 
 ## Offline play
 
+**The game comes with every card's data** (Scryfall's card file, in `publiccards`, about 8 MB). It is saved at the first start, so on any PC, even one that has never been online, decklists, random decks, the deck builder and the AI games work without an internet connection. A deck written with set codes ("Sol Ring (C21) 263") loads by card name when offline. Card pictures are not included: they need a connection the first time each is shown, and until then the card is drawn in words.
+
 After a deck has been loaded once, it loads without an internet connection:
 - card data is kept in the game window's browser profile (refreshed after 30 days when online)
 - card images and mana symbols are kept in `data\images` by the local server (up to 400 MB; the oldest are dropped first)
@@ -87,7 +89,7 @@ For the official versions, use the project's GitHub releases address, which alwa
 - When a new set is out, saved card data from before it is fetched again the next time a deck needs it (legalities and Standard rotation change with new sets). Offline, the saved copies are still used.
 - The newest draftable sets are added to Draft / Sealed and the Expedition.
 
-**Card file (optional):** **Download the card file** in Updates saves Scryfall's free bulk card file (every card, about 25 MB to download) in the game's browser data.
+**Card file:** the game comes with Scryfall's free bulk card file and saves it in the game's browser data at the first start (Updates says "Came with the game"). It isn't refreshed by itself; **Get Scryfall's newest file** in Updates downloads today's (about 25 MB), and that one is then kept up to date. **Turn off and remove** turns it off for good on this PC.
 - Random decks of every kind, the deck builder's searches and decks loaded by card name then come from this PC: a random Commander deck takes about a tenth of a second instead of two, and works offline.
 - While it's on, a newer file is fetched at most once a day when the game starts (only if Scryfall has published one).
 - Every card in a new file is checked. The new file replaces the old one only when it is whole: not cut off, no card twice, at most 1% damaged cards (those are left out and counted), and not far smaller than the file in use. It is saved in one step, so a download that fails or is stopped leaves the old file in use; Updates says when the last update failed.

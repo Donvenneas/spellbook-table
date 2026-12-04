@@ -59,7 +59,7 @@ import { lineChart, statTiles, curveChart, pipChart, typeChart, countSources, br
 import { Tabletop, renderTabletop } from './manual.js';
 import { tableText, dealRoles } from './kingdoms.js';
 import { setsState, checkSets, dailySetCheck, draftableSets } from './sets.js';
-import { bulkInfo, downloadBulk, removeBulk, dailyBulk, printsInfo, downloadPrints, removePrints } from './bulk.js';
+import { bulkInfo, downloadBulk, removeBulk, dailyBulk, importBundled, printsInfo, downloadPrints, removePrints } from './bulk.js';
 import { revealedCards, aiSideboard, swapText } from './match.js';
 
 /** @type {(id: string) => any} */
@@ -4042,14 +4042,15 @@ async function saveReport() {
 }
 $('btnReport').addEventListener('click', saveReport);
 
-// ---------- Scryfall's card file (bulk.js): off until downloaded here; then refreshed once a day at startup
+// ---------- Scryfall's card file (bulk.js): the one that came with the game (1.93.0), or one downloaded here, which is
+// then refreshed once a day at startup
 function showBulk(msg) {
   const m = bulkInfo();
   const on = !!(m?.on && m.count);
   // (1.56.0) what the file in use is, how many damaged cards were left out, and why the last update didn't happen
   const extra = on ? `${m.updated ? ` Scryfall's file of ${whenText(m.updated, { dateStyle: 'medium' })}.` : ''}${m.invalid ? ` ${numText(m.invalid)} damaged cards were left out.` : ''}${m.lastError && (m.lastErrorAt || 0) > (m.at || 0) ? ` The last update failed (${m.lastError}); this file is still in use.` : ''}` : '';
-  $('bulkBody').textContent = msg || (on ? `Saved: ${numText(m.count)} cards, from ${whenText(m.at, { dateStyle: 'medium', timeStyle: 'short' })}.${extra}` : 'Not downloaded: searches go to Scryfall.');
-  $('btnBulk').textContent = on ? 'Download again now' : 'Download the card file';
+  $('bulkBody').textContent = msg || (on ? (m.bundled ? `Came with the game: ${numText(m.count)} cards, works offline.${extra} It isn't refreshed by itself: "Get Scryfall's newest file" downloads today's (about 25 MB), which is then kept up to date daily.` : `Saved: ${numText(m.count)} cards, from ${whenText(m.at, { dateStyle: 'medium', timeStyle: 'short' })}.${extra}`) : 'Not downloaded: searches go to Scryfall.');
+  $('btnBulk').textContent = on ? (m.bundled ? "Get Scryfall's newest file" : 'Download again now') : 'Download the card file';
   $('btnBulkOff').hidden = !on;
 }
 $('btnBulk').addEventListener('click', async e => {
@@ -4291,7 +4292,8 @@ if (firstRun && !UITEST && !navigator.webdriver && !$('startMenu').hidden) {
 }
 renderMenu();
 if (prefs.autoSets !== false) dailySetCheck().then(r => { if (r) { renderMenu(r); refreshSetLists(); } });
-dailyBulk();
+// (1.93.0) the card database that came with the game is saved at the first start, then the daily check runs
+importBundled().then(n => { if (n) showBulk(); }).finally(() => dailyBulk());
 // (1.56.0, Phase 2N) The offline chip: shown while Scryfall can't be reached (scryfall.js netStatus) or the browser has no
 // connection. Saved cards, decks, pictures kept by the local server and games against the AI go on working.
 const showNet = online => { $('netChip').hidden = online; };

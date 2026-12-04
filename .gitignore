@@ -25,3 +25,6 @@ tests/fuzz-failures/
 
 # Card pictures for the skin preview (Wizards of the Coast art; never shared)
 design/skins/_cardart/
+
+# The card database packed into the shareable zip (8 MB; node tools/bundle-cards.mjs rebuilds it)
+public/cards/

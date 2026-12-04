@@ -3,7 +3,7 @@ import { sleep, imgUrl, hashText, stableJson } from './util.js';
 import { analyzeCard, shortNameMisread, needsFix51 } from './effects.js';
 import { getCards, putCards } from './cardcache.js';
 import { check, safeImageUrl } from './carddata.js';
-import { bulkAnswer, bulkCard } from './bulk.js';
+import { bulkAnswer, bulkCard, loadBulk } from './bulk.js';
 
 const API = 'https://api.scryfall.com';
 let nextSlot = 0;
@@ -371,6 +371,9 @@ export async function fetchCollection(identifiers, onProgress) {
     if (raw && !out.has(key(ident))) { out.set(key(ident), normalize(raw)); const at = missing.indexOf(ident); if (at >= 0) missing.splice(at, 1); }
   }
   if (failure) {
+    // (1.93.0) offline with the card database: a printing asked for by set and number counts as missing, so the deck
+    // loader asks again by the card's name, which the database answers
+    if (await loadBulk()) for (const i of need) if (i.set && !out.has(key(i)) && !missing.includes(i)) missing.push(i);
     const left = need.filter(i => !out.has(key(i)) && !missing.includes(i));
     if (left.length) {
       const e = /** @type {any} */ (failure);

@@ -8,6 +8,8 @@
 // Printings (item 157): the optional "Default Cards" file (every paper printing, about 80 MB to download) answers set
 // searches (e:, is:booster, cn:) too, so Draft / Sealed and printing searches work offline. It's kept apart and
 // is only downloaded when asked for.
+// Bundled (1.93.0): the game ships with the Oracle Cards file in public/cards (tools/bundle-cards.mjs builds it), so
+// a new PC, or one with no internet connection, has every card's data from the first start (importBundled).
 
 import { check, acceptList, CARD_SCHEMA } from './carddata.js';
 
@@ -244,7 +246,8 @@ function use(list) {
 // The saved cards (loaded once), or null when the file is off or not downloaded
 export function loadBulk() {
   if (cards) return Promise.resolve(cards);
-  if (!bulkEnabled() || !readMeta()?.count) return Promise.resolve(null);
+  // (not saved here yet: the card database that came with the game is saved first, when there is one)
+  if (!bulkEnabled() || !readMeta()?.count) return importBundled().then(() => cards);
   loading ||= (async () => {
     const db = await openDb();
     if (!db) return null;
@@ -266,7 +269,8 @@ export function loadBulk() {
 
 // Turns the file off and frees the space
 export async function removeBulk() {
-  writeMeta({ on: false });
+  // (turned off by the player: the bundled file isn't saved again by itself)
+  writeMeta({ on: false, off: true });
   cards = null; loading = null; byName = null; byId = null;
   const db = await openDb();
   if (!db) return;
@@ -278,6 +282,8 @@ export async function removeBulk() {
 export async function dailyBulk(onStatus) {
   const m = readMeta();
   if (!m?.on || Date.now() - (m.checked || m.at || 0) < DAY) return null;
+  // (the bundled file isn't replaced by a 25 MB download each day; "Download again now" gets Scryfall's newest)
+  if (m.bundled) return null;
   try {
     const info = await bulkMeta('oracle-cards');
     writeMeta({ ...m, checked: Date.now() });
@@ -289,6 +295,46 @@ export async function dailyBulk(onStatus) {
     writeMeta({ ...(readMeta() || m), checked: Date.now(), lastError: String(e?.message || e).slice(0, 300), lastErrorAt: Date.now() });
     return null;
   }
+}
+
+// The card database that came with the game (public/cards, tools/bundle-cards.mjs): saved in the browser's database at
+// the first start, so every card's data is there with no internet connection. It isn't used when the player turned the
+// card file off, or downloaded a file of their own. Checked like a download (readCards, acceptList).
+// Returns the card count, or null when nothing was saved.
+const BUNDLED = 'cards/oracle-cards';
+/** @type {Promise<number | null> | null} */
+let bundling = null;
+export function importBundled(onStatus) {
+  bundling ||= (async () => {
+    if (typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return null;
+    const m = readMeta();
+    if (m?.off && !m.on) return null;
+    let info;
+    try {
+      const r = await fetch(`${BUNDLED}.json`, { cache: 'no-cache' });
+      if (!r.ok) return null;
+      info = await r.json();
+    } catch { return null; }
+    if (!info || typeof info.updated !== 'string' || !(info.count > 0) || !(Date.parse(info.updated) > 0)) return null;
+    // (a file the player downloaded is kept: it's refreshed daily; an older bundled one is replaced by this game's)
+    if (m?.on && m.count && (!m.bundled || Date.parse(m.updated || '') >= Date.parse(info.updated))) return null;
+    try {
+      onStatus?.('Saving the card database that came with the game…');
+      const r = await fetch(`${BUNDLED}.jsonl.gz`);
+      if (!r.ok) return null;
+      const t0 = Date.now();
+      const { list, report } = await readCards(await r.blob(), c => !SKIP_LAYOUTS.has(c.layout), onStatus);
+      const verdict = acceptList(report, { previous: 0 });
+      if (!verdict.ok) return null;
+      await saveList(DB, list, onStatus);
+      writeMeta({ on: true, bundled: true, at: Date.now(), checked: Date.now(), updated: info.updated, count: list.length, schema: CARD_SCHEMA,
+        source: `Bundled with the game (${String(info.source || 'Scryfall bulk data').slice(0, 80)})`, invalid: report.invalid, duplicates: report.duplicateIds, importMs: Date.now() - t0 });
+      loading = null;
+      use(list);
+      return list.length;
+    } catch { return null; }
+  })();
+  return bundling;
 }
 
 // A card by exact name (either face) or Scryfall id, from the file; null when it isn't there

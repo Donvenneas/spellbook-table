@@ -18,6 +18,7 @@ Improvement hunt (Round 10): `IMPROVE-ROADMAP.md` plans hunts H0 to H10 with the
   - `selftest.js` + `selftest.html` — endpoint checks, 50 fast games, a 20-game rules check, 6 look-ahead games (replayed), a determinism check (3 seeds replayed in the opposite order), 10 Kingdoms games
 - `launcher/SpellbookTable.cs` — the `.exe` (window, tray icon, local server). Rebuild with `powershell -ExecutionPolicy Bypass -File launcher\build.ps1`.
 - `server.ps1` (start.bat) and `server.py` (Mac/Linux) — the same local server. **When an endpoint changes, change all three servers** (the .exe, server.ps1, server.py).
+- `public/cards/` — the card database shipped in the zip (`node tools/bundle-cards.mjs`; not in git; bulk.js `importBundled` saves it at the first start).
 - `cache/` — bundled Comprehensive Rules. `data/` — private browser profile, deck library, image cache. **Never read for sharing, commit or ship `data/`.**
 
 ## Hard rules

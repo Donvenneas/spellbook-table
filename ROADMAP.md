@@ -1730,6 +1730,8 @@ The audit is `COMPLETE_MECHANICS_AUDIT.md`; the batches are planned in `MECHANIC
 ### Interface
 - [x] 737. A way back to the start menu or the setup screen from the end-of-game results (asked 2026-12-02).
   - Done: 1.92.1. The results screen has a Menu button (the start menu, like the toolbar's Menu); Change decks, which opens the setup screen, now says so in its tooltip.
+- [x] 738. Ship the card database in the shared package so card data works offline on any PC (asked 2026-12-04).
+  - Done: 1.93.0. tools/bundle-cards.mjs builds public/cards/oracle-cards.jsonl.gz (Scryfall's Oracle Cards, checked and slimmed: 35,892 cards, 8 MB); make-shareable-zip.ps1 builds it when missing and refreshes it when older than a week (kept out of git). bulk.js importBundled saves it in the browser at the first start (about 1 s) unless the player turned the card file off or downloaded their own; a bundled file isn't replaced by a daily download. Offline, cards asked for by set and number load by name. Checked in the browser with Scryfall blocked: a decklist with set codes, a random Commander deck and a search loaded with no request leaving the PC; self-test 19/19. Pictures are not bundled.
 
 ### Cards read at last
 - [x] 735. Every card the reader read nothing of, and the rest of the restriction fixes (asked 2026-11-28).
