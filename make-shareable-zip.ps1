@@ -17,7 +17,7 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
   catch { Write-Host 'The card database could not be refreshed; the copy already here is used.' -ForegroundColor Yellow }
   finally { Pop-Location }
 }
-if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'public\cards\oracle-cards.jsonl.gz'))) { Write-Host 'No card database in public\cards: the package will need an internet connection for card data (run: node tools\bundle-cards.mjs).' -ForegroundColor Yellow }
+if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'public\cards\default-cards.jsonl.gz'))) { Write-Host 'No card database in public\cards: the package will need an internet connection for card data (run: node tools\bundle-cards.mjs).' -ForegroundColor Yellow }
 
 $root = $PSScriptRoot
 $zip  = Join-Path (Split-Path $root -Parent) 'Spellbook Table (portable).zip'

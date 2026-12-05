@@ -208,7 +208,8 @@ export async function downloadPrints(onStatus) {
 }
 export function loadPrints() {
   if (prints) return Promise.resolve(prints);
-  if (!readPMeta()?.on || !readPMeta()?.count) return Promise.resolve(null);
+  // (not saved here yet: the printings that came with the game are saved first, when there are some)
+  if (!readPMeta()?.on || !readPMeta()?.count) return importBundledPrints().then(() => prints);
   pLoading ||= (async () => {
     const db = await openDb(PDB);
     if (!db) return null;
@@ -223,7 +224,8 @@ export function loadPrints() {
   return pLoading;
 }
 export async function removePrints() {
-  writePMeta({ on: false });
+  // (turned off by the player: the bundled printings aren't saved again by itself)
+  writePMeta({ on: false, off: true });
   prints = null; pLoading = null;
   const db = await openDb(PDB);
   if (!db) return;
@@ -335,6 +337,44 @@ export function importBundled(onStatus) {
     } catch { return null; }
   })();
   return bundling;
+}
+
+// (1.94.0) The printings that came with the game (public/cards/default-cards.jsonl.gz: every printing of every set),
+// saved as the printings file at the first start, so Draft / Sealed and searches by set work offline. Only the paper,
+// non-token printings are saved, like downloadPrints; the card list (cards.html) shows all of them. Not used when the
+// player turned the printings file off or downloaded their own. Returns the count saved, or null.
+/** @type {Promise<number | null> | null} */
+let pBundling = null;
+export function importBundledPrints(onStatus) {
+  pBundling ||= (async () => {
+    if (typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return null;
+    const m = readPMeta();
+    if (m?.off && !m.on) return null;
+    let info;
+    try {
+      const r = await fetch('cards/sets.json', { cache: 'no-cache' });
+      if (!r.ok) return null;
+      info = await r.json();
+    } catch { return null; }
+    if (!info || typeof info.updated !== 'string' || !(Date.parse(info.updated) > 0) || !(info.totals?.printings > 0)) return null;
+    if (m?.on && m.count && (!m.bundled || Date.parse(m.updated || '') >= Date.parse(info.updated))) return null;
+    try {
+      onStatus?.('Saving the printings that came with the game…');
+      const r = await fetch('cards/default-cards.jsonl.gz');
+      if (!r.ok) return null;
+      const t0 = Date.now();
+      const { list, report } = await readCards(await r.blob(), c => !SKIP_LAYOUTS.has(c.layout) && !c.digital && (c.games || []).includes('paper'), onStatus);
+      const verdict = acceptList(report, { previous: 0 });
+      if (!verdict.ok) return null;
+      await saveList(PDB, list, onStatus);
+      writePMeta({ on: true, bundled: true, at: Date.now(), updated: info.updated, count: list.length, schema: CARD_SCHEMA,
+        source: 'Bundled with the game (Scryfall bulk data: default-cards)', invalid: report.invalid, importMs: Date.now() - t0 });
+      pLoading = null;
+      prints = list;
+      return list.length;
+    } catch { return null; }
+  })();
+  return pBundling;
 }
 
 // A card by exact name (either face) or Scryfall id, from the file; null when it isn't there

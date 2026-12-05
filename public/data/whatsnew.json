@@ -1,5 +1,5 @@
 {
- "version": "1.93.0",
+ "version": "1.94.0",
  "round": "Round 9",
  "items": [
   {
@@ -19,6 +19,12 @@
    "section": "Interface",
    "title": "Ship the card database in the shared package so card data works offline on any PC (asked 2026-12-04).",
    "done": "1.93.0."
+  },
+  {
+   "n": 739,
+   "section": "Interface",
+   "title": "Every set and every printing in the offline card database, checked against Scryfall, with a read-out of every set and card (asked 2026-12-05).",
+   "done": "1.94.0."
   },
   {
    "n": 735,

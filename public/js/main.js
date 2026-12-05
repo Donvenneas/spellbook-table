@@ -59,7 +59,7 @@ import { lineChart, statTiles, curveChart, pipChart, typeChart, countSources, br
 import { Tabletop, renderTabletop } from './manual.js';
 import { tableText, dealRoles } from './kingdoms.js';
 import { setsState, checkSets, dailySetCheck, draftableSets } from './sets.js';
-import { bulkInfo, downloadBulk, removeBulk, dailyBulk, importBundled, printsInfo, downloadPrints, removePrints } from './bulk.js';
+import { bulkInfo, downloadBulk, removeBulk, dailyBulk, importBundled, importBundledPrints, printsInfo, downloadPrints, removePrints } from './bulk.js';
 import { revealedCards, aiSideboard, swapText } from './match.js';
 
 /** @type {(id: string) => any} */
@@ -4064,7 +4064,7 @@ $('btnBulkOff').addEventListener('click', async () => { await removeBulk(); show
 function showPrints(msg) {
   const m = printsInfo();
   const on = !!(m?.on && m.count);
-  $('printsBody').textContent = msg || (on ? `Saved: ${numText(m.count)} printings, from ${whenText(m.at, { dateStyle: 'medium', timeStyle: 'short' })}.` : 'Not downloaded: set searches go to Scryfall.');
+  $('printsBody').textContent = msg || (on ? (m.bundled ? `Came with the game: ${numText(m.count)} paper printings of every set, from Scryfall's file of ${whenText(m.updated, { dateStyle: 'medium' })}. Works offline; download again after a new set comes out.` : `Saved: ${numText(m.count)} printings, from ${whenText(m.at, { dateStyle: 'medium', timeStyle: 'short' })}.`) : 'Not downloaded: set searches go to Scryfall.');
   $('btnPrints').textContent = on ? 'Download again now' : 'Download the printings file';
   $('btnPrintsOff').hidden = !on;
 }
@@ -4292,8 +4292,9 @@ if (firstRun && !UITEST && !navigator.webdriver && !$('startMenu').hidden) {
 }
 renderMenu();
 if (prefs.autoSets !== false) dailySetCheck().then(r => { if (r) { renderMenu(r); refreshSetLists(); } });
-// (1.93.0) the card database that came with the game is saved at the first start, then the daily check runs
-importBundled().then(n => { if (n) showBulk(); }).finally(() => dailyBulk());
+// (1.93.0) the card database that came with the game is saved at the first start, then the daily check runs, then
+// (1.94.0) the printings that came with it
+importBundled().then(n => { if (n) showBulk(); }).finally(() => { dailyBulk(); importBundledPrints().then(n => { if (n) showPrints(); }); });
 // (1.56.0, Phase 2N) The offline chip: shown while Scryfall can't be reached (scryfall.js netStatus) or the browser has no
 // connection. Saved cards, decks, pictures kept by the local server and games against the AI go on working.
 const showNet = online => { $('netChip').hidden = online; };

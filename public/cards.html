@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spellbook Table · Every set and card</title>
+  <link rel="icon" href="favicon.ico">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { overflow: auto; }
+    .cl { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; }
+    .cl h1 { font-size: 22px; margin: 0 0 6px; }
+    .cl table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .cl td, .cl th { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    .cl th { position: sticky; top: 0; background: var(--panel); }
+    .cl .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .cl .pass { color: var(--good); font-weight: 800; }
+    .cl .fail { color: var(--bad); font-weight: 800; }
+    .cl .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 12px 0; }
+    .cl .totals div { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+    .cl .totals b { display: block; font-size: 20px; }
+    .cl .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+    .cl .bar input[type=search] { flex: 1 1 260px; min-width: 0; }
+    .cl .set-btn { all: unset; cursor: pointer; color: var(--accent); }
+    .cl .set-btn:focus-visible { outline: 2px solid var(--accent); }
+    .cl .cards td { background: var(--panel-2); }
+    .cl .wrap { overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <main class="cl">
+    <h1>Every set and card</h1>
+    <p class="muted">The card database that came with the game, read from this folder (public\cards): no internet connection is used. Click a set to list its cards, or search for a card, set name or set code.</p>
+    <p><a class="btn ghost" href="/">Back to the game</a> <button class="btn" id="btnClText" disabled>Save the full list as text</button></p>
+    <p id="clStatus" class="muted" role="status">Reading the card database…</p>
+    <div class="totals" id="clTotals"></div>
+    <div id="clChecks"></div>
+    <div class="bar">
+      <input type="search" id="clSearch" placeholder="Card name, set name or set code" aria-label="Search cards and sets">
+      <label class="muted">Show <select id="clKind"><option value="all">every printing</option><option value="paper">paper cards</option><option value="tokens">tokens, emblems, art cards</option><option value="digital">digital only</option></select></label>
+    </div>
+    <div class="wrap"><table id="clTable"><thead></thead><tbody></tbody></table></div>
+  </main>
+  <script type="module" src="js/cardlist.js"></script>
+</body>
+</html>
