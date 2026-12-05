@@ -45,11 +45,11 @@ jobs:
         run: node tests/hidden.mjs
       - name: Card and interaction tests (one board per rule, fix or combo)
         run: node tests/interactions.mjs
-      - name: Reusable mechanics from the Phase 2C audit (rules 25: conditions, targets, permissions, mana, X, costs, keywords)
+      - name: "Reusable mechanics from the Phase 2C audit (rules 25: conditions, targets, permissions, mana, X, costs, keywords)"
         run: node tests/mechanics.mjs
-      - name: Phase 2E repairs of the Phase 2C defects (rules 26: targets, punishers, searches, copies, granted triggers, combat limits)
+      - name: "Phase 2E repairs of the Phase 2C defects (rules 26: targets, punishers, searches, copies, granted triggers, combat limits)"
         run: node tests/repairs.mjs
-      - name: Phase 2F completions of partly simulated cards (rules 27: follow-up sentences, channel costs, counter destinations, chosen colors and types)
+      - name: "Phase 2F completions of partly simulated cards (rules 27: follow-up sentences, channel costs, counter destinations, chosen colors and types)"
         run: node tests/completions.mjs
       - name: Replay exactness (saved card data and combos, isolation, old replay files)
         run: node tests/replay.mjs
@@ -124,7 +124,7 @@ jobs:
       - name: Run the self-test
         run: python tests/selftest_ci.py --url http://localhost:8777
 
-      - name: Run the interface test (the game page driven in a frame: menu, builder, targets, stack, combat, sizes)
+      - name: "Run the interface test (the game page driven in a frame: menu, builder, targets, stack, combat, sizes)"
         run: python tests/selftest_ci.py --url http://localhost:8777 --page uitest.html --timeout 300
 
   windows:
