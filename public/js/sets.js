@@ -43,7 +43,7 @@ export async function dailySetCheck() {
 // (1.94.0) Offline with no saved list: the sets that came with the game (public/cards/sets.json), so Draft / Sealed and
 // the Expedition offer the newest sets on a PC that has never been online. The check time stays 0, so the first start
 // online asks Scryfall as usual.
-async function bundledSets() {
+export async function bundledSets() {
   if (setsState().list.length || typeof location === 'undefined') return;
   try {
     const r = await fetch('cards/sets.json');
@@ -55,6 +55,14 @@ async function bundledSets() {
     const now = today();
     store(KEY, { known: list.filter(s => s.released && s.released <= now).map(s => s.code), list, checkedAt: 0 });
   } catch { /* the list stays empty */ }
+}
+
+// (1.95.0) Sets out by today that came out after a card file was made (its Scryfall date): a card file older than a
+// release lacks that set's cards and its new legalities, so main.js downloads a newer one at startup
+export function setsReleasedAfter(when) {
+  const day = String(when || '').slice(0, 10), now = today();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+  return setsState().list.filter(s => s.released && s.released > day && s.released <= now);
 }
 
 // The newest sets to draft (for Draft / Sealed and the Expedition), from the last check

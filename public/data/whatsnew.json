@@ -1,5 +1,5 @@
 {
- "version": "1.94.0",
+ "version": "1.95.0",
  "round": "Round 9",
  "items": [
   {
@@ -25,6 +25,12 @@
    "section": "Interface",
    "title": "Every set and every printing in the offline card database, checked against Scryfall, with a read-out of every set and card (asked 2026-12-05).",
    "done": "1.94.0."
+  },
+  {
+   "n": 740,
+   "section": "Interface",
+   "title": "At startup, update the card list when a new set has come out; offline, wait for the connection (asked 2026-12-05).",
+   "done": "1.95.0."
   },
   {
    "n": 735,

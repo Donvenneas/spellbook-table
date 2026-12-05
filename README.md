@@ -84,7 +84,9 @@ For the official versions, use the project's GitHub releases address, which alwa
 
 **Safety:** only the game's own page on this PC can use the local server's controls (deck library, updates, opening online seats, exit). Requests from other websites you have open are refused.
 
-**New card sets:** the game asks Scryfall for its list of Magic sets once a day when it starts (untick **Check once a day at startup** in Updates to stop it), and whenever you click **Check for new sets** in Updates.
+**New card sets:** each time the game starts, it asks Scryfall for its list of Magic sets (untick **Check for new sets at startup** in Updates to stop it), and whenever you click **Check for new sets** in Updates.
+- When a set has come out since the saved card list (or printings file) was made, Scryfall's newest one is downloaded right away, with a message when it starts and when it's done. The cards saved before stay in use until the new list is complete.
+- Offline, nothing is asked: the game waits and checks as soon as the connection comes back (and every 2 minutes while connected but Scryfall can't be reached).
 - New releases since the last check, and sets coming soon, show on the start menu and in Updates.
 - When a new set is out, saved card data from before it is fetched again the next time a deck needs it (legalities and Standard rotation change with new sets). Offline, the saved copies are still used.
 - The newest draftable sets are added to Draft / Sealed and the Expedition.

@@ -71,7 +71,8 @@ function slim(c) {
 // ---------- download and storage
 
 // Downloads the file and saves it. onStatus gets short progress messages. Returns the card count.
-export async function downloadBulk(onStatus, { info = null } = {}) {
+// auto (1.95.0): downloaded at startup because a new set came out; like the bundled file, not refreshed daily after
+export async function downloadBulk(onStatus, { info = null, auto = false } = {}) {
   const m = readMeta() || {};
   try {
     const got = await fetchFile('oracle-cards', c => !SKIP_LAYOUTS.has(c.layout), onStatus, info);
@@ -81,7 +82,7 @@ export async function downloadBulk(onStatus, { info = null } = {}) {
     const verdict = acceptList(report, { previous: m.on && m.count ? m.count : 0 });
     if (!verdict.ok) throw new Error(`Scryfall's card file was not used: ${verdict.reason}. The cards saved before are kept.`);
     await saveList(DB, list, onStatus);
-    writeMeta({ on: true, at: Date.now(), checked: Date.now(), updated: got.info.updated_at, count: list.length, schema: CARD_SCHEMA,
+    writeMeta({ on: true, ...(auto ? { auto: true } : {}), at: Date.now(), checked: Date.now(), updated: got.info.updated_at, count: list.length, schema: CARD_SCHEMA,
       source: 'Scryfall bulk data: oracle-cards', invalid: report.invalid, duplicates: report.duplicateIds + report.duplicateOracle, importMs: got.ms });
     use(list);
     return list.length;
@@ -196,9 +197,9 @@ let prints = null, pLoading = null;
 const readPMeta = () => { try { return JSON.parse(localStorage.getItem(PMETA) || 'null'); } catch { return null; } };
 const writePMeta = m => { try { localStorage.setItem(PMETA, JSON.stringify(m)); } catch { /* no storage */ } };
 export const printsInfo = () => readPMeta();
-export async function downloadPrints(onStatus) {
+export async function downloadPrints(onStatus, { info: known = null } = {}) {
   // (paper printings only: digital-only cards never come in a paper booster)
-  const { list, info, report, ms } = await fetchFile('default-cards', c => !SKIP_LAYOUTS.has(c.layout) && !c.digital && (c.games || []).includes('paper'), onStatus);
+  const { list, info, report, ms } = await fetchFile('default-cards', c => !SKIP_LAYOUTS.has(c.layout) && !c.digital && (c.games || []).includes('paper'), onStatus, known);
   const verdict = acceptList(report, { previous: readPMeta()?.count || 0 });
   if (!verdict.ok) throw new Error(`Scryfall's printings file was not used: ${verdict.reason}. The printings saved before are kept.`);
   await saveList(PDB, list, onStatus);
@@ -285,7 +286,7 @@ export async function dailyBulk(onStatus) {
   const m = readMeta();
   if (!m?.on || Date.now() - (m.checked || m.at || 0) < DAY) return null;
   // (the bundled file isn't replaced by a 25 MB download each day; "Download again now" gets Scryfall's newest)
-  if (m.bundled) return null;
+  if (m.bundled || m.auto) return null;
   try {
     const info = await bulkMeta('oracle-cards');
     writeMeta({ ...m, checked: Date.now() });

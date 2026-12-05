@@ -58,8 +58,8 @@ import { startModals, modalOpen, askUser, notice, loadingRows, emptyState, error
 import { lineChart, statTiles, curveChart, pipChart, typeChart, countSources, bracketScale } from './deckcharts.js';
 import { Tabletop, renderTabletop } from './manual.js';
 import { tableText, dealRoles } from './kingdoms.js';
-import { setsState, checkSets, dailySetCheck, draftableSets } from './sets.js';
-import { bulkInfo, downloadBulk, removeBulk, dailyBulk, importBundled, importBundledPrints, printsInfo, downloadPrints, removePrints } from './bulk.js';
+import { setsState, checkSets, draftableSets, setsReleasedAfter, bundledSets } from './sets.js';
+import { bulkInfo, bulkMeta, downloadBulk, removeBulk, dailyBulk, importBundled, importBundledPrints, printsInfo, downloadPrints, removePrints } from './bulk.js';
 import { revealedCards, aiSideboard, swapText } from './match.js';
 
 /** @type {(id: string) => any} */
@@ -4291,10 +4291,66 @@ if (firstRun && !UITEST && !navigator.webdriver && !$('startMenu').hidden) {
   setTimeout(() => { m.hidden = false; $('frGo').focus(); }, 300);
 }
 renderMenu();
-if (prefs.autoSets !== false) dailySetCheck().then(r => { if (r) { renderMenu(r); refreshSetLists(); } });
-// (1.93.0) the card database that came with the game is saved at the first start, then the daily check runs, then
-// (1.94.0) the printings that came with it
-importBundled().then(n => { if (n) showBulk(); }).finally(() => { dailyBulk(); importBundledPrints().then(n => { if (n) showPrints(); }); });
+// (1.93.0) the card database that came with the game is saved at the first start, then (1.94.0) the printings that came
+// with it, then the daily refresh of a card file the player downloaded, then (1.95.0) the check for new sets
+importBundled().then(n => { if (n) showBulk(); })
+  .then(() => importBundledPrints()).then(n => { if (n) showPrints(); })
+  .then(() => dailyBulk()).catch(() => {})
+  .finally(() => startupCardCheck());
+
+// (1.95.0) At every start, when connected: ask Scryfall for its sets, and when a set has come out since the saved card
+// list (or printings) was made, download Scryfall's newest file, so the new set's cards and legalities are there.
+// Offline (no connection, or Scryfall can't be reached): wait, and check as soon as the connection comes back.
+// "Check for new sets at startup" in Updates turns it off. The cards saved before stay in use until a new file is whole.
+let cardCheck = /** @type {Promise<void> | null} */ (null), cardWait = false;
+const looksOffline = e => navigator.onLine === false || !!e?.offline || e instanceof TypeError;
+function waitForConnection() {
+  if (cardWait) return;
+  cardWait = true;
+  // (a PC that has never been online still gets the set list that came with the game, for Draft / Sealed)
+  bundledSets().then(() => refreshSetLists());
+  $('setsBody').textContent = 'Offline: new sets will be checked, and the card list updated, when the connection comes back.';
+  const again = () => { if (!cardWait) return; cardWait = false; window.removeEventListener('online', again); stopNet(); clearInterval(retry); startupCardCheck(); };
+  const stopNet = onNetStatus(s => { if (s.online) again(); });
+  window.addEventListener('online', again);
+  // (connected, but Scryfall couldn't be reached: tried again every 2 minutes; no connection: only the online event)
+  const retry = setInterval(() => { if (navigator.onLine !== false) again(); }, 120000);
+}
+function startupCardCheck() {
+  if (prefs.autoSets === false || cardCheck) return;
+  if (navigator.onLine === false) { waitForConnection(); return; }
+  cardCheck = (async () => {
+    let r;
+    try { r = await checkSets(); } catch (e) { if (looksOffline(e)) waitForConnection(); return; }
+    $('setsBody').innerHTML = setsHtml(r);
+    renderMenu(r); refreshSetLists();
+    const bm = bulkInfo(), pm = printsInfo();
+    const forCards = bm?.on && bm.count ? setsReleasedAfter(bm.updated) : [];
+    const forPrints = pm?.on && pm.count ? setsReleasedAfter(pm.updated) : [];
+    if (!forCards.length && !forPrints.length) return;
+    const names = [...new Map([...forCards, ...forPrints].map(s => [s.code, s.name])).values()];
+    const which = `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`;
+    try {
+      let done = 0;
+      // (only when Scryfall's file is newer than the saved one: a release its file doesn't have yet waits for the next start)
+      if (forCards.length) {
+        const info = await bulkMeta('oracle-cards');
+        if (info.updated_at.slice(0, 10) > String(bm.updated).slice(0, 10)) {
+          notice(`New set${names.length === 1 ? '' : 's'} out: ${which}. Updating the card list…`, { ms: 6000 });
+          await downloadBulk(showBulk, { info, auto: true }); showBulk(); done++;
+        }
+      }
+      if (forPrints.length) {
+        const info = await bulkMeta('default-cards');
+        if (info.updated_at.slice(0, 10) > String(pm.updated).slice(0, 10)) { await downloadPrints(showPrints, { info }); showPrints(); done++; }
+      }
+      if (done) notice(`Card list updated for ${which}: ${numText(bulkInfo()?.count || 0)} cards${forPrints.length ? `, ${numText(printsInfo()?.count || 0)} printings` : ''}.`, { tone: 'good', ms: 7000 });
+    } catch (e) {
+      if (looksOffline(e)) waitForConnection();
+      else notice(`The card list couldn't be updated for ${which}: ${e?.message || e}. The cards saved before are kept; it's tried again at the next start.`, { tone: 'bad', ms: 8000 });
+    }
+  })().finally(() => { cardCheck = null; });
+}
 // (1.56.0, Phase 2N) The offline chip: shown while Scryfall can't be reached (scryfall.js netStatus) or the browser has no
 // connection. Saved cards, decks, pictures kept by the local server and games against the AI go on working.
 const showNet = online => { $('netChip').hidden = online; };
