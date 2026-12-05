@@ -27,6 +27,11 @@ jobs:
           $version = (Get-Content VERSION -Raw).Trim()
           if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME doesn't match VERSION ($version). Bump VERSION first." }
 
+      # (1.93.0) Node.js builds the card database packed into the zip (tools/bundle-cards.mjs, from Scryfall's free files)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - name: Build Spellbook Table.exe
         shell: pwsh
         working-directory: spellbook-table

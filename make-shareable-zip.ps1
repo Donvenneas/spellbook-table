@@ -13,11 +13,15 @@ if (Get-Command node -ErrorAction SilentlyContinue) { Push-Location $PSScriptRoo
 # missing, refreshed from Scryfall when it's more than a week old. Offline, the copy already here is packed as it is.
 if (Get-Command node -ErrorAction SilentlyContinue) {
   Push-Location $PSScriptRoot
-  try { & node tools\bundle-cards.mjs --if-old; if ($LASTEXITCODE -ne 0) { Write-Host 'The card database could not be refreshed; the copy already here is used.' -ForegroundColor Yellow } }
+  # (every printing of every set is read at once: more memory than Node.js allows by default)
+  try { & node --max-old-space-size=8192 tools\bundle-cards.mjs --if-old; if ($LASTEXITCODE -ne 0) { Write-Host 'The card database could not be refreshed; the copy already here is used.' -ForegroundColor Yellow } }
   catch { Write-Host 'The card database could not be refreshed; the copy already here is used.' -ForegroundColor Yellow }
   finally { Pop-Location }
 }
-if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'public\cards\default-cards.jsonl.gz'))) { Write-Host 'No card database in public\cards: the package will need an internet connection for card data (run: node tools\bundle-cards.mjs).' -ForegroundColor Yellow }
+if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'public\cards\default-cards.jsonl.gz'))) {
+  # (a GitHub release is never published without the card database)
+  if ($env:GITHUB_ACTIONS) { throw 'Not built: the card database (public\cards) could not be made.' }
+  Write-Host 'No card database in public\cards: the package will need an internet connection for card data (run: node tools\bundle-cards.mjs).' -ForegroundColor Yellow }
 
 $root = $PSScriptRoot
 $zip  = Join-Path (Split-Path $root -Parent) 'Spellbook Table (portable).zip'
