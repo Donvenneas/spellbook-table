@@ -1,10 +1,10 @@
 // Mana (rules 106, 601.2g–h, 605): sources, costs, cost changes, payment plans and paying.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
-import { parseCost, COLORS } from './engine.js';
+import { parseCost, COLORS } from './basics.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
-import { lkiIs } from './triggers.js';
+import { lkiIs } from './basics.js';
 import { forbids } from './forbids.js';
 
 /** @param {import('./engine.js').Game} g */
@@ -151,6 +151,8 @@ export function units(g, p, exclude) {
   if (p.tempBoost?.turn === g.turn) boosts.push(p.tempBoost);
   // Urborg, Yavimaya: every land also taps for another color
   const addCols = [...new Set(g.alive().flatMap(q => q.battlefield.map(o => o.fx.allLandsAdd).filter(Boolean)))];
+  /** @type {Set<any>} (rules 57) the filters among the sources */
+  const filters57 = new Set();
   for (const s of g.sources(p, exclude)) {
     // Lion's Eye Diamond discards the hand: only worth it once the hand is (nearly) empty
     if (s.fx.mana.discardHand && p.hand.filter(c => c !== p.casting).length > 1) continue;
@@ -165,6 +167,11 @@ export function units(g, p, exclude) {
     // Blood Moon: nonbasic lands only make {R}
     const moon = s.fx.type.land && !s.fx.type.basic && g.alive().some(q => q.battlefield.some(o => o.fx.bloodMoon));
     let colors = moon ? ['R'] : anyColor && s.fx.type.land ? COLORS : s.fx.type.land && addCols.length ? [...new Set([...s.fx.mana.colors, ...addCols])] : mox || s.fx.mana.colors;
+    // (rules 57, S2-2) a filter (effects.js filter57: "{1}, {T}: Add {B}{R}"): the mana it makes, each symbol its own unit;
+    // its cost is paid from other mana when it is used (filterPlan57, tapForMana). Under Blood Moon it is a Mountain.
+    const f57 = g.rules >= 57 && !moon ? s.fx.mana.filter57 : null;
+    const sym57 = f57?.syms && !(anyColor && s.fx.type.land) ? f57.syms : null;
+    if (f57) { filters57.add(s); if (!s.fx.mana.dyn) n = Math.round(g.manaAmount(p, s) * f57.gross / Math.max(1, s.fx.mana.amount)) + (boost && !s.fx.type.land ? 1 : 0); }
     if (alt && !moon && alt.n > n) { n = alt.n; colors = alt.colors; }
     // (rules 50) Plaza of Heroes: {C}, any color for a legendary spell, or a color among your legendary permanents
     if (g.rules >= 50 && s.fx.mana.among50 && !moon && !anyColor) {
@@ -190,7 +197,7 @@ export function units(g, p, exclude) {
     const unc25 = r25 && !g.payingFor?.all && (s.fx.mana.spend25 || []).some((/** @type {any} */ x) => x.only.uncounter && spendFits(g, x.only, s.chosenType)) ? { cavern: true } : {};
     // (rules 16: tapped by hand, it keeps both choices in the pool until the mana is spent: units() above)
     const cavHand = cav && !cavOk && g.rules >= 16 && g.payingFor?.all && !!s.chosenType;
-    for (let i = 0; i < n; i++) u.push({ src: s, colors: cav ? (cavOk || cavHand ? [...COLORS, 'C'] : ['C']) : colors, land: s.fx.type.land, only: s.fx.mana.only, ...(cavOk ? { cavern: true } : {}), ...(cavHand ? { cavernType: s.chosenType } : {}), ...tag25, ...unc25 });
+    for (let i = 0; i < n; i++) u.push({ src: s, colors: cav ? (cavOk || cavHand ? [...COLORS, 'C'] : ['C']) : sym57 ? [sym57[i % sym57.length]] : colors, land: s.fx.type.land, only: s.fx.mana.only, ...(cavOk ? { cavern: true } : {}), ...(cavHand ? { cavernType: s.chosenType } : {}), ...tag25, ...unc25 });
     // Utopia Sprawl, Wild Growth on this land
     if (s.fx.type.land) for (const a of g.attachments(s)) if (a.fx.auraMana) u.push({ src: s, colors: a.fx.auraMana === '*' ? COLORS : [a.fx.auraMana], land: true });
     // Abundant Growth: the enchanted land taps for any color
@@ -212,6 +219,8 @@ export function units(g, p, exclude) {
       if (ok) u.push({ src: c, colors: any ? COLORS : ['G'], land: false });
     }
   }
+  // (rules 57) every unit a filter makes, its own or added to it, is made only once its cost is paid
+  if (filters57.size) for (const x of u) if (x.src && !x.pool && filters57.has(x.src)) x.filter57 = true;
   // Spirit Guides: exile from hand for one mana (used last)
   for (const c of p.hand) if (c.fx.handMana) for (const col of c.fx.handMana) u.push({ guide: c, colors: [col] });
   // Chromatic Orrery: mana can be spent as though it were any color
@@ -230,12 +239,24 @@ export function manaUnitsOf(g, p, o) {
 export function tapForMana(g, p, o) {
   const us = g.manaUnitsOf(p, o);
   if (!us.length) return false;
+  // (rules 57, S2-2) a filter's cost ("{1}, {T}: Add {B}{R}") is paid first, from the pool or other sources
+  const f57 = us.some(u => u.filter57) ? o.fx.mana.filter57 : null;
+  if (f57) {
+    const prev = g.payingFor;
+    g.payingFor = { ability: true, o };
+    let plan;
+    try { plan = g.planPayment(p, { generic: f57.cost, pips: [], x: 0 }, 0, o); } finally { g.payingFor = prev; }
+    if (!plan) return false;
+    g.commitPayment(p, plan);
+    g.payingFor = prev;
+  }
   const before = p.pool.length;
   const trig = g.queue.length;
   g.commitPayment(p, { units: us, used: new Set(), srcs: [o] });
   // Remember what it added, so the tap can be taken back while that mana is unspent (not a source that
   // left the battlefield or discarded a hand, nor one whose tapping set off a trigger)
-  o.manualTap = o.zone === 'battlefield' && !o.fx.mana?.discardHand && g.queue.length === trig ? { turn: g.turn, phase: g.phase, units: p.pool.slice(before) } : null;
+  // (rules 57: nor a filter, whose cost was paid)
+  o.manualTap = !f57 && o.zone === 'battlefield' && !o.fx.mana?.discardHand && g.queue.length === trig ? { turn: g.turn, phase: g.phase, units: p.pool.slice(before) } : null;
   const txt = us.map(u => (u.colors.length > 1 ? '{any}' : `{${u.colors[0]}}`)).join('');
   g.log(`${g.pn(p)} taps ${g.cn(o)} for ${txt}${us.some(u => u.only) ? ` (only for creature ${us[0].only === 'creatureSpell' ? 'spells' : 'abilities'})` : ''}`, { kind: 'minor' });
   g.emit('update');
@@ -270,7 +291,18 @@ export function loopColors(before, after) {
   return [...new Set(after.filter(u => !was.has(u)).flatMap(u => u.colors || []))];
 }
 /** @param {import('./engine.js').Game} g */
-export function availableMana(g, p) { return g.infinite(p) ? 99 : g.units(p).length; }
+export function availableMana(g, p) {
+  if (g.infinite(p)) return 99;
+  const us = g.units(p);
+  if (g.rules < 57 || !us.some(u => u.filter57)) return us.length;
+  // (rules 57) a filter adds what it makes less its cost, once some other mana can start paying for filters
+  const plain = us.filter(u => !u.filter57).length;
+  const by = new Map();
+  for (const u of us) if (u.filter57) by.set(u.src, (by.get(u.src) || 0) + 1);
+  const costs = [...by.keys()].map(s => s.fx.mana.filter57.cost);
+  if (!costs.length || plain < Math.min(...costs)) return plain;
+  return plain + [...by].reduce((n, [s, k]) => n + Math.max(0, k - s.fx.mana.filter57.cost), 0);
+}
 // avoid: colors needed by spells still to be cast this turn, kept back when paying generic costs
 // help: extra one-shot payers for this spell (convoke creatures, delve graveyard cards)
 /** @param {import('./engine.js').Game} g
@@ -348,15 +380,19 @@ export function phyrexianOptions(g, p, cost, extra = 0, exclude = null, help = [
 }
 // The greedy plan: colored pips first (the narrowest first), then generic, preferring floating mana, the same
 // source again, and sources that make one color
-function greedyPlan(units, pips, generic, avoid) {
-  const used = new Set();
-  const srcs = new Set();
+// (rules 57) pre: units already spent on filters' costs (used) and units that can't be used (block: filters not activated)
+/** @param {any[]} units @param {any[]} pips @param {number} generic @param {any} avoid @param {any} [pre] @returns {any} */
+function greedyPlan(units, pips, generic, avoid, pre = null) {
+  if (!pre && units.some(u => u.filter57)) return filterPlan57(units, pips, generic, avoid);
+  const used = new Set(pre?.used || []);
+  const block = pre?.block || null;
+  const srcs = new Set(pre?.srcs || []);
   // (the units that paid a colored pip: a painland tapped for colored mana hurts, for {C} it doesn't)
   const colored = new Set();
-  const pick = (ok, generic = false) => {
+  const pick = (/** @type {(u: any) => boolean} */ ok, generic = false) => {
     let best = -1, bs = -1e9;
     units.forEach((u, i) => {
-      if (used.has(i) || !ok(u)) return;
+      if (used.has(i) || block?.has(i) || !ok(u)) return;
       let s = 0;
       if (u.pool) s += 100;
       if (u.src && srcs.has(u.src)) s += 50;
@@ -378,6 +414,47 @@ function greedyPlan(units, pips, generic, avoid) {
   for (const pip of [...pips].sort((a, b) => a.length - b.length)) if (!pick(u => pip.some(c => u.colors.includes(c)))) return null;
   for (let i = 0; i < generic; i++) if (!pick(() => true, true)) return null;
   return { units, used, srcs: [...srcs], colored };
+}
+// (rules 57, S2-2, 605.1a, 106.12) Filters ("{1}, {T}: Add {B}{R}"): a filter's mana is there only after its cost is paid
+// from other mana: the pool, a land, another source, or another filter whose own cost was paid first (a chain never
+// pays for itself). The payment without filters is tried first, then with the fewest filters: their costs are paid
+// first, from the mana the cost being paid needs least, and the cost itself from what is left.
+/** @param {any[]} units @param {any[]} pips @param {number} generic @param {any} avoid */
+function filterPlan57(units, pips, generic, avoid) {
+  const all = units.map((_, i) => i);
+  const isF = (/** @type {number} */ i) => !!units[i].filter57;
+  const plain = greedyPlan(units, pips, generic, avoid, { block: new Set(all.filter(isF)) });
+  if (plain) return plain;
+  const filters = [...new Set(all.filter(isF).map(i => units[i].src))].slice(0, 6);
+  const want = new Set(pips.flat());
+  const bits = (/** @type {number} */ m) => { let c = 0; for (; m; m &= m - 1) c++; return c; };
+  const masks = Array.from({ length: 2 ** filters.length - 1 }, (_, m) => m + 1).sort((a, b) => bits(a) - bits(b) || a - b);
+  // (how little a unit is wanted for a filter's cost: not a color the cost needs, few colors, already floating, not
+  // another filter's mana, nothing sacrificed or exiled for it)
+  const spare = (/** @type {any} */ u) => (u.colors.some((/** @type {string} */ c) => want.has(c)) ? -20 : 0) - u.colors.length + (u.pool ? 3 : 0) - (u.filter57 ? 10 : 0) - (u.src?.fx.mana?.sac ? 20 : 0) - (u.guide ? 25 : 0);
+  for (const mask of masks) {
+    const on = filters.filter((_, j) => mask & (1 << j));
+    const block = new Set(all.filter(i => isF(i) && !on.includes(units[i].src)));
+    const used = new Set(), srcs = new Set(on), paid = new Set();
+    let ok = true;
+    while (ok && paid.size < on.length) {
+      ok = false;
+      for (const f of on) {
+        if (paid.has(f)) continue;
+        const cost = f.fx.mana.filter57.cost;
+        const cand = all.filter(i => !used.has(i) && !block.has(i) && !units[i].convoke && !units[i].delve && (!isF(i) || (paid.has(units[i].src) && units[i].src !== f)))
+          .sort((a, b) => spare(units[b]) - spare(units[a]) || a - b);
+        if (cand.length < cost) continue;
+        for (const i of cand.slice(0, cost)) { used.add(i); if (units[i].src) srcs.add(units[i].src); }
+        paid.add(f);
+        ok = true;
+      }
+    }
+    if (paid.size < on.length) continue;
+    const plan = greedyPlan(units, pips, generic, avoid, { used, block, srcs });
+    if (plan) return plan;
+  }
+  return null;
 }
 /** @param {import('./engine.js').Game} g */
 export function commitPayment(g, p, plan) {
@@ -830,6 +907,8 @@ export function topPlayable(g, p, o) {
     // The Reality Chip: only while attached; Augur of Autumn: only with coven
     if (s.fx.playTopAttached && !s.attachedTo) return false;
     if (s.fx.playTopCond && !g.evalCond(p, s, s.fx.playTopCond, {})) return false;
+    // (rules 57, S2-2) "artifact spells and colorless spells" (Mystic Forge), "Angel spells and Human spells": either
+    if (g.rules >= 57 && s.fx.playTopOr57) return !o.fx.type.land && s.fx.playTopOr57.some((/** @type {string} */ w) => (w === 'colorless' ? !g.colorsOf(o).length : g.isA(o, w)));
     if (k === 'historic') return o.fx.type.artifact || o.fx.type.legendary || o.fx.subtypes.includes('saga');
     if (k === 'all') return true;
     if (k === 'land') return o.fx.type.land;

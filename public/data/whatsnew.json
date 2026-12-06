@@ -1,5 +1,5 @@
 {
- "version": "1.97.0",
+ "version": "1.98.0",
  "round": "Round 9",
  "items": [
   {
@@ -199,6 +199,36 @@
    "section": "Counters",
    "title": "Counter kinds with their own rules: stun (122.1d), shield (122.1c), finality (122.1h), rad (122.1i and 729) and hone counters (122.1j), and experience counters.",
    "done": "1.70.0 (rules 28 and 29)."
+  },
+  {
+   "n": 771,
+   "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
+   "title": "Every target goes through the same legality check, whoever chose it (rules tests R29, R30; studio S1-1).",
+   "done": "1.98.0 (rules 56)."
+  },
+  {
+   "n": 772,
+   "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
+   "title": "A friend at the manual tabletop could write HTML into every page through a life or poison move (studio S1-5, found by security-auditor).",
+   "done": "1.98.0."
+  },
+  {
+   "n": 773,
+   "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
+   "title": "Hashaton, Scarab's Fist's {2}{U} payment crashed the payment planner (fuzz seed 90039).",
+   "done": "1.98.0 (rules 56)."
+  },
+  {
+   "n": 774,
+   "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
+   "title": "Engine modules no longer import engine.js back (studio S1-2, ARCHITECTURE_AUDIT A-1).",
+   "done": "1.98.0."
+  },
+  {
+   "n": 775,
+   "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
+   "title": "Measure how many \"full\" cards really play as printed, and how strong each AI level is (studio S1-3, S1-4).",
+   "done": "15 of 25 sampled \"full\" cards from the top 500 play as printed (60%); the 10 others are in `tests/known-defects.json`."
   }
  ]
 }

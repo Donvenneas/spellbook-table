@@ -698,6 +698,29 @@ await test('Deck check: size, singleton, color identity, banned cards and comman
   eq(checkDeck({ commanders: [], cards: [{ card: card('Mountain'), qty: 52 }, { card: card('Shock'), qty: 4 }, { card: card('Counterspell'), qty: 4 }], sideboard: [] }, 'modern').filter(m => /identity|one copy/.test(m)), [], 'Modern');
 });
 
+// (rules 57, studio S2-4: the security review found card names of hidden cards in every seat's view)
+await test('Hidden cards stay hidden in other seats\' views: Impulse, Praetor\'s Grasp (rules 57)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Impulse', "Praetor's Grasp"], library: ['Shivan Dragon', 'Island', 'Island', 'Island'], filler: 0 }, { library: ['Sol Ring'], filler: 0 }, {}], { rules });
+    g.active = 0; g.phase = 'main1';
+    const { resolveEffects } = await import('./scenario.mjs');
+    const imp = find(g, 0, 'Impulse', 'hand');
+    await resolveEffects(g, 0, imp, imp.fx.spell);
+    const gr = find(g, 0, "Praetor's Grasp", 'hand');
+    await resolveEffects(g, 0, gr, gr.fx.spell, [{ player: 1 }]);
+    noErrors(g);
+    const took = P(g, 0).hand.find(o => !['Impulse', "Praetor's Grasp"].includes(o.card.name))?.card.name;
+    const view = s => JSON.stringify(snapshot(g, s));
+    return { took, inP2: !!took && view(1).includes(took), inP3: !!took && view(2).includes(took),
+      solOwner: view(1).includes('Sol Ring'), solOther: view(2).includes('Sol Ring'), solCaster: view(0).includes('Sol Ring') };
+  };
+  const now = await run(undefined), old = await run(56);
+  ok(now.took, 'Impulse put a card into the hand');
+  eq([now.inP2, now.inP3], [false, false], 'the card Impulse took is not named to other seats');
+  eq([now.solOwner, now.solOther, now.solCaster], [false, false, true], 'the Grasped card: hidden from its owner and the table, seen by the caster');
+  eq([old.inP2, old.solOwner], [true, true], 'rules 56 (old replays): the views as before');
+});
+
 for (const [name, e] of results) console.log(`${e ? 'FAIL' : 'ok  '}  ${name}${e ? `\n        ${e.message}` : ''}`);
 const bad = results.filter(r => r[1]).length;
 console.log(`Multiplayer and Commander: ${results.length} tests, ${results.length - bad} passed, ${bad} failed.`);

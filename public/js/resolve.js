@@ -1,7 +1,7 @@
 // Effects resolving (rule 608): targets, the effect kinds card text is read into, damage, life, tokens and the rest.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
-import { parseCost, COLORS } from './engine.js';
+import { parseCost, COLORS } from './basics.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
 import { needsTarget, needsTargetIn, condText } from './effects.js';
@@ -9,7 +9,7 @@ import { shuffle, esc } from './util.js';
 import * as K from './kingdomsPlay.js';
 import * as R from './replacements.js';
 import { tokenFx, createJace42 } from './zones.js';
-import { wayMatch } from './triggers.js';
+import { wayMatch } from './basics.js';
 import { effectDef } from './registry.js';
 import { forbids } from './forbids.js';
 
@@ -234,6 +234,15 @@ function wordsFit(g, p, r, o, src) {
  * targets (legalTargets) that also fits the restrictions in its words (targetFits).
  * @param {import('./engine.js').Game} g @param {any} p @param {any} e @param {any} t @param {any} [src] */
 export function targetLegal(g, p, e, t, src) {
+  // (rules 56, rules-judge review of R30) no effect means no legal target; a player target must be one the effect allows
+  // ("target opponent" is never its own caster)
+  if (g.rules >= 56 && t && !t.obj && t.player != null) {
+    if (!e) return false;
+    const prev = g.targetSrc;
+    g.targetSrc = src;
+    try { const l = legalTargets(g, p, e, src); return !l.players || l.players.includes(t.player); } finally { g.targetSrc = prev; }
+  }
+  if (g.rules >= 56 && t?.obj && !e) return false;
   if (g.rules < 17 || !t?.obj) return true;
   if (!targetFits(g, p, e, t.obj, src)) return false;
   const prev = g.targetSrc;
@@ -332,6 +341,9 @@ export async function doEffect(g, p, src, e, ctx, i) {
   if (needsTargetIn(e, g.rules) && !g.validTarget(tgt, p, src)) {
     // A spell's chosen target that became illegal is skipped, never swapped for a new one (608.2b)
     if (ctx.strict && tgt) { g.log(`${S}: ${g.tname(tgt)} is no longer a legal target`, { kind: 'minor', rule: '608.2b' }); return; }
+    // (rules 57, studio T-1, 603.3d) a spell or ability put on the stack with no legal target for this part does nothing
+    // for it; a target is never chosen while it resolves
+    if (ctx.strict && !tgt && g.rules >= 57) return;
     tgt = p.agent.chooseTarget(g, p, e, src);
   }
   const tName = t => g.tname(t);
@@ -413,7 +425,12 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const it = tgt?.spell;
       if (!it) break;
       const idx = (it.targets || []).findIndex(Boolean);
-      const pick = idx >= 0 && p.agent.redirectTarget?.(g, p, it, idx);
+      let pick = idx >= 0 && p.agent.redirectTarget?.(g, p, it, idx);
+      // (rules 56, R30, 115.7a) a target can only be changed to another legal target of that spell or ability
+      if (pick && g.rules >= 56 && !(g.validTarget(pick, it.p, it.o) && targetLegal(g, it.p, it.effects?.[idx], pick, it.o))) {
+        g.log(`${S} can't change ${g.cn(it.o)}'s target: ${g.tname(pick)} is not a legal target for it, so the target stays`, { kind: 'minor', rule: '115.7a' });
+        pick = null;
+      }
       if (pick) {
         const was = g.tname(it.targets[idx]);
         it.targets[idx] = pick;
@@ -894,7 +911,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
     }
     case 'regrow': {
       // (rules 34: soulshift's "Spirit card", which may be the creature itself)
-      const pool = p.graveyard.filter(o => (o !== src || e.sub34) && (!e.sub34 || o.fx.subtypes.includes(e.sub34)) && (e.types?.length ? e.types.some(t => o.fx.type[t]) : !o.fx.type.land) && (e.maxMv == null || (o.card.cmc || 0) <= e.maxMv) && (g.rules < 25 || !e.tr25 || targetFits(g, p, e, o, src)) && (!e.fit51 || g.rules < 51 || C51.fits51(e, o)));
+      // (rules 57, S2-2: "target card" (Eternal Witness, Regrowth) is any card, a land card too; before, lands were left out)
+      const pool = p.graveyard.filter(o => (o !== src || e.sub34) && (!e.sub34 || o.fx.subtypes.includes(e.sub34)) && (e.types?.length ? e.types.some(t => o.fx.type[t]) : !o.fx.type.land || (e.anyCard57 && g.rules >= 57)) && (e.maxMv == null || (o.card.cmc || 0) <= e.maxMv) && (g.rules < 25 || !e.tr25 || targetFits(g, p, e, o, src)) && (!e.fit51 || g.rules < 51 || C51.fits51(e, o)));
       // ("at random": Exalted Flamer of Tzeentch)
       const got = e.random ? (pool.length ? [pool[Math.floor(g.rand() * pool.length)]] : []) : await g.pickCards(p, pool, e.n || 1, `${S}: choose ${e.n > 1 ? `up to ${e.n} cards` : 'a card'} to return to your hand`);
       for (const c of got) g.move(c, e.top ? 'library' : 'hand');
@@ -1265,7 +1283,9 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
         if (x) { rest.splice(rest.indexOf(x), 1); p.library.push(x); g.move(x, 'exile'); x.mayPlay = { p: p.idx, until: g.turn }; g.log(`${g.pn(p)} exiles ${g.cn(x)} and may play it this turn (${S})`, { kind: 'minor' }); }
       }
       if (e.gy) { p.library.push(...rest); for (const o of rest) g.move(o, 'graveyard'); } else p.library.unshift(...rest);
-      g.log(`${g.pn(p)} looks at the top ${n} cards and takes ${take.length ? take.map(o => g.cn(o)).join(', ') : 'nothing'} (${S})`, { kind: 'minor' });
+      // (rules 57, studio S-6) the log goes to every seat: a card taken into the hand unrevealed is counted, not named
+      const taken57 = g.rules >= 57 ? [...take.filter(o => o.zone !== 'hand').map(o => g.cn(o)), ...(take.some(o => o.zone === 'hand') ? [`${take.filter(o => o.zone === 'hand').length} card${take.filter(o => o.zone === 'hand').length === 1 ? '' : 's'} into their hand`] : [])] : take.map(o => g.cn(o));
+      g.log(`${g.pn(p)} looks at the top ${n} cards and takes ${take.length ? taken57.join(', ') : 'nothing'} (${S})`, { kind: 'minor' });
       break;
     }
     case 'impulse': {
@@ -2161,7 +2181,15 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     case 'bounceOwn': {
       // Karoo lands and their kin: return the least useful one (a tapped land first)
       const pool = p.battlefield.filter(o => g.isA(o, e.what.replace('nonland permanent', 'nonland')));
-      const c = pool.sort((a, b) => (b.tapped ? 1 : 0) - (a.tapped ? 1 : 0) || p.agent.value(g, a) - p.agent.value(g, b))[0];
+      let c = pool.sort((a, b) => (b.tapped ? 1 : 0) - (a.tapped ? 1 : 0) || p.agent.value(g, a) - p.agent.value(g, b))[0];
+      // (rules 57, S2-2) the player chooses: a person is asked; the AI keeps the land that just entered (a Karoo enters
+      // tapped, so "a tapped one first" always sent it back) and returns another, a tapped one first, else its least
+      // useful one. Before, the tapped Karoo itself went back every time.
+      if (g.rules >= 57 && pool.length) {
+        const others = pool.filter(o => o !== src);
+        c = (others.length ? others : pool).sort((a, b) => (b.tapped ? 1 : 0) - (a.tapped ? 1 : 0) || p.agent.value(g, a) - p.agent.value(g, b) || a.iid - b.iid)[0];
+        if (p.agent.human && !g.sim && pool.length > 1) { const [x] = await g.pickCards(p, pool, 1, `${S}: choose a ${e.what} you control to return to its owner's hand`); if (x && pool.includes(x)) c = x; }
+      }
       if (c) { g.move(c, 'hand'); g.log(`${g.pn(p)} returns ${g.cn(c)} to their hand (${S})`, { kind: 'minor' }); }
       break;
     }
@@ -2609,7 +2637,10 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     case 'grasp': {
       // Praetor's Grasp: the best card in the richest opponent's library, exiled face down; we may play it
       const c = p.agent.pickBest(g, g.opponents(p).flatMap(q => q.library));
-      if (c) { g.move(c, 'exile'); c.mayPlay = { p: p.idx, until: Infinity }; shuffle(g.players[c.owner].library, g.rand); g.log(`${S}: ${g.pn(p)} exiles a card from ${g.pn(g.players[c.owner])}'s library face down and may play it`, { kind: 'removal' }); }
+      if (c) { g.move(c, 'exile'); c.mayPlay = { p: p.idx, until: Infinity };
+        // (rules 57, studio S-7) face down: only the player who exiled it may look at it (406.3), not its owner
+        if (g.rules >= 57) { c.hiddenExile = true; c.seenBy57 = p.idx; }
+        shuffle(g.players[c.owner].library, g.rand); g.log(`${S}: ${g.pn(p)} exiles a card from ${g.pn(g.players[c.owner])}'s library face down and may play it`, { kind: 'removal' }); }
       break;
     }
     case 'sacUnlessEscaped':

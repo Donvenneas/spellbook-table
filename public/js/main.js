@@ -1363,6 +1363,8 @@ $('budgetMode').addEventListener('change', e => {
 
 // ---------- updates: only when you ask, from an address you choose (see /api/update)
 const UPD = { 'X-Spellbook-Table': 'update', 'X-Commander-Table': 'update' };
+/** @type {{ host: string, sha256: string } | null} what the last check downloaded (item 203: shown again before Install) */
+let updChecked = null;
 $('btnUpdates').addEventListener('click', async () => {
   $('updateModal').hidden = false;
   $('btnUpdApply').hidden = true;
@@ -1381,19 +1383,28 @@ $('btnUpdCheck').addEventListener('click', async () => {
   if (!/^https:\/\//i.test(url)) { $('updStatus').textContent = 'The address must start with https://'; return; }
   $('btnUpdCheck').disabled = true;
   $('btnUpdApply').hidden = true;
+  updChecked = null;
   $('updStatus').textContent = 'Downloading…';
   try {
     const r = await fetch('/api/update?step=check', { method: 'POST', headers: UPD, body: url });
     if (!r.ok) throw new Error(await r.text());
     const j = await r.json();
     const same = j.version === j.current;
-    $('updStatus').textContent = `Found version ${j.version} (${j.files} files, ${(j.size / 1048576).toFixed(1)} MB). You have ${j.current}.${same ? ' It is the same version; installing only replaces files that differ.' : ''}${j.sha256 ? ` SHA-256 ${j.sha256.slice(0, 16)}…: ${j.verified ? '✔ matches the checksum published with it.' : 'no checksum is published at that address, so it could not be checked.'}` : ''}`;
+    // (item 203) Say what was really checked: the zip matches the .sha256 file next to it on the same host, which proves the
+    // download is whole, not who made it. The full SHA-256 and the host are shown so the person can compare the checksum
+    // with the one in the release notes on the project's release page before Install. (The servers refuse a missing or
+    // different checksum, so an answer here always has one.)
+    updChecked = { host: j.host || (() => { try { return new URL(url).hostname; } catch { return ''; } })(), sha256: j.sha256 || '' };
+    $('updStatus').textContent = `Found version ${j.version} (${j.files} files, ${(j.size / 1048576).toFixed(1)} MB) at ${updChecked.host}. You have ${j.current}.${same ? ' It is the same version; installing only replaces files that differ.' : ''}`
+      + ` SHA-256 ${updChecked.sha256}. It matches the checksum file next to it on ${updChecked.host}; that file comes from the same place, so it proves the download arrived whole, not who made it.`
+      + ' Before Install, compare this SHA-256 with the one in the release notes on the release page.';
     $('btnUpdApply').hidden = false;
   } catch (err) { $('updStatus').textContent = `Couldn't use that address: ${err.message}`; }
   $('btnUpdCheck').disabled = false;
 });
 $('btnUpdApply').addEventListener('click', async () => {
-  if (!await askUser('Replace the game files with the downloaded version? Your data folder stays as it is.', { title: 'Install the update', confirm: 'Install' })) return;
+  const from = updChecked ? ` It came from ${updChecked.host} with SHA-256 ${updChecked.sha256}: install it only if that is the checksum in the release notes.` : '';
+  if (!await askUser(`Replace the game files with the downloaded version? Your data folder stays as it is.${from}`, { title: 'Install the update', confirm: 'Install' })) return;
   $('btnUpdApply').hidden = true;
   $('updStatus').textContent = 'Installing…';
   try {

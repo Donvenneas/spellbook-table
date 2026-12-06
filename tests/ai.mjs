@@ -468,6 +468,34 @@ await test('35. Draws: a bot agrees only when the table is locked as far as it c
   decision({ state: 'three cEDH players, all with Islands up and counterspells shown; P2 holds Counterspell, then doesn\'t', legal: ['agree', 'decline'],
     expected: [true, false], actual: [yes, noInteraction], why: 'a draw by agreement is for a table where nobody can win through the interaction held up' });
 });
+// (rules 57, studio S2-1: cases found by the ai-evaluator in seeded cEDH games, 2026-12-06)
+await test('36. Combos: Thassa\'s Oracle is held while its trigger can\'t win and Consultation is still to come (rules 57)', async () => {
+  const board = rules => table([{ battlefield: ['Island', 'Island', 'Underground Sea'], hand: ["Thassa's Oracle"], library: ['Demonic Consultation', 'Tainted Pact', 'Mystic Remora'], filler: 50 }, { battlefield: ['Plains'] }], { rules });
+  const g = await board(undefined); styled(g, 0, 'cedh');
+  const best = play(g, 0);
+  const o = await board(56); styled(o, 0, 'cedh');
+  decision({ state: "UUB up; hand Thassa's Oracle only; 53-card library holding Demonic Consultation and Tainted Pact", legal: options(best), expected: [null, "casts Thassa's Oracle"], actual: [best?.why ?? null, play(o, 0)?.why ?? null],
+    why: "Oracle's trigger needs devotion to blue at least the library size (3 < 53): cast now it is a 1/3 and the Oracle + Consultation win is gone. Rules 56 replays keep the old play." });
+  noErrors(g);
+});
+await test('37. Combos: Demonic Consultation is not cast as a plain tutor (rules 57)', async () => {
+  const g = await table([{ battlefield: ['Underground Sea', 'Swamp', 'Island'], hand: ['Demonic Consultation', 'Fellwar Stone', 'Sanguine Bond'], library: ['Grim Monolith', 'Exquisite Blood', 'Rhystic Study', 'Mystic Remora'], filler: 40 }, { battlefield: ['Plains'] }]);
+  styled(g, 0, 'cedh');
+  const best = play(g, 0);
+  decision({ state: '3 lands; hand Consultation, Fellwar Stone, Sanguine Bond; no Oracle or Laboratory Maniac', legal: options(best), expected: 'casts Fellwar Stone', actual: best?.why,
+    why: 'Consultation exiles half the library on average, and all of it when the named card is in the first six; without a win from an empty library that loses to the next draw.' });
+  noErrors(g);
+});
+await test('39. Necropotence: the AI pays only for cards it can keep (rules 57)', async () => {
+  const paid = async rules => {
+    const g = await table([{ battlefield: ['Necropotence', 'Swamp', 'Swamp', 'Swamp'], hand: ['Counterspell', 'Brainstorm', 'Island', 'Ponder', 'Force of Will'], life: 40, filler: 40 }, {}], { phase: 'main2', rules });
+    const life = P(g, 0).life;
+    await g.necroAI45(P(g, 0)); await settle(g); noErrors(g);
+    return life - P(g, 0).life;
+  };
+  decision({ state: 'Necropotence, 40 life, 5 cards in hand, second main phase', legal: ['pay 0 to 6 life'], expected: [2, 6], actual: [await paid(undefined), await paid(56)],
+    why: 'The cards arrive at the end step and cleanup discards down to 7: life paid beyond 7 minus the hand buys nothing and discards good cards. Rules 56 replays keep paying 6.' });
+});
 
 for (const [name, e] of results) console.log(`${e ? 'FAIL' : 'ok  '}  ${name}${e ? `\n        ${e.message}` : ''}`);
 const bad = results.filter(r => r[1]).length;

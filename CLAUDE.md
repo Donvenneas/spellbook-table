@@ -7,6 +7,8 @@ Open fix list from the 1.31.0 audit: `AUDIT-ROADMAP.md` (items 197 to 218; `node
 Open work list for the look, interface and accessibility: `DESIGN-ROADMAP.md` (items 220 to 380; read its "Rules for every session" first).
 Mechanics audit (2026-11-24): `COMPLETE_MECHANICS_AUDIT.md` (every mechanic with its status; rebuild the table with `node tools/mechanics-inventory.mjs`), `MECHANIC_IMPLEMENTATION_ROADMAP.md` (batches by rules version; the next task is at its end), `MECHANIC_TEST_MATRIX.md`, `UNSUPPORTED_MECHANICS.md`, `CHANGELOG_MECHANICS.md`; update all five after each batch.
 Improvement hunt (Round 10): `IMPROVE-ROADMAP.md` plans hunts H0 to H10 with the project agents and plugins; its findings are numbered from 500.
+Polish round (Round 11, 2026-12-06): `POLISH-ROADMAP.md` lists 1,006 items (1001 to 2006) for sound, music, card effects, art, zone viewers, menus, AI pilots and offline mode, in four phases; read its "Rules for every session" first.
+Studio view (2026-12-06): `studio/MASTER_PROJECT_STATUS.md` is the dashboard (roles, reviewers, P0–P3 ranking, sprint plan); `studio/` indexes the lists above rather than copying them. Log each cycle in `studio/AGENT_WORK_LOG.md`.
 
 ## Layout
 
@@ -33,7 +35,7 @@ Improvement hunt (Round 10): `IMPROVE-ROADMAP.md` plans hunts H0 to H10 with the
 ## Claude Code setup
 
 - `.claude/settings.json` runs `.claude/hooks/guard.mjs` before every tool call: it blocks reading or editing `data/` and any command that launches Microsoft Edge.
-- Subagents in `.claude/agents/`: `rules-judge` (read-only review of engine changes against `cache/MagicCompRules.txt` and replay gating), `card-fixer` (the card-fix workflow, a test per card), `release-guard` (the "After each finished change" checklist; doesn't commit), `fuzz-triager` (extra fuzz games, shrinks failures into `known` tests and AUDIT-ROADMAP items), `design-worker` (one DESIGN-ROADMAP item, checked with uitest, guards and screen sizes), `ai-evaluator` (read-only: seeded AI games, bad plays proposed as `tests/ai.mjs` cases).
+- Subagents in `.claude/agents/`: `rules-judge` (read-only review of engine changes against `cache/MagicCompRules.txt` and replay gating), `card-fixer` (the card-fix workflow, a test per card), `release-guard` (the "After each finished change" checklist; doesn't commit), `fuzz-triager` (extra fuzz games, shrinks failures into `known` tests and AUDIT-ROADMAP items), `design-worker` (one DESIGN-ROADMAP item, checked with uitest, guards and screen sizes), `ai-evaluator` (read-only: seeded AI games, bad plays proposed as `tests/ai.mjs` cases), `coverage-auditor` (read-only: checks that cards counted "full" really play as printed), `security-auditor` (read-only: servers, online seats, untrusted data).
 
 ## Testing
 

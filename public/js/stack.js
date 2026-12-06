@@ -120,11 +120,15 @@ export function targetsBad(g, p, src, effects, targets, given) {
     const t = targets[i];
     if (!t || t.none) continue;
     if (t.spell && (t.spell.o === src)) return 'a spell can\'t target itself';
-    if (given && !g.validTarget(t, p, src)) return `${g.tname(t) || 'that target'} is not a legal target`;
+    // (rules 56) targets the AI chose are checked too: one rules engine for every seat (R29)
+    const check = given || g.rules >= 56;
+    if (check && !g.validTarget(t, p, src)) return `${g.tname(t) || 'that target'} is not a legal target`;
     // (items 200 and 209, rules 17: the kind of permanent and the restrictions in the effect's words count too)
-    if (given && !targetLegal(g, p, effects[i], t, src)) return `${g.tname(t) || 'that target'} is not a legal target`;
+    if (check && !targetLegal(g, p, effects[i], t, src)) return `${g.tname(t) || 'that target'} is not a legal target`;
   }
   if (need.every(i => !targets[i] || targets[i].none) && !/\bup to (one|two|three|four|five|x|\w+) (other )?target/i.test(src?.card?.text || '')) return 'it has no legal target';
   return null;
 }
+/** (rules 56) a target is legal for this effect: the kind of thing (validTarget) and the effect's words (targetLegal) */
+export const targetOk56 = (g, p, src, e, t) => !!t && g.validTarget(t, p, src) && targetLegal(g, p, e, t, src);
 export const reasonText = (g, src, why) => `${g.cn(src)} can't be ${src?.zone === 'battlefield' ? 'activated' : 'cast'}: ${why}`;

@@ -282,27 +282,80 @@ def cloudflared_path():
     return os.path.join(DATA, 'cloudflared.exe' if os.name == 'nt' else 'cloudflared')
 
 
-def download_cloudflared(target):
-    """Cloudflare's official tool from its GitHub releases (only when you start internet play)."""
+CLOUDFLARED_API = 'https://api.github.com/repos/cloudflare/cloudflared/releases'
+CLOUDFLARED_DOWNLOAD = 'https://github.com/cloudflare/cloudflared/releases/download/'
+
+
+def cloudflared_asset():
     system, machine = platform.system().lower(), platform.machine().lower()
     arch = 'arm64' if machine in ('arm64', 'aarch64') else 'amd64'
-    base = 'https://github.com/cloudflare/cloudflared/releases/latest/download/'
     if system == 'darwin':
-        status, _, body = get_remote(base + f'cloudflared-darwin-{arch}.tgz', timeout=300)
-        if status != 200:
-            raise RuntimeError(f'Download failed (HTTP {status})')
+        return f'cloudflared-darwin-{arch}.tgz'
+    return 'cloudflared-windows-amd64.exe' if system == 'windows' else f'cloudflared-linux-{arch}'
+
+
+def cloudflared_published(tag=None):
+    """(item 203, S-5) (tag, asset name, SHA-256) of Cloudflare's release asset for this computer, as GitHub's releases
+    API lists it (GitHub works out each asset's digest when it is uploaded; Cloudflare also lists the checksums in
+    the release notes). Raises RuntimeError when GitHub can't be asked or lists no digest: nothing unchecked is run."""
+    name = cloudflared_asset()
+    url = CLOUDFLARED_API + ('/tags/' + urllib.parse.quote(tag) if tag else '/latest')
+    status, _, body = get_remote(url, timeout=30)
+    if status != 200:
+        raise RuntimeError(f"Couldn't ask GitHub which tunnel tool Cloudflare published (HTTP {status}), so none was used.")
+    rel = json.loads(body.decode('utf-8', 'replace'))
+    tag = str(rel.get('tag_name') or '')
+    if not re.fullmatch(r'[0-9A-Za-z._-]{1,40}', tag):
+        raise RuntimeError("GitHub's answer about the tunnel tool had no usable release name, so none was used.")
+    asset = next((a for a in rel.get('assets') or [] if a.get('name') == name), None)
+    m = re.fullmatch(r'sha256:([0-9a-f]{64})', str((asset or {}).get('digest') or '').lower())
+    if not m:
+        raise RuntimeError(f"GitHub lists no SHA-256 for {name} in Cloudflare's release {tag}, so the tunnel tool wasn't downloaded or run.")
+    return tag, name, m.group(1)
+
+
+def download_cloudflared(target):
+    """Cloudflare's official tool from its GitHub releases (only when you start internet play). (item 203, S-5) The file
+    comes from the pinned release asset address and must match the SHA-256 GitHub publishes for it; what was checked
+    is kept next to it (cloudflared.verified.json) so a reused copy is checked again before it runs."""
+    tag, name, want = cloudflared_published()
+    status, _, body = get_remote(CLOUDFLARED_DOWNLOAD + tag + '/' + name, timeout=300)
+    if status != 200:
+        raise RuntimeError(f'Download failed (HTTP {status})')
+    got = hashlib.sha256(body).hexdigest()
+    if got != want:
+        raise RuntimeError(f"The downloaded tunnel tool doesn't match the SHA-256 GitHub lists for {name} ({got[:16]}…, expected {want[:16]}…), so it wasn't used.")
+    if name.endswith('.tgz'):
         with tarfile.open(fileobj=io.BytesIO(body)) as t:
             member = next(m for m in t.getmembers() if os.path.basename(m.name) == 'cloudflared' and m.isfile())
             data = t.extractfile(member).read()
     else:
-        name = 'cloudflared-windows-amd64.exe' if system == 'windows' else f'cloudflared-linux-{arch}'
-        status, _, data = get_remote(base + name, timeout=300)
-        if status != 200:
-            raise RuntimeError(f'Download failed (HTTP {status})')
+        data = body
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target, 'wb') as f:
+    tmp = target + '.download'
+    with open(tmp, 'wb') as f:
         f.write(data)
-    os.chmod(target, os.stat(target).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.chmod(tmp, os.stat(tmp).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.replace(tmp, target)
+    with open(target + '.verified.json', 'w', encoding='utf-8') as f:
+        json.dump({'tag': tag, 'asset': name, 'assetSha256': want, 'fileSha256': hashlib.sha256(data).hexdigest()}, f)
+
+
+def checked_cloudflared(exe):
+    """(item 203, S-5) A copy this server downloaded earlier runs only if it is still the file it checked, and GitHub
+    still lists that digest for that release; otherwise it is downloaded again (and checked)."""
+    try:
+        with open(exe + '.verified.json', encoding='utf-8') as f:
+            rec = json.load(f)
+        with open(exe, 'rb') as f:
+            same = hashlib.sha256(f.read()).hexdigest() == rec.get('fileSha256')
+        if same and rec.get('asset') == cloudflared_asset():
+            _, _, want = cloudflared_published(str(rec.get('tag') or ''))
+            if want == rec.get('assetSha256'):
+                return
+    except (OSError, ValueError, RuntimeError):
+        pass
+    download_cloudflared(exe)
 
 
 def start_tunnel():
@@ -317,9 +370,11 @@ def start_tunnel():
     def run():
         try:
             exe = cloudflared_path()
-            if not os.path.exists(exe):
+            # (a cloudflared on the PATH is one you installed yourself, and is used as it is; the copy this server
+            # downloads into data/ is checked against GitHub's published SHA-256 every time, see checked_cloudflared)
+            if not shutil.which('cloudflared'):
                 TUNNEL['status'] = 'downloading'
-                download_cloudflared(exe)
+                checked_cloudflared(exe)
             TUNNEL['status'] = 'starting'
             proc = subprocess.Popen([exe, 'tunnel', '--no-autoupdate', '--url', f'http://localhost:{LAN["port"]}'],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
@@ -670,28 +725,37 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if step == 'check':
                 url = self.body().strip()
-                if urllib.parse.urlparse(url).scheme != 'https':
+                u = urllib.parse.urlparse(url)
+                # (a plain http address only on this computer itself, 127.0.0.1: tests/servers.mjs serves its test zips there)
+                if u.scheme != 'https' and not (u.scheme == 'http' and u.hostname == '127.0.0.1'):
                     return self.text(400, 'The update address must start with https://')
-                os.makedirs(folder, exist_ok=True)
-                open(url_file, 'w', encoding='utf-8').write(url)
                 status, _, body = get_remote(url, timeout=300)
                 if status != 200:
                     return self.text(502, f'The update address answered HTTP {status}.')
                 if body[:2] != b'PK':
                     return self.text(400, "That address didn't give a .zip file.")
-                # (item 183) the zip's SHA-256, checked against a published "<address>.sha256" when there is one
+                # (item 183, item 203) the zip's SHA-256 must match the "<address>.sha256" published next to it: a missing
+                # or different checksum is refused. That file comes from the same host, so it only proves the download is
+                # whole and the one that host published; the Updates window shows the full SHA-256 and the host so the
+                # person can compare it with the checksum in the release notes before Install.
                 digest = hashlib.sha256(body).hexdigest()
                 s_status, _, s_body = get_remote(url + '.sha256', timeout=30)
-                published = re.search(r'\b[0-9a-fA-F]{64}\b', s_body.decode('utf-8', 'replace')).group(0).lower() if s_status == 200 and re.search(r'\b[0-9a-fA-F]{64}\b', s_body.decode('utf-8', 'replace')) else ''
-                if published and published != digest:
-                    return self.text(400, f"The download doesn't match its published checksum (SHA-256 {digest[:16]}…, expected {published[:16]}…). Nothing was installed.")
+                m = re.search(r'\b[0-9a-fA-F]{64}\b', s_body.decode('utf-8', 'replace')) if s_status == 200 else None
+                if not m:
+                    return self.text(400, f'No checksum is published next to that update ({url}.sha256), so it was not installed. SHA-256 of the download: {digest}.')
+                published = m.group(0).lower()
+                if published != digest:
+                    return self.text(400, f"The download doesn't match its published checksum (SHA-256 {digest}, expected {published}). Nothing was installed.")
+                os.makedirs(folder, exist_ok=True)
                 open(zip_file, 'wb').write(body)
                 try:
                     _, version, count = inspect_update(zip_file)
                 except ValueError:
                     os.remove(zip_file)
                     raise
-                return self.send(200, 'application/json', json.dumps({'version': version, 'current': local_version(), 'files': count, 'size': len(body), 'sha256': digest, 'verified': bool(published)}))
+                open(url_file, 'w', encoding='utf-8').write(url)
+                return self.send(200, 'application/json', json.dumps({'version': version, 'current': local_version(), 'files': count, 'size': len(body), 'sha256': digest, 'verified': True,
+                                                                      'host': (u.hostname or '').lower(), 'checksumUrl': url + '.sha256'}))
             if step == 'apply':
                 if not os.path.exists(zip_file):
                     return self.text(400, 'Check for an update first.')
@@ -702,8 +766,38 @@ class Handler(BaseHTTPRequestHandler):
         return self.text(400, 'Unknown step.')
 
 
+FRIEND_DEADLINE = 10   # (S-8) seconds a friend's request may take in all, however slowly it trickles in
+
+
 class FriendHandler(Handler):
     local = False
+    timeout = FRIEND_DEADLINE   # (S-8) each read and write, and below the whole request, ends after 10 seconds
+
+    def setup(self):
+        super().setup()
+        # (S-8) a total deadline: a connection that sends a byte now and then is closed after 10 seconds in all
+        self._deadline = threading.Timer(FRIEND_DEADLINE, self._expire)
+        self._deadline.daemon = True
+        self._deadline.start()
+
+    def handle(self):
+        try:
+            super().handle()
+        except OSError:   # (closed by the deadline, or by the friend's device)
+            pass
+
+    def _expire(self):
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def finish(self):
+        self._deadline.cancel()
+        try:
+            super().finish()
+        except OSError:
+            pass
 
 
 class Server(ThreadingHTTPServer):

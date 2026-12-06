@@ -1,0 +1,70 @@
+# AI development report
+
+2026-12-06, version 1.97.0. Sources: `public/js/ai.js`, `main.js` `STRENGTH`, `tests/ai-decisions.md`, `FORGE-AI.md`,
+`IMPROVE-ROADMAP.md` H3. The `ai-evaluator` agent has not been run in this cycle (Sprint 1 task S1-4).
+
+## What exists
+
+- `Agent` (ai.js) with play styles and pilot profiles (`pilots.js`), combat simulation (`combatai.js`), main-phase and
+  response look-ahead on a copied game (`lookahead.js`), threat reading (`lethalKey`, `nextAttackOn`, `threatKind`,
+  `doomed`), combo play through the real cards (`comboplay.js`), per-deck learning (`learn.js`), card hints (`aihints.js`).
+- **Every AI action goes through the same `Game` API as a person.** `Game.cast` refuses illegal timing since rules 20;
+  `tests/ai.mjs` checks that each chosen play is legal and carried out by the engine.
+- **No cheating:** `tests/hidden.mjs` asks every AI decision again with opponents' hands and libraries scrambled and
+  fails if one changes.
+
+## Difficulty levels
+
+| Studio level | Project level | Settings (main.js `STRENGTH`) | Measured win share vs Strong (tools/tune.mjs, 2v2 pods) |
+|---|---|---|---|
+| Beginner | Beginner | noise 0.35, full handicap | 38% |
+| Intermediate | Casual | noise 0.15, handicap 0.75 | 44% |
+| Advanced | Strong | no noise | baseline |
+| Expert | Expert | Strong + look-ahead | 49–51% (look-ahead adds little) |
+| Competitive | — | **missing as a level.** cEDH preset decks exist, but no pilot setting stronger than Expert. | — |
+
+## Measured 2026-12-06 (S1-4, ai-evaluator; seeded games, sides swapped each pair)
+
+| Table | Expert vs Strong | Beginner vs Strong | Casual vs Strong |
+|---|---|---|---|
+| Fair (random-deck) duels | **56.8%** of 400 (51.9–61.5; paired sign test p≈0.0001) | 23.3% of 120 | 32.5% of 120 |
+| Random-deck 4-player pods | 48.3% of 120 (no difference) | 35.0% | 39.2% |
+| cEDH duels | 49.5% of 200 (no difference) | — | — |
+| cEDH 4-player pods | 45.0% of 200 (no gain, possibly worse, p≈0.16) | 43.3% | 50.0% (not weaker) |
+
+Control: Strong vs Strong gave exactly 50% (30/30 identical pairs; 59:59 with 2 draws in cEDH pods).
+The `STRENGTH` comment in main.js ("Beginner 38%, Casual 44%, Expert 49–51%") holds only for pods and should name the format.
+
+**Why Expert gains nothing at cEDH tables:** the look-ahead score values a card in hand at a flat 1.5, gives a held counterspell no value and doesn't count anyone's combo progress, so it counters mana rocks (9 times in 40 cEDH duels) and lets tutors resolve (6 times). More budget barely helps (59% vs 57% at about twice the time).
+
+**Bad plays found (proposed as tests/ai.mjs cases 36–39, all failing today):**
+
+| Id | Priority | Bad play | Seen |
+|---|---|---|---|
+| AI-2 | P1 | Thassa's Oracle cast as a plain 1/3 while its combo partners are still in the library | 26 of 40 cEDH duels |
+| AI-3 | P1 | Demonic Consultation used as a plain tutor: exiles the library without winning, then the pilot decks | 11 of 40; 2 losses |
+| AI-4 | P2 | Look-ahead counters mana rocks and lets tutors resolve | 9 + 6 of 40 |
+| AI-5 | P2 | Necropotence pays 6 life whatever the hand size; good cards discarded at cleanup | 3 of 7 games with it |
+| AI-6 | P2 | Look-ahead time grows with the board (290 permanents: 6–33 s per main phase; seed 73013) | 1 stall |
+
+A scratch-only test of the AI-2 and AI-3 rules beat Strong **60.5%** in cEDH pods (p≈0.0002), more than the look-ahead gains anywhere.
+
+**Recommendation (Sprint 2):** AI-2 and AI-3 plus the Necropotence hand-size fix behind a new rules version; a combo-aware look-ahead score; a look-ahead cap counted in permanents (not milliseconds, so replays stay exact). Only then think about a Competitive level, and only if it beats that Expert in pods.
+
+## Open AI work (all in ROADMAP.md, Round 9 / FORGE-AI)
+
+| Item | What |
+|---|---|
+| 750 | Memory of revealed cards (only what was really shown; hidden.mjs guards the rest) |
+| 751 | Use a doomed permanent's abilities first; chump with creatures that die anyway |
+| 758 | Removal weighs regeneration, undying, persist |
+| 759 | Hold single-target removal for a better target (pilot knob) |
+| 760 | Counterspells check whether the caster can pay an "unless" tax |
+| 761 | Pump spells go where they change combat |
+| 762 | Timing: draw spells and non-haste tokens at the end of an opponent's turn |
+| 763 | Animate lands/artifacts to block |
+| 770 | Mana denial timing, buyback, blinking planeswalkers and more |
+| 115 | Kingdoms balance (Assassins win 6–9 of 10 with fast decks) |
+| POLISH I | 71 items (1549–1619): personality, teaching, play |
+
+All AI changes are gated by a rules version or a new style so `golden.mjs` stays exact.

@@ -214,6 +214,7 @@ export function aiTarget51(g, p, e, src) {
     const o = best(g, p, cr) || worst(g, p, objs.filter((/** @type {any} */ x) => !hasManaAbility(x))) || worst(g, p, objs);
     return o ? { obj: o } : null;
   }
+  if (e.tg === 'creature' && e.id === 'fell57') { const o = fellPick(g, p, objs).o; return o ? { obj: o } : null; }
   if (e.tg === 'creature') {
     const foes = objs.filter((/** @type {any} */ o) => o.controller !== p.idx);
     // (Mjölnir: the creature 4 damage kills; Talon Gates: the best creature an opponent has)
@@ -249,13 +250,76 @@ export function value51(g, p, src, e) {
     case 'untapOther': return 1;
     case 'phaseOut': return 1;
     case 'tappedTreasure': return 1;
+    // (rules 57) Fell the Mighty, Expel the Interlopers
+    case 'fell57': return fellPick(g, p, g.players.flatMap(q => q.battlefield).filter((/** @type {any} */ o) => o.fx.type.creature && g.canTarget(p, o))).v;
+    case 'expel57': return expelPick(g, p).v;
     default: return 0;
   }
 }
 
+// ---------- (rules 57, studio S2-2) wipes with a condition: overrides.js wipe57, Fell the Mighty, Expel the Interlopers
+/** Destroy (or exile) every permanent that fits, all at the same time (resolve.js 'wipe'); how many went
+ * @param {any} g @param {any} p @param {any} src @param {any} e @param {(o: any) => boolean} fits */
+export function wipeWhere57(g, p, src, e, fits) {
+  let n = 0;
+  // (which ones is settled before any goes: a lord leaving doesn't change the others' power mid-way)
+  const hit = g.alive().flatMap((/** @type {any} */ q) => q.battlefield).filter(fits);
+  g.together(() => {
+    for (const o of hit) {
+      if (o.zone !== 'battlefield') continue;
+      if (e.mode === 'exile') { g.move(o, 'exile'); n++; } else if (g.destroy(o, !!e.noRegen9 || !!e.noRegen25)) n++;
+    }
+  });
+  return n;
+}
+/** @param {Game} g @param {any} o Fell the Mighty: the creatures with power greater than o's */
+const fellFits = (g, o) => { const pw = g.power(o); return (/** @type {any} */ c) => c.fx.type.creature && g.power(c) > pw; };
+/** @param {Game} g @param {number} n Expel the Interlopers: the creatures with power n or greater */
+const expelFits = (g, n) => (/** @type {any} */ c) => c.fx.type.creature && g.power(c) >= n;
+/** The AI's number for Expel the Interlopers (the best wipe; ties: the larger number, which takes less) @param {Game} g */
+function expelPick(g, p) {
+  let best = 10, bv = -Infinity;
+  for (let n = 10; n >= 0; n--) { const v = wipeWorth57(g, p, expelFits(g, n)); if (v > bv) { bv = v; best = n; } }
+  return { n: best, v: bv };
+}
+/** The AI's target for Fell the Mighty: the creature that makes the best wipe @param {Game} g */
+function fellPick(g, p, objs) {
+  let best = null, bv = -Infinity;
+  for (const o of objs) { const v = wipeWorth57(g, p, fellFits(g, o)); if (v > bv || (v === bv && best && g.power(o) < g.power(best))) { bv = v; best = o; } }
+  return { o: best, v: bv };
+}
+/** The AI's worth of a wipe that takes these permanents (as ai.js values 'wipe') @param {any} g @param {any} p @param {(o: any) => boolean} fits @param {string} mode */
+export function wipeWorth57(g, p, fits, mode = 'destroy') {
+  const dies = (/** @type {any} */ o) => fits(o) && (mode === 'exile' || !g.has(o, 'indestructible'));
+  const theirs = g.opponents(p).reduce((/** @type {number} */ s, /** @type {any} */ q) => s + q.battlefield.filter(dies).reduce((/** @type {number} */ a, /** @type {any} */ o) => a + p.agent.value(g, o), 0), 0);
+  const mine = p.battlefield.filter(dies).reduce((/** @type {number} */ a, /** @type {any} */ o) => a + p.agent.value(g, o), 0);
+  const net = theirs - mine * 1.5;
+  return net <= 8 ? -100 : net * 0.6;
+}
+
+
 // ---------- effects
 /** @type {Record<string, (g: Game, p: any, src: any, e: any, ctx: any, tgt: any, X: (n: any) => number) => Promise<void> | void>} */
 const RUN = {
+  // (rules 57) Fell the Mighty: destroy all creatures with power greater than the target creature's power
+  fell57(g, p, src, e, ctx, tgt) {
+    const o = tgt?.obj;
+    if (g.rules < 57 || !o || o.zone !== 'battlefield' || !o.fx.type.creature) return;
+    const pw = g.power(o);
+    const n = wipeWhere57(g, p, src, { mode: 'destroy' }, fellFits(g, o));
+    g.log(`${g.cn(src)} destroys all creatures with power greater than ${pw} (${g.cn(o)}'s) — ${n} gone`, { kind: 'removal' });
+  },
+  // (rules 57) Expel the Interlopers: a number from 0 to 10, then destroy all creatures with at least that much power
+  async expel57(g, p, src) {
+    if (g.rules < 57) return;
+    let n = expelPick(g, p).n;
+    if (p.agent.human && p.agent.ui && !g.sim) {
+      const r = await p.agent.ui.ask(`${g.cn(src)}: choose a number (creatures with that much power or more are destroyed)`, { buttons: Array.from({ length: 11 }, (_, k) => ({ label: String(k), value: k })) });
+      if (Number.isInteger(r?.button) && r.button >= 0 && r.button <= 10) n = r.button;
+    }
+    const k = wipeWhere57(g, p, src, { mode: 'destroy' }, expelFits(g, n));
+    g.log(`${g.pn(p)} chooses ${n}: ${g.cn(src)} destroys all creatures with power ${n} or greater — ${k} gone`, { kind: 'removal' });
+  },
   tezUntap(g, p, src, e, ctx, tgt) {
     const o = tgt?.obj;
     if (!o || o.zone !== 'battlefield') return;

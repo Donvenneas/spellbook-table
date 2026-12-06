@@ -372,7 +372,14 @@ test('R29', 'Targets stay legal after a "hit that instead" deal', '601.2c, 115.1
     const log = logText(g);
     ok(!/casts Doom Blade targeting Purphoros/.test(log), `Doom Blade was cast at an illegal target (log: ${log.split('\n').slice(-4).join(' / ')})`);
     noErrors(g);
-  }, 'the redirect offer and its acceptance (ai.js redirectOffer, considerRedirect) test only targetFits (the words), not the kind of permanent (legalTargets); and Game.cast checks AI-chosen targets with targetsBad(..., given = false), which skips legality. 37 of 40 illegal targets in 300 fuzz games (seeds 90000–92099) came from these deals.');
+  });
+test('R29b', 'Rules 55 replays keep the old redirect deal', '601.2c', 'engine.js redirectTalk', 'High',
+  'at rules 55 (old replays) the deal still moves Doom Blade to Purphoros, as before',
+  async () => {
+    const g = await table([{ battlefield: ['Swamp', 'Swamp'], hand: ['Doom Blade'] }, { battlefield: ['Llanowar Elves'] }, { battlefield: ['Purphoros, God of the Forge'] }, {}], { rules: 55 });
+    await cast(g, 0, 'Doom Blade');
+    ok(/casts Doom Blade targeting Purphoros/.test(logText(g)), `old behaviour kept (log: ${logText(g).split('\n').slice(-4).join(' / ')})`);
+  });
 test('R30', 'Changing a target only to another legal target', '115.7a', 'resolve.js case redirect, ai.js redirectTarget', 'Medium',
   'Red Elemental Blast (destroy target blue permanent) at Thassa\'s Oracle; Misdirection in response has no other blue permanent to move it to, so the target is unchanged and the Oracle is destroyed',
   async () => {
@@ -384,7 +391,18 @@ test('R30', 'Changing a target only to another legal target', '115.7a', 'resolve
     ok(done && /Misdirection/.test(logText(g)), 'Misdirection was cast in response');
     eq([oracle.zone, find(g, 2, 'Llanowar Elves')?.zone], ['graveyard', 'battlefield'], `Oracle destroyed, Elves untouched (log: ${logText(g).split('\n').slice(-2).join(' / ')})`);
     noErrors(g);
-  }, 'case \'redirect\' in resolve.js takes whatever the agent\'s redirectTarget returns (same card type as the old target) without checking it against the spell\'s words or its controller (validTarget/targetLegal). Fuzz: seed 90000 (Red Elemental Blast moved to a white creature), seed 92072 (Redirect Lightning moved Alela\'s goad trigger onto Alela).');
+  });
+test('R30b', 'Rules 55 replays keep the old target change', '115.7a', 'resolve.js case redirect', 'Medium',
+  'at rules 55 (old replays) Misdirection still moves Red Elemental Blast off Thassa\'s Oracle, as before',
+  async () => {
+    const g = await table([{ battlefield: ['Mountain'], hand: ['Red Elemental Blast'] }, { battlefield: ["Thassa's Oracle", 'Island', 'Island', 'Island', 'Island', 'Island'], hand: ['Misdirection'] }, { battlefield: ['Llanowar Elves'] }], { rules: 55 });
+    const reb = find(g, 0, 'Red Elemental Blast', 'hand'), oracle = find(g, 1, "Thassa's Oracle");
+    let done = false;
+    P(g, 1).agent.respondAt = (gg, q, item) => { if (!done && item.o === reb) { done = true; return { kind: 'cast', card: find(g, 1, 'Misdirection', 'hand'), targets: [{ spell: item }] }; } return null; };
+    ok(await cast(g, 0, 'Red Elemental Blast', { effects: reb.fx.modes.modes[1], targets: [{ obj: oracle }] }), 'cast');
+    ok(/changes Red Elemental Blast's target/.test(logText(g)), `the target was changed as before (log: ${logText(g).split('\n').slice(-2).join(' / ')})`);
+    ok(oracle.zone === 'battlefield', 'Oracle kept, as before');
+  });
 test('R31', 'A counterspell\'s words limit its target', '601.2c, 115.1', 'stack.js targetsBad, resolve.js counterFits, human.js castWithChoices', 'Low',
   'Red Elemental Blast\'s "counter target blue spell" can\'t be cast at a colorless spell (Fellwar Stone): the cast is refused, the card stays in hand',
   async () => {
@@ -395,6 +413,44 @@ test('R31', 'A counterspell\'s words limit its target', '601.2c, 115.1', 'stack.
     const r = await g.cast(P(g, 0), reb, { effects: reb.fx.modes.modes[0], targets: [{ spell: item }], response: item });
     eq([r, reb.zone], [false, 'hand'], 'refused, still in hand');
   }, 'targetsBad checks given targets with validTarget and targetLegal, and neither applies counterFits (the words of a counter effect); the spell is cast and does nothing on resolution. A person\'s response always aims a counter at the spell it answers (human.js castWithChoices spellTarget). Fuzz: seed 61011 (the random seat).');
+
+test('R30c', 'A player target changes only to a player the effect allows', '115.7a, 601.2c', 'resolve.js targetLegal', 'Medium',
+  '"target opponent" can never be changed to its own caster at rules 56; rules 55 kept the old answer; an effect that is missing is never a legal target',
+  async () => {
+    const { targetLegal } = await import('../public/js/resolve.js');
+    const e = { k: 'drawLose', who: 'target opponent', n: 1, life: 1 };
+    const g = await table([{}, {}, {}]);
+    eq([targetLegal(g, P(g, 0), e, { player: 0 }, null), targetLegal(g, P(g, 0), e, { player: 1 }, null), targetLegal(g, P(g, 0), undefined, { player: 1 }, null)], [false, true, false], 'caster refused, opponent allowed, no effect refused');
+    const old = await table([{}, {}, {}], { rules: 55 });
+    eq(targetLegal(old, P(old, 0), e, { player: 0 }, null), true, 'rules 55 unchanged');
+  });
+
+test('R32', 'A triggered ability\'s targets are checked like a spell\'s', '603.3d, 601.2c', 'triggers.js putAbility', 'High',
+  'Ravenous Chupacabra\'s "destroy target creature an opponent controls" can\'t be aimed at its controller\'s own creature, even if the agent picks it (rules 57); rules 56 replays keep the old result',
+  async () => {
+    const run = async rules => {
+      const g = await table([{ battlefield: ['Swamp', 'Swamp', 'Swamp', 'Swamp', 'Grizzly Bears'], hand: ['Ravenous Chupacabra'] }, { battlefield: ['Hill Giant'] }], { rules });
+      const bears = find(g, 0, 'Grizzly Bears');
+      P(g, 0).agent.chooseTarget = () => ({ obj: bears });
+      ok(await cast(g, 0, 'Ravenous Chupacabra'), 'cast');
+      const log = logText(g);
+      return [bears.zone, /enters targeting Grizzly Bears/.test(log), (log.match(/Grizzly Bears is not a legal target/g) || []).length];
+    };
+    eq(await run(undefined), ['battlefield', false, 1], 'rules 57: refused before it goes on the stack, and no target is picked while it resolves');
+    eq(await run(56), ['battlefield', true, 1], 'rules 56: it went on the stack aimed at the Bears and did nothing at resolution, as before');
+  });
+test('R33', 'A copy\'s new target must be legal; otherwise it keeps the original\'s', '707.10c, 115.7', 'engine.js copyTargets33', 'Medium',
+  'a copy of Lightning Bolt aimed at P2 can\'t be moved to a hexproof creature P2 controls (rules 57); rules 56 replays keep the old answer',
+  async () => {
+    const run = async rules => {
+      const g = await table([{ hand: ['Lightning Bolt'] }, { battlefield: ['Slippery Bogle'] }], { rules });
+      const bolt = find(g, 0, 'Lightning Bolt', 'hand'), bogle = find(g, 1, 'Slippery Bogle');
+      P(g, 0).agent.chooseTarget = () => ({ obj: bogle });
+      const out = await g.copyTargets33(P(g, 0), bolt, bolt.fx.spell, [{ player: 1 }]);
+      return out[0]?.obj === bogle ? 'Bogle' : out[0]?.player === 1 ? 'P2' : JSON.stringify(out[0]);
+    };
+    eq([await run(undefined), await run(56)], ['P2', 'Bogle'], 'copy target at rules 57 and 56');
+  });
 
 // ---------- run
 const results = [];

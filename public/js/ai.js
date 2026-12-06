@@ -3,13 +3,13 @@
 // Beyond combat they assemble known combos, tutor for missing pieces, hold pieces until the
 // combo can win, bait out counterspells, fight counter wars, break opponents' combos, and
 // spend mana they held up on instants at the end of other players' turns.
-import { parseCost } from './engine.js';
+import { parseCost } from './basics.js';
 import { moodKnobs, styleKnobs } from './pilots.js';
 import { aiHint } from './aihints.js';
 import { aiWorthOf } from './registry.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
-import { spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits } from './resolve.js';
+import { targetLegal, spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits } from './resolve.js';
 import { combosIn, comboState, comboBlocked, comboPlay } from './combos.js';
 import { esc } from './util.js';
 import { bestAttacks, bestBlocks } from './combatai.js';
@@ -277,6 +277,16 @@ export class Agent {
 
   // (rules 7, combo audit) Demonic Consultation / Tainted Pact: exile the whole library when that wins — Laboratory
   // Maniac or Jace already out, or Thassa's Oracle in hand with the mana to cast it right after
+  // (rules 57) Thassa's Oracle held back: its enters trigger wouldn't win (devotion to blue, counting its own {U}{U}, below
+  // the library's size) and the deck still has Demonic Consultation, Tainted Pact or the like to empty the library later
+  oracleWaits57(g, p, o) {
+    if (!o.fx.etb.some(e => e.k === 'if' && e.cond?.c === 'oracle')) return false;
+    if (p.battlefield.some(x => x.fx.labMan)) return false;
+    const own = parseCost(o.card.manaCost).pips.filter(pip => pip.includes('U')).length;
+    if (g.dynValue(p, { dyn: 'devotion', color: 'U' }) + own >= p.library.length) return false;
+    const emptier = x => x !== o && x.fx.spell?.some(e => e.k === 'tutor' && (e.consult || e.pact));
+    return p.hand.some(emptier) || p.library.some(emptier);
+  }
   wantsEmptyLibrary(g, p, src) {
     if (p.battlefield.some(o => o.fx.labMan)) return true;
     const oracle = [...p.hand, ...p.command].find(o => o !== src && o.fx.etb.some(e => e.k === 'if' && e.cond?.c === 'oracle'));
@@ -1064,6 +1074,9 @@ export class Agent {
       if (!mode && !faceMode && !bestowOk && !mutateOk) continue;
       // (an X spell with no mana for X does nothing)
       if (g.rules >= 5 && mode && !mode.alt && !o.fx.type.permanent && parseCost(o.card.manaCost).x && g.availableMana(p) - (o.card.cmc || 0) < 1) continue;
+      // (rules 57, studio AI-2) Thassa's Oracle waits while its trigger can't win and an empty-library partner is still to
+      // come (in hand or library): cast now it is only a 1/3 and the combo is gone
+      if (g.rules >= 57 && this.oracleWaits57(g, p, o)) continue;
       // A combo spell that does nothing on its own (Tainted Pact without Oracle) waits for its partner
       if (!o.fx.type.permanent && !o.fx.spell.length && this.pieceWorth(g, p, o)) continue;
       let s = mode ? this.scoreCast(g, p, o, phase) : 0;
@@ -1379,6 +1392,8 @@ export class Agent {
       case 'treasure': return N(e.n) * 1.5;
       case 'rampLand': return g.round <= 7 ? 4 * N(e.n) + (e.bf ? 2 : 0) : 1.5;
       case 'tutor': {
+        // (rules 57, studio AI-3) Demonic Consultation / Tainted Pact can exile the whole library: only when that wins
+        if (g.rules >= 57 && (e.consult || e.pact) && !this.wantsEmptyLibrary(g, p, src)) return isSpell ? -100 : 0;
         // Worth much more when it finds the last piece of a combo
         const close = p.combos.some(c => { const m = comboState(g, p, c).missing; return m.length === 1 && m[0].zone === 'library'; });
         return close ? (this.style === 'cedh' ? 20 : 14) : this.style === 'cedh' ? 7 : 4;
@@ -2172,6 +2187,8 @@ export class Agent {
       if (r === q || r === p || g.dealBetween(q.idx, r.idx)) continue;
       for (const o of r.battlefield) {
         if (!g.canTarget(p, o) || !targetFits(g, p, e, o, src)) continue;
+        // (rules 56, R29) only offer a target the caster could legally choose
+        if (g.rules >= 56 && !(g.validTarget({ obj: o }, p, src) && targetLegal(g, p, e, { obj: o }, src))) continue;
         const v = score(o);
         if (v > bv) { bv = v; best = o; }
       }
@@ -2287,13 +2304,17 @@ export class Agent {
   redirectTarget(g, p, item, idx) {
     const old = item.targets[idx];
     if (old?.player != null) {
-      const q = [...g.opponents(p)].sort((a, b) => this.threat(g, p, b) - this.threat(g, p, a))[0];
+      // (rules 56) only a player the spell could target ("target opponent" can't become its caster)
+      const okP = q => g.rules < 56 || (g.validTarget({ player: q.idx }, item.p, item.o) && targetLegal(g, item.p, item.effects?.[idx], { player: q.idx }, item.o));
+      const q = [...g.opponents(p)].filter(okP).sort((a, b) => this.threat(g, p, b) - this.threat(g, p, a))[0];
       return q ? { player: q.idx } : null;
     }
     if (old?.obj) {
       const o = old.obj;
       const kind = x => (o.fx.type.creature ? x.fx.type.creature : o.fx.type.artifact ? x.fx.type.artifact : o.fx.type.enchantment ? x.fx.type.enchantment : !x.fx.type.land);
-      const best = this.bestEnemy(g, p, x => x !== o && kind(x));
+      // (rules 56, R30) only another legal target of that spell or ability (115.7a)
+      const legal = x => g.rules < 56 || (g.validTarget({ obj: x }, item.p, item.o) && targetLegal(g, item.p, item.effects?.[idx], { obj: x }, item.o));
+      const best = this.bestEnemy(g, p, x => x !== o && kind(x) && legal(x));
       return best ? { obj: best.obj || best } : null;
     }
     return null;

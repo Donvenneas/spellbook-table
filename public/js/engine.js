@@ -23,12 +23,14 @@ import { costProblems } from './costs.js';
 import { switched52 } from './layers.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
+// (ARCHITECTURE_AUDIT A-1) these live in basics.js so the section modules don't import engine.js back; re-exported here
+import { COLORS, Abort, parseCost, hasPhyrexian } from './basics.js';
+export { COLORS, Abort, parseCost, hasPhyrexian };
 
 export const PHASES = [
   ['untap', 'Untap'], ['upkeep', 'Upkeep'], ['draw', 'Draw'], ['main1', 'Main 1'],
   ['combat', 'Combat'], ['main2', 'Main 2'], ['end', 'End'],
 ];
-export const COLORS = ['W', 'U', 'B', 'R', 'G'];
 // Rules version: rules added in Round 5 and later only apply to games started at this version or newer, so
 // replays saved before them still play out the same (a replay with no "rules" field is version 4)
 // (rules 10: loops of triggers are classified by loops.js; replays at 4–9 keep the old loop handling)
@@ -152,38 +154,15 @@ export const COLORS = ['W', 'U', 'B', 'R', 'G'];
 // (rules 55, ROADMAP 755) "assigns combat damage equal to its toughness rather than its power" (510.1a; Doran, Arcades,
 // Assault Formation, Gauntlets of Light, Plagon) and Arcades's "can attack as though it didn't have defender" (Game.dmgPower,
 // toughDamage55). Replays at 4-54 play as before)
-export const RULES = 55;
+// (rules 56, Sprint 1 S1-1, rules tests R29/R30) every target goes through the same legality check, whoever chose it:
+// targets the AI picked for its own spells (stack.js targetsBad), a "hit that instead" deal (Game.redirectTalk) and a
+// changed target (resolve.js 'redirect', 115.7a). Replays at 4-55 play as before)
+// (rules 57, Sprint 2, studio/MASTER_PROJECT_STATUS.md) AI combo discipline (Thassa's Oracle, Demonic Consultation,
+// Necropotence), target checks for triggers and copies, hidden card names, and the card fixes of S2-2. Replays at 4-56
+// play as before)
+export const RULES = 57;
 
-export class Abort extends Error { constructor() { super('aborted'); this.name = 'Abort'; } }
 
-// A mana cost as { generic, pips, x }: each pip lists the colors that can pay it ({W/U} → [W, U], {C} → [C]).
-// Two kinds of pip are tagged (Phase 2D), and the planner uses the tags from rules 12 on (mana.js planPayment):
-//   phy: true   a Phyrexian symbol ({B/P}, {G/W/P}): one mana of a listed color, or 2 life (107.4f)
-//   two: 2      a two-brid symbol ({2/W}): one mana of that color, or two generic mana (107.4e)
-// Before rules 12 a tagged pip is just its colors (so {B/P} was {B} and {2/W} was {W}), which old replays keep.
-export function parseCost(str) {
-  /** @type {{ generic: number, pips: any[], x: number }} */
-  const cost = { generic: 0, pips: [], x: 0 };
-  for (const [, s] of (str || '').matchAll(/\{([^}]+)\}/g)) {
-    const u = s.toUpperCase();
-    if (/^\d+$/.test(u)) cost.generic += +u;
-    else if (u === 'X') cost.x++;
-    else if (u === 'C' || COLORS.includes(u)) cost.pips.push([u]);
-    else if (u.includes('/')) {
-      const parts = u.split('/');
-      /** @type {any} */
-      let pip;
-      if (parts[1] === 'P') pip = [parts[0]];
-      else if (/^\d$/.test(parts[0])) { pip = [parts[1]]; pip.two = +parts[0]; }
-      else pip = parts.filter(c => COLORS.includes(c));
-      if (parts.includes('P')) pip.phy = true;
-      cost.pips.push(pip);
-    } else cost.generic += 1;
-  }
-  return cost;
-}
-/** Does a cost have a Phyrexian symbol? */
-export const hasPhyrexian = cost => !!cost?.pips?.some(x => x.phy);
 
 const basePT = v => { const n = parseInt(v, 10); return Number.isNaN(n) ? (String(v || '').includes('*') ? 2 : 0) : n; };
 
@@ -3253,6 +3232,8 @@ export class Game {
         this.pickedTargets = this.copyTaken33;
         try { t = p.agent.chooseTarget(this, p, { ...e, more: true }, o) || p.agent.chooseTarget(this, p, e, o); } finally { this.pickedTargets = null; }
       }
+      // (rules 57, studio T-1, 707.10c) a new target must be legal for the copy; otherwise the copy keeps the original's
+      if (t && this.rules >= 57 && !t.none && !t.spell && !S.targetOk56(this, p, o, e, t)) t = null;
       if (t?.obj) this.copyTaken33.push(t);
       out.push(t || targets?.[i] || null);
     }
@@ -3571,6 +3552,8 @@ export class Game {
       if (!q || q === p || q.lost || !q.agent.redirectOffer) continue;
       const alt = q.agent.redirectOffer(this, q, p, e, o, t.obj);
       if (!alt || alt === t.obj) continue;
+      // (rules 56, R29) the engine, not the agents, decides whether the new target is legal
+      if (this.rules >= 56 && !S.targetOk56(this, p, o, e, { obj: alt })) continue;
       this.log(`${this.pn(q)} asks ${this.pn(p)} to aim ${this.cn(o)} at ${this.cn(alt)} instead of ${this.cn(t.obj)}: the bigger threat`, { kind: 'politics', p: q.idx });
       const yes = await p.agent.considerRedirect(this, p, q, e, o, t.obj, alt);
       this.log(`${this.pn(p)} ${yes ? 'agrees' : 'keeps the target'}`, { kind: 'politics', p: p.idx });
@@ -3936,7 +3919,14 @@ export class Game {
   async necroAI45(p) {
     for (const s of p.battlefield.filter(o => o.fx.necro)) {
       const ab = s.fx.abilities.find((/** @type {any} */ a) => a.effects?.[0]?.k === 'necro45');
-      const n = Math.min(6, p.life - 15, p.library.length - 1);
+      let n = Math.min(6, p.life - 15, p.library.length - 1);
+      // (rules 57, studio AI-5) the cards come at the end step and cleanup discards down to the hand size: pay only for
+      // the room left, counting cards already waiting
+      if (this.rules >= 57) {
+        const maxHand = (p.maxHand54 ?? 7) - this.opponents(p).reduce((t, q) => t + q.battlefield.reduce((u, o) => u + (o.fx.oppHandLess || 0), 0), 0);
+        const unlimited = p.battlefield.some(o => o.fx.noMaxHand) || this.alive().some(q => q.battlefield.some(o => o.fx.noMaxHandAll));
+        if (!unlimited) n = Math.min(n, Math.max(0, maxHand) - p.hand.length - (p.necro45?.length || 0));
+      }
       for (let k = 0; k < n && ab && !this.over && !p.lost && s.zone === 'battlefield'; k++) if (!(await this.activate(p, s, ab))) break;
     }
   }

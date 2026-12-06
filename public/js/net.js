@@ -299,7 +299,8 @@ let viewRev = 0;
 export function snapshot(g, seat) {
   viewRev = Math.max(viewRev + 1, Date.now());
   // (a card exiled face down, or foretold, is known only to its owner)
-  const exName = (o, p) => ((o.faceDown || o.foretold != null || o.hiddenExile) && !(p.idx === seat || seat === -2) ? null : o.card.name);
+  // (rules 57, studio S-7) a card exiled face down by another player (Praetor's Grasp) is known to that player, not the owner
+  const exName = (o, p) => ((o.faceDown || o.foretold != null || o.hiddenExile) && !((o.seenBy57 != null ? o.seenBy57 === seat : p.idx === seat) || seat === -2) ? null : o.card.name);
   // (seat -2 is the streamer view, item 142: every hand and face-down card, sent to it only after a delay)
   const all = seat === -2;
   // (friends load images from Scryfall themselves: the host's image cache isn't reachable from their side)

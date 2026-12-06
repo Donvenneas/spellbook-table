@@ -1744,7 +1744,8 @@ Object.assign(RUN, {
   async hashaton(g, p, src, e, ctx) {
     const c = ctx.trig?.o;
     if (!c) return;
-    const plan = g.planPayment(p, { generic: 2, pips: ['U'], x: 0 });
+    // (rules 56) {U} is one pip that blue pays: [['U']] (before, ['U'] made the payment planner throw; fuzz seed 90039)
+    const plan = g.planPayment(p, { generic: 2, pips: g.rules >= 56 ? [['U']] : ['U'], x: 0 });
     if (!plan || !(await mayDo(g, p, `${g.cn(src)}: pay {2}{U} for a 4/4 Zombie copy of ${g.cn(c)}?`, true))) return;
     g.commitPayment(p, plan);
     const t = g.createCopy(p, { card: { ...c.card, power: '4', toughness: '4', colors: ['B'] } }, false);

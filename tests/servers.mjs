@@ -42,6 +42,37 @@ await test('The deck library saves, overwrites and deletes a deck, with no tempo
   eq((await lib()).filter(d => d.name.startsWith(name)).length, 0, 'deleted');
 });
 
+// (item 203, S-5) An update must match the "<address>.sha256" published next to it: a missing or different checksum is
+// refused before anything is saved. A small server on 127.0.0.1 (the one plain-http address the servers accept for
+// updates) serves the test zips; an empty zip with the right checksum gets past the check and is then refused as "not
+// Spellbook Table", so nothing is ever installed and the saved update address stays as it was.
+await test('Updates: a missing or wrong checksum is refused, the right one passes the check', async () => {
+  const { createServer } = await import('node:http');
+  const { createHash } = await import('node:crypto');
+  const zip = Buffer.from([0x50, 0x4b, 0x05, 0x06, ...new Array(18).fill(0)]);   // an empty zip file
+  const sha = createHash('sha256').update(zip).digest('hex');
+  const files = { '/nosum.zip': zip, '/bad.zip': zip, '/bad.zip.sha256': Buffer.from('0'.repeat(64) + '  bad.zip'), '/good.zip': zip, '/good.zip.sha256': Buffer.from(sha + '  good.zip') };
+  const stub = createServer((req, res) => { const b = files[req.url]; res.writeHead(b ? 200 : 404); res.end(b || ''); });
+  await new Promise(r => stub.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${stub.address().port}`;
+  const check = async url => { const r = await fetch(base + '/api/update?step=check', { method: 'POST', headers: { 'X-Spellbook-Table': 'update' }, body: url }); return [r.status, await r.text()]; };
+  try {
+    const before = (await (await fetch(base + '/api/update')).json()).url;
+    let [st, text] = await check(at + '/nosum.zip');
+    eq(st, 400, 'no checksum: status');
+    ok(/No checksum is published/.test(text) && text.includes(sha), `no checksum: ${text.slice(0, 160)}`);
+    [st, text] = await check(at + '/bad.zip');
+    eq(st, 400, 'wrong checksum: status');
+    ok(/doesn't match its published checksum/.test(text) && text.includes(sha), `wrong checksum: ${text.slice(0, 160)}`);
+    [st, text] = await check(at + '/good.zip');
+    eq(st, 400, 'right checksum, not an update: status');
+    ok(/look like Spellbook Table/.test(text), `right checksum: ${text.slice(0, 160)}`);
+    [st] = await check('http://example.com/update.zip');
+    eq(st, 400, 'a plain http address elsewhere');
+    eq((await (await fetch(base + '/api/update')).json()).url, before, 'the saved update address is unchanged');
+  } finally { stub.close(); }
+});
+
 const open = await (await fetch(base + '/api/room/open', { method: 'POST', body: '1' })).json();
 const lan = `http://localhost:${open.port}`, key = open.keys?.['1'];
 try {
@@ -71,6 +102,37 @@ try {
     ok(status === 413 || status === 'connection closed', `status ${status}`);
     eq((await (await fetch(`${base}/api/room/deck?seat=1`)).text()).length, 0, 'nothing stored');
   });
+  // (S-8) A device that sends its request a byte at a time must not hold up the host's page or other friends, and is
+  // cut off by a total deadline (10 seconds) however often it sends a byte.
+  await test('A friend trickling a request a byte at a time holds up nobody and is cut off after about 10 s', async () => {
+    const net = await import('node:net');
+    const sock = net.connect(open.port, '127.0.0.1');
+    let closedAt = 0;
+    sock.on('error', () => {});
+    sock.on('close', () => { closedAt = Date.now(); });
+    await new Promise((res, rej) => { sock.once('connect', res); sock.once('error', rej); });
+    const started = Date.now();
+    const req = `POST /api/room/hello?seat=1&code=${key} HTTP/1.1\r\nHost: x\r\nContent-Length: 4000\r\n\r\n` + 'y'.repeat(4000);
+    let i = 0;
+    const drip = setInterval(() => { if (!closedAt && i < req.length) sock.write(req[i++]); }, 300);
+    try {
+      await new Promise(r => setTimeout(r, 1500));
+      for (let n = 0; n < 3; n++) {
+        let t = Date.now();
+        eq((await fetch(`${base}/api/room/status`, { signal: AbortSignal.timeout(2000) })).status, 200, 'the host\'s status call');
+        ok(Date.now() - t < 2000, `the host waited ${Date.now() - t} ms`);
+        t = Date.now();
+        eq((await fetch(`${lan}/api/room/view?seat=1&code=${key}`, { signal: AbortSignal.timeout(2000) })).status, 200, 'another friend\'s view');
+        ok(Date.now() - t < 2000, `another friend waited ${Date.now() - t} ms`);
+        await new Promise(r => setTimeout(r, 500));
+      }
+      while (!closedAt && Date.now() - started < 16000) await new Promise(r => setTimeout(r, 200));
+      ok(closedAt, 'the trickling connection was still open after 16 s');
+      const took = (closedAt - started) / 1000;
+      ok(took >= 8 && took <= 13, `closed after ${took.toFixed(1)} s`);
+      return `closed after ${took.toFixed(1)} s`;
+    } finally { clearInterval(drip); sock.destroy(); }
+  });
   await test('A name with a tab and a quote keeps the status answer valid JSON', async () => {
     await fetch(`${lan}/api/room/hello?seat=1&code=${key}`, { method: 'POST', body: 'Tab\there "quoted" \ back' });
     const st = await (await fetch(`${base}/api/room/status`)).json();
@@ -80,7 +142,7 @@ try {
   await fetch(base + '/api/room/close', { method: 'POST' }).catch(() => {});
 }
 
-for (const [name, e] of results) console.log(`${e ? 'FAIL' : 'ok  '}  ${name}${e ? `\n        ${e.message}` : ''}`);
+for (const [name, e, note] of results) console.log(`${e ? 'FAIL' : 'ok  '}  ${name}${e ? `\n        ${e.message}` : note ? ` (${note})` : ''}`);
 const bad = results.filter(r => r[1]).length;
 console.log(`Servers (${base}): ${results.length} tests, ${results.length - bad} passed, ${bad} failed.`);
 process.exit(bad ? 1 : 0);

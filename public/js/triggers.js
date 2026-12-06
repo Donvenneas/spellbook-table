@@ -3,12 +3,12 @@ import * as C51 from './cards51.js';
 // Triggered abilities (603) and state-based actions (704), losing and winning.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
-import { parseCost, COLORS, Abort } from './engine.js';
+import { parseCost, COLORS, Abort, lkiIs, wayMatch } from './basics.js';
 import { analyzeCard, needsTarget, needsTargetIn, condText } from './effects.js';
 import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './combos.js';
 import { shuffle, esc, makeRng, yieldTick } from './util.js';
 import { loopWatch, loopEnded, backstop, preferredFirst } from './loops.js';
-import { stamp } from './stack.js';
+import { stamp, targetOk56 } from './stack.js';
 import { refreshLayers40 } from './layers.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
@@ -628,6 +628,12 @@ export async function putAbility(g, p, src, effects, label, kind = 'ability', tr
       g.pickedTargets = targets;
       for (const e of effects) targets.push(needsTargetIn(e, g.rules) ? await (p.agent.chooseTargetAsync?.(g, p, e, src) ?? p.agent.chooseTarget(g, p, e, src)) : null);
     } finally { g.xNow = null; g.pickedTargets = null; }
+    // (rules 57, studio T-1, 603.3d) a triggered or activated ability's targets are checked like a spell's: one the agent
+    // picked that isn't legal is dropped, as if no legal target could be chosen for it
+    if (g.rules >= 57) for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
+      if (t && !t.none && !t.spell && !targetOk56(g, p, src, effects[i], t)) { g.log(`${g.cn(src)}: ${g.tname(t) || 'that'} is not a legal target`, { kind: 'minor', rule: '603.3d' }); targets[i] = null; }
+    }
   }
   if (!g.payWard(p, targets, src)) return null;
   for (const t of targets) if (t?.obj) g.fire('targeted', { o: t.obj, p: p.idx });
@@ -945,31 +951,8 @@ export function finish(g, winner, why, team = null) {
   g.emit('update');
 }
 
-// (Phase 2D-1) Was the moved object (with the facts kept as it moved: m.lki) a "what": land, nonland, creature, a
-// Desert, legendary…
-/** @param {any} m @param {string} what @returns {boolean} */
-export function lkiIs(m, what) {
-  const k = m.lki, o = m.o;
-  const types = k?.types || o.fx.type, subs = k?.subtypes || o.fx.subtypes || [];
-  if (/^non-?/.test(what)) return !lkiIs(m, what.replace(/^non-?/, ''));
-  if (what === 'permanent') return !!(types.artifact || types.creature || types.enchantment || types.land || types.planeswalker || types.battle);
-  if (what === 'card') return true;
-  if (['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'instant', 'sorcery', 'battle', 'legendary', 'basic'].includes(what)) return !!types[what];
-  return subs.includes(what) || subs.includes(what.replace(/s$/, ''));
-}
-// (Phase 2D-1) The zone change this ability made that a "this way" condition asks about (or null): the first one from
-// the zone and to the zone it names, of the kind it names (and of the ability's controller's for "if you can't")
-/** @param {import('./engine.js').Game} g @param {any} p @param {any} c @param {any} ctx */
-export function wayMatch(g, p, c, ctx) {
-  for (const m of ctx.trail || []) {
-    if (c.from && m.from !== c.from) continue;
-    if (c.to && !(Array.isArray(c.to) ? c.to.includes(m.to) : m.to === c.to)) continue;
-    if (c.mine && m.ctl !== p.idx) continue;
-    if (!lkiIs(m, c.what)) continue;
-    return m;
-  }
-  return null;
-}
+// lkiIs and wayMatch live in basics.js (ARCHITECTURE_AUDIT A-1); re-exported for older imports
+export { lkiIs, wayMatch };
 // (Phase 2D-1, rules 25) An ability that is one "if" with no "otherwise" is an intervening-if ability (603.4). Its
 // condition is checked when it triggers when the condition can be read and is about the game as it is (not about
 // what the ability itself will do: "this way", the costs paid, a coin flip, X).

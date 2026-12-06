@@ -4767,6 +4767,213 @@ await test('Plagon, Lord of the Beach: one creature assigns by toughness this tu
   noErrors(g);
 });
 
+await test("Hashaton: discarding a creature card makes a tapped 4/4 Zombie copy for {2}{U} (rules 56; the cost crashed the payment planner before)", async () => {
+  const g = await scenario([{ battlefield: ["Hashaton, Scarab's Fist", 'Island', 'Island', 'Island'], hand: ['Grizzly Bears'] }, {}]);
+  g.active = 0;
+  g.discard(P(g, 0), [find(g, 0, 'Grizzly Bears', 'hand')]); await settle(g);
+  const copy = P(g, 0).battlefield.find(o => o.card.name === 'Grizzly Bears');
+  ok(copy, 'a copy was made'); eq([g.power(copy), g.toughness(copy), copy.tapped], [4, 4, true], 'a tapped 4/4');
+  noErrors(g);
+});
+
+// ---------- Studio S2-2 (rules 57): the ten card defects the S1-3 coverage sample found, each with its rules 56 twin
+const toTop = (g, i, name) => { const p = P(g, i); const o = find(g, i, name, 'library'); ok(o, `${name} in library`); p.library.splice(p.library.indexOf(o), 1); p.library.push(o); return o; };
+await test('S2-2 Rakdos Signet: {1}, {T}: Add {B}{R} needs {1} from other mana (rules 57)', async () => {
+  const g = await scenario([{ battlefield: ['Rakdos Signet'], hand: ['Dark Ritual', 'Terminate'], filler: 0 }, { battlefield: ['Grizzly Bears'] }]);
+  g.active = 0;
+  ok(!g.canCast(P(g, 0), find(g, 0, 'Dark Ritual', 'hand')), 'Signet alone: Dark Ritual can\'t be cast');
+  ok(!g.tapForMana(P(g, 0), find(g, 0, 'Rakdos Signet')), 'Signet alone: no mana by hand');
+  const old = await scenario([{ battlefield: ['Rakdos Signet'], hand: ['Dark Ritual'], filler: 0 }, {}], { rules: 56 });
+  old.active = 0;
+  ok(old.canCast(P(old, 0), find(old, 0, 'Dark Ritual', 'hand')), 'rules 56: the Signet was a free {B}');
+});
+await test('S2-2 Rakdos Signet + Wastes: Terminate is cast with the Signet\'s {B}{R}', async () => {
+  const g = await scenario([{ battlefield: ['Rakdos Signet', 'Wastes'], hand: ['Terminate'], filler: 0 }, { battlefield: ['Grizzly Bears'] }]);
+  g.active = 0;
+  ok(g.canCast(P(g, 0), find(g, 0, 'Terminate', 'hand')), 'Terminate castable');
+  const bears = find(g, 1, 'Grizzly Bears');
+  ok(await cast(g, 0, 'Terminate', { targets: [tgtObj(bears)] }), 'cast');
+  eq(bears.zone, 'graveyard', 'Bears destroyed');
+  eq([find(g, 0, 'Rakdos Signet').tapped, find(g, 0, 'Wastes').tapped], [true, true], 'Signet and Wastes tapped');
+  eq(P(g, 0).pool.length, 0, 'nothing left floating');
+  noErrors(g);
+});
+await test('S2-2 Signets: a two-mana spell from Signet + Wastes; by hand the Wastes pays the {1}; two Signets chain', async () => {
+  const g = await scenario([{ battlefield: ['Rakdos Signet', 'Wastes'], hand: ['Arcane Signet'], filler: 0 }, {}]);
+  g.active = 0;
+  ok(g.canCast(P(g, 0), find(g, 0, 'Arcane Signet', 'hand')), '{2} from the Signet\'s {B}{R} (Wastes pays the Signet)');
+  eq(g.availableMana(P(g, 0)), 2, 'available mana: Wastes 1 + Signet net 1');
+  ok(g.tapForMana(P(g, 0), find(g, 0, 'Rakdos Signet')), 'tapped by hand');
+  eq([find(g, 0, 'Wastes').tapped, P(g, 0).pool.map(u => u.colors.join('')).sort()], [true, ['B', 'R']], 'Wastes paid; {B}{R} floating');
+  const two = await scenario([{ battlefield: ['Rakdos Signet', 'Golgari Signet', 'Wastes'], hand: ['Grizzly Bears'], filler: 0 }, {}]);
+  two.active = 0;
+  ok(two.canCast(P(two, 0), find(two, 0, 'Grizzly Bears', 'hand')), '{1}{G}: Wastes pays one Signet, its mana the other');
+  noErrors(g);
+});
+await test('S2-2 Austere Command: mana value 3 or less / 4 or greater (rules 57; rules 56 destroyed every creature)', async () => {
+  for (const [mode, gone, stays] of [[2, 'Grizzly Bears', 'Craterhoof Behemoth'], [3, 'Craterhoof Behemoth', 'Grizzly Bears']]) {
+    const g = await scenario([{ hand: ['Austere Command'] }, { battlefield: ['Grizzly Bears', 'Craterhoof Behemoth'] }]);
+    const o = find(g, 0, 'Austere Command', 'hand');
+    await resolveEffects(g, 0, o, o.fx.modes.modes[mode]);
+    eq([find(g, 1, gone)?.zone ?? 'gone', find(g, 1, stays)?.zone], ['gone', 'battlefield'], `mode ${mode + 1}`);
+    noErrors(g);
+  }
+  const old = await scenario([{ hand: ['Austere Command'] }, { battlefield: ['Grizzly Bears', 'Craterhoof Behemoth'] }], { rules: 56 });
+  const o = find(old, 0, 'Austere Command', 'hand');
+  await resolveEffects(old, 0, o, o.fx.modes.modes[2]);
+  eq(P(old, 1).battlefield.length, 0, 'rules 56: both destroyed');
+});
+await test('S2-2 Elspeth, The Battle of Bywater, Damning Verdict, Fell the Mighty, Expel the Interlopers: the "with" words', async () => {
+  const board = () => [{ hand: ['Elspeth, Sun\'s Champion', 'The Battle of Bywater', 'Damning Verdict', 'Fell the Mighty', 'Expel the Interlopers'], battlefield: ['Llanowar Elves'] }, { battlefield: ['Grizzly Bears', 'Craterhoof Behemoth', { name: 'Wall of Omens', counters: 1 }] }];
+  const left = g => [...P(g, 0).battlefield, ...P(g, 1).battlefield].filter(o => o.fx.type.creature).map(o => o.card.name).sort();
+  let g = await scenario(board());
+  let o = find(g, 0, 'Elspeth, Sun\'s Champion', 'hand');
+  await resolveEffects(g, 0, o, o.fx.pw[1].effects);
+  eq(left(g), ['Grizzly Bears', 'Llanowar Elves', 'Wall of Omens'], 'Elspeth −3: power 4 or greater');
+  g = await scenario(board());
+  o = find(g, 0, 'The Battle of Bywater', 'hand');
+  await resolveEffects(g, 0, o, o.fx.spell.filter(e => e.k !== 'artifactToken'));
+  eq(left(g), ['Grizzly Bears', 'Llanowar Elves', 'Wall of Omens'], 'Bywater: power 3 or greater');
+  g = await scenario(board());
+  o = find(g, 0, 'Damning Verdict', 'hand');
+  await resolveEffects(g, 0, o, o.fx.spell);
+  eq(left(g), ['Wall of Omens'], 'Damning Verdict: no counters on them');
+  g = await scenario(board());
+  o = find(g, 0, 'Fell the Mighty', 'hand');
+  await resolveEffects(g, 0, o, o.fx.spell, [tgtObj(find(g, 1, 'Grizzly Bears'))]);
+  eq(left(g), ['Grizzly Bears', 'Llanowar Elves', 'Wall of Omens'], 'Fell the Mighty: power greater than the Bears\' 2');
+  g = await scenario(board());
+  o = find(g, 0, 'Fell the Mighty', 'hand');
+  const t = P(g, 0).agent.chooseTarget(g, P(g, 0), o.fx.spell[0], o);
+  eq(t?.obj?.card.name, 'Llanowar Elves', 'the AI aims it at its own smallest creature');
+  g = await scenario(board());
+  o = find(g, 0, 'Expel the Interlopers', 'hand');
+  await resolveEffects(g, 0, o, o.fx.spell);
+  ok(!find(g, 1, 'Craterhoof Behemoth') && !!find(g, 0, 'Llanowar Elves'), 'Expel: the AI\'s number takes the Craterhoof, keeps its Elves');
+  noErrors(g);
+  const old = await scenario(board(), { rules: 56 });
+  o = find(old, 0, 'Fell the Mighty', 'hand');
+  await resolveEffects(old, 0, o, o.fx.spell);
+  eq(left(old), [], 'rules 56: Fell the Mighty destroyed every creature');
+});
+await test('S2-2 Untimely Malfunction: three modes; one or two creatures can\'t block (rules 57)', async () => {
+  const g = await scenario([{ hand: ['Untimely Malfunction'] }, { battlefield: ['Grizzly Bears', 'Craterhoof Behemoth'] }]);
+  const o = find(g, 0, 'Untimely Malfunction', 'hand');
+  eq(o.fx.modes.modes.length, 3, 'three modes');
+  const [a, b] = [find(g, 1, 'Grizzly Bears'), find(g, 1, 'Craterhoof Behemoth')];
+  await resolveEffects(g, 0, o, o.fx.modes.modes[2], [tgtObj(a), tgtObj(b)]);
+  eq([a.noBlockTurn, b.noBlockTurn], [g.turn, g.turn], 'both can\'t block this turn');
+  noErrors(g);
+  const old = await scenario([{ hand: ['Untimely Malfunction'] }, {}], { rules: 56 });
+  eq(find(old, 0, 'Untimely Malfunction', 'hand').fx.modes.modes.length, 2, 'rules 56: two modes');
+});
+await test('S2-2 Mystic Forge: colorless spells from the top; its exiled card can\'t be played (rules 57)', async () => {
+  const g = await scenario([{ battlefield: ['Mystic Forge'], library: ['Ugin, the Spirit Dragon', 'Grizzly Bears'] }, {}]);
+  mana(g, 0);
+  const ugin = toTop(g, 0, 'Ugin, the Spirit Dragon');
+  ok(g.topPlayable(P(g, 0), ugin) && g.canCast(P(g, 0), ugin), 'Ugin (colorless) castable from the top');
+  const bears = toTop(g, 0, 'Grizzly Bears');
+  ok(!g.topPlayable(P(g, 0), bears), 'Grizzly Bears (green) is not');
+  const forge = find(g, 0, 'Mystic Forge');
+  ok(await g.activate(P(g, 0), forge, forge.fx.abilities[0]), 'activated'); await settle(g);
+  eq([bears.zone, P(g, 0).life], ['exile', 39], 'Bears exiled, 1 life paid');
+  ok(!g.canCast(P(g, 0), bears), 'the exiled Bears can\'t be cast');
+  noErrors(g);
+  const old = await scenario([{ battlefield: ['Mystic Forge'], library: ['Ugin, the Spirit Dragon'] }, {}], { rules: 56 });
+  mana(old, 0);
+  ok(!old.topPlayable(P(old, 0), toTop(old, 0, 'Ugin, the Spirit Dragon')), 'rules 56: only artifact spells');
+});
+await test('S2-2 Sensei\'s Divining Top: after drawing it goes on top of the library (rules 57)', async () => {
+  for (const rules of [57, 56]) {
+    const g = await scenario([{ battlefield: ['Sensei\'s Divining Top'] }, {}], { rules });
+    g.active = 0;
+    const top = find(g, 0, 'Sensei\'s Divining Top'), hand = P(g, 0).hand.length;
+    ok(await g.activate(P(g, 0), top, top.fx.abilities[1]), 'activated'); await settle(g);
+    eq(P(g, 0).hand.length, hand + 1, `rules ${rules}: drew a card`);
+    if (rules >= 57) eq([top.zone, P(g, 0).library[P(g, 0).library.length - 1] === top], ['library', true], 'the Top is the top card');
+    else eq(top.zone, 'battlefield', 'rules 56: the Top stayed');
+    noErrors(g);
+  }
+});
+await test('S2-2 Vanquisher\'s Banner: only a creature spell of the chosen type draws (rules 57)', async () => {
+  for (const rules of [57, 56]) {
+    const g = await scenario([{ battlefield: ['Vanquisher\'s Banner'], hand: ['Grizzly Bears', 'Llanowar Elves'] }, {}], { rules });
+    mana(g, 0);
+    find(g, 0, 'Vanquisher\'s Banner').chosenType = 'elf';
+    let n = P(g, 0).hand.length;
+    await cast(g, 0, 'Grizzly Bears');
+    eq(P(g, 0).hand.length - (n - 1), rules >= 57 ? 0 : 1, `rules ${rules}: Grizzly Bears`);
+    n = P(g, 0).hand.length;
+    await cast(g, 0, 'Llanowar Elves');
+    eq(P(g, 0).hand.length - (n - 1), 1, `rules ${rules}: Llanowar Elves`);
+    noErrors(g);
+  }
+});
+await test('S2-2 Eternal Witness: "target card" returns a land card too (rules 57)', async () => {
+  for (const rules of [57, 56]) {
+    const g = await scenario([{ battlefield: ['Eternal Witness'], graveyard: ['Breeding Pool'] }, {}], { rules });
+    const w = find(g, 0, 'Eternal Witness');
+    await resolveEffects(g, 0, w, w.fx.etb);
+    eq(find(g, 0, 'Breeding Pool', 'hand') ? 'hand' : 'graveyard', rules >= 57 ? 'hand' : 'graveyard', `rules ${rules}`);
+    noErrors(g);
+  }
+});
+await test('S2-2 Gruul Turf: the AI keeps the Turf and returns another land; a person chooses (rules 57)', async () => {
+  for (const rules of [57, 56]) {
+    const g = await scenario([{ battlefield: ['Forest', 'Mountain'], hand: ['Gruul Turf'] }, {}], { rules });
+    g.active = 0;
+    await g.playLand(P(g, 0), find(g, 0, 'Gruul Turf', 'hand')); await settle(g);
+    const bf = names(g, 0).filter(n => n !== 'Wastes');
+    if (rules >= 57) { ok(bf.includes('Gruul Turf') && bf.length === 2, `rules 57: Turf stays, one other land back (${bf})`); }
+    else eq(bf, ['Forest', 'Mountain'], 'rules 56: the Turf returned itself');
+    noErrors(g);
+  }
+  const h = await scenario([{ battlefield: ['Forest', 'Mountain'], hand: ['Gruul Turf'] }, {}]);
+  const agent = new HumanAgent(null);
+  let asked = null;
+  agent.chooseCardsAsync = async (g, p, pool, n, text) => { asked = pool.map(o => o.card.name).sort(); return pool.filter(o => o.card.name === 'Gruul Turf'); };
+  P(h, 0).agent = agent; h.active = 0;
+  await h.playLand(P(h, 0), find(h, 0, 'Gruul Turf', 'hand')); await settle(h);
+  eq(asked, ['Forest', 'Gruul Turf', 'Mountain'], 'a person is asked, every land offered');
+  ok(find(h, 0, 'Gruul Turf', 'hand'), 'the person\'s pick (the Turf) returned');
+});
+await test('S2-2 Selvala, Heart of the Wilds: the entering creature\'s controller draws, only if it is the biggest (rules 57)', async () => {
+  const g = await scenario([{ battlefield: ['Selvala, Heart of the Wilds', 'Craterhoof Behemoth'] }, { hand: ['Llanowar Elves', 'Craterhoof Behemoth'] }]);
+  mana(g, 1);
+  const h0 = P(g, 0).hand.length, h1 = P(g, 1).hand.length;
+  await cast(g, 1, 'Llanowar Elves');
+  eq([P(g, 0).hand.length, P(g, 1).hand.length], [h0, h1 - 1], 'a 1-power creature with Craterhoof out: no one draws');
+  find(g, 0, 'Craterhoof Behemoth').tempP -= 1;
+  await cast(g, 1, 'Craterhoof Behemoth');
+  eq([P(g, 0).hand.length, P(g, 1).hand.length], [h0, h1 - 1], 'a 5-power Craterhoof, the biggest: its controller draws (Selvala\'s doesn\'t)');
+  noErrors(g);
+  const old = await scenario([{ battlefield: ['Selvala, Heart of the Wilds', 'Craterhoof Behemoth'] }, { hand: ['Llanowar Elves'] }], { rules: 56 });
+  mana(old, 1);
+  const o0 = P(old, 0).hand.length;
+  await cast(old, 1, 'Llanowar Elves');
+  eq(P(old, 0).hand.length, o0 + 1, "rules 56: Selvala's controller drew");
+});
+await test('S2-2 Geier Reach Sanitarium: each player draws, then discards (rules 57)', async () => {
+  for (const rules of [57, 56]) {
+    const g = await scenario([{ battlefield: ['Geier Reach Sanitarium'], hand: ['Grizzly Bears'] }, { hand: ['Grizzly Bears'] }], { rules });
+    mana(g, 0);
+    const s = find(g, 0, 'Geier Reach Sanitarium');
+    const hands = [P(g, 0).hand.length, P(g, 1).hand.length];
+    ok(await g.activate(P(g, 0), s, s.fx.abilities[0]), 'activated'); await settle(g);
+    if (rules >= 57) eq([P(g, 0).hand.length, P(g, 1).hand.length, P(g, 0).graveyard.length, P(g, 1).graveyard.length], [...hands, 1, 1], 'hands unchanged, one card in each graveyard');
+    else eq([P(g, 0).hand.length, P(g, 1).hand.length], hands.map(n => n + 1), 'rules 56: each player only drew');
+    noErrors(g);
+  }
+});
+await test('S2-2 Cabal Coffers: {2}, {T} is paid from other mana (three Swamps: four {B}, not six) (rules 57)', async () => {
+  const B = n => ({ generic: 0, pips: Array.from({ length: n }, () => ['B']), x: 0 });
+  for (const [rules, most] of [[57, 4], [56, 6]]) {
+    const g = await scenario([{ battlefield: ['Cabal Coffers', 'Swamp', 'Swamp', 'Swamp'], filler: 0 }, {}], { rules });
+    g.active = 0;
+    eq([!!g.planPayment(P(g, 0), B(most)), !!g.planPayment(P(g, 0), B(most + 1))], [true, false], `rules ${rules}: at most ${most} {B}`);
+  }
+});
+
 const failed = results.filter(([, e]) => e);
 for (const [n, e] of failed) console.log(`FAIL ${n}\n     ${e.message.split('\n')[0]}`);
 console.log(`Interactions: ${results.length} tests, ${results.length - failed.length} passed, ${failed.length} failed.`);

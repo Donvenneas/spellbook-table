@@ -1862,6 +1862,18 @@ FORGE-STUDY.md studies the open-source Forge engine (GPL: ideas only, nothing co
 - [x] 710. Counter kinds with their own rules: stun (122.1d), shield (122.1c), finality (122.1h), rad (122.1i and 729) and hone counters (122.1j), and experience counters.
   - Done: 1.70.0 (rules 28 and 29). A stun counter is removed instead of untapping (the untap step and every untap effect, `Game.stunned`/`untapObj`); a shield counter instead of damage or destruction (`Game.shieldSaves` in `damageObj`, `destroy` and the lethal-damage check); a finality counter exiles instead of the graveyard (`replacements.js`); counters of named kinds go away when a permanent leaves the battlefield (400.7); rad counters mill at the start of the precombat main phase with 1 life and one counter per nonland card (`resolve.js` `radiation`); "each player gets X rad counters" (Nuclear Fallout, with its twice -X/-X); "for each experience counter you have" is counted (Otharri); hone counters give +1/+0. Mjölnir, Unstoppable Slasher, Titan of Industry and Nuclear Fallout read them. The table shows these counters as badges on permanents and chips beside each player (rad, experience, energy). 19 tests in tests/interactions.mjs. Left: Lulu, Stern Guardian and Meathook Massacre II (their triggers aren't read), Struggle for Project Purity's modes; the rad trigger resolves without using the stack (like the monarch's draw).
 
+### Studio Sprint 1 (asked for 2026-12-06: "start Sprint 1"; plan and reports in `studio/`)
+- [x] 771. Every target goes through the same legality check, whoever chose it (rules tests R29, R30; studio S1-1).
+  - Done: 1.98.0 (rules 56). Targets the AI picks for its own spells are checked like a person's (`stack.js` `targetsBad`); a "hit that instead" deal can only move a spell to a legal target (`Game.redirectTalk`); a changed target must be legal for the spell (`resolve.js` 'redirect', 115.7a), and a player target only a player the effect allows ("target opponent" never its caster); the AI only offers or picks legal ones. R29, R30, R30c pass, R29b/R30b keep rules 55. Reviewed by rules-judge; its remaining target gaps (triggers, copies, targets chosen while resolving, the same object twice) are T-1 in `studio/BUG_TRACKER.md`.
+- [x] 772. A friend at the manual tabletop could write HTML into every page through a life or poison move (studio S1-5, found by security-auditor).
+  - Done: 1.98.0. `manual.js` accepts only whole numbers up to 1000 and whole-number seats from a move, token pictures only the War Bear art, and escapes every number it shows; tests in `tests/net.mjs`. The other findings of that review are in `studio/SECURITY_AUDIT.md` (S-5 to S-9).
+- [x] 773. Hashaton, Scarab's Fist's {2}{U} payment crashed the payment planner (fuzz seed 90039).
+  - Done: 1.98.0 (rules 56). Its {U} is one blue pip; a test in `tests/interactions.mjs`.
+- [x] 774. Engine modules no longer import engine.js back (studio S1-2, ARCHITECTURE_AUDIT A-1).
+  - Done: 1.98.0. `COLORS`, `Abort`, `parseCost`, `hasPhyrexian`, `lkiIs`, `wayMatch` moved unchanged to `basics.js` (re-exported where they were); no engine import cycle left.
+- [x] 775. Measure how many "full" cards really play as printed, and how strong each AI level is (studio S1-3, S1-4).
+  - Done: 15 of 25 sampled "full" cards from the top 500 play as printed (60%); the 10 others are in `tests/known-defects.json`. Expert beats Strong 57% in fair duels but not at cEDH tables; the reasons and four bad plays are in `studio/AI_DEVELOPMENT_REPORT.md` (Sprint 2).
+
 ## Next: the design work list (asked for 2026-11-14: "the next 100+ improvements to the design, UI, functionality and accessibility")
 
 The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any
@@ -1876,6 +1888,14 @@ leads to start from, and hunts H0 to H10 that use the project agents (`fuzz-tria
 `ai-evaluator`, `design-worker`, `release-guard`) and plugins to list every improvement as findings numbered from 500.
 It is a survey: fixes come after, item by item. As with Round 8, start a "## Round 10" section only when the first
 finding is fixed, so the What's new window never shows an empty round.
+
+## Next: the polish round (asked for 2026-12-06: "audit and find at least 1000 improvements ... create a working roadmap")
+
+The list is in `POLISH-ROADMAP.md`: 1,006 items numbered 1001 to 2006 in 17 sections (sound engine, a sound for every
+action, music, card and action effects, a signature per mechanic, images and art, zone viewers for graveyard, exile,
+library and command zone, menus and drop-downs, table interface, AI pilots, offline mode, accessibility, performance,
+builder, modes, online, tests), in four phases. Every sound and picture is our own (Web Audio, drawn SVG), never taken
+from another client. Start a "## Round 11" section only once the first item is done.
 
 ## Next: mechanics the rules define that the game doesn't handle (asked for 2026-11-24: "add them")
 

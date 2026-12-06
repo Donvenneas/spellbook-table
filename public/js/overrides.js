@@ -13,6 +13,7 @@
 
 import { registerEffect } from './registry.js';
 import { analyzeCard } from './effects.js';
+import { wipeWhere57, wipeWorth57 } from './cards51.js';
 
 /** @typedef {{ since: number, until?: number, note: string, rewrite?: [string, string][], set?: Record<string, any>, add?: Record<string, any[]>, unread?: 'clear' }} Override */
 
@@ -31,6 +32,27 @@ export const OVERRIDES = {
     add: { abilities: [{ cost: '{3}{G}', tap: false, sorcery: false, text: 'target land you control becomes an x/x elemental creature with trample and haste until end of turn.', effects: [{ k: 'ovAnimateOwnLand', tg: true, per: 'enchantment', kw: ['trample', 'haste'] }],
       costs: { mana: '{3}{G}', tap: false, life: 0, discard: null, discardHand: false, sacSelf: false, sac: null, exileSelf: false, exileGy: 0, tapOthers: null, removeCounters: 0, bounce: null }, sacSelf: false, life: 0, discard: 0 }] },
     unread: 'clear',
+  }],
+  // ---------- rules 57 (studio S2-2): misreadings found by the S1-3 coverage sample (tests/known-defects.json before)
+  'untimely malfunction': [{
+    since: 57, note: 'third mode: one or two target creatures can\'t block this turn (before, the mode was dropped)',
+    set: { modes: { n: 1, modes: [[{ k: 'remove', mode: 'destroy', what: 'artifact' }], [{ k: 'redirect' }], [{ k: 'noBlock' }, { k: 'noBlock', upTo: 1, more: true }]] } },
+  }],
+  "vanquisher's banner": [{
+    since: 57, note: 'draws only for a creature spell of the chosen type (before, every creature spell)',
+    set: { onCast: { what: 'chosen', effects: [{ k: 'ifCreatureSpell57', effects: [{ k: 'draw', n: 1 }] }] } },
+  }],
+  'selvala, heart of the wilds': [{
+    since: 57, note: "the entering creature's controller may draw, only if its power is greater than each other creature's (before, Selvala's controller always drew)",
+    set: { watch: [{ ev: 'enter', what: 'creature', nontoken: false, other: true, ctl: 'any', effects: [{ k: 'selvala57' }] }] },
+  }],
+  'fell the mighty': [{
+    since: 57, note: "destroys only the creatures with power greater than the target creature's (before, every creature)",
+    set: { spell: [{ k: 'c51', id: 'fell57', tg: 'creature', since: 57 }] }, unread: 'clear',
+  }],
+  'expel the interlopers': [{
+    since: 57, note: 'a number from 0 to 10 is chosen; destroys only the creatures with at least that much power (before, every creature)',
+    set: { spell: [{ k: 'c51', id: 'expel57', since: 57 }] }, unread: 'clear',
   }],
 };
 
@@ -103,4 +125,90 @@ registerEffect('ovAnimateOwnLand', {
     await g.doEffect(p, o, { k: 'animate', p: x, t: x, kw: e.kw }, {}, 0);
   },
   aiWorth: (g, p, e) => p.battlefield.filter((/** @type {any} */ c) => g.isA(c, e.per)).length,
+});
+
+// ---------- rules 57 (studio S2-2): kinds the reader (effects.js) and the overrides above use
+/** @param {any} w */
+const withText = w => (w.noCounters ? 'no counters on them' : `${w.stat === 'mv' ? 'mana value' : w.stat} ${w.n} or ${w.cmp === 'le' ? 'less' : 'greater'}`);
+/** Does a permanent fit a wipe's "with …" words (effects.js wipeWith57)? @param {any} g @param {any} o @param {any} w */
+function withFits(g, o, w) {
+  if (w.noCounters) return !(o.counters > 0) && !(o.counters < 0) && !Object.values(o.named || {}).some(v => Number(v) > 0);
+  const v = w.stat === 'mv' ? o.card.cmc || 0 : w.stat === 'power' ? g.power(o) : g.toughness(o);
+  return w.cmp === 'le' ? v <= w.n : v >= w.n;
+}
+/** @param {any} o @param {any} src @param {string} what */
+const wipeHit = (o, src, what) => {
+  const t = o.fx.type;
+  return { creatures: t.creature, 'other creatures': t.creature && o !== src, 'nonland permanents': !t.land, artifacts: t.artifact, enchantments: t.enchantment, 'artifacts and enchantments': t.artifact || t.enchantment }[what] || false;
+};
+// "Destroy all creatures with mana value 3 or less" (Austere Command), "with power 4 or greater" (Elspeth, Sun's Champion)
+registerEffect('wipe57', {
+  since: 57,
+  describe: e => `${e.mode} all ${e.what} with ${withText(e.with)}`,
+  async resolve(g, p, src, e) {
+    const n = wipeWhere57(g, p, src, e, o => wipeHit(o, src, e.what) && withFits(g, o, e.with));
+    g.log(`${g.cn(src)} ${e.mode === 'exile' ? 'exiles' : 'destroys'} all ${e.what} with ${withText(e.with)} — ${n} permanent${n === 1 ? '' : 's'} gone`, { kind: 'removal' });
+    await g.beat(0.8);
+  },
+  aiWorth: (g, p, e, src) => wipeWorth57(g, p, o => wipeHit(o, src, e.what) && withFits(g, o, e.with), e.mode),
+});
+
+// Mystic Forge: "Exile the top card of your library." (no permission to play it)
+registerEffect('exileTop57', {
+  since: 57,
+  describe: e => `exile the top ${e.n === 1 ? 'card' : `${e.n} cards`} of your library`,
+  async resolve(g, p, src, e) {
+    const got = [];
+    for (let k = 0; k < (e.n || 1) && p.library.length; k++) { const c = p.library[p.library.length - 1]; g.move(c, 'exile'); got.push(c); }
+    if (got.length) g.log(`${g.pn(p)} exiles ${got.map(c => g.cn(c)).join(', ')} from the top of their library (${g.cn(src)})`, { kind: 'minor' });
+  },
+  aiWorth: () => -0.5,
+});
+
+// Sensei's Divining Top: "…, then put ~ on top of its owner's library"
+registerEffect('topSelf57', {
+  since: 57,
+  describe: () => "put it on top of its owner's library",
+  async resolve(g, p, src) {
+    if (src.zone !== 'battlefield') return;
+    g.move(src, 'library');
+    g.log(`${g.cn(src)} is put on top of its owner's library`, { kind: 'minor' });
+  },
+  aiWorth: () => -0.3,
+});
+
+// Vanquisher's Banner: the cast trigger's words "a creature spell of the chosen type" (the engine's 'chosen' checks the type)
+registerEffect('ifCreatureSpell57', {
+  since: 57,
+  describe: e => `if it's a creature spell: ${e.effects.map((/** @type {any} */ x) => x.k).join(', ')}`,
+  async resolve(g, p, src, e, ctx) {
+    const o = ctx?.trig?.o;
+    if (!o?.fx?.type?.creature) return;
+    for (const [i, x] of e.effects.entries()) await g.doEffect(p, src, x, ctx, i);
+  },
+  aiWorth: () => 1,
+});
+
+// Selvala, Heart of the Wilds: "Whenever another creature enters, its controller may draw a card if its power is greater
+// than each other creature's power" (checked as it resolves; the creature's last known power if it has left)
+registerEffect('selvala57', {
+  since: 57,
+  describe: () => "the entering creature's controller may draw a card if its power is greater than each other creature's power",
+  async resolve(g, p, src, e, ctx) {
+    const o = ctx?.trig?.o;
+    if (!o) return;
+    const on = o.zone === 'battlefield';
+    const pow = on ? g.power(o) : o.lki?.power;
+    const q = g.players[on ? o.controller : o.lki?.controller ?? o.controller];
+    if (pow == null || !q || q.lost) return;
+    const bigger = g.alive().flatMap((/** @type {any} */ r) => r.battlefield).filter((/** @type {any} */ c) => c !== o && c.fx.type.creature).every((/** @type {any} */ c) => g.power(c) < pow);
+    if (!bigger) { g.log(`${g.cn(src)}: ${g.cn(o)}'s power isn't greater than each other creature's, no card`, { kind: 'minor' }); return; }
+    let yes = true;
+    if (q.agent.human && q.agent.ui && !g.sim) {
+      const r = await q.agent.ui.ask(`${g.cn(src)}: draw a card?`, { buttons: [{ label: 'Draw', value: 'yes', primary: true }, { label: 'No', value: 'no' }] });
+      yes = r?.button === 'yes';
+    }
+    if (yes) { g.draw(q, 1); g.log(`${g.pn(q)} draws a card (${g.cn(src)})`, { kind: 'minor' }); }
+  },
+  aiWorth: () => 0.5,
 });

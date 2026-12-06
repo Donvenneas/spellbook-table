@@ -5,7 +5,7 @@ import { Agent } from './ai.js';
 import { defaultPick } from './net.js';
 import { DUNGEONS } from './dungeons.js';
 import { canMomir, momirMaxX, momirActivate, MOMIR_TEXT } from './momir.js';
-import { parseCost } from './engine.js';
+import { parseCost } from './basics.js';
 import { loopColors } from './mana.js';
 import { needsTarget, needsTargetIn, costText } from './effects.js';
 import { esc, makeRng } from './util.js';

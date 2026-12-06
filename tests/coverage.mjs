@@ -24,6 +24,7 @@ import { normalize } from '../public/js/scryfall.js';
 import { ignoredText, droppedSentences, cleanText, KEYWORDS, MORE_KEYWORDS } from '../public/js/effects.js';
 import { replacementGaps } from '../public/js/replacements.js';
 import { RULES } from '../public/js/engine.js';
+import { withOverride } from '../public/js/overrides.js';
 // (Phase 2E) Defects verified by hand that the checks below can't see: the card stays "incorrect" with this reason until
 // the defect is fixed and the entry removed (tests/known-defects.json; audit/phase-2e/PHASE_2E_REMAINING_DEFECTS.md)
 const KNOWN_DEFECTS = JSON.parse(readFileSync(new URL('./known-defects.json', import.meta.url), 'utf8'));
@@ -63,6 +64,13 @@ const RESTRICTION = /\b(activate only|spend this mana only|only if|only during|o
 // card here is counted as "incorrect" even when every line is read. Each entry is a check on the card's text and
 // reading, so it stays true only while the misreading is there (a fixed card drops out by itself).
 const lifeKinds = new Set(['loseSelf', 'loseLife', 'drain', 'loseEach', 'drawLose']);
+// (studio S2-2) how many modes a reading has: every list of modes in it (fx.modes, etbModes, a modal trigger's)
+const modesRead = (x, seen = new Set()) => {
+  if (!x || typeof x !== 'object' || seen.has(x) || x instanceof Set) return 0;
+  seen.add(x);
+  if (Array.isArray(x)) return x.reduce((n, y) => n + modesRead(y, seen), 0);
+  return Object.entries(x).reduce((n, [k, v]) => n + (k === 'modes' && Array.isArray(v) && v.every(Array.isArray) ? v.length : modesRead(v, seen)), 0);
+};
 const MISREAD = [
   { why: '"target player / each player draws … and loses N life": the life loss (and the target) is not read', test: (t, fx) => /(?:target player|each player|target opponent) draws? [^.]* and loses? (?:\d+|x) life/.test(t) && ![...kindsIn(fx)].some(k => lifeKinds.has(k)) },
   { why: '"protection from colorless or from the color of your choice" is played as hexproof', test: (t, fx, j) => / or from the color of your choice/.test(t) && [...kindsIn(fx)].includes('protect') && !/"prot25":true/.test(j) },
@@ -87,6 +95,11 @@ const MISREAD = [
   { why: '"target … you control" is not read (a person could aim it at an opponent\'s permanent)', test: (t, fx, j) => /target (creature|permanent|artifact|nonland permanent|land) you control/.test(t) && !/you|own|mine|yours/i.test(j) && !(/target creature you control (?:fights|deals damage equal to its power)/.test(t) && /"k":"fight"/.test(j)) },
   { why: '"until ~ leaves the battlefield" is not read (exiled for good)', test: (t, fx, j) => /until (this [a-z]+|~) leaves the battlefield/.test(t) && !/until|leaves|linked|holds/i.test(j) },
   { why: 'a coin flip is not read', test: (t, fx, j) => /flip a coin/.test(t) && !/coin|flip/i.test(j) },
+  // (studio S2-2) Two families the S1-3 sample found: a modal card whose printed "•" modes outnumber the modes read (a
+  // mode dropped without being reported: Untimely Malfunction), and "destroy all creatures with …" read as every
+  // creature (Austere Command, Elspeth, Sun's Champion)
+  { why: 'a modal card with more "•" modes printed than read (a mode is dropped without being reported)', test: (t, fx, j, card) => { const bullets = ((card.text || '').match(/^\s*•/gm) || []).length; const read = modesRead(fx); return bullets > 0 && read > 0 && bullets > read; } },
+  { why: '"destroy all creatures with …" is read without its condition (every creature is destroyed)', test: (t, fx, j) => /(?:destroy|exile) all [a-z -]*creatures with\b/.test(t) && /"k":"wipe","mode":"\w+","what":"(?:other )?creatures"/.test(j) },
   { why: '"you may play/cast … this turn" is not read', test: (t, fx, j) => /you may (cast|play) (?!an additional land|up to (?:one|two|three) additional lands)[^.]* (this turn|until end of turn|until the end of your next turn)/.test(t) && !/mayPlay|impulse|until|play/i.test(j) && !/"(?:one25|n25|exileOne25|castFrom25)":|"k":"flashTurn"|"flash25":/.test(j) },
 ];
 // (Phase 2I) Cards named in a test file: their reading is checked by at least one game test. A full reading of a card
@@ -120,7 +133,8 @@ for (const [i, raw] of snap.entries()) {
   // (Phase 2E: the reading games at the current rules use: a non-legendary card's rules 26 reading, card.v26; rules 51:
   // a card a deck audit corrected, card.v51)
   const card0 = normalize({ ...raw, legalities: raw.legalities || {}, image_uris: {} });
-  const card = card0.v51 || card0.v26 || card0;
+  // (studio S2-2: and a card with an entry in the override table, overrides.js, as games at the current rules play it)
+  const card = withOverride(card0.v51 || card0.v26 || card0, RULES);
   const fx = card.fx;
   const ign = ignoredText(card);
   const unread = fx.unread || [];

@@ -97,7 +97,7 @@ const PATTERNS = [
   [/\bmodalx\b/, () => { const e = MODAL_STASH; MODAL_STASH = null; return e; }],
   // Jeska's Will: one {R} per card in the opponent's hand (the target with the most cards)
   [/add \{([wubrgc])\} for each card in (?:target opponent's|an opponent's) hand/, m => ({ k: 'addManaN', n: { dyn: 'oppMaxHand' }, color: m[1].toUpperCase() })],
-  [/(destroy|exile) all (other creatures|creatures|nonland permanents|artifacts and enchantments|artifacts|enchantments)(?! you don't control| your opponents control)/, m => ({ k: 'wipe', mode: m[1], what: m[2] })],
+  [/(destroy|exile) all (other creatures|creatures|nonland permanents|artifacts and enchantments|artifacts|enchantments)(?! you don't control| your opponents control)/, m => wipeWith57(m, { k: 'wipe', mode: m[1], what: m[2] })],
   [/deals? (\d+|x) damage to each creature(?! you control)/, m => ({ k: 'sweep', n: num(m[1]) })],
   [/counter target ([\w, ]*?)spell/, m => ({ k: 'counter', what: m[1].replace(/,/g, '').trim() || 'any' })],
   [/exile (?:any number of |up to \w+ )?target spells?/, () => ({ k: 'counter', what: 'any' })],
@@ -158,7 +158,7 @@ const PATTERNS = [
   [/draws? a card for each (creature|artifact|land|enchantment) you control/, m => ({ k: 'draw', n: { dyn: 'count', what: m[1] } })],
   [/(untap all creatures (?:that attacked this turn|you control)[^.]*\. )?after this (?:main )?phase, there is an additional combat phase/, m => ({ k: 'extraCombat', untap: !!m[1] })],
   [/exile (?:up to one )?(?:another )?target (?:[\w-]+ )*?(creature|nonland permanent|permanent)[^.]*\. return (?:that card|it|the exiled card) to the battlefield under its owner's control at the beginning of the next end step/, m => ({ k: 'flickerDelay', what: m[1] })],
-  [/return (?:up to (\w+) )?(?:another )?target ([\w ]*?)cards? from your graveyard to your hand/, m => ({ k: 'regrow', n: m[1] ? num(m[1]) : 1, types: typeWords(m[2]) })],
+  [/return (?:up to (\w+) )?(?:another )?target ([\w ]*?)cards? from your graveyard to your hand/, m => ({ k: 'regrow', n: m[1] ? num(m[1]) : 1, types: typeWords(m[2]), ...(m[2].trim() ? {} : { anyCard57: true }) })],
   [/(each opponent|each other player|target player|target opponent|that player) sacrifices (a|an|one|two|three|x|\d+) (nontoken )?(creature or planeswalker|creatures?|permanents?|nonland permanents?|artifacts?|enchantments?|lands?)(?: of their choice)?/, m => ({ k: 'edict', n: num(m[2]) === 'X' ? 1 : num(m[2]), nontoken: !!m[3], what: m[4].replace(/s$/, '').replace(' or planeswalker', ''), that: m[1] === 'that player', ...(/or planeswalker/.test(m[4]) ? { pw49: true } : {}) })],
   [/that player loses (\d+|x) life/, m => ({ k: 'loseThat', n: num(m[1]) })],
   [/that player discards (a|an|one|two|\d+) cards?/, m => ({ k: 'discard', who: 'that player', n: num(m[1]) })],
@@ -252,7 +252,7 @@ const PATTERNS = [
   [/your opponents can't cast noncreature spells this turn/, () => ({ k: 'silence', who: 'your opponents' })],
   [/(?:target (?:attacking )?creature|target permanent|~) (?:you control )?gains? ((?:flying|trample|haste|first strike|double strike|lifelink|deathtouch|vigilance|menace|reach)(?:(?:,|,? and) (?:flying|trample|haste|first strike|double strike|lifelink|deathtouch|vigilance|menace|reach))*) until end of turn/, m => (/^~/.test(m[0]) ? null : { k: 'pump', p: 0, t: 0, kw: kwList(m[1]) })],
   [/(?:any number of )?target (?:nonland )?permanents? you control phases? out/, () => ({ k: 'protect', scope: 'all', kw: ['hexproof', 'indestructible'] })],
-  [/put (?:up to one )?target ([\w ]*?)card from your graveyard on top of your library/, m => ({ k: 'regrow', n: 1, types: typeWords(m[1]), top: true })],
+  [/put (?:up to one )?target ([\w ]*?)card from your graveyard on top of your library/, m => ({ k: 'regrow', n: 1, types: typeWords(m[1]), top: true, ...(m[1].trim() ? {} : { anyCard57: true }) })],
   [/return (?:up to one )?target ([\w ]*?)cards? with mana value (\d+) or less from your graveyard to the battlefield/, m => ({ k: 'reanimate', any: false, types: typeWords(m[1]), maxMv: +m[2] })],
   [/return (?:up to one )?target ([\w ]*?)cards? with mana value (\d+) or less from your graveyard to your hand/, m => ({ k: 'regrow', n: 1, types: typeWords(m[1]), maxMv: +m[2] })],
   [/(destroy|exile) (?:up to (?:one|two|three) )?target (artifacts? and\/or enchantments?|artifacts?,? (?:creatures?,? )?(?:and\/or|or) enchantments?)/, m => ({ k: 'remove', mode: m[1], what: 'artifact or enchantment' })],
@@ -370,7 +370,8 @@ const PATTERNS = [
   [/put your commander into your hand from the command zone/, () => ({ k: 'commanderToHand' })],
   [/permanents your opponents control lose hexproof and indestructible until end of turn/, () => ({ k: 'stripProt', kws: ['hexproof', 'indestructible'] })],
   [/creatures your opponents control lose hexproof and shroud/, () => ({ k: 'stripProt', kws: ['hexproof', 'shroud'] })],
-  [/exile the top card of your library\.?$/, () => ({ k: 'impulse', n: 1 })],
+  // (rules 57, S2-2) Mystic Forge: "Exile the top card of your library." alone gives no permission to play it (before: impulse)
+  [/exile the top card of your library\.?$/, () => [{ k: 'impulse', n: 1, until: 57 }, { k: 'exileTop57', n: 1, since: 57 }]],
   [/^exile that creature\.?$/, () => ({ k: 'remove', mode: 'exile', what: 'creature' })],
   [/each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield/, () => ({ k: 'livingDeath' })],
   [/target creature you control deals damage equal to its power to each other creature and each opponent/, () => ({ k: 'ignition' })],
@@ -613,7 +614,27 @@ const PATTERNS = [
   [/(?:it|~) deals damage to defending player equal to the number of (\w+)s they control/, m => ({ k: 'damage', n: { dyn: 'defCount', what: m[1] }, to: 'defender' })],
   [/~ deals damage equal to that spell's mana value to (target opponent|each opponent)/, m => ({ k: 'damage', n: { dyn: 'trigMV' }, to: m[1] })],
   [/for each aura and equipment you control, you may attach it to a creature you control/, () => ({ k: 'moveEquip', all: true })],
+  // (rules 57, S2-2) Sensei's Divining Top: "draw a card, then put ~ on top of its owner's library" (before: the draw only)
+  [/then put ~ on top of its owner's library/, () => ({ k: 'topSelf57', since: 57 })],
+  // (rules 57, S2-2) Geier Reach Sanitarium: "each player draws a card, then discards a card" (before: the draw only;
+  // read after the draw, which the pattern above it already reads at the same place)
+  [new RegExp(`each player draws (?:a|an|one|two|three|\\d+) cards?, then discards ${N} cards?`), m => ({ k: 'discard', who: 'each player', n: num(m[1]), since: 57 })],
 ];
+
+// (rules 57, S2-2) "Destroy all creatures with mana value 3 or less / power 4 or greater / no counters on them" (Austere
+// Command, Elspeth, Sun's Champion, The Battle of Bywater, Damning Verdict): before, the condition was dropped and every
+// creature was destroyed. The older reading is kept for older games (until: 57); from rules 57 the condition is kept in
+// a wipe57 (overrides.js). A condition this doesn't know ("power greater than target creature's power") stays as it was,
+// and coverage.mjs lists the card.
+/** @param {RegExpMatchArray} m @param {any} e */
+function wipeWith57(m, e) {
+  const rest = (m.input || '').slice((m.index || 0) + m[0].length);
+  if (!/^ with /.test(rest)) return e;
+  const w = rest.match(/^ with (?:(mana value|power|toughness) (\d+) or (less|greater)|(no counters on them))(?=[.,;]|$| and\b| then\b)/);
+  if (!w) return e;
+  const cond = w[4] ? { noCounters: true } : { stat: w[1] === 'mana value' ? 'mv' : w[1], n: +w[2], cmp: w[3] === 'less' ? 'le' : 'ge' };
+  return [{ ...e, until: 57 }, { ...e, k: 'wipe57', with: cond, since: 57 }];
+}
 
 
 // Costs of activated abilities and additional costs of spells (601.2f–h, 602.2): mana, {T}, life,
@@ -1454,7 +1475,8 @@ function parseFlat(t) {
   t = t.replace(/(^|\. )until end of turn, ([^.]+)/g, '$1$2 until end of turn').replace(/(^|\. )until your next turn, ([^.]+)/g, '$1$2 until end of turn');
   const found = [];
   for (const [re, f] of PATTERNS) {
-    for (const m of t.matchAll(new RegExp(re.source, 'g'))) { const e = f(m); if (e) found.push({ i: m.index, e }); }
+    // (rules 57: a pattern may read an older and a newer effect at the same place, [older with until, newer with since])
+    for (const m of t.matchAll(new RegExp(re.source, 'g'))) { const e = f(m); if (Array.isArray(e)) for (const x of e) found.push({ i: m.index, e: x }); else if (e) found.push({ i: m.index, e }); }
   }
   // "Exile target creature you control, then return it" is a blink, not removal (same for delayed returns)
   const blinks = new Set(found.filter(x => (x.e.k === 'blink' && x.e.since !== 42) || x.e.k === 'flickerDelay').map(x => x.i));
@@ -2315,6 +2337,10 @@ export function analyzeCard(card) {
     if (/^(?:you may look at the top card of your library any time|play with the top card of your library revealed)/.test(line)) { fx.seeTop = true; continue; }
     if ((m = line.match(/^you may (?:play lands|cast ([\w ]*?)spells|play the top card of your library|play lands and cast spells) (?:from the top of your library)?/))) {
       fx.seeTop = true;
+      // (rules 57, S2-2, mana.js topPlayable) "cast artifact spells and colorless spells from the top" (Mystic Forge),
+      // "Angel spells and Human spells" (Sigarda, Font of Blessings): either kind (before: the first one only)
+      const two57 = line.match(/^you may cast ([a-z]+) spells and ([a-z]+) spells from the top of your library/);
+      if (two57) fx.playTopOr57 = [two57[1], two57[2]];
       fx.playTop = /play the top card|play lands and cast/.test(line) ? 'all' : /play lands/.test(line) ? 'land' : (m[1] || '').trim() || 'spell';
       // (Phase 2D-2, used from rules 25) The words above also took lines that aren't about the library at all: "You may
       // play lands from your graveyard" (Crucible of Worlds), "You may cast green creature spells as though they had
@@ -2855,6 +2881,13 @@ export function analyzeCard(card) {
         const words = clause.match(/^(two|three|four|five) mana (?:of any one color|in any combination of colors|of any color)/);
         const gross = words ? num(words[1]) : /one mana|\bor\b|any/.test(clause) ? 1 : Math.max(1, syms.length);
         fx.mana = { amount: Math.max(1, gross - (+m[1] || 0)), colors: produced.length ? produced : words ? ['W', 'U', 'B', 'R', 'G'] : ['C'], sac: !!m[2]?.includes('sacrifice') };
+        // (rules 57, S2-2, mana.js units) a mana ability with a mana cost is a filter: "{1}, {T}: Add {B}{R}" (Signets,
+        // Darkwater Catacombs), "{2}, {T}: Add {B} for each Swamp you control" (Cabal Coffers). Before, it netted its
+        // amount for free ({B} or {R} for nothing); from rules 57 the cost is paid from other mana and it makes what it says
+        if (+m[1] > 0) {
+          const one = !words && !/\bor\b|any|for each/.test(clause) && syms.length >= 1 ? syms.map(s => s[1].toUpperCase()) : null;
+          fx.mana.filter57 = { cost: +m[1], gross: one ? one.length : gross, ...(one ? { syms: one } : {}) };
+        }
         // Spending restrictions the engine keeps track of: only creature abilities (Shang-Chi), only creature spells
         if (/spend this mana only to activate abilities of creature/.test(line)) fx.mana.only = 'creatureAbility';
         else if (/spend this mana only to cast (?:a )?creature spells?\.?$/.test(line)) fx.mana.only = 'creatureSpell';

@@ -1,7 +1,7 @@
 // Zones (rule 400): moving objects, drawing, milling, searching, entering and leaving the battlefield.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
-import { parseCost, COLORS, Abort } from './engine.js';
+import { parseCost, COLORS, Abort } from './basics.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
 import { analyzeCard, needsTarget, condText, droppedSentences } from './effects.js';
@@ -726,5 +726,7 @@ export async function fetchLands(g, p, e, src) {
     g.move(o, toBf ? 'battlefield' : 'hand', { tapped: e.tapped, payLife });
   }
   shuffle(p.library, g.rand);
-  if (got.length) g.log(`${g.pn(p)} searches for ${got.map(o => g.cn(o)).join(', ')}${e.bf ? '' : ' (to hand)'}`, { kind: 'minor' });
+  // (rules 57, studio S-6) cards searched into the hand are counted, not named: the log goes to every seat
+  const toHand57 = g.rules >= 57 ? got.filter(o => o.zone === 'hand') : [];
+  if (got.length) g.log(`${g.pn(p)} searches for ${[...got.filter(o => !toHand57.includes(o)).map(o => g.cn(o)), ...(toHand57.length ? [`${toHand57.length} land card${toHand57.length === 1 ? '' : 's'} into their hand`] : [])].join(', ')}${e.bf || g.rules >= 57 ? '' : ' (to hand)'}`, { kind: 'minor' });
 }
