@@ -537,6 +537,7 @@ body.follow .board:not(.active) .stats, body.follow .board:not(.active) .mana { 
 .hist-win { font-weight: 800; color: var(--good); }
 .log-filter { display: flex; gap: 6px; padding: 6px 10px 0; flex-wrap: wrap; }
 /* Log filters: turn headers always stay so the timeline still reads */
+#log[data-f="main"] .le.minor { display: none; }
 #log[data-f="spells"] .le:not(.turn):not(.cast):not(.trigger):not(.land) { display: none; }
 #log[data-f="combat"] .le:not(.turn):not(.combat):not(.damage):not(.death) { display: none; }
 #log[data-f="removal"] .le:not(.turn):not(.removal):not(.death):not(.loss) { display: none; }
@@ -1065,15 +1066,45 @@ body.contrast .muted, body.contrast small { color: #e8e8e8 !important; opacity: 
 body.contrast .le { color: #fff; }
 
 /* Puzzle editor (item 130) */
-.pe-head { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+/* Puzzle editor (item 744, puzzleedit.js): search, "Add here" zone heads, card rows with tapped and counters */
+.pe-head { display: flex; gap: var(--s2); flex-wrap: wrap; margin: var(--s2) 0; }
 .pe-head label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
-.pe-players { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
-.pe-player { border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
-.pe-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
-.pe-row .pe-pname { width: 110px; } .pe-row .pe-cmd { flex: 1; min-width: 140px; } .pe-row .pe-life { width: 64px; }
-.pe-cob { font-size: 12px; display: flex; align-items: center; gap: 4px; }
-.pe-zone { display: block; font-size: 12px; margin-top: 4px; }
-.pe-zone textarea { width: 100%; box-sizing: border-box; font-size: 12px; }
+.pe-head .pe-goal { flex: 1; min-width: 180px; }
+.pe-search { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s2); background: var(--panel-2); }
+.pe-target { margin: 0 0 var(--s1); font-size: 13px; }
+.pe-search #peQuery { flex: 1; min-width: 160px; }
+.pe-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s1); max-height: 210px; overflow-y: auto; }
+.pe-results:empty { display: none; }
+.pe-results > p { grid-column: 1 / -1; margin: var(--s1) 0; }
+.pe-res { display: flex; gap: var(--s2); align-items: center; text-align: left; padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--panel); color: var(--text); font: inherit; cursor: pointer; min-height: 44px; }
+.pe-res:hover, .pe-res:focus-visible { border-color: var(--hover-line); background: var(--hover); }
+.pe-res img { width: 30px; height: 42px; object-fit: cover; border-radius: 2px; flex: none; }
+.pe-res span { display: flex; flex-direction: column; min-width: 0; font-size: 12px; }
+.pe-res b, .pe-res small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pe-players { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--s3); margin-top: var(--s3); }
+.pe-player { border: 1px solid var(--line); padding: var(--s2); min-width: 0; }
+.pe-row { display: flex; gap: var(--s2); flex-wrap: wrap; align-items: flex-end; margin-bottom: var(--s2); }
+.pe-row label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
+.pe-row .pe-pname { width: 150px; } .pe-row .pe-life { width: 72px; }
+.pe-cmdl { flex: 1; min-width: 160px; }
+.pe-cob { font-size: 12px; flex-direction: row; align-items: center; gap: var(--s1); }
+.pe-row label.pe-cob { flex-direction: row; }
+.pe-zone { margin-top: var(--s1); }
+.pe-zhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1); width: 100%; padding: var(--s1) var(--s2); border: 1px dashed var(--line-2); border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; min-height: 32px; }
+.pe-zhead:hover { background: var(--hover); }
+.pe-zhead[aria-pressed="true"] { border-style: solid; border-color: var(--accent); background: var(--panel-2); }
+.pe-here { margin-left: auto; color: var(--muted); }
+.pe-zhead[aria-pressed="true"] .pe-here { color: var(--accent); font-weight: 600; }
+.pe-row .pe-zhead { width: auto; }
+.pe-n { color: var(--muted); }
+.pe-cards { list-style: none; margin: 2px 0 0; padding: 0; }
+.pe-card { display: flex; align-items: center; gap: var(--s1); padding: 2px var(--s1); font-size: 12px; border-bottom: 1px solid var(--line); }
+.pe-cname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pe-card.is-tapped .pe-cname { color: var(--muted); font-style: italic; }
+.pe-tap[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.pe-ctr { display: flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
+.pe-cnt { width: 48px; padding: 2px var(--s1); }
+.pe-del, .pe-up { min-width: 28px; }
 
 /* "What if" seat picker on the timeline (item 132) */
 .takeover-menu { display: inline-flex; gap: 4px; flex-wrap: wrap; }
@@ -1248,7 +1279,7 @@ textarea.input { line-height: 1.5; }
 .results-card .modal-head { padding: 0 0 10px; }
 .deck-body, .batch-results, .invite-body, .edit-body, .tourney-form, .limited-start, .limited-body, .meta-tools, .batch-controls { padding-left: 24px; padding-right: 24px; }
 .tourney-form .batch-controls { padding-left: 0; padding-right: 0; }
-.batch-card > .input, .batch-card > .prog-tabs, .batch-card > h2, .batch-card > p, .batch-card > .pe-head, .batch-card > .pe-players, .batch-card > #cupBody, .batch-card > #storyList, .batch-card > #expeditionBody, .batch-card > .side-body, .batch-card > .help-cols { margin-left: 24px; margin-right: 24px; }
+.batch-card > .input, .batch-card > .prog-tabs, .batch-card > h2, .batch-card > p, .batch-card > .pe-head, .batch-card > .pe-search, .batch-card > .pe-players, .batch-card > #cupBody, .batch-card > #storyList, .batch-card > #expeditionBody, .batch-card > .side-body, .batch-card > .help-cols { margin-left: 24px; margin-right: 24px; }
 .batch-card > .input { width: calc(100% - 48px); }
 .batch-card > h2 { margin-top: 22px; }
 #collectionModal .modal-card > p, #collectionModal .modal-card > textarea { margin-left: 24px; margin-right: 24px; width: calc(100% - 48px); }
@@ -1606,7 +1637,7 @@ ul.ct-legend { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gri
   .results-card, .display-card { padding: 16px 16px 0; }
   .results-card .modal-foot, .display-card .modal-foot { margin: 12px -16px 0; }
   .deck-body, .batch-results, .invite-body, .edit-body, .tourney-form, .limited-start, .limited-body, .meta-tools, .batch-controls { padding-left: 16px; padding-right: 16px; }
-  .batch-card > .input, .batch-card > .prog-tabs, .batch-card > h2, .batch-card > p, .batch-card > .pe-head, .batch-card > .pe-players, .batch-card > #cupBody, .batch-card > #storyList, .batch-card > #expeditionBody, .batch-card > .side-body, .batch-card > .help-cols { margin-left: 16px; margin-right: 16px; }
+  .batch-card > .input, .batch-card > .prog-tabs, .batch-card > h2, .batch-card > p, .batch-card > .pe-head, .batch-card > .pe-search, .batch-card > .pe-players, .batch-card > #cupBody, .batch-card > #storyList, .batch-card > #expeditionBody, .batch-card > .side-body, .batch-card > .help-cols { margin-left: 16px; margin-right: 16px; }
   .batch-card > .input { width: calc(100% - 32px); }
   .batch-results, .meta-body { overflow-x: auto; }
   .btn { min-height: 34px; }

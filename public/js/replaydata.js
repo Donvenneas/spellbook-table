@@ -12,6 +12,7 @@ import { cardDataHash } from './scryfall.js';
 import { BUILTIN_COMBOS_HASH } from './combos.js';
 import { RULES } from './engine.js';
 import { hashText, stableJson } from './util.js';
+import { momirPickProblems } from './momir.js';
 
 export const REPLAY_FORMAT = 7;
 
@@ -70,6 +71,8 @@ export function checkReplay(data) {
   const bad = Object.keys(data.cards).filter(id => cardDataHash(data.cards[id]) !== data.hashes[id]);
   if (bad.length) problems.push(`the saved data of ${bad.length} card${bad.length === 1 ? '' : 's'} doesn't match its hash (${bad.slice(0, 5).map(id => data.cards[id]?.name || id).join(', ')}${bad.length > 5 ? '…' : ''}): the file was damaged or edited`);
   if (!Array.isArray(data.spellbook)) problems.push('its Commander Spellbook combos are missing');
+  // (rules 53) Momir Basic: the random creatures it played, each saved with its card data and hash
+  problems.push(...momirPickProblems(data.momir));
   if (data.builtinCombos && data.builtinCombos !== BUILTIN_COMBOS_HASH) notes.push("The built-in combo list has changed since this replay was saved, so a game that went for a built-in combo can play differently.");
   return { exact: !problems.length && !notes.length, problems, notes };
 }

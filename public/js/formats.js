@@ -27,6 +27,15 @@ export const FORMATS = {
   duel: { name: 'Duel Commander', life: 20, seats: 2, deck: 100, exact: true, copies: 1, commander: true, cmdDamage: 21, freeMull: true, legal: 'duel', sideboard: 0, bo3: true, lands: 37, about: '100-card singleton with a commander, one on one, 20 life, its own ban list' },
   commander1v1: { name: '1v1 Commander', life: 40, seats: 2, deck: 100, exact: true, copies: 1, commander: true, cmdDamage: 21, freeMull: true, legal: 'commander', sideboard: 0, bo3: true, lands: 37, about: 'Commander rules for two players: 100-card singleton, 40 life, one on one' },
   oathbreaker: { name: 'Oathbreaker', life: 20, seats: 4, deck: 60, exact: true, copies: 1, commander: true, cmdDamage: 0, freeMull: true, legal: 'oathbreaker', sideboard: 0, bo3: false, cmdRule: 'oathbreaker', signature: true, lands: 20, about: 'A planeswalker (the oathbreaker) and an instant or sorcery (its signature spell) in the command zone, 60 cards, 20 life' },
+  // (FORGE-STUDY F25) Tiny Leaders, as first played: 50 cards with the commander, singleton, every card mana value 3 or
+  // less (maxMv), 25 life, no commander damage, Commander's ban list
+  tinyleaders: { name: 'Tiny Leaders', life: 25, seats: 2, deck: 50, exact: true, copies: 1, commander: true, cmdDamage: 0, freeMull: true, legal: 'commander', sideboard: 10, bo3: true, lands: 18, maxMv: 3, about: '50-card singleton with a commander, every card mana value 3 or less, 25 life, no commander damage' },
+  // (ROADMAP 742, FORGE-STUDY F24) Momir Basic: 60 basic lands, 24 life, and the Momir ability for every player
+  // ({X}, discard a card: a token copy of a random creature card with mana value X; momir.js, rules 53)
+  momir: { name: 'Momir Basic', life: 24, seats: 2, deck: 60, copies: 99, commander: false, cmdDamage: 0, freeMull: false, legal: null, sideboard: 0, bo3: true, momir: true, about: 'Decks of basic lands, 24 life; once each turn pay {X} and discard a card for a random creature with mana value X' },
+  // (ROADMAP 743, FORGE-STUDY F26) Vanguard: each player's avatar in the command zone changes the starting hand size and
+  // life (20 here) and plays its ability from there (vanguard.js, rules 54); 60-card decks of any cards (Legacy's list)
+  vanguard: { name: 'Vanguard', life: 20, seats: 2, deck: 60, copies: 4, commander: false, cmdDamage: 0, freeMull: false, legal: 'legacy', sideboard: 15, bo3: true, vanguard: true, about: 'Each player picks an avatar: it changes the starting hand size and life, and its ability works from the command zone; 60-card decks, one on one' },
   // Two-Headed Giant (item 159): seats 1–2 and 3–4 are teams; each team shares 30 life and 15 poison, teammates take
   // their turns back to back as the team's turn and block for each other. Constructed cards (Standard's pool for
   // random decks).
@@ -122,6 +131,16 @@ export function checkDeck(deck, key) {
     if (outside.length) out.push(`Outside the commander's color identity (${[...ci].join('') || 'colorless'}): ${outside.slice(0, 5).join(', ')}${outside.length > 5 ? `, and ${outside.length - 5} more` : ''}.`);
   }
   if (deck.companion) out.push(...companionCheck(deck, f));
+  // (FORGE-STUDY F25) a mana value limit on every card, commanders included (Tiny Leaders); lands have mana value 0
+  if (f.maxMv != null) {
+    const big = [...new Set([...deck.commanders, ...deck.cards.map(c => c.card), ...(deck.sideboard || []).map(c => c.card)].filter(c => (c.cmc || 0) > f.maxMv).map(c => c.name))];
+    if (big.length) out.push(`Mana value over ${f.maxMv}: ${big.slice(0, 5).join(', ')}${big.length > 5 ? `, and ${big.length - 5} more` : ''}.`);
+  }
+  // (Momir Basic) basic lands only
+  if (f.momir) {
+    const other = [...new Set([...deck.commanders, ...deck.cards.map(c => c.card)].filter(c => !isBasic(c)).map(c => c.name))];
+    if (other.length) out.push(`Momir Basic decks are basic lands only: ${other.slice(0, 5).join(', ')}${other.length > 5 ? `, and ${other.length - 5} more` : ''}.`);
+  }
   const side = (deck.sideboard || []).reduce((a, c) => a + c.qty, 0);
   if (side > f.sideboard) out.push(f.sideboard ? `Sideboard has ${side} cards (at most ${f.sideboard}).` : `${f.name} has no sideboard; its ${side} cards are left out.`);
   // Copies across the main deck and sideboard

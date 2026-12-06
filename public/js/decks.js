@@ -321,10 +321,13 @@ export async function loadDeck(source, onStatus, { bracket = null, budget = 'any
 
 // Decks for a format without a commander (Standard, Modern, Pauper…): the same sites and pasted lists,
 // sideboards kept, and random decks built for the format
+const MOMIR_LIST = '12 Plains\n12 Island\n12 Swamp\n12 Mountain\n12 Forest';
 async function loadConstructed(s, onStatus, format) {
   const f = formatOf(format);
   const text = parsed => resolve(parsed, onStatus, format);
   const paste = t => parseText(t, { commander: false });
+  // (Momir Basic) "random" is 12 of each basic land; a pasted list of basics works too
+  if (f.momir && (!s || s.toLowerCase() === 'random')) return { ...(await text(paste(MOMIR_LIST))), deckName: 'Momir Basic lands', format };
   if (!s || s.toLowerCase() === 'random') {
     // Limited: a sealed pool from a recent set, built into a 40-card deck (the rest is the sideboard)
     if (!f.legal) return { ...(await randomSealed(onStatus)), format };

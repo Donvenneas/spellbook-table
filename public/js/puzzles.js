@@ -66,3 +66,39 @@ export function boardToPuzzle(g, name) {
     })),
   };
 }
+
+// A puzzle read from a file or a link is untrusted: keep only the fields a puzzle has, with names as short strings and
+// numbers in range (the editor and "Load a puzzle file" read files through this). Returns null when it isn't a puzzle.
+export const PUZZLE_ZONES = ['battlefield', 'hand', 'graveyard', 'exile', 'libraryTop', 'library'];
+export function cleanPuzzle(raw) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.players)) return null;
+  const str = (v, max = 120) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '');
+  const int = (v, lo, hi) => (Number.isFinite(+v) && v !== '' && v != null ? Math.max(lo, Math.min(hi, Math.round(+v))) : null);
+  const players = raw.players.slice(0, 4).map(p => {
+    if (!p || typeof p !== 'object') return null;
+    const out = { name: str(p.name, 40) || 'Player', commander: str(p.commander) };
+    const life = int(p.life, -999, 9999);
+    if (life != null) out.life = life;
+    if (p.commanderOnBattlefield === true) out.commanderOnBattlefield = true;
+    for (const z of PUZZLE_ZONES) {
+      if (!Array.isArray(p[z])) continue;
+      const list = p[z].slice(0, 250).map(e => {
+        if (typeof e === 'string') return str(e) || null;
+        if (!e || typeof e !== 'object' || !str(e.name)) return null;
+        if (z !== 'battlefield') return str(e.name);
+        const counters = int(e.counters, 0, 999) || 0, tapped = e.tapped === true;
+        return tapped || counters ? { name: str(e.name), ...(tapped ? { tapped } : {}), ...(counters ? { counters } : {}) } : str(e.name);
+      }).filter(Boolean);
+      if (list.length) out[z] = list;
+    }
+    if (p.commanderDamage && typeof p.commanderDamage === 'object') {
+      const cd = Object.fromEntries(Object.entries(p.commanderDamage).map(([k, v]) => [String(int(k, 0, 3)), int(v, 0, 999)]).filter(([k, v]) => k !== 'null' && v));
+      if (Object.keys(cd).length) out.commanderDamage = cd;
+    }
+    return out;
+  }).filter(Boolean);
+  const pz = { app: 'spellbook-table-puzzle', name: str(raw.name, 80) || 'Puzzle', goal: str(raw.goal, 200) || 'win this turn', players };
+  if (str(raw.hint, 400)) pz.hint = str(raw.hint, 400);
+  if (str(raw.format, 30)) pz.format = str(raw.format, 30);
+  return players.length >= 2 ? pz : null;
+}

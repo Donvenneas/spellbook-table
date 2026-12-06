@@ -1,0 +1,263 @@
+{
+  "_about": "Hand notes (2026-12-06) on the 65 misread cards of tests/card-coverage.md after reading each card's Forge script for how it is modelled (ideas only, nothing copied). Pattern: target = the words of a target (who controls it, attacking, up to N, mana value, divided); condition = an 'if' on the game state; permission = may cast or play a card this turn; mana = how much or what kind of mana and where it may be spent; other = one card's own wording.",
+  "Inspiring Call": [
+    "other",
+    "Fixed at rules 52 by overrides.js; the coverage report reads the plain reading, so it still lists the card. Forge draws a counted number (creatures with +1/+1 counters) and gives those creatures indestructible: the same as our override."
+  ],
+  "Guardian Project": [
+    "condition",
+    "Forge checks the entering creature against two zones: no card with the same name in your graveyard or among your other creatures. Needs a 'shares a name with' condition on the entering creature."
+  ],
+  "Arena of Glory": [
+    "condition",
+    "Enters tapped unless you control a Mountain (a count of your Mountains compared with 0); the exert mana gives haste to creature spells cast with it. Both are a count condition and a mana rider."
+  ],
+  "Dauthi Voidwalker": [
+    "permission",
+    "Forge: choose an exiled card with a void counter that an opponent owns, then a lasting 'may play it this turn without paying' on that card. Needs choosing among exiled cards by a counter and a play-this-turn permission."
+  ],
+  "Fanatic of Rhonas": [
+    "mana",
+    "The second mana ability makes four green mana and only works while you control a creature with power 4 or more. A mana amount with a condition on the board."
+  ],
+  "Nesting Grounds": [
+    "target",
+    "The first target is a permanent you control, the second any other permanent; the counter moves from the first to the second. Target words 'you control' and a second, different target."
+  ],
+  "Incubation Druid": [
+    "mana",
+    "Mana of a type a land you control could produce, three of it with a +1/+1 counter. Forge reads the lands' own mana abilities to find the allowed types."
+  ],
+  "Springheart Nantuko": [
+    "condition",
+    "Landfall: if it's attached to a creature you control, you may pay {1}{G} to copy that creature (not itself); if you don't (or it isn't attached), make a 1/1 Insect. A condition on what it's attached to and an 'unless you pay' switch."
+  ],
+  "Whip of Erebos": [
+    "other",
+    "The returned creature gains haste, is exiled at the next end step, and gets 'if it would leave the battlefield, exile it instead' for as long as it stays. A replacement given to one object."
+  ],
+  "Padeem, Consul of Innovation": [
+    "condition",
+    "Draws at upkeep only if you control the artifact with the highest mana value or tied: a comparison of the best value among your artifacts and everyone else's."
+  ],
+  "Throne of Eldraine": [
+    "mana",
+    "Choose a color as it enters; {T} makes four mana of that color, spendable only on monocolored spells of that color; the draw ability needs mana of the chosen color only."
+  ],
+  "Destiny Spinner": [
+    "target",
+    "Fixed at rules 52 by overrides.js (own lands only). The coverage report reads the plain reading."
+  ],
+  "Hunter's Insight": [
+    "target",
+    "Target creature you control; when it deals combat damage this turn, draw that many cards. Target words 'you control' and a delayed trigger on that creature."
+  ],
+  "Skrelv, Defector Mite": [
+    "target",
+    "Another target creature you control gains toxic 1 and hexproof from the chosen color, and can't be blocked by creatures of that color this turn."
+  ],
+  "Endurance": [
+    "target",
+    "Up to one target player (zero targets allowed) puts their graveyard on the bottom of their library."
+  ],
+  "Carpet of Flowers": [
+    "condition",
+    "At the beginning of each of your main phases, if you haven't added mana with it this turn, you may add X mana of one color, X the number of Islands target opponent controls. A count on an opponent's lands and a once-each-turn condition."
+  ],
+  "Shatterskull Smashing // Shatterskull, the Hammer Pass": [
+    "target",
+    "X damage divided as you choose among up to two creatures or planeswalkers; twice X when X is 6 or more. Divided damage over several targets and an X condition."
+  ],
+  "Guide of Souls": [
+    "target",
+    "When you pay three energy as you attack, target attacking creature gets two +1/+1 counters and a flying counter and becomes an Angel. Target word 'attacking' and an optional energy payment."
+  ],
+  "Avatar's Wrath": [
+    "target",
+    "Up to one target creature is spared; every other creature is airbent; opponents can't cast spells from outside their hands until your next turn; then the spell exiles itself."
+  ],
+  "Resourceful Defense": [
+    "target",
+    "When a permanent you control with counters leaves, put its counters on target permanent you control; the activated ability moves any number of counters between two permanents you control."
+  ],
+  "Kozilek, the Great Distortion": [
+    "target",
+    "Discard a card with mana value X: counter target spell with mana value X. The discard cost fixes X, and the target must match it."
+  ],
+  "Phelia, Exuberant Shepherd": [
+    "condition",
+    "Exile up to one other nonland permanent; at the end step return it under its owner's control, and if it entered under your control put a +1/+1 counter on Phelia. A condition on who controls the returned card."
+  ],
+  "Valakut Exploration": [
+    "condition",
+    "Landfall exiles the top card, which you may play for as long as it stays exiled; at your end step the exiled cards go to the graveyard and deal that much damage to each opponent, only if there are any."
+  ],
+  "Fire Nation Palace": [
+    "target",
+    "Target creature you control gains firebending 4 until end of turn."
+  ],
+  "March of Swirling Mist": [
+    "target",
+    "Up to X target creatures phase out; exiling blue cards from hand as an extra cost lowers the cost by {2} each."
+  ],
+  "Druid Class": [
+    "target",
+    "Level 3: target land you control becomes a creature with haste whose power and toughness equal your number of lands."
+  ],
+  "Delina, Wild Mage": [
+    "other",
+    "The target creature is chosen first; then roll a d20 and copy it, and on 15 or more you may roll again. A repeat with a roll deciding whether to go on."
+  ],
+  "Shigeki, Jukai Visionary": [
+    "target",
+    "Channel returns X target nonlegendary cards from your graveyard to your hand. Target word 'nonlegendary' and X targets."
+  ],
+  "Great Hall of the Citadel": [
+    "mana",
+    "{1},{T}: two mana in any combination of colors, spendable only on legendary spells."
+  ],
+  "Inti, Seneschal of the Sun": [
+    "target",
+    "Whenever you attack, you may discard a card; when you do, put a +1/+1 counter on target attacking creature and it gains trample."
+  ],
+  "Alchemist's Talent": [
+    "condition",
+    "Level 3: whenever you cast a spell, if mana from a Treasure was spent on it, it deals damage equal to its mana value to each opponent. A condition on where the mana came from."
+  ],
+  "Party Thrasher": [
+    "permission",
+    "Discard a card to exile the top two, choose one and you may play it this turn; noncreature spells cast from exile have convoke."
+  ],
+  "Will of the Jeskai": [
+    "other",
+    "Choose one, or both if you control a commander: each player may discard their hand and draw five; or instants and sorceries in your graveyard gain flashback. 'Each player may' plus 'both if you control a commander'."
+  ],
+  "Summon: Knights of Round": [
+    "other",
+    "Chapter V: other creatures you control get +2/+2 (the Saga's creature is excluded)."
+  ],
+  "Karn, the Great Creator": [
+    "target",
+    "−2: put an artifact card you own from outside the game (or exiled) into your hand. Needs a sideboard or wish zone; up to one target for +1."
+  ],
+  "Sepulchral Primordial": [
+    "target",
+    "For each opponent, up to one target creature card from that player's graveyard onto the battlefield under your control: one target per opponent."
+  ],
+  "Invert Polarity": [
+    "other",
+    "Flip a coin: on a win, gain control of the spell and you may change its targets; on a loss, counter it. A coin flip with two branches."
+  ],
+  "Court of Garenbrig": [
+    "target",
+    "At upkeep, distribute two +1/+1 counters among up to two target creatures, then if you are the monarch double the +1/+1 counters on each creature you control. Divided counters over up to two targets."
+  ],
+  "Not of This World": [
+    "condition",
+    "Costs {7} less if it targets a spell or ability that targets a creature you control with power 7 or more."
+  ],
+  "The Indomitable": [
+    "condition",
+    "May be cast from your graveyard as long as you control three or more tapped Pirates and/or Vehicles."
+  ],
+  "Halvar, God of Battle // Sword of the Realms": [
+    "target",
+    "At each combat you may move an Aura or Equipment attached to a creature you control to another creature you control: two targets, both limited to your side."
+  ],
+  "The Chain Veil": [
+    "condition",
+    "At your end step, if you didn't activate a loyalty ability this turn, lose 2 life; the activated ability lets each planeswalker use one more loyalty ability this turn."
+  ],
+  "Inga and Esika": [
+    "condition",
+    "Whenever you cast a creature spell, if three or more mana from creatures was spent on it, draw a card. A condition on where the mana came from."
+  ],
+  "Shadrix Silverquill": [
+    "other",
+    "Choose two of three modes, each with a different target player: draw and lose life, two 2/1 tokens, or +1/+1 counters on each creature they control."
+  ],
+  "Roiling Vortex": [
+    "condition",
+    "Whenever a player casts a spell, if no mana was spent on it, 5 damage to that player."
+  ],
+  "Emeritus of Woe // Demonic Tutor": [
+    "condition",
+    "At your end step, if two or more creatures died this turn, it becomes prepared (a count of creatures that died this turn)."
+  ],
+  "Thousand-Faced Shadow": [
+    "target",
+    "When it enters from your hand attacking, copy another target attacking creature; the token enters tapped and attacking."
+  ],
+  "Rionya, Fire Dancer": [
+    "target",
+    "Another target creature you control: X tokens copying it, X one plus your instants and sorceries cast this turn; they gain haste and are exiled at the next end step."
+  ],
+  "Celestine, the Living Saint": [
+    "target",
+    "At your end step, return target creature card with mana value X or less, X the life you gained this turn."
+  ],
+  "Dance of the Manse": [
+    "target",
+    "Return up to X target artifact and non-Aura enchantment cards, each with mana value X or less; with X 6 or more they become 4/4 creatures."
+  ],
+  "Metamorphosis Fanatic": [
+    "target",
+    "When it enters, return up to one target creature card from your graveyard to the battlefield with a lifelink counter on it. Target words \"up to one\"."
+  ],
+  "Lost Monarch of Ifnir": [
+    "condition",
+    "At the beginning of your second main phase, if a player was dealt combat damage by a Zombie this turn, mill three and return a creature card."
+  ],
+  "Hollowmurk Siege": [
+    "target",
+    "Abzan mode: whenever you attack, a +1/+1 counter on target attacking creature, which gains menace. A Siege's chosen mode as it enters."
+  ],
+  "Yenna, Redtooth Regent": [
+    "condition",
+    "Copy target enchantment you control without the same name as another; if the copy is an Aura, untap Yenna and scry 2. A condition on what was just made."
+  ],
+  "Misleading Signpost": [
+    "target",
+    "When it enters during the declare attackers step, you may change what target attacking creature is attacking (Forge's 'change combatants')."
+  ],
+  "Marauding Raptor": [
+    "condition",
+    "Whenever another creature you control enters, Raptor deals 2 damage to it; if a Dinosaur was dealt damage this way, Raptor gets +2/+0."
+  ],
+  "Abdel Adrian, Gorion's Ward": [
+    "other",
+    "Exile any number of other nonland permanents you control until Abdel leaves; one 1/1 Soldier per card exiled."
+  ],
+  "Ardyn, the Usurper": [
+    "target",
+    "Exile up to one target creature card from a graveyard; if you did, make a token copy of it that's a 5/5 black Demon."
+  ],
+  "Strength of Will": [
+    "target",
+    "Target creature you control gains indestructible and 'whenever it is dealt damage, put that many +1/+1 counters on it' until end of turn."
+  ],
+  "Spirit Water Revival": [
+    "condition",
+    "If the waterbend cost was paid: shuffle your graveyard into your library and draw seven, with no maximum hand size for the rest of the game."
+  ],
+  "Sunfall": [
+    "other",
+    "Incubate X makes an Incubator artifact token with X +1/+1 counters that becomes a Phyrexian artifact creature for {2}, not a creature at once."
+  ],
+  "Dalkovan Encampment": [
+    "other",
+    "The ability makes a delayed 'whenever you attack this turn, make two 1/1 Warriors tapped and attacking'."
+  ],
+  "Soul's Majesty": [
+    "target",
+    "Draw cards equal to the power of target creature you control."
+  ],
+  "Dire Fleet Daredevil": [
+    "permission",
+    "Exile an instant or sorcery from an opponent's graveyard; you may cast it this turn with mana of any type; if it would go to a graveyard, exile it instead."
+  ],
+  "Charming Scoundrel": [
+    "target",
+    "Choose one: discard then draw; a Treasure; a Wicked Role token attached to target creature you control. The third mode's target words \"you control\"."
+  ]
+}

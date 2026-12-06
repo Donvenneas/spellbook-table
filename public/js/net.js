@@ -331,7 +331,7 @@ export function snapshot(g, seat) {
       art: unproxy(p.command[0]?.card.art || p.art || ''),
       hand: p.idx === seat || all ? p.hand.map(o => card(o)) : p.hand.length,
       library: p.library.length, graveyard: p.graveyard.length, exile: p.exile.length,
-      command: p.command.map(o => card(o, { tax: 2 * (p.castCount[o.iid] || 0) })),
+      command: [...p.command.map(o => card(o, { tax: 2 * (p.castCount[o.iid] || 0) })), ...(p.vanguard54 ? [card(p.vanguard54)] : [])],
       battlefield: p.battlefield.map(perm),
       mana: g.availableMana(p),
       cmdDamage: Object.entries(p.cmdDamage).map(([iid, n]) => ({ name: g.objects.get(+iid)?.card.name || '', n })),

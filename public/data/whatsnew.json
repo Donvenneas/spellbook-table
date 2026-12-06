@@ -1,5 +1,5 @@
 {
- "version": "1.95.0",
+ "version": "1.97.0",
  "round": "Round 9",
  "items": [
   {
@@ -29,8 +29,38 @@
   {
    "n": 740,
    "section": "Interface",
-   "title": "At startup, update the card list when a new set has come out; offline, wait for the connection (asked 2026-12-05).",
+   "title": "At startup, update the card list when a new set has come out; offline, wait for the connection (asked 2026-12-05). FORGE-STUDY.md studies the open-source Forge engine (GPL: ideas only, nothing copied) and lists 40 ideas, F1 to F40, with their status (F33 to F40 from a second look).",
    "done": "1.95.0."
+  },
+  {
+   "n": 741,
+   "section": "Ideas from the Forge study",
+   "title": "Study Forge's engine and AI and build the ideas worth having (asked 2026-12-05: \"f1-f32\").",
+   "done": "1.96.0 (rules 52)."
+  },
+  {
+   "n": 742,
+   "section": "Ideas from the Forge study",
+   "title": "Momir Basic (FORGE-STUDY F24): a random creature of mana value X from the whole card database, kept in the replay.",
+   "done": "rules 53."
+  },
+  {
+   "n": 743,
+   "section": "Ideas from the Forge study",
+   "title": "Vanguard avatars (FORGE-STUDY F26): starting hand size and life changes, the avatar's ability.",
+   "done": "rules 54."
+  },
+  {
+   "n": 744,
+   "section": "Ideas from the Forge study",
+   "title": "A puzzle editor (FORGE-STUDY F27): build a board by clicks and save it as a puzzle file.",
+   "done": "Puzzles → Make a puzzle… is now built by clicks (public/js/puzzleedit.js; it replaces item 130's text boxes): \"Add here\" on any zone (battlefield, hand, graveyard, exile, library top in order, rest of library) or Pick for the commander, a c"
+  },
+  {
+   "n": 755,
+   "section": "Ideas from the Forge study",
+   "title": "Combat damage by toughness (F468): \"assigns combat damage equal to its toughness rather than its power\" is not read anywhere; 23 Commander-legal cards (Arcades, the Strategist, Doran, the Siege Tower, Ghalta the Immovable).",
+   "done": "1.97.0 (rules 55)."
   },
   {
    "n": 735,

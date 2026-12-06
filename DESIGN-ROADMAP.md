@@ -520,6 +520,7 @@ without the conversation that produced it. Rules fixes are in `AUDIT-ROADMAP.md`
 
 - [ ] **372. Translate item 219's text.** (S) Dashboard panel titles and stats, builder inspector, checks, sort
   options, empty states: add to `i18n.js` / `i18n_more.js` for es, fr, de, pt, it, ja.
+  - Also (item 744): the puzzle editor's new labels (Add here, Adding to, Pick, Add as typed, Try it, Open a file…, Tapped, Library top, Rest of library, Seat 1 (you, to move), its status lines).
   - Also (1.55.0): the preview's "Other face" caption and the fallback face's "(picture unavailable)" label; the interface test page (uitest.html) is a developer page and stays English.
 - [ ] **373. Layout under translation.** (S) German and Japanese: check the dashboard buttons, stat labels, tab
   labels and the top bar for clipping; let labels wrap rather than truncate.

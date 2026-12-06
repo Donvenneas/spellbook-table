@@ -4,6 +4,7 @@
 import { Agent } from './ai.js';
 import { defaultPick } from './net.js';
 import { DUNGEONS } from './dungeons.js';
+import { canMomir, momirMaxX, momirActivate, MOMIR_TEXT } from './momir.js';
 import { parseCost } from './engine.js';
 import { loopColors } from './mana.js';
 import { needsTarget, needsTargetIn, costText } from './effects.js';
@@ -772,6 +773,16 @@ export class HumanAgent extends Agent {
     this.acts = [];
   }
 
+  // (rules 53) Momir Basic: choose X (up to the mana you can pay), then the card to discard (momir.js)
+  async momirAsk(g, p) {
+    const max = momirMaxX(g, p);
+    const vals = Array.from({ length: max + 1 }, (_, i) => max - i);
+    const r = await this.ui.ask(`<b>Momir</b>: ${esc(MOMIR_TEXT)} Choose X (you can pay up to ${max}).`, { buttons: [...vals.map(v => ({ label: `X = ${v}`, value: v, primary: v === max })), { label: 'Cancel', value: 'cancel' }] });
+    if (typeof r.button !== 'number') return false;
+    const c = await this.ui.ask(`<b>Momir, X = ${r.button}</b>: click the card to discard`, { objs: [...p.hand], buttons: [{ label: 'Cancel', value: 'cancel' }] });
+    if (!c.obj) return false;
+    return momirActivate(g, p, r.button, c.obj);
+  }
   async mainPhase(g, p, phase) {
     this.acts = [];
     for (let guard = 0; guard < 200 && !g.over && !p.lost; guard++) {
@@ -786,8 +797,10 @@ export class HumanAgent extends Agent {
       const equips = p.battlefield.filter(o => o.fx.equip && g.planPayment(p, g.equipCost(p, o), 0));
       const usable = (o, ab) => g.canActivate(p, o, ab);
       // (you may use an ability as often as you can pay for it; {T} abilities stop once it's tapped)
-      const abilities = p.battlefield.filter(o => g.abilitiesOf(o).some(ab => usable(o, ab)));
-      const outlets = p.battlefield.filter(o => o.fx.sacOutlet && !(o.fx.sacOutlet.tap && o.tapped));
+      // (rules 54, Vanguard: the avatar's abilities, from the command zone)
+      const avatar = g.vg54 && p.vanguard54 ? [p.vanguard54] : [];
+      const abilities = [...p.battlefield, ...avatar].filter(o => g.abilitiesOf(o).some(ab => usable(o, ab)));
+      const outlets = [...p.battlefield, ...avatar].filter(o => o.fx.sacOutlet && !(o.fx.sacOutlet.tap && o.tapped));
       const cyclers = p.hand.filter(o => g.canCycle(p, o));
       const graveAbs = p.graveyard.filter(o => g.graveAbility(p, o) && !spells.includes(o));
       const vehicles = p.battlefield.filter(o => (o.fx.crew && !o.crewed && p.battlefield.some(c => c !== o && c.fx.type.creature && !c.tapped)) || g.canSaddle35(p, o));
@@ -817,6 +830,8 @@ export class HumanAgent extends Agent {
           ...combos.map(c => ({ label: `Combo: ${c.combo.label}`, value: { combo: c.combo }, primary: true })),
           ...(canAnnounce(g, p) ? [{ label: announceLabel(p), value: 'announce' }] : []),
           ...(g.canCompanion(p) ? [{ label: `Companion: ${p.companion.card.name} to hand ({3})`, value: 'companion' }] : []),
+          // (rules 53, Momir Basic games only: other games' buttons keep their numbers)
+          ...(g.momir && canMomir(g, p) ? [{ label: `Momir: pay {X}, discard a card (X up to ${momirMaxX(g, p)})`, value: 'momir', primary: !lands.length }] : []),
           // (on this PC the loop runner below replaces these two; they stay for the old answers' numbering and online seats)
           ...(loop ? [{ label: `Repeat this loop ×10`, value: { repeat: 10 }, hidden: !!this.ui.panels }, { label: `Repeat ×99`, value: { repeat: 99 }, hidden: !!this.ui.panels }] : []),
           // (rules 21) a loop that taps something for mana can be repeated as many times as needed (727.1c)
@@ -834,6 +849,7 @@ export class HumanAgent extends Agent {
       if (r.button === 'ai') return super.mainPhase(g, p, phase);
       if (r.button === 'announce') { await announceHuman(g, p, this.ui); continue; }
       if (r.button === 'companion') { g.useCompanion(p); continue; }
+      if (r.button === 'momir') { await this.momirAsk(g, p); continue; }
       if (r.button?.combo) { await g.goOff(p, r.button.combo); continue; }
       // (only the shortcut's own buttons: a text value has a .repeat function of its own)
       if (typeof r.button === 'object' && r.button?.repeat && loop) { await this.repeatLoop(g, p, loop, r.button.repeat); continue; }

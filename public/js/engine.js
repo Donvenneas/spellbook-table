@@ -7,6 +7,8 @@ import { shuffle, esc, makeRng } from './util.js';
 import { learnedBonus, learnedPerson } from './learn.js';
 import { threatFeatures, threatMult } from './threat.js';
 import { setupPlanar, planarStartLog, planarMain } from './planar.js';
+import { setupMomir } from './momir.js';
+import { setupVanguard, vanguardStartLog } from './vanguard.js';
 import * as combat from './combat.js';
 import * as mana from './mana.js';
 import * as resolve from './resolve.js';
@@ -15,6 +17,10 @@ import * as zones from './zones.js';
 import * as comboplay from './comboplay.js';
 import * as S from './stack.js';
 import { formatOf } from './formats.js';
+import { withOverride } from './overrides.js';
+import { forbids } from './forbids.js';
+import { costProblems } from './costs.js';
+import { switched52 } from './layers.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
 
@@ -135,7 +141,18 @@ export const COLORS = ['W', 'U', 'B', 'R', 'G'];
 // reading, card.v51 (cards51.js): Tezzeret, Cruel Captain, Oswald Fiddlebender, Metalworker, Urza's Saga, Remote Farm,
 // Gemstone Caverns, filter lands, Damping Sphere, Disruptor Flute, Grand Abolisher, Mjölnir, Agatha's Soul Cauldron,
 // Kozilek's Command and others. Replays at 4-50 play as before)
-export const RULES = 51;
+// (rules 52, FORGE-STUDY: ideas from studying another engine's design, nothing copied. The effect registry
+// (registry.js), card overrides as data (overrides.js: Inspiring Call, Taunt from the Rampart, Destiny Spinner) and
+// "can't" rules in one place (forbids.js). Replays at 4-51 play as before)
+// (rules 53, ROADMAP 742) Momir Basic (momir.js): the avatar's ability, a random creature from the card database saved
+// in the game's setup. Only Momir Basic games use it; replays at 4-52 play as before)
+// (rules 54, ROADMAP 743) Vanguard (vanguard.js): each player's avatar in the command zone changes the starting hand
+// size, the maximum hand size and the starting life, and its abilities work from there (902). Only Vanguard games use it;
+// replays at 4-53 play as before)
+// (rules 55, ROADMAP 755) "assigns combat damage equal to its toughness rather than its power" (510.1a; Doran, Arcades,
+// Assault Formation, Gauntlets of Light, Plagon) and Arcades's "can attack as though it didn't have defender" (Game.dmgPower,
+// toughDamage55). Replays at 4-54 play as before)
+export const RULES = 55;
 
 export class Abort extends Error { constructor() { super('aborted'); this.name = 'Abort'; } }
 
@@ -321,6 +338,12 @@ export class Game {
     // Archenemy and Planechase (item 160): the scheme or planar deck from the setup
     /** @type {any} */ this.planar = null;
     if (opts.planar && this.format.planar) setupPlanar(this, opts.planar);
+    // (rules 53) Momir Basic: every player's avatar ability, and the creatures picked so far (momir.js)
+    /** @type {any} */ this.momir = null;
+    if (opts.momir && this.format.momir) setupMomir(this, opts.momir);
+    // (rules 54) Vanguard: each player's avatar from the setup (vanguard.js); vg54 turns the command zone hooks on
+    /** @type {boolean} */ this.vg54 = false;
+    if (opts.vanguard && this.format.vanguard) setupVanguard(this, opts.vanguard);
     // Extra starting life per seat (campaign fights: difficulty, rest stops, bosses)
     if (opts.lifeBonus) opts.lifeBonus.forEach((b, i) => { if (this.players[i] && b) this.players[i].life += b; });
     // Kingdoms: the King reveals, starts with 10 extra life and takes the first turn
@@ -387,6 +410,8 @@ export class Game {
     if (this.rules >= 26 && card.v26) card = card.v26;
     // (rules 51) a card a deck audit found misread: its corrected reading (scryfall.js, cards51.js)
     if (this.rules >= 51 && base.v51) card = base.v51;
+    // (rules 52, FORGE-STUDY F2) a card with an entry in the override table: its corrected reading (overrides.js)
+    if (this.rules >= 52) card = withOverride(card, this.rules);
     /** @type {any} (an object in play: its fields are filled in as it moves between zones) */
     const o = {
       iid: this.nextId++, card, fx: card.fx, owner: p.idx, controller: p.idx, zone: null, tapped: false, sick: false,
@@ -486,6 +511,8 @@ export class Game {
       p += an.p + k + kp; t += an.t + k;
 
     }
+    // (rules 54, Vanguard) the avatar's anthem, from the command zone (902.7)
+    if (this.vg54) { const s = this.players[o.controller].vanguard54; if (s?.fx.anthem && this.anthemApplies(s, o)) { p += s.fx.anthem.p; t += s.fx.anthem.t; } }
     for (const a of this.attachments(o)) {
       if (a.fx.attachBuff) { p += a.fx.attachBuff.p; t += a.fx.attachBuff.t; }
       // (rules 29, 122.1j) each hone counter on an Equipment: +1/+0 to the creature it's attached to
@@ -570,8 +597,31 @@ export class Game {
     if (v === undefined) { v = this.hasNow(o, kw); m.set(kw, v); }
     return v;
   }
-  powerNow(o) { const st = this.setLayer(o); if (st) return st.p + o.counters + o.tempP + this.bonus(o).p; return (o.zone === 'battlefield' && (o.fx.ptDyn || o.fx.pDyn) ? this.dynPT(o, o.fx.ptDyn || o.fx.pDyn) ?? basePT(o.card.power) : basePT(o.card.power)) + o.counters + o.tempP + this.bonus(o).p; }
-  toughnessNow(o) { const st = this.setLayer(o); if (st) return st.t + o.counters + o.tempT + this.bonus(o).t; return (o.zone === 'battlefield' && (o.fx.ptDyn || o.fx.tDyn) ? this.dynPT(o, o.fx.ptDyn || o.fx.tDyn) ?? basePT(o.card.toughness) : basePT(o.card.toughness)) + o.counters + o.tempT + this.bonus(o).t; }
+  // (rules 52, layer 7d: switching comes last, layers.js switched52)
+  powerNow(o) { return switched52(this, o) ? this.toughnessRaw(o) : this.powerRaw(o); }
+  // (rules 55, 510.1a) the combat damage a creature assigns: its toughness while an effect says so, else its power. The
+  // creature's power itself doesn't change (only the amount of combat damage it assigns)
+  dmgPower(o) { return this.rules >= 55 && this.toughDamage55(o) ? this.toughness(o) : this.power(o); }
+  toughDamage55(o) {
+    if (!o?.fx?.type?.creature) return false;
+    if (o.tDmgTurn55 === this.turn) return true;
+    const fits = (/** @type {any} */ x) => !x.cond || (x.cond === 'tgtp' ? this.toughness(o) > this.power(o) : x.cond === 'defender' ? this.has(o, 'defender') : this.has(o, x.kw));
+    if (o.fx.tDmg55?.self && fits(o.fx.tDmg55)) return true;
+    if (o.zone !== 'battlefield') return false;
+    if (this.attachments(o).some(a => a.fx.tDmg55?.attached && fits(a.fx.tDmg55))) return true;
+    return this.alive().some(q => q.battlefield.some(s => {
+      const x = s.fx.tDmg55;
+      return x?.who && (x.who === 'each' || s.controller === o.controller) && (!x.yourTurn || this.active === s.controller) && fits(x);
+    }));
+  }
+  // (rules 55) Arcades, the Strategist: "each creature you control with defender … can attack as though it didn't have defender"
+  attacksDespiteDefender55(o) {
+    return this.rules >= 55 && (o.defenderAttackTurn55 === this.turn
+      || this.players[o.controller]?.battlefield.some(s => s.fx.tDmg55?.attackDefender && (s.fx.tDmg55.who === 'each' || s.controller === o.controller)));
+  }
+  toughnessNow(o) { return switched52(this, o) ? this.powerRaw(o) : this.toughnessRaw(o); }
+  powerRaw(o) { const st = this.setLayer(o); if (st) return st.p + o.counters + o.tempP + this.bonus(o).p; return (o.zone === 'battlefield' && (o.fx.ptDyn || o.fx.pDyn) ? this.dynPT(o, o.fx.ptDyn || o.fx.pDyn) ?? basePT(o.card.power) : basePT(o.card.power)) + o.counters + o.tempP + this.bonus(o).p; }
+  toughnessRaw(o) { const st = this.setLayer(o); if (st) return st.t + o.counters + o.tempT + this.bonus(o).t; return (o.zone === 'battlefield' && (o.fx.ptDyn || o.fx.tDyn) ? this.dynPT(o, o.fx.ptDyn || o.fx.tDyn) ?? basePT(o.card.toughness) : basePT(o.card.toughness)) + o.counters + o.tempT + this.bonus(o).t; }
   hasNow(o, kw) {
     // (rules 50) keywords a permanent grants (Mari, the Killing Quill)
     if (this.rules >= 50 && C50.kwGrant50(this, o, kw)) return true;
@@ -599,6 +649,8 @@ export class Game {
     if (o.zone !== 'battlefield') return false;
     for (const a of this.attachments(o)) if (a.fx.attachBuff?.kw.includes(kw)) return true;
     for (const s of this.players[o.controller].battlefield) if (s.fx.anthem?.kw.includes(kw) && this.anthemApplies(s, o)) return true;
+    // (rules 54, Vanguard) keywords the avatar gives your creatures from the command zone (902.7)
+    if (this.vg54) { const s = this.players[o.controller].vanguard54; if (s?.fx.anthem?.kw.includes(kw) && this.anthemApplies(s, o)) return true; }
     return !!o.fx.condBuff?.kw.includes(kw) && !!this.condBuff(o);
   }
   pacified(o) { return this.attachments(o).some(a => a.fx.pacify); }
@@ -774,6 +826,8 @@ export class Game {
   }
   canAttack(o) {
     if (o.zone !== 'battlefield') return false;
+    // (rules 52, FORGE-STUDY F3) "can't attack" rules in one place (forbids.js)
+    if (forbids(this, 'attack', { o })) return false;
     if (this.detained42(o)) return false;
     const q = this.players[o.controller];
     if (o.noAttackTurn === this.turn) return false;
@@ -781,12 +835,14 @@ export class Game {
     if (this.rules >= 49 && this.noAttackAll49 === this.turn) return false;
     if (q.battlefield.some(s => s.fx.noAttack) || (o.fx.needsBlessing && !this.evalCond(q, o, { c: 'blessing' })) || (o.fx.attackCond && !this.evalCond(q, o, o.fx.attackCond))) return false;
     return o.fx.type.creature && !o.tapped && (!o.sick || this.has(o, 'haste'))
-      && !this.has(o, 'defender') && !this.pacified(o) && !this.dormant(o);
+      && (!this.has(o, 'defender') || this.attacksDespiteDefender55(o)) && !this.pacified(o) && !this.dormant(o);
   }
   canBlock(b, a) {
     if (b.zone !== 'battlefield' || b.tapped || !b.fx.type.creature || this.dormant(b)) return false;
     if (b.suspected || this.has(b, 'cantblock') || this.has(b, 'decayed') || this.pacified(b)) return false;
     if (this.detained42(b)) return false;
+    // (rules 52, FORGE-STUDY F3) "can't block" rules in one place (forbids.js)
+    if (forbids(this, 'block', { o: b, a })) return false;
     // (rules 50) Void Winnower
     if (C50.blockBan50(this, b)) return false;
     // (rules 37, 702.98a) unleash: it can't block as long as it has a +1/+1 counter
@@ -1756,6 +1812,9 @@ export class Game {
       for (const oc of [...(this.rules >= 27 ? s.fx.onCast27 || [] : []), s.fx.onCast]) if (oc && (!oc.notHand || o.castFrom !== 'hand') && (!oc.fromHand || o.castFrom === 'hand') && (!oc.minPower || this.basePower(o.card) >= oc.minPower) && (oc.what === 'chosen' ? !!s.chosenType && this.isA(o, s.chosenType) : matches[oc.what] ?? this.spellIs(o, oc.what)) && s !== o && (!oc.turnOnce9 || this.onceOk(s, 'cast'))) this.queue.push({ o: s, effects: oc.effects, label: `${o.card.name} was cast`, p, trig: { o, p: p.idx } });
       if (s.fx.kw.has('extort')) extort++;
     }
+    // (rules 54, Vanguard) the avatar's "whenever you cast", from the command zone (902.7)
+    const av = this.vg54 ? p.vanguard54 : null, aoc = av?.fx.onCast;
+    if (aoc && (matches[aoc.what] ?? this.spellIs(o, aoc.what))) this.queue.push({ o: av, effects: aoc.effects, label: `${o.card.name} was cast`, p, trig: { o, p: p.idx } });
     // Extort (702.101): pay {1} per extort permanent to drain each opponent for 1, while there's spare mana
     for (let k = 0; k < extort; k++) {
       const plan = this.availableMana(p) > (p.agent.reserveFor ? p.agent.reserveFor(this, p) : 0) && this.planPayment(p, { generic: 1, pips: [], x: 0 });
@@ -1856,7 +1915,8 @@ export class Game {
   // Activate a sacrifice outlet: the death triggers fire, then the outlet's own effect
   async sacTo(p, outlet, victim, why = '') {
     const so = outlet.fx.sacOutlet;
-    if (!so || outlet.zone !== 'battlefield' || victim.zone !== 'battlefield' || (so.tap && outlet.tapped)) return false;
+    // (rules 54, Vanguard: an avatar's outlet works from the command zone)
+    if (!so || (outlet.zone !== 'battlefield' && !outlet.avatar54) || victim.zone !== 'battlefield' || (so.tap && outlet.tapped)) return false;
     if (so.cost) {
       const plan = this.planPayment(p, parseCost(so.cost), 0);
       if (!plan) return false;
@@ -2269,28 +2329,24 @@ export class Game {
     };
   }
   canPayCosts(p, o, c, spell = null) {
-    if (!c) return true;
-    const pool = this.costPools(p, o, c, spell);
-    // (rules 13: a player whose life total can't change can't pay life, 119.8)
-    if (c.life && (p.life <= c.life || (this.rules >= 13 && p.lifeLock) || C50.everybody50(this))) return false;
-    if (c.discard && pool.discard.length < c.discard.n) return false;
-    if (c.sac && pool.sac.length < c.sac.n) return false;
-    if (c.exileGy && pool.exileGy.length < c.exileGy) return false;
-    if (c.tapOthers && pool.tapOthers.length < c.tapOthers.n) return false;
-    if (c.removeCounters && o.counters < c.removeCounters) return false;
-    if (c.removeNamed && Math.max(o.named?.[c.removeNamed.kind] || 0, o.counters) < c.removeNamed.n) return false;
-    // {Q} (untap this permanent, Pili-Pala): it has to be tapped, and like {T} it needs no summoning sickness
-    if (c.untapSelf && (!o.tapped || o.zone !== 'battlefield' || !this.canTapNow(p, o))) return false;
-    if (c.bounce && !pool.bounce.length) return false;
-    if ((c.sacSelf || c.exileSelf || c.removeCounters || c.removeNamed || c.bounceSelf) && o.zone !== 'battlefield') return false;
-    if (c.mill && p.library.length < c.mill) return false;
-    if (c.untapOthers && pool.untapOthers.length < c.untapOthers.n) return false;
-    if (c.exileOwn && !pool.exileOwn.length) return false;
-    if (c.removeAny && pool.removeAny.reduce((s, x) => s + Math.max(0, x.counters) + Object.values(x.named || {}).reduce((a, v) => a + Math.max(0, v), 0), 0) < c.removeAny) return false;
-    if (c.forage && p.graveyard.filter(x => x !== o).length < 3 && !p.battlefield.some(x => x.card.name === 'Food')) return false;
-    if (c.energy && (p.energy || 0) < c.energy) return false;
-    if (c.exert && o.exerted) return false;
-    return true;
+    // (FORGE-STUDY F4: the cost parts are a table in costs.js, asked in the same order as before)
+    return !costProblems(this, p, o, c, spell, true).length;
+  }
+  // (FORGE-STUDY F4) Why p can't activate this ability of o now: plain reasons for a person (empty when they can)
+  whyCantActivate(p, o, ab) {
+    if (this.canActivate(p, o, ab)) return [];
+    const out = [];
+    if (ab.tap && o.tapped) out.push('it is tapped');
+    else if (ab.tap && !this.canTapNow(p, o)) out.push('it has summoning sickness');
+    if ((ab.sorcery || ab.sorcery49) && !(this.active === p.idx && (this.phase === 'main1' || this.phase === 'main2') && !this.stack.length)) out.push('only as a sorcery (your main phase, empty stack)');
+    if (ab.myTurn49 && this.active !== p.idx) out.push('only during your turn');
+    if (this.abilityLocked(p, o)) out.push("its abilities can't be activated now");
+    const prev = this.payingFor; this.payingFor = { o, ability: true };
+    try {
+      out.push(...costProblems(this, p, o, ab.costs || { life: ab.life || 0, discard: ab.discard ? { n: ab.discard, types: [] } : null }).map(w => `can't ${w}`));
+      if (!this.planPayment(p, this.abilityCost(p, o, ab), 0, ab.tap ? o : null)) out.push(`not enough mana for ${ab.cost || 'its cost'}`);
+    } finally { this.payingFor = prev; }
+    return out.length ? out : ['a restriction on the ability (once each turn, a condition or another card)'];
   }
   // Whether p could activate this ability of o right now (tap symbol, mana and every other cost)
   canActivate(p, o, ab) {
@@ -3615,21 +3671,23 @@ export class Game {
     else if (this.format.commander) this.log(`${this.formatKey === 'commander' ? 'Each player' : `${esc(this.format.name)}: each player`} starts at ${this.startLife} life with their commander in the command zone`, { rule: '903.7', kind: 'turn' });
     else if (this.teams && this.format.teams) this.log(`${esc(this.format.name)}: each team starts at ${this.startLife} life, shared by both players`, { rule: '810.9', kind: 'turn' });
     else this.log(`${esc(this.format.name)}: each player starts at ${this.startLife} life`, { rule: '103.4', kind: 'turn' });
+    // (rules 54) Vanguard: each avatar, its life and its hand size, before the hands are drawn
+    vanguardStartLog(this);
     for (const p of this.players) {
       shuffle(p.library, this.rand);
-      this.draw(p, 7, true);
+      this.draw(p, p.handSize54 ?? 7, true);
       while (p.mulligans < 3 && !(await p.agent.keepHand(this, p))) {
         p.mulligans++;
         for (const o of p.hand.splice(0)) { o.zone = 'library'; p.library.push(o); }
         shuffle(p.library, this.rand);
-        this.draw(p, 7, true);
+        this.draw(p, p.handSize54 ?? 7, true);
       }
       // (for learned mulligans, item 110: the kept seven's land count, before any card goes to the bottom)
       p.keptHand = { lands: p.hand.filter(o => o.fx.type.land).length, mulls: p.mulligans };
       // London mulligan: a card to the bottom per mulligan, the first one free in Commander (103.5c)
       const bottom = Math.max(0, p.mulligans - (this.format.freeMull ? 1 : 0));
       for (const o of await p.agent.bottomCards(this, p, bottom)) { p.hand.splice(p.hand.indexOf(o), 1); o.zone = 'library'; p.library.unshift(o); }
-      this.log(p.mulligans ? `${this.pn(p)} mulligans ${p.mulligans}× and keeps ${p.hand.length}` : `${this.pn(p)} keeps 7`, { rule: p.mulligans ? (this.format.freeMull ? '103.5c' : '103.5') : null, kind: 'minor' });
+      this.log(p.mulligans ? `${this.pn(p)} mulligans ${p.mulligans}× and keeps ${p.hand.length}` : `${this.pn(p)} keeps ${p.handSize54 ?? 7}`, { rule: p.mulligans ? (this.format.freeMull ? '103.5c' : '103.5') : null, kind: 'minor' });
       await this.beat(0.4);
     }
     // Who goes first: in best of three the last game's loser chose; otherwise random (drawn here, after
@@ -3758,6 +3816,8 @@ export class Game {
     this.setPhase('upkeep');
     await this.upkeepCosts(p);
     for (const o of p.battlefield) this.trigger(o, 'upkeep');
+    // (rules 54, Vanguard) the avatar's upkeep trigger, from the command zone (902.7)
+    if (this.vg54 && p.vanguard54) this.trigger(p.vanguard54, 'upkeep');
     this.fire('upkeep', { p: p.idx });
     // (rules 13) "At the beginning of the next turn's upkeep" (Arcane Denial)
     if (this.rules >= 13) this.fireLater('upkeep', p);
@@ -3858,6 +3918,8 @@ export class Game {
     this.log(`${this.pn(p)} has an additional ${upkeepOnly ? 'upkeep step' : 'beginning phase'}`, { kind: 'turn', rule: upkeepOnly ? '501.1' : '500.8' });
     await this.upkeepCosts(p);
     for (const o of p.battlefield) this.trigger(o, 'upkeep');
+    // (rules 54, Vanguard) the avatar's upkeep trigger, from the command zone (902.7)
+    if (this.vg54 && p.vanguard54) this.trigger(p.vanguard54, 'upkeep');
     this.fire('upkeep', { p: p.idx });
     await this.sba();
     if (this.over || p.lost) return;
@@ -3927,6 +3989,7 @@ export class Game {
       this.trigger(o, 'etb');
     }
     for (const o of p.battlefield) this.trigger(o, 'endstep');
+    if (this.vg54 && p.vanguard54) this.trigger(p.vanguard54, 'endstep');
     // (rules 50, 725.1) a turn that was ended skips its end step, straight to cleanup
     if (!C50.ended50(this)) this.fire('endStep', { p: p.idx });
     if (p.speed && p.speed < 4 && this.opponents(p).some(q => q.lostLifeTurn === this.turn)) { p.speed++; this.log(`${this.pn(p)}'s speed rises to ${p.speed}${p.speed === 4 ? ' (max speed)' : ''}`, { kind: 'minor' }); }
@@ -3961,7 +4024,8 @@ export class Game {
     }
     if (p.lost) return;
     // (Jin-Gitaxias, Core Augur shrinks opponents' hand size; Folio of Fancies removes it for everyone)
-    const maxHand = 7 - this.opponents(p).reduce((s, q) => s + q.battlefield.reduce((t, o) => t + (o.fx.oppHandLess || 0), 0), 0);
+    // (rules 54, Vanguard 902.5b: seven as modified by the avatar's hand modifier)
+    const maxHand = (p.maxHand54 ?? 7) - this.opponents(p).reduce((s, q) => s + q.battlefield.reduce((t, o) => t + (o.fx.oppHandLess || 0), 0), 0);
     const excess = p.battlefield.some(o => o.fx.noMaxHand) || this.alive().some(q => q.battlefield.some(o => o.fx.noMaxHandAll)) ? 0 : p.hand.length - Math.max(0, maxHand);
     if (excess > 0) {
       const disc = await p.agent.chooseDiscard(this, p, excess);

@@ -1,3 +1,4 @@
+import { effectDef, describeEffect } from './registry.js';
 import { read50 } from './cards50.js';
 import { fix51, needs51 } from './cards51.js';
 // Turns Oracle text into effects the simulator can execute.
@@ -456,6 +457,10 @@ const PATTERNS = [
   [/create a number of 1\/1 (\w+) (\w+) creature tokens equal to the number of opponents you have/, m => ({ k: 'token', n: { dyn: 'opps' }, p: 1, t: 1, desc: `${m[1]} ${m[2]}`, kw: [] })],
   [/sacrifice it unless you pay \{(\d+)\}/, m => ({ k: 'sacUnlessPay', n: +m[1] })],
   [/sacrifice it unless you tap an untapped permanent you control/, () => ({ k: 'sacUnlessTap' })],
+  // (rules 52, FORGE-STUDY F5: layer 7d, layers.js)
+  [/switch target creature's power and toughness until end of turn/, () => ({ k: 'switchPT', tg: true, since: 52 })],
+  // (rules 55) Plagon, Bill the Pony: one creature assigns combat damage by its toughness this turn (Game.toughDamage55)
+  [/(?:until end of turn, )?target creature you control assigns combat damage equal to its toughness rather than its power(?: this turn)?/, () => ({ k: 'toughDmg55', tg: true, since: 55 })],
   [/target (?:creature|creature you don't control) can't block this turn/, () => ({ k: 'noBlock' })],
   [/target creature can't attack or block this turn/, () => ({ k: 'noBlock', attack: true })],
   // (rules 49) every creature, this turn (Orim's Chant kicked; Sundering Eruption)
@@ -937,7 +942,7 @@ const WATCHERS = [
   [/^whenever ~ and at least (one|two|three) other creatures attack,? (.*)/, m => [{ ev: 'youAttack', min: num(m[1]) + 1, selfAttacking: true }]],
   [/^whenever (a|another) (nontoken )?creature you control attacks,? (.*)/, m => [{ ev: 'allyAttacks', other: m[1] === 'another' }]],
   [/^whenever (?:you attack|one or more creatures you control attack)(?: with one or more creatures)?,? (.*)/, () => [{ ev: 'youAttack' }]],
-  [/^whenever (a|another|one or more) (?:other )?creatures? you control deals? combat damage to (?:a player|an opponent|one or more players),? (.*)/, m => [{ ev: 'allyCombat', other: m[1] === 'another' }]],
+  [/^whenever (a|another|one or more) (?:other )?creatures? you control deals? combat damage to (?:a player|an opponent|one or more players),? (.*)/, m => [{ ev: 'allyCombat', other: m[1] === 'another', ...(m[1] === 'one or more' ? { once52: true } : {}) }]],
   [/^whenever (you|a player|an opponent|another player) gains? life,? (.*)/, m => [{ ev: 'gainLife', who: whoOf(m[1]) }]],
   // (rules 43, 700.14) "Whenever you expend N" (Game.cast: the mana spent on spells this turn reaching N)
   [/^whenever you expend (\d+),? (.*)/, m => [{ ev: 'expend43', n: +m[1] }]],
@@ -1896,6 +1901,8 @@ export function needsTargetIn(e, rules) {
   return needsTarget(e) && !(rules >= 6 && (e.dup || e.gyCard));
 }
 export function needsTarget(e) {
+  // (FORGE-STUDY F1) a registry kind targets when its effect says so (e.tg) and the kind knows its targets
+  { const d = effectDef(e.k); if (d) return !!(e.tg && d.targets); }
   // (rules 50) cards50.js effects with a target
   if (e.k === 'c50') return !!e.tg;
   // (rules 51) cards51.js effects with a target
@@ -1925,6 +1932,26 @@ export function needsTarget(e) {
   if (e.k === 'assimilate42') return e.on === 'bf';
   if (e.k === 'villain42') return e.who === 'target opponent';
   return false;
+}
+
+// (rules 55, 510.1a) Who assigns combat damage equal to its toughness: { who: 'you' | 'each' } for a static on a permanent
+// (Doran: each creature; Assault Formation: yours; Baldin: during your turn), { self } (Streetwise Negotiator),
+// { attached } for Auras and Equipment (Gauntlets of Light, Bark of Doran, Solid Footing); cond 'tgtp' (toughness greater
+// than power), 'defender' or 'kw' with kw; attackDefender for Arcades. Null when the line says something else.
+/** @param {string} line */
+export function toughDamageLine55(line) {
+  const m = line.match(/^(.*?)\s*assigns combat damage equal to its toughness rather than its power( and can attack as though it didn't have defender)?\.?$/);
+  if (!m) return null;
+  /** @type {any} */
+  const r = m[2] ? { attackDefender: true } : {};
+  let s = m[1], mm;
+  if ((mm = s.match(/^during your turn, (.*)/))) { r.yourTurn = true; s = mm[1]; }
+  if (/^as long as (?:enchanted|equipped) creature's toughness is greater than its power, it$/.test(s)) return { ...r, attached: true, cond: 'tgtp' };
+  if ((mm = s.match(/^as long as (?:enchanted|equipped) creature has (\w+), it$/))) return { ...r, attached: true, cond: 'kw', kw: mm[1] };
+  if ((mm = s.match(/^(?:enchanted|equipped) creature(?: gets \+(\d+)\/\+(\d+) and)?$/))) return { ...r, attached: true, ...(mm[1] ? { gets: { p: +mm[1], t: +mm[2] } } : {}) };
+  if (/^(?:this creature|~)$/.test(s)) return { ...r, self: true };
+  if ((mm = s.match(/^each creature( you control)?(?: with (toughness greater than its power|defender))?$/))) return { ...r, who: mm[1] ? 'you' : 'each', ...(mm[2] ? { cond: mm[2] === 'defender' ? 'defender' : 'tgtp' } : {}) };
+  return null;
 }
 
 export function analyzeCard(card) {
@@ -2105,6 +2132,12 @@ export function analyzeCard(card) {
     if (/^if a creature you control with a \+1\/\+1 counter on it would deal damage to a permanent or player, it deals double that damage instead/.test(line)) { fx.damageDouble = 2; fx.damageAny = true; fx.creatureDamageOnly = true; fx.damageCounters = true; continue; }
     if ((m = line.match(/^as long as there are (\w+) or more (\w+) counters on ~, untap all creatures you control during each other player's untap step/))) { fx.untapOthers = true; fx.untapOthersCond = { c: 'named', n: num(m[1]), kind: m[2] }; continue; }
     if ((m = line.match(/^(?:lieutenant — )?as long as you control your commander, other creatures you control have ([\w ,]+?)\.?$/)) && kwList2(m[1]).length) { fx.anthem = { other: true, tribe: null, p: 0, t: 0, kw: kwList2(m[1]), cond: { c: 'commander' } }; continue; }
+    // (rules 55, ROADMAP 755) "assigns combat damage equal to its toughness rather than its power" (Game.toughDamage55)
+    if ((m = toughDamageLine55(line))) {
+      fx.tDmg55 = m;
+      if (m.gets) fx.attachBuff = { p: (fx.attachBuff?.p || 0) + m.gets.p, t: (fx.attachBuff?.t || 0) + m.gets.t, kw: fx.attachBuff?.kw || [] };
+      continue;
+    }
     if (/^prevent all combat damage that would be dealt to and dealt by ~/.test(line)) { fx.fogBank = true; continue; }
     if (/^creatures with flying can't attack you or planeswalkers you control/.test(line)) { fx.noFlyAttack = true; continue; }
     if (/^goaded creatures your opponents control can't block/.test(line)) { fx.goadNoBlock = true; continue; }
@@ -2272,7 +2305,11 @@ export function analyzeCard(card) {
     if ((m = line.match(ENTER_RE))) {
       const e = parseEffects(m[6]);
       const ctl = m[4] ? (/you control/.test(m[4]) ? 'you' : 'opp') : m[5] ? (m[5] === 'your' ? 'you' : 'opp') : 'any';
-      if (e.length) { fx.watch.push({ ev: 'enter', what: m[3].trim(), nontoken: !!m[2], other: /another|other/.test(m[1]) && !m[1].startsWith('~'), ctl, effects: e }); continue; }
+      // (rules 52, FORGE-STUDY F7) "one or more … you control with power 2 or less enter": the controller and the "with" words
+      // were left inside the creature kind, so it never matched (Welcoming Vampire, Tocasia's Welcome)
+      const wm = m[3].trim().match(/^(.+?)s? (you control|your opponents control|an opponent controls) with (power \d+ or les|mana value \d+ or les)$/);
+      const w52 = wm ? { what52: wm[1], ctl52: wm[2] === 'you control' ? 'you' : 'opp', with52: `${wm[3]}s` } : {};
+      if (e.length) { fx.watch.push({ ev: 'enter', what: m[3].trim(), nontoken: !!m[2], other: /another|other/.test(m[1]) && !m[1].startsWith('~'), ctl, effects: e, ...w52, ...(/^one or more/.test(m[1]) ? { once52: true } : {}) }); continue; }
     }
     // Looking at and playing from the top of the library
     if (/^(?:you may look at the top card of your library any time|play with the top card of your library revealed)/.test(line)) { fx.seeTop = true; continue; }
@@ -3237,7 +3274,7 @@ const EFFECT_TEXT = {
   modular: () => 'move its +1/+1 counters to an artifact creature',
   returnSelf: () => 'return it to the battlefield',
 };
-const list = es => es.filter(e => !e.dup).map(e => (EFFECT_TEXT[e.k] || (() => e.k))(e)).join(', ');
+const list = es => es.filter(e => !e.dup).map(e => (EFFECT_TEXT[e.k] || (() => describeEffect(e) || e.k))(e)).join(', ');
 
 // How much of a card the simulator understands. Lands count if they make mana; a creature whose
 // text is only keywords counts too. Returns null for fully understood cards, else what's missing.
@@ -3433,6 +3470,10 @@ export function describeFx(fx) {
   if (fx.bandsWith36) out.push(`bands with other ${fx.bandsWith36.name ? `creatures named ${fx.bandsWith36.name}` : fx.bandsWith36.legend ? 'legends' : fx.bandsWith36.sub}`);
   if (fx.blockMax36) out.push("can't be blocked by more than one creature");
   if (fx.attachBlockMax36) out.push("enchanted creature can't be blocked by more than one creature");
+  if (fx.tDmg55) {
+    const x = fx.tDmg55, cond = x.cond === 'tgtp' ? ' with toughness greater than its power' : x.cond === 'defender' ? ' with defender' : x.cond === 'kw' ? ` with ${x.kw}` : '';
+    out.push(`${x.yourTurn ? 'during your turn, ' : ''}${x.self ? 'this creature' : x.attached ? 'the creature it is attached to' : x.who === 'you' ? 'each creature you control' : 'each creature'}${cond} assigns combat damage equal to its toughness${x.attackDefender ? ' and can attack despite defender' : ''}`);
+  }
   for (const k of ['frenzy', 'renown', 'firebending', 'saddle']) if (fx.kwN?.[k]) out.push(`${k} ${fx.kwN[k]}`);
   if (fx.saddledAttack35) out.push(`attacks while saddled: ${list(fx.saddledAttack35)}`);
   if (fx.retrace) out.push('retrace (cast from the graveyard by discarding a land card)');

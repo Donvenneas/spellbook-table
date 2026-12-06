@@ -4,6 +4,39 @@ Every mechanic implemented or fixed in the mechanics audit (asked for 2026-11-24
 rules version that gates it (older replays play the old way), the files changed, the tests added and what the suites
 showed. The project-wide history stays in `ROADMAP.md`.
 
+## Combat damage by toughness (rules 55, version 1.97.0, 2026-12-06)
+
+ROADMAP item 755, FORGE-CHECKLIST.md F468 (found by checking the Forge checklist).
+
+- "Assigns combat damage equal to its toughness rather than its power" (510.1a) was not read anywhere: Doran, the Siege
+  Tower, Arcades, the Strategist, Assault Formation, Ghalta the Immovable, Baldin, Gauntlets of Light, Bark of Doran,
+  Solid Footing, Streetwise Negotiator and the rest of the 23 Commander-legal cards. Read in effects.js
+  (toughDamageLine55, the registry kind toughDmg55 for Plagon and Bill the Pony), applied by Game.dmgPower in the combat
+  damage step and in the AI's combat estimates. Arcades also lets creatures with defender attack.
+- Not read: Walking Bulwark's activated ability; crewing, saddling and stationing with toughness (Giant Ox, Interface Ace,
+  Tapestry Warden's second line).
+- Tests: 10 in tests/interactions.mjs, with rules 54 checks. Golden games at rules 4-54 unchanged.
+
+## Ideas from the Forge study (rules 52, version 1.96.0, 2026-12-05)
+
+ROADMAP item 741, FORGE-STUDY.md F1 to F32 (ideas only: Forge is GPL, nothing copied).
+
+- Effect registry (`registry.js`): a kind keeps its resolution, targets, description and AI worth in one entry; asked
+  before resolve.js's switches, so a new kind needs no new branch.
+- Card overrides as data (`overrides.js`, used by Game.mk from rules 52): Inspiring Call (drew for every creature →
+  only those with +1/+1 counters, which gain indestructible), Taunt from the Rampart ("can't block until your next turn"
+  was unread), Destiny Spinner (the land animation was unread).
+- "Can't" rules in one place (`forbids.js`): attack, block, cast, gain life, draw.
+- Cost parts as a table (`costs.js`), unchanged answers; `Game.whyCantActivate` for the card details window.
+- Layer 7d (613.4d): "switch target creature's power and toughness until end of turn" (Twisted Image), applied after
+  every other power and toughness change.
+- 616.1 order as tiers in replacements.js (self-replacement, control, copy, the rest); no outcome change today.
+- "Whenever one or more creatures you control deal combat damage to a player" triggered once per creature → once
+  (Professional Face-Breaker, Grim Hireling, Grazilaxx, Frostcliff Siege, Knuckles the Echidna). "Whenever one or more
+  … you control with power 2 or less / mana value 3 or less enter" never triggered (the words stayed in the creature
+  kind) → read apart and triggers once (Welcoming Vampire, Enduring Innocence, Tocasia's Welcome).
+- Tests: tests/forge.mjs (25), each outcome change with its rules 51 check. Golden games at rules 4-51 unchanged.
+
 ## A deck audited card by card (rules 51, version 1.92.0, 2026-11-30)
 
 ROADMAP item 736. Asked: audit every card of a Bracket 5 Zirda, the Dawnwaker artifact deck (100 cards) and fix the ones

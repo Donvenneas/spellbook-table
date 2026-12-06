@@ -215,6 +215,8 @@ async function suite() {
     await waitFor(() => !D.getElementById('setup').hidden, 'the seats');
     const areas = [...D.querySelectorAll('#setup textarea')].filter(t => t.offsetParent);
     expect(areas.length >= 2, `${areas.length} seat lists`);
+    // (every seat an AI: a seat saved in the profile as "You play this seat" would stop check 23's AI game at the mulligan)
+    for (const sel of [...D.querySelectorAll('#setup .sstyle')].filter(x => x.offsetParent && x.value === 'human')) { sel.value = 'auto'; sel.dispatchEvent(new W.Event('change', { bubbles: true })); }
     for (const a of areas) { a.value = `Commander\n1 ${KENRITH}\n\nDeck\n1 Sol Ring\n1 Llanowar Elves\n20 Forest`; a.dispatchEvent(new W.Event('input', { bubbles: true })); }
     D.getElementById('btnLoad').click();
     await waitFor(() => /Kenrith[^·]*· 23 cards/.test(areas[0].closest('.seat')?.textContent || ''), 'seat 1 to show the loaded deck', 60000);
@@ -663,6 +665,89 @@ async function suite() {
     expect(G.winner ? head.includes(G.winner.name) : /Draw/.test(head), `the heading says "${head}", the engine's winner is ${G.winner?.name || 'nobody'}`);
     D.querySelector('#results [data-close], #results .btn')?.click();
     return head.trim();
+  });
+
+  // Item 744: the puzzle editor builds a board by clicks (search, Add here, tapped, counters, life, remove), saves it
+  // as a file and opens it again, fits a phone screen, and "Try it" starts exactly that board
+  await check('744. Puzzle editor: a board built by clicks is saved, opened again and played as built', async () => {
+    if (!D.getElementById('results').hidden) D.getElementById('results').hidden = true;
+    W.localStorage.removeItem('ct.puzzleDraft');
+    D.getElementById('btnPuzzleEdit').click();
+    const box = D.getElementById('pePlayersBox');
+    await waitFor(() => !D.getElementById('puzzleEditModal').hidden && box.querySelector('.pe-player'), 'the editor');
+    const seat = i => box.querySelector(`.pe-player[data-i="${i}"]`);
+    const head = (i, z) => seat(i).querySelector(`[data-target="${z}"]`);
+    const rows = (i, z) => [...seat(i).querySelectorAll(`.pe-card[data-z="${z}"]`)];
+    const type = (el, v) => { el.value = v; el.dispatchEvent(new W.Event('input', { bubbles: true })); };
+    // (the start board: three Mountains and a Lightning Bolt against Kenrith at 3 life)
+    expect(rows(0, 'battlefield').length === 3, `${rows(0, 'battlefield').length} cards on your battlefield at the start`);
+    type(D.getElementById('peName'), 'Editor test');
+    // Battlefield is the zone at the start; a search result clicked lands there
+    head(0, 'battlefield').click();
+    expect(head(0, 'battlefield').getAttribute('aria-pressed') === 'true', 'Add here is not marked on your battlefield');
+    D.getElementById('peQuery').value = 'Grizzly Bears';
+    D.getElementById('peGo').click();
+    const res = await waitFor(() => D.querySelector('#peResults [data-name="Grizzly Bears"]') || (/failed|No cards/.test(D.getElementById('peResults').textContent) ? 'none' : null), 'search results', 20000);
+    let how = 'from the search';
+    if (res === 'none') { D.getElementById('peAddTyped').click(); how = 'as typed (no card search here)'; } else res.click();
+    const bears = () => rows(0, 'battlefield').find(r => /Grizzly Bears/.test(r.textContent));
+    expect(bears(), 'Grizzly Bears is not on your battlefield');
+    bears().querySelector('[data-act="tap"]').click();
+    expect(bears().querySelector('[data-act="tap"]').getAttribute('aria-pressed') === 'true', 'Tapped is not marked');
+    type(bears().querySelector('[data-act="cnt"]'), '2');
+    // A Mountain removed; Shock added to the hand as typed; the opponent's life set to 2
+    rows(0, 'battlefield')[0].querySelector('[data-act="del"]').click();
+    head(0, 'hand').click();
+    D.getElementById('peQuery').value = 'Shock';
+    D.getElementById('peAddTyped').click();
+    type(seat(1).querySelector('.pe-life'), '2');
+    expect(rows(0, 'hand').map(r => r.querySelector('.pe-cname').textContent).join() === 'Lightning Bolt,Shock', `hand shows ${rows(0, 'hand').map(r => r.textContent).join()}`);
+    // A phone: the editor fits without sideways scrolling
+    await sizeFrame(375, 812);
+    const card = D.querySelector('#puzzleEditModal .modal-card');
+    const wide = card.scrollWidth - card.clientWidth;
+    await sizeFrame(1366, 768);
+    expect(wide <= 1, `the editor scrolls sideways by ${wide}px at 375 wide`);
+    // Save as file (the download is caught), change the name, open the file again
+    // (the anchor's click is held back and the Blob kept: the page's security policy doesn't fetch blob: links)
+    const A = W.HTMLAnchorElement.prototype, click0 = A.click, U = W.URL, make0 = U.createObjectURL;
+    /** @type {any} */ let saved = null;
+    /** @type {any} */ let blob = null;
+    A.click = function () { saved = { name: this.download }; };
+    U.createObjectURL = x => { blob = x; return make0.call(U, x); };
+    try { D.getElementById('btnPeSave').click(); } finally { A.click = click0; U.createObjectURL = make0; }
+    expect(saved?.name === 'Editor test.json' && blob, `saved as ${saved?.name}`);
+    const text = await blob.text();
+    const file = JSON.parse(text);
+    expect(file.app === 'spellbook-table-puzzle' && file.players[1].life === 2, 'the file is not the puzzle built');
+    type(D.getElementById('peName'), 'Changed');
+    const dt = new W.DataTransfer();
+    dt.items.add(new W.File([text], 'Editor test.json', { type: 'application/json' }));
+    const input = /** @type {HTMLInputElement} */ (D.getElementById('peFile'));
+    input.files = dt.files;
+    input.dispatchEvent(new W.Event('change'));
+    await waitFor(() => D.getElementById('peName').value === 'Editor test', 'the file to open in the editor');
+    expect(bears()?.querySelector('[data-act="tap"]').getAttribute('aria-pressed') === 'true' && bears().querySelector('[data-act="cnt"]').value === '2', 'the opened file lost tapped or counters');
+    // Try it: the engine's board is the one built
+    const before = T.game();
+    D.getElementById('btnPeTest').click();
+    const G = await waitFor(() => (T.game() !== before && T.setup()?.puzzle?.name === 'Editor test' ? T.game() : null), 'the puzzle game', 30000);
+    await waitFor(() => ui().pending, 'your first decision', 20000);
+    await settle();
+    expect(D.getElementById('puzzleEditModal').hidden, 'the editor is still open');
+    const me = G.players[0], b = me.battlefield.find(o => o.card.name === 'Grizzly Bears');
+    expect(b && b.tapped && b.counters === 2, `Grizzly Bears: ${b ? `tapped ${b.tapped}, counters ${b.counters}` : 'not on the battlefield'}`);
+    expect(me.battlefield.filter(o => o.card.name === 'Mountain').length === 2, 'not two Mountains');
+    expect(me.hand.map(o => o.card.name).sort().join() === 'Lightning Bolt,Shock', `hand: ${me.hand.map(o => o.card.name)}`);
+    expect(G.players[1].life === 2, `opponent at ${G.players[1].life} life`);
+    synced();
+    // (the puzzle is played to its end and the results window closed, so the next check starts from a finished game)
+    const bs = () => [...D.querySelectorAll('#abButtons button, .ab-panel .atk-acts button')].filter(x => x.offsetParent);
+    await waitFor(() => { if (G.over) return true; if (ui().pending) (bs().find(x => /^(Go to combat|End turn|No attack|Pass|No block|Done)/.test(x.textContent || '')) || bs().find(x => x.classList.contains('primary')))?.click(); return false; }, 'the puzzle to end', 30000);
+    await waitFor(() => !D.getElementById('results').hidden, 'the results window', 8000);
+    expect(D.getElementById('results').textContent.includes('Back to the editor'), 'no Back to the editor button on the results');
+    D.getElementById('results').hidden = true;
+    return `board built by clicks (Grizzly Bears ${how}), saved, opened again and played: the table matches`;
   });
 
   // AI turns: an ordinary game with four AI seats (the decks loaded in check 2) runs a few turns; held still, the

@@ -464,7 +464,8 @@ export class TableView {
       }).join('');
       if (b.chips.dataset.v !== chips) { b.chips.innerHTML = chips; b.chips.dataset.v = chips; }
 
-      this.sync(b.command, p.command);
+      // (rules 54, Vanguard: the avatar sits in the command zone too)
+      this.sync(b.command, p.vanguard54 ? [...p.command, p.vanguard54] : p.command);
       const taxes = p.command.map(o => p.castCount[o.iid] ? `Tax +${2 * p.castCount[o.iid]}` : '').filter(Boolean).join(' · ');
       b.tax.textContent = taxes;
 
@@ -845,12 +846,17 @@ export function installDetails(getObject, getView) {
     const unread = new Set([...(o.fx.unread || []), ...droppedSentences(c)]);
     const lines = String(c.fullText || c.text || '').split('\n').filter(Boolean);
     const reads = describeFx(o.fx);
+    // (FORGE-STUDY F4) for a person's own permanent: why each ability can't be used right now
+    const g = o.game, ctl = g && o.zone === 'battlefield' ? g.players[o.controller] : null;
+    const blocked = ctl?.agent?.human && g.whyCantActivate ? (g.abilitiesOf(o) || []).map((/** @type {any} */ ab) => ({ ab, why: g.whyCantActivate(ctl, o, ab) })).filter((/** @type {any} */ x) => x.why.length) : [];
     box.innerHTML = `<div class="cd-panel"><button class="btn small cd-close" aria-label="Close">✕</button>
       <div class="cd-cols">${c.imgNormal ? `<img decoding="async" src="${esc(c.imgNormal)}" alt="${esc(c.name)}">` : ''}
       <div class="cd-text"><h3>${esc(c.name)}</h3><div class="muted">${esc(c.typeLine || '')} ${c.manaCost ? symbolize(c.manaCost) : ''}</div>
       <h4>Oracle text</h4>${lines.map(l => `<p>${Rules.glossify(symbolize(esc(l)))}</p>`).join('') || '<p class="muted">(no text)</p>'}
       <h4>How the simulator reads it</h4>${reads.length ? `<ul>${reads.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : '<p class="muted">Nothing beyond its type, power and toughness.</p>'}
+      ${o.fx.ov52 ? `<p class="muted">Corrected reading (card override): ${esc(o.fx.ov52)}</p>` : ''}
       ${unread.size ? `<p class="cd-unread">⚠ Not simulated: ${[...unread].map(esc).join(' / ')}</p>` : ''}
+      ${blocked.length ? `<h4>Can't be used now</h4><ul>${blocked.map((/** @type {any} */ x) => `<li><b>${esc(String(x.ab.text || '').slice(0, 60))}</b>: ${x.why.map(esc).join('; ')}</li>`).join('')}</ul>` : ''}
       <h4>Rulings</h4><div class="cd-rulings muted">Loading…</div></div></div></div>`;
     box.hidden = false;
     rulingsFor(c).then(list => {

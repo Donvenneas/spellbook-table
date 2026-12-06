@@ -9,8 +9,11 @@ import { Agent, STYLES, guessStyle, wantsLookahead } from './ai.js';
 import { loadDeck, parseText, archidektFolder, archidektDeckText } from './decks.js';
 import { sf, fetchCollection, onNetStatus } from './scryfall.js';
 import { planarCards } from './planar.js';
+import { momirSource } from './momir.js';
+import { vanguardCards, pickAvatars, playableAvatars, checkedAvatars, avatarLabel, avatarTitle } from './vanguard.js';
 import { listDecks, saveDeck, deleteDeck, deckMeta, withMeta, commandersOf, versions, diffLists } from './library.js';
-import { BUILT_IN, puzzleDeckText, validPuzzle, boardToPuzzle } from './puzzles.js';
+import { BUILT_IN, puzzleDeckText, validPuzzle, boardToPuzzle, cleanPuzzle } from './puzzles.js';
+import { initPuzzleEditor } from './puzzleedit.js';
 import { startTour } from './tour.js';
 import { buildReplayHtml } from './replayexport.js';
 import { setPool, sealedPools, runDraft, buildDeck, deckText as limitedDeckText, DECK_SIZE, SUGGESTED_SETS, makePack, buildLimited, limitedText, cubePacker, cubeNames, loadRatings } from './limited.js';
@@ -59,7 +62,7 @@ import { lineChart, statTiles, curveChart, pipChart, typeChart, countSources, br
 import { Tabletop, renderTabletop } from './manual.js';
 import { tableText, dealRoles } from './kingdoms.js';
 import { setsState, checkSets, draftableSets, setsReleasedAfter, bundledSets } from './sets.js';
-import { bulkInfo, bulkMeta, downloadBulk, removeBulk, dailyBulk, importBundled, importBundledPrints, printsInfo, downloadPrints, removePrints } from './bulk.js';
+import { bulkInfo, bulkMeta, downloadBulk, removeBulk, dailyBulk, loadBulk, importBundled, importBundledPrints, printsInfo, downloadPrints, removePrints } from './bulk.js';
 import { revealedCards, aiSideboard, swapText } from './match.js';
 
 /** @type {(id: string) => any} */
@@ -117,7 +120,7 @@ const allSeats = SEAT_COLORS.map((color, i) => ({
   bracket: saved[i]?.bracket ?? null,
   deck: null,
   // (set later: the rival in this seat and the deck it brought, a friend's choice in the lobby)
-  /** @type {string | null} */ rivalKey: null, /** @type {string | null} */ rivalSource: null, /** @type {string | null} */ lobbyChoice: null,
+  /** @type {string | null} */ rivalKey: null, /** @type {string | null} */ rivalSource: null, /** @type {string | null} */ lobbyChoice: null, /** @type {string | null} (Vanguard: the avatar picked for this seat) */ vanguard: null,
 }));
 // The table's format (formats.js): seats in play are the first `seats` of the four
 let formatKey = FORMATS[(store('ct.prefs') || {}).format] ? (store('ct.prefs') || {}).format : 'commander';
@@ -167,6 +170,8 @@ function syncFormatUI() {
     $('tableLife').value = String(prefs.tableLife || 40);
   }
   $('bestOfSel').value = String(prefs.bestOf || 1);
+  // (Vanguard: the avatars for the seats' pickers, from Scryfall once)
+  if (f.vanguard && !vanguardList.length) vanguardCards().then(l => { vanguardList = playableAvatars(l); if (fmt().vanguard) renderSeats(); }).catch(() => {});
   $('formatAbout').textContent = f.about;
   $('setupTitle').textContent = f.manual ? `${f.roles ? 'Kingdoms' : 'Manual tabletop'}: seat ${seatCount()} decks` : f.seats === 2 ? `Seat two ${f.name} decks` : 'Seat four decks';
   $('setupIntro').textContent = f.commander
@@ -193,6 +198,7 @@ function renderSeats() {
           <option value="remote" ${s.style === 'remote' ? 'selected' : ''}>A friend plays this seat (online)</option>
         </select>
         ${(formatKey === 'commander') ? `<select class="sbracket" aria-label="Commander bracket" title="Commander bracket: shapes random decks and how sharply the AI plays">${bracketOptions(s.bracket)}</select>` : ''}
+        ${fmt().vanguard ? `<select class="savatar" aria-label="Vanguard avatar" title="This seat's Vanguard avatar: it changes the starting hand size and life, and its ability works from the command zone"><option value="">Random avatar</option>${vanguardList.map(c => `<option value="${esc(c.name)}" title="${avatarTitle(c)}" ${s.vanguard === c.name ? 'selected' : ''}>${esc(avatarLabel(c))}</option>`).join('')}</select>` : ''}
         <button class="btn small srandom" title="${(formatKey === 'commander') ? 'Random deck (within the bracket, if one is chosen)' : `Random ${esc(fmt().name)} deck`}">Random</button>
       </div>
       <textarea class="input ssource" spellcheck="false" placeholder="${fmt().commander ? `https://archidekt.com/decks/…   ·   https://moxfield.com/decks/…   ·   or paste a list:
@@ -233,6 +239,7 @@ Sideboard
     });
     el.querySelector('.ssource').addEventListener('input', e => { s.source = e.target.value; s.deck = null; persist(); });
     el.querySelector('.sbracket')?.addEventListener('change', e => { s.bracket = e.target.value ? +e.target.value : null; if (/^(random)?$/i.test(s.source.trim())) s.deck = null; persist(); renderSeats(); });
+    el.querySelector('.savatar')?.addEventListener('change', e => { s.vanguard = e.target.value || null; });
     el.querySelector('.srandom').addEventListener('click', () => { s.source = 'random'; s.deck = null; el.querySelector('.ssource').value = 'random'; persist(); });
   });
 }
@@ -316,6 +323,18 @@ async function loadAll() {
     try { planarSet = await planarCards(fmt().planar, msg => { $('setupStatus').textContent = msg; }); $('setupStatus').textContent = ''; }
     catch (e) { $('setupStatus').textContent = `Couldn't fetch the ${fmt().planar === 'archenemy' ? 'scheme' : 'plane'} cards: ${e.message}`; return; }
   }
+  // Momir Basic: the random creatures come from the card database on this PC (bundled with the game, bulk.js)
+  if (fmt().momir) {
+    $('setupStatus').textContent = 'Reading the card database for Momir…';
+    const n = [...(await MOMIR_SOURCE.counts()).values()].reduce((a, b) => a + b, 0);
+    $('setupStatus').textContent = n ? '' : "Momir Basic needs the card database, and this PC doesn't have it yet: turn on the card file in the Updates window.";
+    if (!n) return;
+  }
+  // Vanguard (rules 54): each seat's avatar, picked or at random, saved in the game's setup
+  if (fmt().vanguard) {
+    try { vanguardList = playableAvatars(await vanguardCards(msg => { $('setupStatus').textContent = msg; })); vanguardSet = pickAvatars(vanguardList, seats.map(s => s.vanguard), seats.length); $('setupStatus').textContent = ''; }
+    catch (e) { $('setupStatus').textContent = `Couldn't fetch the Vanguard avatars: ${e.message}`; return; }
+  }
   $('setup').hidden = true;
   // Best of three: a new match with these decks
   match = fmt().bo3 && +prefs.bestOf === 3 ? newMatch() : null;
@@ -326,9 +345,16 @@ async function loadAll() {
 // decks: each seat's current deck and sideboard (sideboarding between games changes them);
 // games: who won each game; the winner of the match is the first to two wins
 let match = null;
+// Momir Basic (rules 53): the creature cards of the card database by mana value, read once when first needed
+const MOMIR_SOURCE = momirSource(() => loadBulk());
 // The scheme or plane cards picked for an Archenemy or Planechase table (item 160)
 /** @type {any} */
 let planarSet = null;
+// Vanguard (rules 54): the playable avatars for the seats' pickers, and the ones picked for this table (vanguard.js)
+/** @type {any[]} */
+let vanguardList = [];
+/** @type {any[] | null} */
+let vanguardSet = null;
 function newMatch() {
   return { format: formatKey, decks: seats.map(s => s.deck), originals: seats.map(s => s.deck), games: [], wins: seats.map(() => 0), firstPlayer: null, swaps: seats.map(() => []) };
 }
@@ -378,6 +404,11 @@ function newGame(opts = {}) {
       roles: opts.roles || null,
       // Archenemy and Planechase: the scheme or plane cards (item 160; a loaded replay brings its own)
       planar: opts.planar || (formatOf(opts.format || formatKey).planar && !opts.puzzle ? planarSet : null),
+      // Vanguard (rules 54): each seat's avatar, with its text and modifiers (a loaded replay brings its own)
+      vanguard: opts.vanguard || (formatOf(opts.format || formatKey).vanguard && !opts.puzzle && !opts.customSeats ? vanguardSet : null),
+      // Momir Basic (rules 53): each random creature as it is picked, with its card data (momir.js; a loaded replay
+      // brings its own, so it plays the same creatures whatever the card database holds today)
+      momir: opts.momir ? { picks: [...opts.momir.picks] } : formatOf(opts.format || formatKey).momir && !opts.puzzle ? { picks: [] } : null,
       // Which game of a best-of-three match this is (1–3), if any
       matchGame: !opts.puzzle && !opts.customSeats && match && !opts.loadedReplay ? match.games.length + 1 : null,
       // Extra starting life per seat, a coach panel (lessons), and what happens after the game
@@ -443,7 +474,7 @@ function newGame(opts = {}) {
       : remoteUIs.has(i) ? new HumanAgent(guessStyle(s.deck), remoteUIs.get(i), { orderTriggers: setup.stopOpts.orderTriggers })
       : Object.assign(new Agent(s.style, { noise: s.noise ?? (BRACKET_NOISE[s.bracket] || 0), lookahead: s.lookahead }), s.handicap ? { handicap: s.handicap } : {}),
   }));
-  game = new Game(gameSeats, clock, { seed: setup.seed, learned: setup.learned, noLearning: setup.noLearning || !!setup.puzzle, puzzle: setup.puzzle, format: setup.format, firstPlayer: setup.firstPlayer, lifeBonus: setup.lifeBonus, roles: setup.roles, rules: setup.rules, planar: setup.planar, spellbook: tableSpellbook(setup.seats.map(s => s.deck)) });
+  game = new Game(gameSeats, clock, { seed: setup.seed, learned: setup.learned, noLearning: setup.noLearning || !!setup.puzzle, puzzle: setup.puzzle, format: setup.format, firstPlayer: setup.firstPlayer, lifeBonus: setup.lifeBonus, roles: setup.roles, rules: setup.rules, planar: setup.planar, vanguard: setup.vanguard, ...(setup.momir ? { momir: { picks: setup.momir.picks, source: MOMIR_SOURCE } } : {}), spellbook: tableSpellbook(setup.seats.map(s => s.deck)) });
   setup.learned ||= game.players.map(p => p.learned);
   // (item 109: what the AI remembers about the people at the table)
   for (const p of game.players) {
@@ -938,6 +969,8 @@ function replayData() {
     // (version 6: the engine's rules version)
     rules: setup.rules,
     ...(setup.planar ? { planar: setup.planar } : {}),
+    ...(setup.vanguard ? { vanguard: setup.vanguard } : {}),
+    ...(setup.momir ? { momir: setup.momir } : {}),
     // (version 5: which AI seats looked ahead)
     seats: setup.seats.map(s => ({ name: s.name, color: s.color, style: s.style, deckName: s.deck.deckName, deck: deckText(s.deck), ...(s.lookahead ? { lookahead: true } : {}), ...(s.noise ? { noise: s.noise } : {}), ...(s.handicap ? { handicap: s.handicap } : {}) })),
     ...(setup.strength ? { strength: setup.strength } : {}),
@@ -1012,7 +1045,7 @@ async function loadReplayData(data, { resume = false } = {}) {
       ...(data.learned ? { learned: data.learned } : { noLearning: true }), loadedReplay: !resume, replayNotes: notes,
       // (resuming: played back quickly to where it was, then paused; your answers run out there and you're asked again)
       ...(resume ? { skip: data.steps || 0, paused: true } : {}),
-      ...(resume && data.remoteDecisions ? { resumeOnline: true, roomKeys: data.roomKeys && typeof data.roomKeys === 'object' ? data.roomKeys : null } : {}), lookahead: data.seats.map(s => !!s.lookahead), ...(data.seats.some(s => s.noise != null) || data.rules >= 5 ? { noise: data.seats.map(s => s.noise || 0) } : {}), strength: data.strength || null, handicap: data.seats.map(s => s.handicap || 0), format: rf, firstPlayer: data.firstPlayer ?? null, roles: data.roles || null, rules: data.rules ?? 4, ...(data.planar?.cards ? { planar: data.planar } : {}), ...(Array.isArray(data.chatDeals) ? { chatDeals: data.chatDeals.filter(d => Number.isInteger(d?.step) && Number.isInteger(d?.from) && Number.isInteger(d?.to) && DEAL_KINDS.includes(d?.kind)).map(d => ({ step: d.step, from: d.from, to: d.to, kind: d.kind, rounds: Math.max(0, Math.min(5, +d.rounds || 0)) })) } : {}), ...(Array.isArray(data.takeovers) ? { takeovers: data.takeovers.filter(t => Number.isInteger(t?.seat) && Number.isInteger(t?.step)) } : {}), ...(data.stopOpts ? { stopOpts: data.stopOpts } : {}) });
+      ...(resume && data.remoteDecisions ? { resumeOnline: true, roomKeys: data.roomKeys && typeof data.roomKeys === 'object' ? data.roomKeys : null } : {}), lookahead: data.seats.map(s => !!s.lookahead), ...(data.seats.some(s => s.noise != null) || data.rules >= 5 ? { noise: data.seats.map(s => s.noise || 0) } : {}), strength: data.strength || null, handicap: data.seats.map(s => s.handicap || 0), format: rf, firstPlayer: data.firstPlayer ?? null, roles: data.roles || null, rules: data.rules ?? 4, ...(data.planar?.cards ? { planar: data.planar } : {}), ...(checkedAvatars(data.vanguard, data.seats.length) ? { vanguard: checkedAvatars(data.vanguard, data.seats.length) } : {}), ...(Array.isArray(data.momir?.picks) ? { momir: data.momir } : {}), ...(Array.isArray(data.chatDeals) ? { chatDeals: data.chatDeals.filter(d => Number.isInteger(d?.step) && Number.isInteger(d?.from) && Number.isInteger(d?.to) && DEAL_KINDS.includes(d?.kind)).map(d => ({ step: d.step, from: d.from, to: d.to, kind: d.kind, rounds: Math.max(0, Math.min(5, +d.rounds || 0)) })) } : {}), ...(Array.isArray(data.takeovers) ? { takeovers: data.takeovers.filter(t => Number.isInteger(t?.seat) && Number.isInteger(t?.step)) } : {}), ...(data.stopOpts ? { stopOpts: data.stopOpts } : {}) });
   }
 }
 
@@ -2519,67 +2552,13 @@ $('puzzleList').addEventListener('click', e => {
   if (b) startPuzzle(BUILT_IN[+b.dataset.pz]).catch(err => { $('puzzleStatus').textContent = `Couldn't start it: ${err.message}`; });
 });
 $('btnPuzzleLoad').addEventListener('click', () => $('puzzleFile').click());
-// ---------- Puzzle editor (item 130): build a board as text, test it, save it as a file or a challenge link
-const PE_ZONES = [['battlefield', 'Battlefield'], ['hand', 'Hand'], ['graveyard', 'Graveyard'], ['libraryTop', 'Top of library (first line on top)']];
-function peLine(e) { return typeof e === 'string' ? e : `${e.name}${e.tapped ? ' *tapped*' : ''}${e.counters ? ` (+${e.counters})` : ''}`; }
-function peRender(pz) {
-  $('peName').value = pz.name || 'My puzzle';
-  $('peGoal').value = pz.goal || 'win this turn';
-  $('peHint').value = pz.hint || '';
-  $('pePlayers').value = String(pz.players.length);
-  $('pePlayersBox').innerHTML = pz.players.map((p, i) => `<div class="pe-player" data-i="${i}">
-    <div class="pe-row"><input class="input pe-pname" value="${esc(p.name || (i ? `Opponent ${i}` : 'You'))}" title="Player name"><input class="input pe-cmd" value="${esc(p.commander || '')}" placeholder="Commander" title="Commander"><input class="input pe-life" type="number" value="${p.life ?? ''}" placeholder="Life" title="Life (empty: the format's starting life)"><label class="pe-cob"><input type="checkbox" class="pe-cob-in" ${p.commanderOnBattlefield ? 'checked' : ''}> commander out</label></div>
-    ${PE_ZONES.map(([z, label]) => `<label class="pe-zone">${label}<textarea class="input pe-z" data-z="${z}" rows="3">${esc((p[z] || []).map(peLine).join('\n'))}</textarea></label>`).join('')}</div>`).join('');
-}
-function peRead() {
-  const parse = line => {
-    const m = line.trim().match(/^(.+?)(\s*\*tapped\*)?(?:\s*\(\+(\d+)\))?$/);
-    if (!m || !m[1].trim()) return null;
-    return m[2] || m[3] ? { name: m[1].trim(), ...(m[2] ? { tapped: true } : {}), ...(m[3] ? { counters: +m[3] } : {}) } : m[1].trim();
-  };
-  const players = [...$('pePlayersBox').querySelectorAll('.pe-player')].map(el => {
-    const p = { name: el.querySelector('.pe-pname').value.trim() || 'Player', commander: el.querySelector('.pe-cmd').value.trim() };
-    const life = el.querySelector('.pe-life').value;
-    if (life !== '') p.life = +life;
-    if (el.querySelector('.pe-cob-in').checked) p.commanderOnBattlefield = true;
-    for (const ta of el.querySelectorAll('.pe-z')) {
-      const list = ta.value.split('\n').map(parse).filter(Boolean);
-      if (list.length) p[ta.dataset.z] = ta.dataset.z === 'battlefield' ? list : list.map(x => (typeof x === 'string' ? x : x.name));
-    }
-    return p;
-  });
-  return { app: 'spellbook-table-puzzle', name: $('peName').value.trim() || 'Puzzle', goal: $('peGoal').value.trim() || 'win this turn', ...($('peHint').value.trim() ? { hint: $('peHint').value.trim() } : {}), players };
-}
-const PE_START = { name: 'My puzzle', goal: 'win this turn', players: [{ name: 'You', commander: 'Krenko, Tin Street Kingpin', battlefield: ['Mountain', 'Mountain', 'Mountain'], hand: ['Lightning Bolt'] }, { name: 'Opponent', commander: 'Kenrith, the Returned King', life: 3, battlefield: ['Plains'] }] };
-$('btnPuzzleEdit').addEventListener('click', () => { peRender(store('ct.puzzleDraft') || PE_START); $('peStatus').textContent = ''; $('puzzleEditModal').hidden = false; });
-$('btnPeClose').addEventListener('click', () => { store('ct.puzzleDraft', peRead()); $('puzzleEditModal').hidden = true; });
-$('pePlayers').addEventListener('change', () => {
-  const pz = peRead(), n = +$('pePlayers').value;
-  while (pz.players.length < n) pz.players.push({ name: `Opponent ${pz.players.length}`, commander: 'Kenrith, the Returned King', battlefield: [] });
-  pz.players.length = n;
-  peRender(pz);
-});
-$('btnPeFromBoard').addEventListener('click', () => {
-  if (!game) { $('peStatus').textContent = 'No game on the table to copy.'; return; }
-  peRender({ ...boardToPuzzle(game, $('peName').value || 'Board'), name: $('peName').value || 'Board' });
-});
-$('btnPeTest').addEventListener('click', async () => {
-  const pz = peRead();
-  store('ct.puzzleDraft', pz);
-  if (!validPuzzle(pz)) { $('peStatus').textContent = 'Every player needs a commander (and 2 to 4 players).'; return; }
-  try { await startPuzzle(pz, {}, t => { $('peStatus').textContent = t; }); $('puzzleEditModal').hidden = true; } catch (err) { $('peStatus').textContent = `Couldn't start it: ${err.message}`; }
-});
-$('btnPeSave').addEventListener('click', () => { const pz = peRead(); store('ct.puzzleDraft', pz); download(`${pz.name.replace(/[^\w -]+/g, '').trim() || 'puzzle'}.json`, JSON.stringify(pz, null, 1)); });
-$('btnPeLink').addEventListener('click', async () => {
-  const pz = peRead();
-  const link = challengeLink(await encodeChallenge({ puzzle: pz }));
-  try { await navigator.clipboard.writeText(link); $('peStatus').textContent = 'Challenge link copied: it opens this puzzle on any PC running Spellbook Table.'; } catch { $('peStatus').textContent = link; }
-});
+// ---------- Puzzle editor (item 744, puzzleedit.js): build a board by clicks, try it, save it as a file or a challenge link
+initPuzzleEditor({ $, startPuzzle, download, getGame: () => game, challenge: async pz => challengeLink(await encodeChallenge({ puzzle: pz })) });
 $('puzzleFile').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  try { await startPuzzle(JSON.parse(await file.text())); } catch (err) { $('puzzleStatus').textContent = `Couldn't load it: ${err.message}`; }
+  try { const pz = cleanPuzzle(JSON.parse(await file.text())); if (!pz) throw new Error("that isn't a Spellbook Table puzzle"); await startPuzzle(pz); } catch (err) { $('puzzleStatus').textContent = `Couldn't load it: ${err.message}`; }
 });
 // The whole game as one web page that plays it back anywhere (re-simulated from its seed and answers)
 $('btnShareReplay').addEventListener('click', async () => {

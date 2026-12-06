@@ -13,7 +13,7 @@ import { esc, makeRng } from './util.js';
 export function whyCantAttack(g, o) {
   if (o.zone !== 'battlefield') return 'not on the battlefield';
   if (!o.fx.type.creature || g.dormant(o)) return 'not a creature right now';
-  if (g.has(o, 'defender')) return 'defender';
+  if (g.has(o, 'defender') && !g.attacksDespiteDefender55?.(o)) return 'defender';
   if (o.tapped) return 'tapped';
   if (o.sick && !g.has(o, 'haste')) return 'summoning sick';
   if (o.noAttackTurn === g.turn) return "can't attack this turn";

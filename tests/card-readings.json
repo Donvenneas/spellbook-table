@@ -2533,7 +2533,7 @@
 "Doc Aurlock, Grizzled Genius":"type: creature legendary permanent\nspells cost {2} less\nnot read: plotting cards from your hand costs {2} less.",
 "Ancient Cellarspawn":"type: creature enchantment permanent\nDemon, Horror and Nightmare spells cost {1} less\nspells paid for with less than their mana value: an opponent loses the difference\nwhenever a player casts a card spell: c50",
 "Regisaur Alpha":"type: creature permanent\nETB: create 1 3/3 token\nanthem +0/+0 (dinosaur)",
-"Assault Formation":"type: enchantment permanent\nability {2}{G}: team +0/+1\nnot read: each creature you control assigns combat damage equal to its toughness rather than its power.\nnot read: {g}: target creature with defender can attack this turn as though it didn't have defender.",
+"Assault Formation":"type: enchantment permanent\neach creature you control assigns combat damage equal to its toughness\nability {2}{G}: team +0/+1\nnot read: {g}: target creature with defender can attack this turn as though it didn't have defender.",
 "Valley Rotcaller":"type: creature permanent\non attack: each opponent loses X, gain X life",
 "Valorous Stance":"type: instant\nchoose 1: target creature gain indestructible / destroy target creature",
 "Harsh Mentor":"type: creature permanent\nan opponent activating an artifact, creature or land ability takes 2\nactivated50: c50",

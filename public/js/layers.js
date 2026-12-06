@@ -79,3 +79,40 @@ export function refreshLayers40(g) {
 export function restoreLayers40(o) {
   if (o.fxFull40) { if (STRIPPED.has(o.fx)) o.fx = o.fxFull40; o.fxFull40 = null; }
 }
+
+// ---------- layer 7d (FORGE-STUDY F5, rules 52): switching power and toughness (613.4d) comes after every other power
+// and toughness effect, whatever their timestamps: base or set values (7a, 7b), then pumps, anthems and counters (7c)
+// add up first, and only the result is switched. Two switches the same turn cancel out.
+import { registerEffect } from './registry.js';
+
+/** Is o's power and toughness switched now? @param {any} g @param {any} o */
+export const switched52 = (g, o) => g.rules >= 52 && o.zone === 'battlefield' && o.switch52?.turn === g.turn && o.switch52.n % 2 === 1;
+
+registerEffect('switchPT', {
+  since: 52,
+  describe: () => "switch target creature's power and toughness until end of turn",
+  targets: (g, p) => ({ objs: g.players.flatMap((/** @type {any} */ q) => q.battlefield).filter((/** @type {any} */ o) => o.fx.type.creature && g.canTarget(p, o)) }),
+  async resolve(g, p, src, e, ctx, tgt) {
+    const o = tgt?.obj;
+    if (!o || o.zone !== 'battlefield' || !o.fx.type.creature) return;
+    o.switch52 = { turn: g.turn, n: (o.switch52?.turn === g.turn ? o.switch52.n : 0) + 1 };
+    g.log(`${g.cn(src)}: ${g.cn(o)}'s power and toughness are switched (${g.power(o)}/${g.toughness(o)})`, { kind: 'minor', rule: '613.4d' });
+  },
+  // (worth something against a creature with more power than toughness: it may die)
+  aiWorth: (g, p, e, src, tgt) => { const o = tgt?.obj; return o && o.controller !== p.idx ? Math.max(0, g.power(o) - g.toughness(o)) : 0; },
+});
+
+// (rules 55, ROADMAP 755) "target creature you control assigns combat damage equal to its toughness rather than its power
+// this turn" (Plagon, Lord of the Beach; Bill the Pony): Game.toughDamage55 reads the mark
+registerEffect('toughDmg55', {
+  since: 55,
+  describe: () => 'target creature you control assigns combat damage equal to its toughness this turn',
+  targets: (g, p) => ({ objs: p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && g.canTarget(p, o)) }),
+  async resolve(g, p, src, e, ctx, tgt) {
+    const o = tgt?.obj;
+    if (!o || o.zone !== 'battlefield' || !o.fx.type.creature) return;
+    o.tDmgTurn55 = g.turn;
+    g.log(`${g.cn(src)}: ${g.cn(o)} assigns combat damage equal to its toughness this turn (${g.toughness(o)})`, { kind: 'minor', rule: '510.1a' });
+  },
+  aiWorth: (g, p, e, src, tgt) => { const o = tgt?.obj; return o && o.controller === p.idx ? Math.max(0, g.toughness(o) - g.power(o)) * 0.5 : 0; },
+});

@@ -87,6 +87,12 @@ jobs:
         run: node tests/csslint.mjs
       - name: Skin contrast
         run: node tests/skins-contrast.mjs
+      - name: Ideas from the Forge study (registry, overrides, can't rules, layer 7d, pilots, hints, Tiny Leaders)
+        run: node tests/forge.mjs
+      - name: Momir Basic (random creatures saved in replays)
+        run: node tests/momir.mjs
+      - name: Vanguard (avatars, hand and life modifiers, abilities from the command zone)
+        run: node tests/vanguard.mjs
 
   selftest:
     # (item 177) server.py and the self-test on Linux and macOS (the game's Mac and Linux path)

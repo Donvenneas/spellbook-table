@@ -396,7 +396,7 @@ export async function combatDamage(g, p, first, hadFirst) {
   for (const a of atk36) {
     const blockers = a.blockedBy.filter(b => b.zone === 'battlefield');
     if (deals(a)) {
-      let dmg = g.power(a);
+      let dmg = g.dmgPower(a);
       const tr = g.has(a, 'trample'), dt = g.has(a, 'deathtouch');
       if (dmg > 0) {
         const def = n => (a.attackingObj?.zone === 'battlefield' ? { src: a, obj: a.attackingObj, n, attacked: true } : { src: a, player: a.attacking, n });
@@ -431,13 +431,13 @@ export async function combatDamage(g, p, first, hadFirst) {
       }
     }
     for (const b of blockers) {
-      if (!deals(b) || g.power(b) <= 0) continue;
-      if (g.rules < 36) { evs.push({ src: b, obj: a, n: g.power(b) }); continue; }
+      if (!deals(b) || g.dmgPower(b) <= 0) continue;
+      if (g.rules < 36) { evs.push({ src: b, obj: a, n: g.dmgPower(b) }); continue; }
       // (rules 36) a creature blocking a band deals its damage once, divided among the attackers it blocks: by the
       // attacking player when one of them has banding (702.22k), else by its controller (510.1d)
       if (done36.has(b)) continue;
       done36.add(b);
-      const tg = atk36.filter(x => x.zone === 'battlefield' && x.blockedBy.includes(b)), n = g.power(b), bdt = g.has(b, 'deathtouch');
+      const tg = atk36.filter(x => x.zone === 'battlefield' && x.blockedBy.includes(b)), n = g.dmgPower(b), bdt = g.has(b, 'deathtouch');
       if (tg.length <= 1) { evs.push({ src: b, obj: a, n }); continue; }
       const who = banded36(g, tg) ? p : g.players[b.controller];
       const ask = who === p ? p.agent.divideBandDamage36?.(g, p, b, tg, n, bdt) : who.agent.assignCombatDamage?.(g, who, b, tg, n, false, bdt);

@@ -357,6 +357,7 @@ export function openBuilder(opts) {
     if ($('bldMv').value !== '') parts.push(+$('bldMv').value === 6 ? 'mv>=6' : `mv=${$('bldMv').value}`);
     if ($('bldLegal').checked && f.legal) parts.push(`legal:${f.legal}`);
     if (f.rarity) parts.push(`(${f.rarity.map(r => `r:${r}`).join(' or ')})`);
+    if (f.maxMv != null) parts.push(`mv<=${f.maxMv}`);
     return parts.filter(Boolean).join(' ') + ' game:paper';
   };
   // (the order Scryfall returns: the format's usual one unless another is chosen)

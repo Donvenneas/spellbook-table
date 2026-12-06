@@ -126,7 +126,7 @@
       <div id="tab-log" class="tab active">
         <div class="log-filter">
           <select id="logFilter" class="sbracket" title="Show only some of the log" aria-label="Show only some of the log">
-            <option value="">Everything</option><option value="spells">Spells and abilities</option><option value="combat">Combat and damage</option>
+            <option value="">Everything</option><option value="main">Main events (no minor lines)</option><option value="spells">Spells and abilities</option><option value="combat">Combat and damage</option>
             <option value="removal">Removal and deaths</option><option value="combo">Combos</option><option value="politics">Politics and chat</option><option value="why">AI explanations</option>
           </select>
           <select id="logSeat" class="sbracket" title="Show only lines about one player" aria-label="Show only lines about one player"><option value="">All players</option></select>
@@ -498,11 +498,17 @@
   <div id="puzzleEditModal" class="modal" hidden>
     <div class="modal-card batch-card">
       <h2>Make a puzzle</h2>
-      <p class="muted">Seat 1 gets one turn from its first main phase. One card per line; add <code>*tapped*</code> or <code>(+2)</code> for a tapped card or +1/+1 counters, like <code>Grizzly Bears *tapped* (+1)</code>. Names are checked against Scryfall when you test it.</p>
-      <div class="pe-head"><label>Name <input id="peName" class="input" value="My puzzle"></label><label>Goal <input id="peGoal" class="input" value="win this turn"></label><label>Hint <input id="peHint" class="input" placeholder="(optional)"></label><label>Players <select id="pePlayers" class="input"><option>2</option><option>3</option><option>4</option></select></label></div>
+      <p class="muted">Seat 1 gets one turn from its first main phase. Choose a zone with <b>Add here</b>, then search for cards and click them to put them there. Tap battlefield cards or give them +1/+1 counters on their row.</p>
+      <div class="pe-head"><label>Name <input id="peName" class="input" maxlength="80"></label><label class="pe-goal">Goal <input id="peGoal" class="input" maxlength="200"></label><label class="pe-goal">Hint <input id="peHint" class="input" placeholder="(optional)" maxlength="400"></label><label>Players <select id="pePlayers" class="input"><option>2</option><option>3</option><option>4</option></select></label></div>
+      <div class="pe-search" role="search">
+        <p id="peTarget" class="pe-target" aria-live="polite"></p>
+        <div class="pe-row"><input id="peQuery" class="input" placeholder='Card name, or a search like t:goblin' aria-label="Search cards" spellcheck="false" autocomplete="off"><button type="button" class="btn small" id="peGo">Search</button><button type="button" class="btn small ghost" id="peAddTyped" title="Add the name as you typed it">Add as typed</button></div>
+        <div id="peResults" class="pe-results"></div>
+      </div>
       <div id="pePlayersBox" class="pe-players"></div>
-      <p id="peStatus" class="muted"></p>
-      <div class="modal-foot"><button class="btn primary" id="btnPeTest">Test it</button><button class="btn" id="btnPeSave">Save as file</button><button class="btn" id="btnPeLink">Copy a challenge link</button><button class="btn" id="btnPeFromBoard">From the current board</button><button class="btn ghost" id="btnPeClose">Close</button></div>
+      <p id="peStatus" class="muted" aria-live="polite"></p>
+      <input type="file" id="peFile" accept=".json,application/json" hidden>
+      <div class="modal-foot"><button class="btn primary" id="btnPeTest">Try it</button><button class="btn" id="btnPeSave">Save as file</button><button class="btn" id="btnPeLoad">Open a file…</button><button class="btn" id="btnPeLink">Copy a challenge link</button><button class="btn" id="btnPeFromBoard">From the current board</button><button class="btn ghost" id="btnPeClose">Close</button></div>
     </div>
   </div>
 

@@ -7,6 +7,7 @@ import * as C51 from './cards51.js';
 import { analyzeCard, needsTarget, condText, droppedSentences } from './effects.js';
 import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './combos.js';
 import { shuffle, esc, makeRng } from './util.js';
+import { forbids } from './forbids.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
 import * as R from './replacements.js';
@@ -417,6 +418,8 @@ export function leaveBattlefield(g, o) {
 }
 /** @param {import('./engine.js').Game} g */
 export function draw(g, p, n = 1, quiet = false) {
+  // (rules 52, FORGE-STUDY F3) "can't draw" rules in one place (forbids.js)
+  if (forbids(g, 'draw', { p })) return 0;
   if (g.rules >= 14) return draw14(g, p, n, quiet);
   let drawn = 0;
   // Alhammarret's Archive, Teferi's Ageless Insight: every draw but the first in your draw step is doubled
@@ -557,6 +560,12 @@ export function noteDeath(g, o, snap = {}) {
   else if (!o.token && persist && !snap.minus) g.queue.push({ o, effects: [{ k: 'returnSelf', counters: -1 }], label: 'persist', p });
   if (o.fx.kwN?.modular && snap.counters > 0) o.lastCounters = snap.counters;
   if (snap.blitzed) g.queue.push({ o, effects: [{ k: 'draw', n: 1 }], label: 'blitz', p });
+  // (rules 54, Vanguard) the avatars' "whenever a creature dies", from the command zone (902.7)
+  if (g.vg54) for (const q of g.alive()) {
+    const w = q.vanguard54, d = w?.fx.onDeath, ctl = snap.controller ?? o.controller;
+    if (!d || (d.who === 'yours' && ctl !== q.idx) || (d.who === 'opponents' && ctl === q.idx) || (d.nontoken && o.token) || (d.what && !g.isA(o, d.what))) continue;
+    g.queue.push({ o: w, effects: d.effects, label: `${o.card.name} died`, p: q, trig: { o, p: ctl } });
+  }
   // (item 205, rules 17) In an event where several permanents leave together, the watchers are the ones that were
   // there before it (its own "when this dies" is the trigger above); the dead creature's controller is who had it
   const board = g.batch?.board;

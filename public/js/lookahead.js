@@ -19,7 +19,9 @@ export const LOOKAHEAD = {
   perTurn: 3,      // decisions per turn that look ahead
   margin: 1.5,     // how much better (position score) an alternative must be to replace the usual pick
   sameSkip: true,
-  samples: 1,      // guesses at the hidden cards per candidate
+  samples: 1,      // guesses at the hidden cards per candidate (a pilot's own: Agent.laSamples)
+  risk: 0,         // (FORGE-STUDY F16) how much the spread between guesses counts against a play: score = mean − risk × standard
+                   // deviation, so a careful pilot prefers plays that are good whatever the hidden cards are (Agent.laRisk)
   pass: false,     // also try stopping here (casting the rest after combat, or holding it)
   oppTurns: false, // play the opponents' whole next turns, not just their combats  // ignore alternatives that only change the order of the same plays
 };
@@ -54,7 +56,8 @@ export function cloneGame(g, seed, budget = LOOKAHEAD.steps) {
     }
     return r;
   };
-  const SKIP = new Set(['clock', 'handlers', 'logEntries', 'rand', 'comboLog', 'chat', 'format', 'puzzle', 'comboBook']);
+  // (Momir Basic: a copy has no Momir ability, so a simulation never draws a random creature: momir.js)
+  const SKIP = new Set(['clock', 'handlers', 'logEntries', 'rand', 'comboLog', 'chat', 'format', 'puzzle', 'comboBook', 'momir']);
   // (functions put on the game object itself, like the self-test's rules watcher, act on the real game: the copy
   // keeps the plain engine methods instead)
   for (const k of Object.keys(g)) if (!SKIP.has(k) && typeof g[k] !== 'function') ng[k] = cp(g[k]);
@@ -190,15 +193,18 @@ export async function lookAheadPlay(agent, g, p, phase) {
   for (const c of cands) {
     try {
       let score = 0, sig = '';
+      const samples = agent.laSamples || LOOKAHEAD.samples, risk = agent.laRisk ?? LOOKAHEAD.risk, seen = [];
       // (several guesses at the hidden cards, each with its own random stream, averaged)
-      for (let k = 0; k < LOOKAHEAD.samples; k++) {
+      for (let k = 0; k < samples; k++) {
         laStats.sims++;
         const r = await simulate(agent, g, p, phase, c.k, (seed + k * 0x51ed27) >>> 0, oppIdx);
         if (!r) { laStats.dropped++; return best; }
         laStats.steps += r.steps;
-        score += r.score / LOOKAHEAD.samples;
+        score += r.score / samples;
+        seen.push(r.score);
         sig += `${r.sig}/`;
       }
+      if (risk > 0 && seen.length > 1) score -= risk * Math.sqrt(seen.reduce((a, v) => a + (v - score) ** 2, 0) / seen.length);
       res.push({ ...c, score, sig });
     } catch (e) {
       if (e.name === 'OverBudget') laStats.dropped++;
@@ -345,7 +351,7 @@ async function simulateAttack(agent, g, p, plan, seed, oppIdx) {
 }
 export async function lookAheadAttacks(agent, g, p, usual) {
   if (g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05 || g.stack.length) return usual;
-  const ready = p.battlefield.filter(o => g.canAttack(o) && g.power(o) > 0);
+  const ready = p.battlefield.filter(o => g.canAttack(o) && g.dmgPower(o) > 0);
   const opps = g.opponents(p);
   if (!ready.length || !opps.length) return usual;
   if (agent.laTurn !== g.turn) { agent.laTurn = g.turn; agent.laCount = 0; }

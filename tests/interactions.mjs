@@ -4,7 +4,7 @@
 //   node tests/interactions.mjs              run them all (exit 1 on any failure)
 //   node tests/interactions.mjs Swords       only the tests whose name contains "Swords"
 // Cards the snapshots don't have are kept in tests/interaction-cards.json (node tests/fetch-interaction-cards.mjs "Name").
-import { scenario, find, all, P, tgtObj, tgtPlayer, resolveEffects, settle, errors, hasCard, logText } from './scenario.mjs';
+import { scenario, find, all, P, tgtObj, tgtPlayer, resolveEffects, settle, errors, hasCard, logText, card } from './scenario.mjs';
 import { HumanAgent } from '../public/js/human.js';
 import { COMBOS } from '../public/js/combos.js';
 
@@ -4685,6 +4685,86 @@ await test("Zirda with the deck's untappers: Basalt Monolith {3}→{1}, Grim Mon
   const g = await scenario([{ battlefield: ['Zirda, the Dawnwaker', 'Basalt Monolith', 'Grim Monolith', 'Manifold Key', { name: 'Walking Ballista', counters: 1 }] }, {}]);
   const c = n => { const o = find(g, 0, n); const a = o.fx.abilities.find(x => x.cost); const k = g.abilityCost(P(g, 0), o, a); return k.generic + k.pips.length; };
   eq(['Basalt Monolith', 'Grim Monolith', 'Manifold Key', 'Walking Ballista'].map(c), [1, 2, 1, 2], 'costs');
+});
+
+// ---------- Rules 55 (ROADMAP 755): combat damage equal to toughness rather than power (510.1a)
+await test('Doran, the Siege Tower unblocked deals 5 (its toughness); rules 54 deals 0', async () => {
+  for (const [rules, want] of [[55, 35], [54, 40]]) {
+    const g = await scenario([{ battlefield: ['Doran, the Siege Tower'] }, {}], { rules });
+    const d = find(g, 0, 'Doran, the Siege Tower');
+    eq(g.power(d), 0, `power stays 0 (rules ${rules})`);
+    await fight(g, d, []);
+    eq(P(g, 1).life, want, `defender's life (rules ${rules})`); noErrors(g);
+  }
+});
+await test('Doran blocked by Wall of Omens: Doran deals 5 (the Wall dies), the Wall deals 4', async () => {
+  const g = await scenario([{ battlefield: ['Doran, the Siege Tower'] }, { battlefield: ['Wall of Omens'] }]);
+  const d = find(g, 0, 'Doran, the Siege Tower'), w = find(g, 1, 'Wall of Omens');
+  eq([g.dmgPower(d), g.dmgPower(w)], [5, 4], 'each creature, both players');
+  await fight(g, d, [w]);
+  eq([w.zone, d.zone, d.damage], ['graveyard', 'battlefield', 4], 'after combat'); noErrors(g);
+});
+await test('Arcades, the Strategist: a Wall with defender can attack and deals its toughness; rules 54 it cannot attack', async () => {
+  for (const rules of [55, 54]) {
+    const g = await scenario([{ battlefield: ['Arcades, the Strategist', 'Wall of Omens'] }, {}], { rules });
+    const w = find(g, 0, 'Wall of Omens');
+    g.active = 0;
+    eq(g.canAttack(w), rules >= 55, `can attack (rules ${rules})`);
+    if (rules >= 55) { await fight(g, w, []); eq(P(g, 1).life, 36, 'the Wall deals 4'); noErrors(g); }
+  }
+});
+await test("Arcades only helps its controller's creatures with defender", async () => {
+  const g = await scenario([{ battlefield: ['Arcades, the Strategist', 'Grizzly Bears'] }, { battlefield: ['Wall of Omens'] }]);
+  eq([g.dmgPower(find(g, 0, 'Grizzly Bears')), g.dmgPower(find(g, 1, 'Wall of Omens'))], [2, 0], 'no defender / not yours');
+  eq(g.canAttack(find(g, 1, 'Wall of Omens')), false, "the opponent's Wall still can't attack");
+});
+await test('Assault Formation: only your creatures assign damage by toughness', async () => {
+  const g = await scenario([{ battlefield: ['Assault Formation', 'Doran, the Siege Tower'] }, { battlefield: ['Wall of Omens'] }], { });
+  // (Doran would make every creature do it; take him out of the picture)
+  const d = find(g, 0, 'Doran, the Siege Tower'); d.fx = { ...d.fx, tDmg55: undefined };
+  eq([g.dmgPower(d), g.dmgPower(find(g, 1, 'Wall of Omens'))], [5, 0], 'yours 5, theirs 0');
+});
+await test('Ghalta the Immovable: only creatures with toughness greater than power', async () => {
+  const g = await scenario([{ battlefield: ['Ghalta the Immovable', 'Wall of Omens', 'Grizzly Bears', 'Craterhoof Behemoth'] }, {}]);
+  eq(['Wall of Omens', 'Grizzly Bears', 'Craterhoof Behemoth'].map(n => g.dmgPower(find(g, 0, n))), [4, 2, 5], 'Wall 0/4 → 4, Bears 2/2 → 2, Craterhoof 5/5 → 5');
+});
+await test('Baldin, Century Herdmaster: only during its controller\'s turn', async () => {
+  const g = await scenario([{ battlefield: ['Baldin, Century Herdmaster'] }, { battlefield: ['Wall of Omens'] }]);
+  const w = find(g, 1, 'Wall of Omens');
+  g.active = 0; eq(g.dmgPower(w), 4, "Baldin's controller's turn: each creature");
+  g.active = 1; eq(g.dmgPower(w), 0, "another player's turn");
+});
+await test('Streetwise Negotiator assigns its toughness; Bark of Doran only while toughness is greater than power', async () => {
+  const g = await scenario([{ battlefield: ['Streetwise Negotiator', 'Bark of Doran', 'Grizzly Bears'] }, {}]);
+  const s = find(g, 0, 'Streetwise Negotiator');
+  eq(g.dmgPower(s), g.toughness(s), 'Negotiator');
+  const bears = find(g, 0, 'Grizzly Bears'), bark = find(g, 0, 'Bark of Doran');
+  eq(g.dmgPower(bears), 2, 'Bears before');
+  bark.attachedTo = bears;
+  eq([g.power(bears), g.toughness(bears), g.dmgPower(bears)], [2, 3, 3], 'equipped: 2/3 assigns 3');
+  bears.tempP += 2;
+  eq(g.dmgPower(bears), 4, 'pumped to 4/3: power again');
+});
+await test('Gauntlets of Light gives +0/+2 and toughness damage; Solid Footing only with vigilance', async () => {
+  const g = await scenario([{ battlefield: ['Grizzly Bears', 'Serra Angel'] }, {}]);
+  const bears = find(g, 0, 'Grizzly Bears'), angel = find(g, 0, 'Serra Angel');
+  const add = async (name, to) => { const o = g.mk(card(name), P(g, 0)); o.zone = 'battlefield'; o.attachedTo = to; P(g, 0).battlefield.push(o); return o; };
+  await add('Gauntlets of Light', bears);
+  eq([g.power(bears), g.toughness(bears), g.dmgPower(bears)], [2, 4, 4], 'Gauntlets');
+  await add('Solid Footing', angel);
+  eq(g.dmgPower(angel), g.toughness(angel), 'Serra Angel has vigilance');
+});
+await test('Plagon, Lord of the Beach: one creature assigns by toughness this turn only', async () => {
+  const g = await scenario([{ battlefield: ['Plagon, Lord of the Beach', 'Wall of Omens'] }, {}]);
+  const plagon = find(g, 0, 'Plagon, Lord of the Beach'), w = find(g, 0, 'Wall of Omens');
+  const e = plagon.fx.abilities.flatMap(a => a.effects || []).find(x => x.k === 'toughDmg55');
+  ok(e, 'read as toughDmg55');
+  eq(g.dmgPower(w), 0, 'before');
+  await resolveEffects(g, 0, plagon, [e], [tgtObj(w)]);
+  eq(g.dmgPower(w), 4, 'this turn');
+  g.turn++;
+  eq(g.dmgPower(w), 0, 'next turn');
+  noErrors(g);
 });
 
 const failed = results.filter(([, e]) => e);

@@ -5,6 +5,7 @@ import { parseCost, COLORS } from './engine.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
 import { lkiIs } from './triggers.js';
+import { forbids } from './forbids.js';
 
 /** @param {import('./engine.js').Game} g */
 export function sources(g, p, exclude) {
@@ -570,6 +571,8 @@ export function dynValue(g, p, d, ctx = {}) {
 // (what's being paid for decides which restricted mana can help: see spendOk)
 /** @param {import('./engine.js').Game} g */
 export function castMode(g, p, o) {
+  // (rules 52, FORGE-STUDY F3) "can't cast" rules in one place (forbids.js)
+  if (forbids(g, 'cast', { o, p })) return null;
   const prev = g.payingFor;
   g.payingFor = { o, ability: false };
   try { return g.castModeRaw(p, o); } finally { g.payingFor = prev; }
@@ -768,7 +771,8 @@ export function costOf(g, p, o) {
   const c = parseCost(o.card.manaCost);
   // Cost reducers (Goblin Electromancer, Foundry Inspector…) only lower the generic part
   // (The Ur-Dragon's eminence also works from the command zone)
-  for (const s of [...p.battlefield, ...(p.command || []).filter(x => x.fx.costReduce?.cmdZone)]) {
+  // (rules 54, Vanguard: and the avatar's, Hanna)
+  for (const s of [...p.battlefield, ...(p.command || []).filter(x => x.fx.costReduce?.cmdZone), ...(g.vg54 && p.vanguard54 ? [p.vanguard54] : [])]) {
     const r = s.fx.costReduce;
     if (!r || s === o || !(r.what === 'chosen' ? !!s.chosenType && o.fx.type.creature && o.fx.subtypes.includes(s.chosenType) : g.reduces(r.what, o))) continue;
     if (r.minPower && !(g.basePower(o.card) >= r.minPower)) continue;

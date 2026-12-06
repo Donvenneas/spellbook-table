@@ -5,7 +5,9 @@
 //   node tools/tune.mjs --decks cedh --style cedh --a '{"budget":{"steps":300,"perTurn":2},"lookahead":true}' --b '{"lookahead":true}'
 //   node tools/tune.mjs --decks my1.txt,my2.txt --format standard --seats 2 --a '{"style":"aggressive"}' --b '{}'
 //
-// --a / --b are the two pilots: "style" picks the play style, every other key is set on the Agent (lookahead,
+// --a / --b are the two pilots: "style" picks the play style, "profile" gives pilot knobs (public/js/pilots.js:
+// { moods: { aggressive: { guardShare: [0.3, 0.6] } }, knobs: { skipCounter: 0.2 } }, a [min, max] range drawn per game),
+// every other key is set on the Agent (lookahead,
 // noise, budget, or any field an experiment reads, such as a weight). Seats alternate between A and B game by game
 // and each deck layout and seed is played twice with the sides swapped, so neither keeps the better seat or deck
 // (use an even --games). Seeds are fixed (--seed, then +1 a pair), so
@@ -96,6 +98,8 @@ async function run(a, b, label) {
   }
   const n = w.A + w.B;
   console.log(`${label}: A ${w.A} – B ${w.B}${w.draw ? `, ${w.draw} draws` : ''} (A ${n ? Math.round(100 * w.A / n) : 0}%), ${games} games, ${((Date.now() - t0) / games / 1000).toFixed(2)} s a game, ${w.errors} simulator errors, ${w.problems} rule problems${args.count ? `, ${w.counted || 0} log lines matching --count` : ''}`);
+  // (FORGE-STUDY F20) a 95% interval for A's share of the decided games (Wilson score), so a difference can be told from luck
+  if (n) { const z = 1.96, ph = w.A / n, d = 1 + z * z / n, c = (ph + z * z / (2 * n)) / d, h = z * Math.sqrt(ph * (1 - ph) / n + z * z / (4 * n * n)) / d; console.log(`  A's share 95% interval: ${Math.round(100 * (c - h))}%–${Math.round(100 * (c + h))}%${c - h > 0.5 ? ' (A is better)' : c + h < 0.5 ? ' (B is better)' : ' (no clear difference)'}`); }
   return w;
 }
 console.log(`${decks.length} decks (${decks.map(d => d.deckName).join('; ')}), ${seats} seats, format ${format}, seeds ${seed0}–${seed0 + games - 1}`);

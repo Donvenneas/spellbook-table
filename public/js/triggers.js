@@ -277,6 +277,8 @@ export function fire(g, ev, info = {}) {
     const ws = g.rules >= 25 && s.tempWatch?.turn === g.turn ? [...(s.fx.watch || []), ...s.tempWatch.list.filter((/** @type {any} */ w) => !(w.playerOnly && info.target == null))] : s.fx.watch;
     if (ws?.length && one(q, s, ws) === false) return;
   }
+  // (rules 54, Vanguard) the avatars' triggers, from the command zone (902.7)
+  if (g.vg54) for (const q of g.alive()) { const s = q.vanguard54; if (s?.fx.watch?.length && one(q, s, s.fx.watch) === false) return; }
   /** @returns {boolean | void} */
   function one(q, s, ws) {
     if (ev === 'enter' && g.etbSuppressed(q)) return;
@@ -288,7 +290,7 @@ export function fire(g, ev, info = {}) {
       // "Whenever one or more …" triggers once for a batch of events still waiting to resolve
       // (Phase 2D-3, rules 25: combat damage from the whole batch to that player adds up: "the amount of damage those
       // creatures dealt to that player", Quartzwood Crasher)
-      if (w.once) { const it = g.queue.find(x => x.w === w && x.o === s); if (it) { if (g.rules >= 25 && ev === 'allyCombat' && it.trig && it.trig.target === info.target && it.trig !== info) it.trig = { ...it.trig, n: (it.trig.n || 0) + (info.n || 0) }; continue; } }
+      if (w.once || (w.once52 && g.rules >= 52)) { const it = g.queue.find(x => x.w === w && x.o === s); if (it) { if (g.rules >= 25 && ev === 'allyCombat' && it.trig && it.trig.target === info.target && it.trig !== info) it.trig = { ...it.trig, n: (it.trig.n || 0) + (info.n || 0) }; continue; } }
       // (rules 9) "This ability triggers only once each turn"
       if (w.turnOnce9 && !g.onceOk(s, `w${ws.indexOf(w)}`)) continue;
       // (rules 7: no fixed cap on legitimate loops; flushTriggers tells an endless mandatory loop from a long chain)
@@ -397,6 +399,13 @@ export function watchMatches(g, w, s, q, info) {
     case 'enter': {
       const o = info.o;
       if (w.other && o === s) return false;
+      // (rules 52, FORGE-STUDY F7) the creature kind, controller and "with power / mana value N or less" read apart
+      if (g.rules >= 52 && w.what52) {
+        if (w.nontoken && o.token) return false;
+        if ((w.ctl52 === 'you') !== (o.controller === q.idx)) return false;
+        const mv = w.with52.match(/^mana value (\d+) or less$/);
+        return g.isA(o, w.what52) && (mv ? (o.card.cmc || 0) <= +mv[1] : g.fits(o, null, w.with52));
+      }
       if (w.commander && !o.isCommander) return false;
       if (w.nontoken && o.token) return false;
       if (w.ctl === 'you' && o.controller !== q.idx) return false;

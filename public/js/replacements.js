@@ -21,15 +21,20 @@
 import { esc } from './util.js';
 
 const MAX_STEPS = 40;
+// (FORGE-STUDY F6) The order of 616.1 as a table: self-replacement effects (616.1a), then effects that decide under whose
+// control a permanent enters (616.1b, def.tier: 1), then those making it enter as a copy (616.1c, def.tier: 2), then
+// the rest, chosen by the affected player (616.1e). Effects without a tier keep the old order (self first, then any).
+export const tier616 = (/** @type {any} */ d) => (d.self ? 0 : d.tier ?? 3);
+const firstTier = (/** @type {any[]} */ open) => { const t = Math.min(...open.map(tier616)); return t < 3 ? open.filter(d => tier616(d) === t) : null; };
 const cloneEv = ev => ({ ...ev, applied: new Set(ev.applied || []), notes: [...(ev.notes || [])], opts: ev.opts ? { ...ev.opts } : ev.opts, groups: ev.groups?.map(x => ({ ...x })) });
 
 // The best final score reachable from this event for its chooser, trying every order (few effects ever apply at once)
 function bestScore(ev, defs, score, depth = 0) {
   const open = defs.filter(d => !ev.applied.has(d.id) && d.applies(ev));
   if (!open.length || depth > 6) return score(ev);
-  const selfs = open.filter(d => d.self);
+  const firsts = firstTier(open);
   let best = -Infinity;
-  for (const d of selfs.length ? selfs.slice(0, 1) : open) {
+  for (const d of firsts ? firsts.slice(0, 1) : open) {
     const next = cloneEv(ev); next.applied.add(d.id);
     best = Math.max(best, bestScore(d.apply(next) || next, defs, score, depth + 1));
   }
@@ -37,8 +42,8 @@ function bestScore(ev, defs, score, depth = 0) {
 }
 // Which of these effects applies next: [the effect, whether the choice mattered]
 function pick(ev, open, defs, score) {
-  const selfs = open.filter(d => d.self);
-  if (selfs.length) return [selfs[0], false];
+  const firsts = firstTier(open);
+  if (firsts) return [firsts[0], false];
   if (open.length === 1) return [open[0], false];
   const scored = open.map(d => { const next = cloneEv(ev); next.applied.add(d.id); return { d, s: bestScore(d.apply(next) || next, defs, score) }; });
   const top = Math.max(...scored.map(x => x.s));

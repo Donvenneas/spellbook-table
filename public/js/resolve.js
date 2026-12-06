@@ -10,6 +10,8 @@ import * as K from './kingdomsPlay.js';
 import * as R from './replacements.js';
 import { tokenFx, createJace42 } from './zones.js';
 import { wayMatch } from './triggers.js';
+import { effectDef } from './registry.js';
+import { forbids } from './forbids.js';
 
 /** @param {import('./engine.js').Game} g */
 export function validTarget(g, t, p, src) {
@@ -163,7 +165,7 @@ export function legalTargets(g, p, e, src) {
       const players = /any|player|opponent/.test(e.to) ? g.alive().filter(q => !/opponent/.test(e.to) || q !== p).map(q => q.idx) : [];
       return { objs, players };
     }
-    default: return {};
+    default: { const d = effectDef(e.k, g.rules); return d?.targets ? d.targets(g, p, e, src) : {}; }
   }
 }
 // (item 209, rules 17) The effect with its "what" replaced by the list of kinds its words name, when they name several
@@ -343,6 +345,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
   if (g.rules >= 17 && e.ifColor && e.k !== 'counter' && tgt?.obj && !g.colorsOf(tgt.obj).includes(e.ifColor)) { g.log(`${S}: ${g.cn(tgt.obj)} isn't ${protName(e.ifColor)}, nothing happens`, { kind: 'minor' }); return; }
   // Shalai, Leyline of Sanctity-style: an opponent with hexproof can't be targeted
   if (tgt?.player != null && tgt.player !== p.idx && g.players[tgt.player]?.battlefield.some(s => s.fx.hexPlayer)) { g.log(`${S}: ${g.pn(g.players[tgt.player])} has hexproof`, { kind: 'minor' }); return; }
+  // (FORGE-STUDY F1) a kind in the effect registry resolves there (registry.js)
+  { const d = effectDef(e.k, g.rules); if (d?.resolve) { await d.resolve(g, p, src, e, ctx, tgt, X); return; } }
   switch (e.k) {
     // Rhystic Study, Smothering Tithe, Esper Sentinel: the other player pays, or the watcher gets the effect
     case 'tax': {
@@ -1063,7 +1067,8 @@ export function tokenCount(g, p, n) {
 // Land drops this turn: one, plus Exploration-style permanents and "play an additional land this turn"
 /** @param {import('./engine.js').Game} g */
 export function landDrops(g, p) {
-  return 1 + p.battlefield.reduce((s, o) => s + (o.fx.extraLands || 0), 0) + (p.extraLand?.turn === g.turn ? p.extraLand.n : 0)
+  // (rules 54, Vanguard: Titania's extra land, from the command zone)
+  return 1 + p.battlefield.reduce((s, o) => s + (o.fx.extraLands || 0), 0) + (p.extraLand?.turn === g.turn ? p.extraLand.n : 0) + (g.vg54 ? p.vanguard54?.fx.extraLands || 0 : 0)
     + g.alive().reduce((s, q) => s + q.battlefield.filter(o => o.fx.extraLandsAll).length, 0);
 }
 // Hardened Scales (one more) and Doubling Season-style (twice as many) +1/+1 counter replacements
@@ -2756,6 +2761,8 @@ export function setMonarch(g, p, why = '') {
 // Boon Reflection, Rhox Faithmender: life gained is doubled
 /** @param {import('./engine.js').Game} g */
 export function lifeGain(g, p, n) {
+  // (rules 52, FORGE-STUDY F3) "can't gain life" rules in one place (forbids.js)
+  if (forbids(g, 'gainLife', { p })) return 0;
   // (rules 50) Grievous Wound
   if (C50.noGain50(g, p)) return 0;
   // Erebos, Sulfuric Vortex, Rampaging Ferocidon: no life is gained

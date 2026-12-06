@@ -40,7 +40,7 @@ const snap = JSON.parse(readFileSync(new URL('./cards-snapshot.json', import.met
 // ---------- what the engine handles: every effect kind it switches on or compares, every fx field it reads
 const JS = new URL('../public/js/', import.meta.url);
 const engineSrc = readdirSync(JS).filter(f => f.endsWith('.js') && f !== 'effects.js').map(f => readFileSync(new URL(f, JS), 'utf8')).join('\n');
-const handled = new Set([...engineSrc.matchAll(/case '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\bk === '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\.k === '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\['([A-Za-z0-9', ]+)'\]\.includes\(e\.k\)/g)].flatMap(m => m[1].split(/', '/)));
+const handled = new Set([...engineSrc.matchAll(/registerEffect\('([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/case '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\bk === '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\.k === '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\['([A-Za-z0-9', ]+)'\]\.includes\(e\.k\)/g)].flatMap(m => m[1].split(/', '/)));
 // (fields read as fx.name, or through a key held as a string: o.fx[k] for k of ['kicker', 'buyback'])
 const readFields = new Set([...engineSrc.matchAll(/fx\??\.([A-Za-z0-9]+)/g), ...engineSrc.matchAll(/'([A-Za-z0-9]+)'/g)].map(m => m[1]));
 // (fields every reading has, and plain data: not abilities in themselves)

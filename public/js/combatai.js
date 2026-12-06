@@ -11,7 +11,8 @@
 //    defender's best blocks, plus the risk of the backswing on the next turns.
 
 const has = (g, o, k) => g.has(o, k);
-const P = (g, o) => Math.max(0, g.power(o));
+// (rules 55) the combat damage a creature assigns (its toughness under Doran and kin; Game.dmgPower)
+const P = (g, o) => Math.max(0, g.dmgPower ? g.dmgPower(o) : g.power(o));
 
 // plan: [{ a, target, blockers: [] }] → { toPlayer: Map(seat → damage), cmd: Map(seat → highest commander
 // damage total after combat), dead: Set(objects), gain: Map(seat → life gained) }
