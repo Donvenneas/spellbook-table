@@ -324,7 +324,7 @@ export async function doEffect(g, p, src, e, ctx, i) {
   if (e.until && g.rules >= e.until) return;
   let tgt = ctx.targets?.[i];
   // (item 389, rules 24) a person chose no target for "up to one target": this part does nothing
-  if (tgt?.none) { g.log(`${S}: no target chosen`, { kind: 'minor' }); return; }
+  if (tgt?.none) { if (!tgt.dropped57) g.log(`${S}: no target chosen`, { kind: 'minor' }); return; }
   // (item 389, rules 24) a further target of "up to two target …": optional, chosen now only for the AI when none was, and
   // never the same object as another target of the effect
   if (e.more) {
@@ -341,9 +341,6 @@ export async function doEffect(g, p, src, e, ctx, i) {
   if (needsTargetIn(e, g.rules) && !g.validTarget(tgt, p, src)) {
     // A spell's chosen target that became illegal is skipped, never swapped for a new one (608.2b)
     if (ctx.strict && tgt) { g.log(`${S}: ${g.tname(tgt)} is no longer a legal target`, { kind: 'minor', rule: '608.2b' }); return; }
-    // (rules 57, studio T-1, 603.3d) a spell or ability put on the stack with no legal target for this part does nothing
-    // for it; a target is never chosen while it resolves
-    if (ctx.strict && !tgt && g.rules >= 57) return;
     tgt = p.agent.chooseTarget(g, p, e, src);
   }
   const tName = t => g.tname(t);

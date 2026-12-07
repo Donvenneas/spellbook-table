@@ -1,5 +1,5 @@
 {
- "version": "1.98.0",
+ "version": "1.99.0",
  "round": "Round 9",
  "items": [
   {
@@ -229,6 +229,36 @@
    "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
    "title": "Measure how many \"full\" cards really play as printed, and how strong each AI level is (studio S1-3, S1-4).",
    "done": "15 of 25 sampled \"full\" cards from the top 500 play as printed (60%); the 10 others are in `tests/known-defects.json`."
+  },
+  {
+   "n": 776,
+   "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
+   "title": "The AI plays its combos with discipline (studio S2-1, found by ai-evaluator).",
+   "done": "1.99.0 (rules 57)."
+  },
+  {
+   "n": 777,
+   "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
+   "title": "Ten cards the coverage report counted \"full\" now play as printed (studio S2-2, card-fixer).",
+   "done": "1.99.0 (rules 57)."
+  },
+  {
+   "n": 778,
+   "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
+   "title": "Updates and the tunnel tool are really verified, and a slow friend can't freeze the server (studio S2-3, S2-5; AUDIT-ROADMAP 203).",
+   "done": "1.99.0."
+  },
+  {
+   "n": 779,
+   "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
+   "title": "Hidden cards stay hidden in other seats' views (studio S2-4, security S-6, S-7).",
+   "done": "1.99.0 (rules 57)."
+  },
+  {
+   "n": 780,
+   "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
+   "title": "Targets of triggered abilities and of copies are checked like a spell's (studio S2-6, rules-judge T-1).",
+   "done": "1.99.0 (rules 57)."
   }
  ]
 }

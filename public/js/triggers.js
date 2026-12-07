@@ -8,7 +8,7 @@ import { analyzeCard, needsTarget, needsTargetIn, condText } from './effects.js'
 import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './combos.js';
 import { shuffle, esc, makeRng, yieldTick } from './util.js';
 import { loopWatch, loopEnded, backstop, preferredFirst } from './loops.js';
-import { stamp, targetOk56 } from './stack.js';
+import { stamp, targetOk56, legalPick57 } from './stack.js';
 import { refreshLayers40 } from './layers.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
@@ -628,11 +628,17 @@ export async function putAbility(g, p, src, effects, label, kind = 'ability', tr
       g.pickedTargets = targets;
       for (const e of effects) targets.push(needsTargetIn(e, g.rules) ? await (p.agent.chooseTargetAsync?.(g, p, e, src) ?? p.agent.chooseTarget(g, p, e, src)) : null);
     } finally { g.xNow = null; g.pickedTargets = null; }
-    // (rules 57, studio T-1, 603.3d) a triggered or activated ability's targets are checked like a spell's: one the agent
-    // picked that isn't legal is dropped, as if no legal target could be chosen for it
+    // (rules 57, studio T-1) a triggered or activated ability's targets are checked like a spell's: an illegal pick is
+    // replaced by a legal target when there is one (601.2c); with none, a required target removes the ability (603.3d)
+    // and an "up to" target is left empty
     if (g.rules >= 57) for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
-      if (t && !t.none && !t.spell && !targetOk56(g, p, src, effects[i], t)) { g.log(`${g.cn(src)}: ${g.tname(t) || 'that'} is not a legal target`, { kind: 'minor', rule: '603.3d' }); targets[i] = null; }
+      if (!t || t.none || t.spell || targetOk56(g, p, src, effects[i], t)) continue;
+      const alt = legalPick57(g, p, src, effects[i], t);
+      g.log(`${g.cn(src)}: ${g.tname(t) || 'that'} is not a legal target${alt ? `; it targets ${g.tname(alt)} instead` : ''}`, { kind: 'minor', rule: alt ? '601.2c' : '603.3d' });
+      if (alt) { targets[i] = alt; continue; }
+      if (!effects[i]?.upTo) { g.log(`${g.cn(src)}: no legal target, so the ability is removed`, { kind: 'minor', rule: '603.3d' }); return null; }
+      targets[i] = { none: true, dropped57: true };
     }
   }
   if (!g.payWard(p, targets, src)) return null;

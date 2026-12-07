@@ -182,7 +182,10 @@ export function units(g, p, exclude) {
       if (g.payingFor?.all) plaza50 = { spend25: [{ colors: ['W', 'U', 'B', 'R', 'G'].filter(c => !leg.includes(c)), only: { spells: [['legendary']], abilities: null } }] };
     }
     // (rules 51) Damping Sphere, Gemstone Caverns' luck counter, a commander's color identity (Command Tower)
+    const colors0 = JSON.stringify(colors);
     ({ n, colors } = C51.manaUnits51(g, p, s, n, colors));
+    // (rules-judge review of S2-2) Damping Sphere and the like change a filter land's mana: its symbols don't apply then
+    const sym57x = sym57 && JSON.stringify(colors) === colors0 ? sym57 : null;
     if (!n) continue;
     // (rules 13) Cavern of Souls: any color (and can't-be-countered) for a creature spell of the chosen type, else {C}
     // (under Blood Moon it is a Mountain, which makes {R})
@@ -197,7 +200,7 @@ export function units(g, p, exclude) {
     const unc25 = r25 && !g.payingFor?.all && (s.fx.mana.spend25 || []).some((/** @type {any} */ x) => x.only.uncounter && spendFits(g, x.only, s.chosenType)) ? { cavern: true } : {};
     // (rules 16: tapped by hand, it keeps both choices in the pool until the mana is spent: units() above)
     const cavHand = cav && !cavOk && g.rules >= 16 && g.payingFor?.all && !!s.chosenType;
-    for (let i = 0; i < n; i++) u.push({ src: s, colors: cav ? (cavOk || cavHand ? [...COLORS, 'C'] : ['C']) : sym57 ? [sym57[i % sym57.length]] : colors, land: s.fx.type.land, only: s.fx.mana.only, ...(cavOk ? { cavern: true } : {}), ...(cavHand ? { cavernType: s.chosenType } : {}), ...tag25, ...unc25 });
+    for (let i = 0; i < n; i++) u.push({ src: s, colors: cav ? (cavOk || cavHand ? [...COLORS, 'C'] : ['C']) : sym57x ? [sym57x[i % sym57x.length]] : colors, land: s.fx.type.land, only: s.fx.mana.only, ...(cavOk ? { cavern: true } : {}), ...(cavHand ? { cavernType: s.chosenType } : {}), ...tag25, ...unc25 });
     // Utopia Sprawl, Wild Growth on this land
     if (s.fx.type.land) for (const a of g.attachments(s)) if (a.fx.auraMana) u.push({ src: s, colors: a.fx.auraMana === '*' ? COLORS : [a.fx.auraMana], land: true });
     // Abundant Growth: the enchanted land taps for any color
@@ -432,27 +435,42 @@ function filterPlan57(units, pips, generic, avoid) {
   // (how little a unit is wanted for a filter's cost: not a color the cost needs, few colors, already floating, not
   // another filter's mana, nothing sacrificed or exiled for it)
   const spare = (/** @type {any} */ u) => (u.colors.some((/** @type {string} */ c) => want.has(c)) ? -20 : 0) - u.colors.length + (u.pool ? 3 : 0) - (u.filter57 ? 10 : 0) - (u.src?.fx.mana?.sac ? 20 : 0) - (u.guide ? 25 : 0);
+  // (rules-judge review of S2-2) restricted mana can't pay a filter's cost (106.6): it was offered because it fits the
+  // spell, not the filter's ability
+  const free = (/** @type {any} */ u) => !u.convoke && !u.delve && !u.only && !u.spend25 && !u.cavern && !u.cavernType;
+  // every order of the filters (a filter's mana may pay a later one's cost) and every way of paying each cost, within a
+  // budget: one greedy choice missed payable costs ({U}{U}{B} from Dimir Signet, Island and Swamp)
+  const perms = (/** @type {any[]} */ xs) => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map(r => [x, ...r])));
+  const combos = (/** @type {number[]} */ xs, /** @type {number} */ k) => { /** @type {number[][]} */ const out = []; const go = (/** @type {number} */ st, /** @type {number[]} */ cur) => { if (out.length > 60) return; if (cur.length === k) { out.push(cur); return; } for (let i = st; i < xs.length; i++) go(i + 1, [...cur, xs[i]]); }; go(0, []); return out; };
+  let budget = 400;
   for (const mask of masks) {
     const on = filters.filter((_, j) => mask & (1 << j));
     const block = new Set(all.filter(i => isF(i) && !on.includes(units[i].src)));
-    const used = new Set(), srcs = new Set(on), paid = new Set();
-    let ok = true;
-    while (ok && paid.size < on.length) {
-      ok = false;
-      for (const f of on) {
-        if (paid.has(f)) continue;
-        const cost = f.fx.mana.filter57.cost;
-        const cand = all.filter(i => !used.has(i) && !block.has(i) && !units[i].convoke && !units[i].delve && (!isF(i) || (paid.has(units[i].src) && units[i].src !== f)))
-          .sort((a, b) => spare(units[b]) - spare(units[a]) || a - b);
-        if (cand.length < cost) continue;
-        for (const i of cand.slice(0, cost)) { used.add(i); if (units[i].src) srcs.add(units[i].src); }
-        paid.add(f);
-        ok = true;
-      }
+    for (const order of perms(on).slice(0, 24)) {
+      /** @returns {any} */
+      const assign = (/** @type {number} */ k, /** @type {Set<number>} */ used, /** @type {Set<any>} */ srcs, /** @type {Set<any>} */ paid) => {
+        if (budget-- <= 0) return null;
+        if (k === order.length) {
+          const plan = greedyPlan(units, pips, generic, avoid, { used: new Set(used), block, srcs: new Set(srcs) });
+          // (rules-judge review) the units that paid filter costs went to the filters' abilities, not to the spell
+          if (plan) plan.costUsed57 = new Set(used);
+          return plan;
+        }
+        const fl = order[k], cost = fl.fx.mana.filter57.cost;
+        const cand = all.filter(i => !used.has(i) && !block.has(i) && free(units[i]) && (!isF(i) || (paid.has(units[i].src) && units[i].src !== fl)))
+          .sort((x, y) => spare(units[y]) - spare(units[x]) || x - y).slice(0, 8);
+        if (cand.length < cost) return null;
+        for (const pick of combos(cand, cost)) {
+          const u2 = new Set(used), s2 = new Set(srcs);
+          for (const i of pick) { u2.add(i); if (units[i].src) s2.add(units[i].src); }
+          const r = assign(k + 1, u2, s2, new Set([...paid, fl]));
+          if (r) return r;
+        }
+        return null;
+      };
+      const plan = assign(0, new Set(), new Set(on), new Set());
+      if (plan) return plan;
     }
-    if (paid.size < on.length) continue;
-    const plan = greedyPlan(units, pips, generic, avoid, { used, block, srcs });
-    if (plan) return plan;
   }
   return null;
 }
@@ -971,9 +989,11 @@ export function noPrevent(g) { return g.alive().some(q => q.battlefield.some(s =
 // units with fewer choices are placed first.
 // (rules 37) the amount of mana a payment spent (increment, 702.191a): the units it used, not cards exiled for delve
 /** @param {any} plan */
+/** (rules-judge review of S2-2) the units spent on the spell itself: a filter's cost is not (601.2h, 702.44a) */
+const spellUsed57 = (/** @type {any} */ plan) => (plan.costUsed57 ? [...plan.used].filter((/** @type {number} */ i) => !plan.costUsed57.has(i)) : [...plan.used]);
 export function spentOf37(plan) {
   if (!plan?.units || !plan.used) return 0;
-  return [...plan.used].filter((/** @type {number} */ i) => plan.units[i] && !plan.units[i].delve).length;
+  return spellUsed57(plan).filter((/** @type {number} */ i) => plan.units[i] && !plan.units[i].delve).length;
 }
 /** @param {any} plan */
 // (rules 44) the mana spent, counted by color (W U B R G and C); a unit that could be paid as several colors counts for
@@ -982,12 +1002,12 @@ export function colorsSpent44(plan) {
   /** @type {Record<string, number>} */
   const out = {};
   if (!plan?.units || !plan.used) return out;
-  for (const i of plan.used) { const u = plan.units[i]; for (const c of new Set(u?.colors || [])) out[c] = (out[c] || 0) + 1; }
+  for (const i of spellUsed57(plan)) { const u = plan.units[i]; for (const c of new Set(u?.colors || [])) out[c] = (out[c] || 0) + 1; }
   return out;
 }
 export function convergeOf(plan) {
   if (!plan?.units || !plan.used) return 0;
-  const us = [...plan.used].map((/** @type {number} */ i) => plan.units[i]).filter(Boolean).map((/** @type {any} */ u) => (u.colors || []).filter((/** @type {string} */ c) => c !== 'C'));
+  const us = spellUsed57(plan).map((/** @type {number} */ i) => plan.units[i]).filter(Boolean).map((/** @type {any} */ u) => (u.colors || []).filter((/** @type {string} */ c) => c !== 'C'));
   const seen = new Set();
   for (const cs of us.sort((a, b) => a.length - b.length)) { const c = cs.find(x => !seen.has(x)); if (c) seen.add(c); }
   return seen.size;

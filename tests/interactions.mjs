@@ -4974,6 +4974,38 @@ await test('S2-2 Cabal Coffers: {2}, {T} is paid from other mana (three Swamps: 
   }
 });
 
+// (rules-judge review of S2-2, 2026-12-06)
+const { parseCost } = await import('../public/js/basics.js');
+await test('S2-2 review: {U}{U}{B} from Dimir Signet, Island and Swamp (the Swamp pays the Signet)', async () => {
+  const g = await scenario([{ battlefield: ['Dimir Signet', 'Island', 'Swamp'], filler: 0 }, {}]);
+  g.active = 0;
+  const plan = g.planPayment(P(g, 0), parseCost('{U}{U}{B}'));
+  ok(plan, 'payable');
+});
+await test('S2-2 review: mana that pays a Signet\'s {1} is not mana spent on the spell (Cavern, converge)', async () => {
+  const g = await scenario([{ battlefield: ['Golgari Signet', 'Island'], filler: 0 }, {}]);
+  g.active = 0;
+  const plan = g.planPayment(P(g, 0), parseCost('{B}{G}'));
+  ok(plan?.costUsed57?.size === 1, 'one unit paid the Signet');
+  const { convergeOf, spentOf37, colorsSpent44 } = await import('../public/js/mana.js');
+  eq([spentOf37(plan), convergeOf(plan), Object.keys(colorsSpent44(plan)).sort()], [2, 2, ['B', 'G']], 'only the Signet\'s B and G count');
+});
+await test('S2-2 review: restricted mana can\'t pay a Signet\'s {1} (Cavern of Souls\'s colored mana)', async () => {
+  const g = await scenario([{ battlefield: ['Golgari Signet', 'Cavern of Souls'], hand: ['Llanowar Elves'], filler: 0 }, {}]);
+  g.active = 0;
+  find(g, 0, 'Cavern of Souls').chosenType = 'elf';
+  const plan = g.planPayment(P(g, 0), parseCost('{B}{G}'));
+  ok(!plan || ![...plan.costUsed57 || []].some(i => plan.units[i]?.cavern), 'Cavern\'s restricted mana did not pay the Signet');
+});
+await test('S2-2 review: Damping Sphere turns a filter land\'s mana into {C}', async () => {
+  const g = await scenario([{ battlefield: ['Darkwater Catacombs', 'Wastes', 'Damping Sphere'], filler: 0 }, {}]);
+  g.active = 0;
+  eq(!!g.planPayment(P(g, 0), parseCost('{U}')), false, 'no blue under Damping Sphere');
+});
+await test('S2-2 review: Burning Inquiry\'s "at random" discard is not read as a chosen discard (rules 57)', async () => {
+  eq(card('Burning Inquiry').fx.spell.filter(e => e.k === 'discard' && e.since === 57).length, 0, 'no chosen discard added');
+});
+
 const failed = results.filter(([, e]) => e);
 for (const [n, e] of failed) console.log(`FAIL ${n}\n     ${e.message.split('\n')[0]}`);
 console.log(`Interactions: ${results.length} tests, ${results.length - failed.length} passed, ${failed.length} failed.`);

@@ -40,3 +40,31 @@ failed and what needs someone else. Never log work that did not happen.
   interface test 21 passed, 0 failed, 1 not run (online seats, by design).
 - **Not run:** `servers.mjs` and `browsers.mjs` (no server code changed).
 - **S1-6 (owner):** push the branch so CI runs — still open.
+
+## 2026-12-06 — Sprint 2 (version 1.99.0, rules 57)
+
+- **Who:** main session (S2-1 AI, S2-4 hidden cards, S2-6 target checks, fixes from review); **card-fixer** (S2-2, the
+  10 card defects and two coverage family checks); a general-purpose agent (S2-3/S2-5, the three servers);
+  **rules-judge** (review of all of Sprint 2). Workers shared this checkout with fixed file ownership.
+- **Note on history:** commit `6b433b8` ("Studio Sprint 1 fixes …, 1.98.0, rules 56") was made by another session
+  while Sprint 2 was in progress; it already holds part of Sprint 2 (rules 57 code, the server changes). Not pushed.
+- **S2-1:** Oracle held while it can't win; Consultation/Pact only when an empty library wins; Necropotence pays for
+  cards it keeps (ai.mjs 36, 37, 39).
+- **S2-2:** all 10 S1-3 defects fixed with tests; coverage.mjs flags modal cards with fewer modes read than printed (23
+  left) and wipes without their condition (0 left).
+- **S2-3/S2-5:** updates refused without a matching checksum on all three servers; cloudflared checked against GitHub's
+  SHA-256 and (Windows) Cloudflare's signature; 10 s total deadline for friend connections. servers.mjs 13/13 on
+  server.py and server.ps1. Later the same day (the copy that locked the file had exited) the .exe was rebuilt:
+  servers.mjs 13/13 on it (including the update checksum and the 10 s trickle cut-off), browser self-test 19/19,
+  interface test 21 pass / 0 fail / 1 not run, shareable zip built (no personal details). A real tunnel start, which
+  would test the Cloudflare signer pin, was not done.
+- **S2-4:** cards taken or searched into a hand are counted in the shared log; Praetor's Grasp's card is seen only by
+  its caster and the flag clears when it leaves exile.
+- **S2-6:** illegal trigger targets are re-picked from the legal ones (601.2c) or the ability is removed (603.3d);
+  copies keep the original's target when the new one is illegal (R32, R33).
+- **rules-judge findings fixed:** filter costs no longer count as mana spent on the spell (High; Cavern, converge,
+  increment, expend); restricted mana can't pay a filter's cost; all ways of paying filter costs are tried; Burning
+  Inquiry's random discard not read as chosen; Damping Sphere with filter lands; Selvala's AI doesn't draw from an empty
+  library; Vanquisher's Banner triggers only on creature spells; Grasp's flags clear when it leaves exile.
+- **Left open (small):** free mana abilities granted to filter lands (Chromatic Lantern) are lost — understates;
+  revealed cards are counted, not named, in the log; ui.js mana display counts a Signet's units at face value.

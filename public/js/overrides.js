@@ -40,7 +40,7 @@ export const OVERRIDES = {
   }],
   "vanquisher's banner": [{
     since: 57, note: 'draws only for a creature spell of the chosen type (before, every creature spell)',
-    set: { onCast: { what: 'chosen', effects: [{ k: 'ifCreatureSpell57', effects: [{ k: 'draw', n: 1 }] }] } },
+    set: { onCast: { what: 'chosen', creature57: true, effects: [{ k: 'ifCreatureSpell57', effects: [{ k: 'draw', n: 1 }] }] } },
   }],
   'selvala, heart of the wilds': [{
     since: 57, note: "the entering creature's controller may draw, only if its power is greater than each other creature's (before, Selvala's controller always drew)",
@@ -203,7 +203,8 @@ registerEffect('selvala57', {
     if (pow == null || !q || q.lost) return;
     const bigger = g.alive().flatMap((/** @type {any} */ r) => r.battlefield).filter((/** @type {any} */ c) => c !== o && c.fx.type.creature).every((/** @type {any} */ c) => g.power(c) < pow);
     if (!bigger) { g.log(`${g.cn(src)}: ${g.cn(o)}'s power isn't greater than each other creature's, no card`, { kind: 'minor' }); return; }
-    let yes = true;
+    // (an AI seat with an empty library doesn't draw itself out of the game: 704.5b)
+    let yes = q.library.length > 0;
     if (q.agent.human && q.agent.ui && !g.sim) {
       const r = await q.agent.ui.ask(`${g.cn(src)}: draw a card?`, { buttons: [{ label: 'Draw', value: 'yes', primary: true }, { label: 'No', value: 'no' }] });
       yes = r?.button === 'yes';

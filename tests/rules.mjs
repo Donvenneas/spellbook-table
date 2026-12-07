@@ -425,19 +425,20 @@ test('R30c', 'A player target changes only to a player the effect allows', '115.
     eq(targetLegal(old, P(old, 0), e, { player: 0 }, null), true, 'rules 55 unchanged');
   });
 
-test('R32', 'A triggered ability\'s targets are checked like a spell\'s', '603.3d, 601.2c', 'triggers.js putAbility', 'High',
-  'Ravenous Chupacabra\'s "destroy target creature an opponent controls" can\'t be aimed at its controller\'s own creature, even if the agent picks it (rules 57); rules 56 replays keep the old result',
+test('R32', "A triggered ability's targets are checked like a spell's", '601.2c, 603.3d', 'triggers.js putAbility, stack.js legalPick57', 'High',
+  "Ravenous Chupacabra's trigger aimed by the agent at its controller's own Grizzly Bears targets the legal Hill Giant instead (rules 57); with no legal target the ability is removed; rules 56 replays keep the old result",
   async () => {
-    const run = async rules => {
-      const g = await table([{ battlefield: ['Swamp', 'Swamp', 'Swamp', 'Swamp', 'Grizzly Bears'], hand: ['Ravenous Chupacabra'] }, { battlefield: ['Hill Giant'] }], { rules });
+    const run = async (rules, giant = true) => {
+      const g = await table([{ battlefield: ['Swamp', 'Swamp', 'Swamp', 'Swamp', 'Grizzly Bears'], hand: ['Ravenous Chupacabra'] }, { battlefield: giant ? ['Hill Giant'] : [] }], { rules });
       const bears = find(g, 0, 'Grizzly Bears');
       P(g, 0).agent.chooseTarget = () => ({ obj: bears });
       ok(await cast(g, 0, 'Ravenous Chupacabra'), 'cast');
       const log = logText(g);
-      return [bears.zone, /enters targeting Grizzly Bears/.test(log), (log.match(/Grizzly Bears is not a legal target/g) || []).length];
+      return [bears.zone, giant ? find(g, 1, 'Hill Giant')?.zone ?? 'graveyard' : null, /enters targeting Grizzly Bears/.test(log), /ability is removed/.test(log)];
     };
-    eq(await run(undefined), ['battlefield', false, 1], 'rules 57: refused before it goes on the stack, and no target is picked while it resolves');
-    eq(await run(56), ['battlefield', true, 1], 'rules 56: it went on the stack aimed at the Bears and did nothing at resolution, as before');
+    eq(await run(undefined), ['battlefield', 'graveyard', false, false], 'rules 57: the Hill Giant is targeted and destroyed');
+    eq(await run(undefined, false), ['battlefield', null, false, true], 'rules 57, no legal target: the ability is removed (603.3d)');
+    eq(await run(56), ['battlefield', 'battlefield', true, false], 'rules 56: aimed at the Bears, nothing destroyed, as before');
   });
 test('R33', 'A copy\'s new target must be legal; otherwise it keeps the original\'s', '707.10c, 115.7', 'engine.js copyTargets33', 'Medium',
   'a copy of Lightning Bolt aimed at P2 can\'t be moved to a hexproof creature P2 controls (rules 57); rules 56 replays keep the old answer',

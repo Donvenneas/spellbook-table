@@ -28,7 +28,7 @@
 // stay with loops.js (Phase 2B).
 import { yieldTick } from './util.js';
 import { needsTargetIn } from './effects.js';
-import { targetLegal } from './resolve.js';
+import { targetLegal, legalTargets } from './resolve.js';
 import * as K from './kingdomsPlay.js';
 
 export const MAX_RESPONSES = 200;
@@ -131,4 +131,16 @@ export function targetsBad(g, p, src, effects, targets, given) {
 }
 /** (rules 56) a target is legal for this effect: the kind of thing (validTarget) and the effect's words (targetLegal) */
 export const targetOk56 = (g, p, src, e, t) => !!t && g.validTarget(t, p, src) && targetLegal(g, p, e, t, src);
+/** (rules 57, rules-judge review of T-1, 601.2c) a legal target in place of an illegal pick: on the same side as the
+ * pick (an opponent's or the caster's own), the one the agent values most; null when no legal target exists */
+export function legalPick57(g, p, src, e, prev) {
+  const prevT = g.targetSrc; g.targetSrc = src;
+  let l; try { l = legalTargets(g, p, e, src); } finally { g.targetSrc = prevT; }
+  const cands = [...(l.objs || []).map((/** @type {any} */ o) => ({ obj: o })), ...(l.players || []).map((/** @type {number} */ q) => ({ player: q }))].filter(t => targetOk56(g, p, src, e, t));
+  if (!cands.length) return null;
+  const side = (/** @type {any} */ t) => (t.obj ? t.obj.controller : t.player) === p.idx;
+  const same = cands.filter(t => side(t) === side(prev));
+  const val = (/** @type {any} */ t) => (t.obj && p.agent.value ? p.agent.value(g, t.obj) : 0);
+  return [...(same.length ? same : cands)].sort((a, b) => val(b) - val(a))[0];
+}
 export const reasonText = (g, src, why) => `${g.cn(src)} can't be ${src?.zone === 'battlefield' ? 'activated' : 'cast'}: ${why}`;

@@ -20,12 +20,12 @@ proposed fix, verification. AUDIT-ROADMAP.md is the model for this format.
 | Id | Sev | Description | Reproduction | Tracked |
 |---|---|---|---|---|
 | S-4 | P1 | **Fixed 2026-12-06.** Guest HTML injection through the manual tabletop | `tests/net.mjs` Tabletop cases | SECURITY_AUDIT |
-| S-5 | P1 | Update and cloudflared verification weaker than AUDIT 203 says | SECURITY_AUDIT S-5 | AUDIT 203 |
-| S-6, S-7 | P2 | Hidden card names leak to other seats (dig/search log lines; Praetor's Grasp exile) | SECURITY_AUDIT | — |
-| S-8 | P2 | `server.ps1` freezes on one slow friend connection | SECURITY_AUDIT | — |
-| C-1 | P2 | 10 cards the coverage tool counted "full" play wrongly (Rakdos Signet and ~19 like it, Austere Command, Untimely Malfunction, Mystic Forge, Sensei's Divining Top, Vanquisher's Banner, Eternal Witness, Gruul Turf, Selvala, Geier Reach Sanitarium) | `tests/known-defects.json` "(S1-3)"; proposed tests in AGENT_WORK_LOG | card-fixer |
-| C-2 | P2 | Coverage checks blind to: modal cards with fewer modes read than bullets printed (17 candidates), "destroy all creatures with …" conditions | proposed coverage.mjs family checks | coverage.mjs |
-| T-1 | P2 | Target checks not yet at the rules 56 standard: trigger targets (`triggers.js putAbility`), new targets for copies (`copyTargets33`), targets chosen during resolution, the same object twice for one "target", a redirect aimed at a multi-target spell | rules-judge review of S1-1 | — |
+| S-5 | fixed | Update and cloudflared verification weaker than AUDIT 203 says | SECURITY_AUDIT S-5 | AUDIT 203 |
+| S-6, S-7 | fixed | Hidden card names leak to other seats (dig/search log lines; Praetor's Grasp exile) | SECURITY_AUDIT | — |
+| S-8 | fixed | `server.ps1` freezes on one slow friend connection | SECURITY_AUDIT | — |
+| C-1 | fixed | 10 cards the coverage tool counted "full" play wrongly (Rakdos Signet and ~19 like it, Austere Command, Untimely Malfunction, Mystic Forge, Sensei's Divining Top, Vanquisher's Banner, Eternal Witness, Gruul Turf, Selvala, Geier Reach Sanitarium) | `tests/known-defects.json` "(S1-3)"; proposed tests in AGENT_WORK_LOG | card-fixer |
+| C-2 | partly fixed (23 modal cards left) | Coverage checks blind to: modal cards with fewer modes read than bullets printed (17 candidates), "destroy all creatures with …" conditions | proposed coverage.mjs family checks | coverage.mjs |
+| T-1 | fixed (triggers, copies) | Target checks not yet at the rules 56 standard: trigger targets (`triggers.js putAbility`), new targets for copies (`copyTargets33`), targets chosen during resolution, the same object twice for one "target", a redirect aimed at a multi-target spell | rules-judge review of S1-1 | — |
 | R29 | fixed | **Fixed 2026-12-06 (rules 56).** AI-chosen targets are not checked for legality when casting (`targetsBad` with `given = false`); redirect deals test only words. Fuzz still sees illegal targets (Requisition Raid, Naturalize). Breaks "every action validated by the same rules engine". | `node tests/rules.mjs` (KNOWN R29); `node tests/fuzz.mjs` | rules.mjs; stack.js:116 |
 | R28 | P2 | A spell whose only target no longer fits its words still resolves its other parts | `node tests/rules.mjs` (KNOWN R28) | rules.mjs |
 | R30 | fixed | **Fixed 2026-12-06 (rules 56).** Redirect takes the agent's new target without checking it | `node tests/rules.mjs` (KNOWN R30) | rules.mjs; resolve.js `redirect` |

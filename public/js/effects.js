@@ -618,7 +618,7 @@ const PATTERNS = [
   [/then put ~ on top of its owner's library/, () => ({ k: 'topSelf57', since: 57 })],
   // (rules 57, S2-2) Geier Reach Sanitarium: "each player draws a card, then discards a card" (before: the draw only;
   // read after the draw, which the pattern above it already reads at the same place)
-  [new RegExp(`each player draws (?:a|an|one|two|three|\\d+) cards?, then discards ${N} cards?`), m => ({ k: 'discard', who: 'each player', n: num(m[1]), since: 57 })],
+  [new RegExp(`each player draws (?:a|an|one|two|three|\\d+) cards?, then discards ${N} cards?\\b(?! at random)`), m => ({ k: 'discard', who: 'each player', n: num(m[1]), since: 57 })],
 ];
 
 // (rules 57, S2-2) "Destroy all creatures with mana value 3 or less / power 4 or greater / no counters on them" (Austere

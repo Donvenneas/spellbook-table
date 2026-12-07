@@ -1874,6 +1874,18 @@ FORGE-STUDY.md studies the open-source Forge engine (GPL: ideas only, nothing co
 - [x] 775. Measure how many "full" cards really play as printed, and how strong each AI level is (studio S1-3, S1-4).
   - Done: 15 of 25 sampled "full" cards from the top 500 play as printed (60%); the 10 others are in `tests/known-defects.json`. Expert beats Strong 57% in fair duels but not at cEDH tables; the reasons and four bad plays are in `studio/AI_DEVELOPMENT_REPORT.md` (Sprint 2).
 
+### Studio Sprint 2 (asked for 2026-12-06: "sprint 2"; plan and reports in `studio/`)
+- [x] 776. The AI plays its combos with discipline (studio S2-1, found by ai-evaluator).
+  - Done: 1.99.0 (rules 57). Thassa's Oracle waits while its trigger can't win and Demonic Consultation or Tainted Pact is still to come; Consultation and Pact are cast only when an empty library wins; Necropotence pays only for cards that survive cleanup. `tests/ai.mjs` 36, 37, 39 (each with its rules 56 twin).
+- [x] 777. Ten cards the coverage report counted "full" now play as printed (studio S2-2, card-fixer).
+  - Done: 1.99.0 (rules 57). Signets and other "{N}, {T}: Add …" mana pay their cost (Cabal Coffers too); "destroy all creatures with …" reads its condition (Austere Command, Elspeth, Sun's Champion, The Battle of Bywater, Damning Verdict, Dusk // Dawn, Fell the Mighty, Expel the Interlopers); Untimely Malfunction's third mode; Mystic Forge casts colorless spells from the top and its exile gives no permission; Sensei's Divining Top goes on top; Vanquisher's Banner only for the chosen type; Eternal Witness returns lands; Karoo lands let the player choose; Selvala's draw for the right player and only for the biggest creature; Geier Reach Sanitarium discards. Each has a test in `tests/interactions.mjs`; `tests/coverage.mjs` now flags modal cards with fewer modes read than printed (23 left) and wipes read without their condition (0 left).
+- [x] 778. Updates and the tunnel tool are really verified, and a slow friend can't freeze the server (studio S2-3, S2-5; AUDIT-ROADMAP 203).
+  - Done: 1.99.0. A missing or different checksum refuses an update on all three servers; the Updates window shows the full SHA-256 and the host to compare with the release notes (published by the release workflow). cloudflared is pinned to its GitHub release and checked against GitHub's SHA-256, and on Windows against Cloudflare's signature (WinVerifyTrust in the .exe). Friend connections get a 10 s total deadline on all three servers; `tests/servers.mjs` has an update stub test and a slow-connection test.
+- [x] 779. Hidden cards stay hidden in other seats' views (studio S2-4, security S-6, S-7).
+  - Done: 1.99.0 (rules 57). Cards taken into the hand from the top of the library or searched to hand are counted in the shared log, not named; a card Praetor's Grasp exiles face down is seen only by the player who exiled it. A view test in `tests/multiplayer.mjs`.
+- [x] 780. Targets of triggered abilities and of copies are checked like a spell's (studio S2-6, rules-judge T-1).
+  - Done: 1.99.0 (rules 57). An illegal target the agent picks for a triggered ability is refused before the ability goes on the stack (603.3d); a copy's illegal new target leaves the original's (707.10c). Rules tests R32, R33.
+
 ## Next: the design work list (asked for 2026-11-14: "the next 100+ improvements to the design, UI, functionality and accessibility")
 
 The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any

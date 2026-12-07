@@ -1,6 +1,6 @@
 # Master project status (dashboard)
 
-Updated 2026-12-06 after Sprint 1. Version 1.98.0, rules 56, branch `mechanics-audit-batches-1-21`.
+Updated 2026-12-06 after Sprint 2. Version 1.99.0, rules 57, branch `mechanics-audit-batches-1-21`.
 Read this first; every number links to the document that measured it.
 
 ## Health at a glance
@@ -13,7 +13,7 @@ Read this first; every number links to the document that measured it.
 | Cards measured (3,500 most-played Commander) | 545 verified · 2,435 unverified (a sample says ~60% of those really work) · 390 partial · 126 incorrect · 4 blocked ([coverage](CARD_IMPLEMENTATION_COVERAGE.md)) |
 | Mechanics inventory | 332 mechanics, batches 1–21 done ([inventory](GAME_MECHANICS_INVENTORY.md)) |
 | P0 open | 0 |
-| P1 open | S-5 downloads, AI-2/AI-3 combo misplays, M-1 two-browser test, coverage confidence, push for CI (owner) |
+| P1 open | M-1 two-browser online test; push for CI (owner) |
 
 ## Completion by department (honest stages)
 
@@ -59,7 +59,11 @@ S1-1 R29/R30 fixed (rules 56, rules-judge passed) · S1-2 engine import cycle go
 measured · S1-5 security review, tabletop injection fixed · extra: Hashaton crash found by fuzz and fixed · S1-6 (push
 for CI) waits for the owner. Details in [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
 
-## Sprint 2 (proposed, waiting for the owner)
+## Sprint 2 — done 2026-12-06 (1.99.0)
+
+All six tasks done and reviewed by rules-judge (its findings fixed, see [AGENT_WORK_LOG](AGENT_WORK_LOG.md)).
+
+### Sprint 2 plan (as proposed)
 
 | Task | Who | Acceptance | Reviewer |
 |---|---|---|---|
@@ -71,3 +75,13 @@ for CI) waits for the owner. Details in [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
 | S2-6 T-1: the rules 56 target check for triggers and copies | main session | new rules tests | rules-judge |
 
 S2-2 works mostly in `effects.js`; S2-1 and S2-6 touch the engine and go one after the other.
+
+## Next (proposed)
+
+| Task | Who |
+|---|---|
+| One real tunnel start on Windows (checks the Cloudflare signer pin; the .exe is rebuilt and passed servers.mjs 13/13) | owner or main session |
+| M-1: a two-browser online game test on localhost | main session, security-auditor |
+| The 23 modal cards with fewer modes read than printed | card-fixer, coverage-auditor |
+| A combo-aware look-ahead score (AI-4) and a board-size cap (AI-6); then measure Expert again | main session, ai-evaluator |
+| R28 and R31, the last known rules deviations above Low | main session, rules-judge |

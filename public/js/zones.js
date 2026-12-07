@@ -49,6 +49,8 @@ export function move(g, o, to, opts = {}) {
   if (from === 'battlefield' && to !== 'battlefield') restoreLayers40(o);
   // (rules 39) a promised gift belongs to the spell and the permanent it becomes, not to a later object
   if (to !== 'battlefield' && o.gift39) o.gift39 = null;
+  // (rules 57, rules-judge review of S2-4, 406.3) a face-down exiled card is looked at only while it stays in exile
+  if (g.rules >= 57 && from === 'exile' && to !== 'exile' && o.seenBy57 != null) { o.seenBy57 = undefined; o.hiddenExile = false; }
   // Grafdigger's Cage, Soulless Jailer: cards in graveyards (and libraries) can't enter the battlefield
   if (to === 'battlefield' && (from === 'graveyard' || from === 'library') && g.alive().some(q => q.battlefield.some(s => s.fx.gyLock && (from === 'graveyard' || s.fx.gyLock.lib) && (s.fx.gyLock.what === 'permanent' || o.fx.type.creature)))) {
     g.log(`${g.cn(o)} can't enter the battlefield from the ${from}`, { kind: 'minor' });
