@@ -6,6 +6,8 @@
 // through the hooks below (each checks g.rules >= 51).
 
 import { shuffle } from './util.js';
+import { tokenFx } from './zones.js';
+import * as R from './replacements.js';
 
 /** @typedef {import('./engine.js').Game} Game */
 
@@ -194,6 +196,9 @@ export function targets51(g, p, e) {
   if (e.tg === 'nonland') return { objs: all.filter(o => !o.fx.type.land && g.canTarget(p, o)) };
   if (e.tg === 'opp') return { players: g.opponents(p).map(q => q.idx) };
   if (e.tg === 'player') return { players: g.alive().map(q => q.idx) };
+  // (rules 59) the targets of the rules 59 overrides (Hullbreaker Horror, Will of the Abzan, Thraben Charm, Parapet
+  // Thrasher, Charming Scoundrel)
+  if (g.rules >= 59) { const t59 = targets59(g, p, e, all, src); if (t59) return t59; }
   // (rules 58) Glissa Sunslayer's permanent, Power Conduit's artifact
   if (e.tg === 'permanent' && g.rules >= 58) return { objs: all.filter(o => g.canTarget(p, o)) };
   if (e.tg === 'artifact' && g.rules >= 58) return { objs: all.filter(o => o.fx.type.artifact && g.canTarget(p, o)) };
@@ -205,6 +210,7 @@ export function aiTarget51(g, p, e, src) {
   let t;
   try { t = targets51(g, p, e); } finally { g.targetSrc = prev; }
   const objs = t.objs || [];
+  if (g.rules >= 59) { const t59 = aiTarget59(g, p, e, objs, src); if (t59 !== undefined) return t59; }
   if (g.rules >= 58) { const t58 = aiTarget58(g, p, e, objs); if (t58 !== undefined) return t58; }
   const manaOf = (/** @type {any} */ o) => (o.fx.mana ? g.manaAmount(p, o) : 0);
   if (e.tg === 'artOrCreature' || e.tg === 'otherArtifact') {
@@ -233,6 +239,7 @@ export function aiTarget51(g, p, e, src) {
 }
 /** @param {Game} g @param {any} p @param {any} src @param {any} e */
 export function value51(g, p, src, e) {
+  { const v = value59(g, p, src, e); if (v !== undefined) return v; }
   { const v = value58(g, p, src, e); if (v !== undefined) return v; }
   switch (e.id) {
     case 'tezUntap': return 1.5;
@@ -485,6 +492,7 @@ const RUN = {
     g.log(`${g.cn(src)} untaps ${g.cn(o)}`, { kind: 'minor' });
   },
   ...RUN58(),
+  ...RUN59(),
 };
 
 // ---------- rules 58 (studio S3-1): the modes of modal cards the reader dropped (overrides.js entries with since: 58)
@@ -795,9 +803,259 @@ function value58(g, p, src, e) {
     default: return undefined;
   }
 }
+// ---------- rules 59 (studio S4-2): the engine pieces the last dropped modes needed (overrides.js entries with since: 59)
+//   spellNotMine59  "target spell you don't control" (Hullbreaker Horror): a { spell } target, like a counterspell's
+//   oppAny59 / playerAny59  "any number of target opponents / players": the effect is written once per possible target
+//                   (e.i = 0, 1, …, each "up to one"); each copy offers the players the earlier copies haven't taken, and
+//                   none once an earlier copy was left without one (601.2c: the number of targets is announced first)
+//   slot59          "choose one that hasn't been chosen this turn" (Parapet Thrasher): a mode whose source chose it this
+//                   turn has no legal target (resolve.js modeLegal58), so it can't be chosen again (700.2)
+//   role59          a Role token (111.10q, 303.7) attached to target creature you control (Charming Scoundrel)
+const on59 = (/** @type {Game} */ g) => g.rules >= 59;
+/** The spells on the stack p doesn't control (abilities aren't spells) @param {Game} g */
+const oppSpells59 = (g, p) => g.stack.filter((/** @type {any} */ it) => !it.ability && !it.countered && it.p && it.p.idx !== p.idx);
+/** The players an "any number of target …" copy may still take (null: no list, the copy is free to pick anyone)
+ * @param {Game} g @param {any} e @param {number[]} pool */
+function anyLeft59(g, e, pool) {
+  const picked = g.pickedTargets;
+  if (!picked) return pool;
+  // (the copy before this one was left without a target: no more targets are announced)
+  if (e.i > 0) { const prev = picked[picked.length - 1]; if (!prev || prev.none || prev.player == null) return []; }
+  const taken = new Set(picked.filter(t => t?.player != null).map(t => t.player));
+  return pool.filter(i => !taken.has(i));
+}
+/** Has this mode of src's ability been chosen this turn (resolved, or still on the stack)? @param {Game} g @param {any} src @param {any} e */
+function slotUsed59(g, src, e) {
+  if (!src) return false;
+  if (src.modes59?.turn === g.turn && src.modes59.slots.includes(e.slot59)) return true;
+  return g.stack.some((/** @type {any} */ it) => it.ability && it.o === src && (it.effects || []).some((/** @type {any} */ x) => x?.k === 'c51' && x.slot59 === e.slot59));
+}
+/** @param {Game} g @param {any} src @param {any} e */
+export function markSlot59(g, src, e) {
+  if (!src) return;
+  if (src.modes59?.turn !== g.turn) src.modes59 = { turn: g.turn, slots: [] };
+  if (!src.modes59.slots.includes(e.slot59)) src.modes59.slots.push(e.slot59);
+}
+/** (rules 59) The targets of a rules 59 effect, or null when another rule applies @param {Game} g @param {any} p @param {any} e @param {any[]} all @param {any} src */
+function targets59(g, p, e, all, src) {
+  if (e.slot59 != null && slotUsed59(g, src, e)) return { objs: [] };
+  switch (e.tg) {
+    // (a spell is a { spell } target: no list for a person to click; with no such spell the mode has no legal target)
+    case 'spellNotMine59': return oppSpells59(g, p).length ? {} : { objs: [] };
+    case 'oppAny59': return { players: anyLeft59(g, e, g.opponents(p).map(q => q.idx)) };
+    case 'playerAny59': return { players: anyLeft59(g, e, g.alive().map(q => q.idx)) };
+    case 'ownCreature59': return { objs: p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && g.canTarget(p, o)) };
+    // ("target artifact that opponent controls": the opponent the trigger is about, g.trig59 while its targets are
+    // chosen; checked again as it resolves)
+    case 'thatOppArtifact59': {
+      const who = /** @type {any} */ (g).trig59?.target;
+      return { objs: all.filter(o => o.fx.type.artifact && (who != null ? o.controller === who : o.controller !== p.idx) && g.canTarget(p, o)) };
+    }
+    // (a mode with no target of its own, only "hasn't been chosen this turn": no list, so it can be chosen)
+    case 'modeFree59': return {};
+    default: return null;
+  }
+}
+/** The players an "any number" copy aims at, best first, for the AI @param {Game} g @param {any} e @param {number[]} pool @param {(q: any) => number} score */
+function anyPick59(g, e, pool, score) {
+  // (no new target as it resolves: the targets were announced as it was cast)
+  if (!g.pickedTargets && e.i > 0) return null;
+  const q = pool.map(i => g.players[i]).filter(x => x && !x.lost && !(x.shield >= g.turn) && score(x) > 0).sort((a, b) => score(b) - score(a) || a.idx - b.idx)[0];
+  return q ? { player: q.idx } : null;
+}
+/** Will of the Abzan: the creature an opponent sacrifices (one with the greatest power; theirs to choose among those) @param {Game} g @param {any} q */
+const maxPowPool59 = (g, q) => { const cr = q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature); const top = Math.max(-Infinity, ...cr.map((/** @type {any} */ o) => g.power(o))); return cr.filter((/** @type {any} */ o) => g.power(o) === top); };
+/** What Will of the Abzan's first mode takes from q, for the AI @param {Game} g */
+const abzanWorth59 = (g, p, q) => { const o = worst(g, q, maxPowPool59(g, q)); return (o ? Math.max(1, p.agent.value(g, o) * 0.7) : 0) + (q.life <= 3 ? 30 : 1); };
+/** Thraben Charm's damage: twice the creatures p controls @param {any} p */
+const twiceCreatures59 = p => 2 * p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature).length;
+/** @param {Game} g @param {any} p @param {any} it */
+const spellWorth59 = (g, p, it) => mv(it.o) + (it.o.fx.type.creature || it.o.fx.type.planeswalker ? 1.5 : 0) + (it.o.fx.spell || []).filter((/** @type {any} */ x) => ['counter', 'remove', 'wipe', 'win', 'steal'].includes(x.k)).length * 2;
+/** (rules 59) The AI's target for a rules 59 effect, or undefined @param {Game} g @param {any} p @param {any} e @param {any[]} objs @param {any} src */
+function aiTarget59(g, p, e, objs, src) {
+  switch (e.id) {
+    case 'bounceSpell59': { const it = [...oppSpells59(g, p)].sort((a, b) => spellWorth59(g, p, b) - spellWorth59(g, p, a))[0]; return it ? { spell: it } : null; }
+    case 'abzanEdict59': return anyPick59(g, e, targets59(g, p, e, [], src)?.players || [], q => abzanWorth59(g, p, q));
+    case 'exileGyAny59': return anyPick59(g, e, (targets59(g, p, e, [], src)?.players || []).filter(i => i !== p.idx), q => q.graveyard.length);
+    case 'dmgTwice59': {
+      const n = twiceCreatures59(p), foes = objs.filter(o => o.controller !== p.idx && g.canTarget(p, o));
+      const o = best(g, p, foes.filter(o => g.toughness(o) - (o.damage || 0) <= n && !g.has(o, 'indestructible'))) || best(g, p, foes);
+      return o ? { obj: o } : null;
+    }
+    case 'role59': {
+      // (a creature of ours without a Role of ours already: a second one replaces the first, 303.7a)
+      const mine = objs.filter(o => o.controller === p.idx);
+      const fresh = mine.filter(o => !g.attachments(o).some((/** @type {any} */ a) => a.fx.subtypes.includes('role') && a.controller === p.idx));
+      const o = best(g, p, fresh.length ? fresh : mine);
+      return o ? { obj: o } : null;
+    }
+    case 'destroyThatArt59': { const o = best(g, p, objs.filter(o => o.controller !== p.idx)); return o ? { obj: o } : null; }
+    case 'dmgOtherOpps59': case 'impulse59': return null;
+    default: return undefined;
+  }
+}
+/** (rules 59) The AI's worth of a rules 59 effect, or undefined @param {Game} g @param {any} p @param {any} src @param {any} e */
+function value59(g, p, src, e) {
+  if (!on59(g)) return undefined;
+  switch (e.id) {
+    case 'bounceSpell59': { const it = aiTarget59(g, p, e, [], src); return it?.spell ? spellWorth59(g, p, it.spell) * 0.8 : 0; }
+    // (the copies share out the opponents: copy i is worth the i-th best)
+    case 'abzanEdict59': { const v = g.opponents(p).filter(q => !(q.shield >= g.turn)).map(q => abzanWorth59(g, p, q)).sort((a, b) => b - a); return v[e.i] || 0; }
+    case 'exileGyAny59': { const v = g.opponents(p).map(q => q.graveyard.length * 0.15).sort((a, b) => b - a); return v[e.i] || 0; }
+    case 'dmgTwice59': {
+      const n = twiceCreatures59(p);
+      const o = best(g, p, g.players.flatMap(q => q.battlefield).filter((/** @type {any} */ x) => x.fx.type.creature && x.controller !== p.idx && g.canTarget(p, x) && g.toughness(x) - (x.damage || 0) <= n && !g.has(x, 'indestructible')));
+      return o ? p.agent.value(g, o) * 0.9 : 0;
+    }
+    case 'untapThat59': return g.active === p.idx ? 0.8 : 0.4;
+    case 'role59': return p.battlefield.some((/** @type {any} */ o) => o.fx.type.creature) ? 1.5 + g.opponents(p).length * 0.2 : 0;
+    case 'destroyThatArt59': { const t = aiTarget59(g, p, e, targets59(g, p, e, g.players.flatMap(q => q.battlefield), src)?.objs || [], src); return t?.obj ? Math.max(0.5, p.agent.value(g, t.obj)) : 0; }
+    case 'dmgOtherOpps59': { const who = /** @type {any} */ (g).trig59?.target; return g.opponents(p).filter(q => q.idx !== who).reduce((s, q) => s + (q.life <= 4 ? 20 : 1.6), 0); }
+    case 'impulse59': return 1.2;
+    default: return undefined;
+  }
+}
+/** (rules 59) A Role token of this kind attached to the creature host, through the token replacement effects (Doubling
+ * Season: two, the older put into the graveyard by 303.7a; Chatterfang: Squirrels as well) @param {Game} g */
+async function makeRole59(g, p, src, host, role) {
+  const TEXT = { wicked: 'Enchant creature\nEnchanted creature gets +1/+1.\nWhen this Aura is put into a graveyard from the battlefield, each opponent loses 1 life.' };
+  const text = /** @type {Record<string, string>} */ (TEXT)[role];
+  if (!text) return;
+  const name = role[0].toUpperCase() + role.slice(1);
+  const ev = await R.replaceAsync(g, { type: 'tokens', p, groups: [{ kind: 'role', n: 1 }] }, R.tokenDefs(g, { p }), R.tokenScore, p, R.tokenText);
+  for (const x of ev.groups) {
+    const n = Math.min(Math.max(0, x.n), 40);
+    for (let k = 0; k < n; k++) {
+      if (x.kind === 'role') {
+        if (host.zone !== 'battlefield') break;
+        const card = { name, frontName: name, typeLine: 'Token Enchantment — Aura Role', manaCost: '', cmc: 0, text, fullText: text, keywords: [], produced: [], art: src.card.art, isToken: true, colorIdentity: [], colors: [] };
+        /** @type {any} */ (card).fx = tokenFx(card);
+        const o = g.mk(card, p, { token: true });
+        o.zone = 'battlefield'; o.ts = ++g.tsN; o.attachedTo = host;
+        p.battlefield.push(o);
+        g.entered(o);
+        g.log(`${g.pn(p)} creates a ${name} Role token attached to ${g.cn(host)} (${g.cn(src)})`, { kind: 'minor' });
+        // (303.7a, 704.5z) the other Roles p controls on that permanent go to the graveyard: the newest stays
+        for (const r of g.players.flatMap(q => q.battlefield).filter((/** @type {any} */ r) => r !== o && r.attachedTo === host && r.controller === p.idx && r.fx.subtypes.includes('role'))) {
+          g.move(r, 'graveyard');
+          g.log(`${g.cn(r)} is put into the graveyard: ${g.cn(host)} has a newer Role of ${g.pn(p)}'s`, { kind: 'minor', rule: '704.5z' });
+        }
+      } else if (x.kind === 'creature' || x.kind === 'thopter') g.createToken(p, x.spec, src);
+      else if (x.kind === 'squirrel') g.createToken(p, { p: 1, t: 1, desc: 'green squirrel', kw: [] }, src);
+      else if (x.kind === 'treasure') g.createTreasure(p, src);
+      else g.createArtifactToken(p, x.kind, src);
+    }
+  }
+}
+function RUN59() {
+  /** @type {Record<string, (g: Game, p: any, src: any, e: any, ctx: any, tgt: any, X: (n: any) => number) => Promise<void> | void>} */
+  const R59 = {
+    // Hullbreaker Horror: "Return target spell you don't control to its owner's hand." Not a counter: a spell that
+    // can't be countered goes too, and nothing "counters" it. It leaves the stack as the counterspell's Remand does
+    // (engine.js: countered with toHand); a spell cast with flashback is exiled instead (702.34a); a copy ceases to exist
+    bounceSpell59(g, p, src, e, ctx, tgt) {
+      const it = on59(g) ? tgt?.spell : null;
+      if (!it || !g.stack.includes(it) || it.ability || it.countered) return;
+      if (!it.p || it.p.idx === p.idx) { g.log(`${g.cn(src)}: ${g.cn(it.o)} is not a legal target (you control it)`, { kind: 'minor', rule: '608.2b' }); return; }
+      const alt = it.paid?.alt;
+      it.countered = true; it.bounced59 = true;
+      if (alt === 'flashback' || alt === 'jumpstart' || alt === 'harmonize34' || alt === 'beam43' || it.o.castAftermath) it.toExile = true; else it.toHand = true;
+      g.log(`${g.cn(src)} returns ${g.cn(it.o)} to its owner's hand${it.toExile ? ' — cast with flashback, it is exiled instead' : ''}`, { kind: 'removal' });
+      g.emit('update');
+    },
+    // Will of the Abzan: "Any number of target opponents each sacrifice a creature with the greatest power among
+    // creatures that player controls and lose 3 life." (each copy is one of those opponents; a player once only)
+    async abzanEdict59(g, p, src, e, ctx, tgt) {
+      const q = on59(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost || q.idx === p.idx) return;
+      const done = (ctx.any59 ||= {})[e.grp59 || 'abzan'] ||= [];
+      if (done.includes(q.idx)) return;
+      done.push(q.idx);
+      const pool = maxPowPool59(g, q);
+      if (pool.length) {
+        const [o] = pool.length > 1 ? await pick(g, q, pool, 1, `${g.cn(src)}: choose a creature with the greatest power to sacrifice`, () => [worst(g, q, pool)].filter(Boolean)) : pool;
+        const s = o || worst(g, q, pool);
+        if (s) g.sacrifice(q, s);
+      } else g.log(`${g.cn(src)}: ${g.pn(q)} controls no creature to sacrifice`, { kind: 'minor' });
+      await g.doEffect(p, src, { k: 'loseLife', n: 3 }, { targets: [{ player: q.idx }] }, 0);
+    },
+    // Thraben Charm: "~ deals damage equal to twice the number of creatures you control to target creature." (counted
+    // as it resolves)
+    async dmgTwice59(g, p, src, e, ctx, tgt) {
+      const o = on59(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield' || !o.fx.type.creature) return;
+      await g.doEffect(p, src, { k: 'damage', n: twiceCreatures59(p), to: 'target creature' }, { ...ctx, targets: [tgt] }, 0);
+    },
+    // Thraben Charm: "Exile any number of target players' graveyards." (each copy is one of those players)
+    exileGyAny59(g, p, src, e, ctx, tgt) {
+      const q = on59(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      const done = (ctx.any59 ||= {})[e.grp59 || 'gy'] ||= [];
+      if (done.includes(q.idx)) return;
+      done.push(q.idx);
+      const n = q.graveyard.length;
+      for (const o of [...q.graveyard]) g.move(o, 'exile');
+      g.log(`${g.cn(src)} exiles ${g.pn(q)}'s graveyard (${n} card${n === 1 ? '' : 's'})`, { kind: 'removal' });
+    },
+    // Tiller Engine: "Untap that land." (the land that entered tapped)
+    untapThat59(g, p, src, e, ctx) {
+      const o = on59(g) ? ctx?.trig?.o : null;
+      if (!o || o.zone !== 'battlefield' || !o.tapped) return;
+      g.untapObj(o);
+      g.log(`${g.cn(src)} untaps ${g.cn(o)}`, { kind: 'minor' });
+    },
+    // Parapet Thrasher: "Destroy target artifact that opponent controls." (the opponent the Dragons dealt damage to)
+    destroyThatArt59(g, p, src, e, ctx, tgt) {
+      const o = on59(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield' || !o.fx.type.artifact) return;
+      const who = ctx?.trig?.target;
+      if (who != null ? o.controller !== who : o.controller === p.idx) { g.log(`${g.cn(src)}: ${g.cn(o)} is not a legal target (not that opponent's)`, { kind: 'minor', rule: '608.2b' }); return; }
+      if (g.destroy(o)) g.log(`${g.cn(src)} destroys ${g.cn(o)}`, { kind: 'removal' });
+    },
+    // Parapet Thrasher: "This creature deals 4 damage to each other opponent." (other than the one dealt combat damage)
+    dmgOtherOpps59(g, p, src, e, ctx) {
+      if (!on59(g)) return;
+      const who = ctx?.trig?.target;
+      for (const q of g.opponents(p)) if (q.idx !== who && !q.lost) { g.damagePlayer(q, 4, src, false); g.log(`${g.cn(src)} deals 4 damage to ${g.pn(q)}`, { kind: 'damage' }); }
+    },
+    // Parapet Thrasher: "Exile the top card of your library. You may play it this turn."
+    async impulse59(g, p, src, e, ctx) {
+      if (!on59(g)) return;
+      await g.doEffect(p, src, { k: 'impulse', n: 1 }, { ...ctx, targets: [] }, 0);
+    },
+    // Charming Scoundrel: "Create a Wicked Role token attached to target creature you control."
+    async role59(g, p, src, e, ctx, tgt) {
+      const o = on59(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield' || !o.fx.type.creature || o.controller !== p.idx) return;
+      await makeRole59(g, p, src, o, e.role || 'wicked');
+    },
+  };
+  return R59;
+}
+/** (rules 59) A watcher that decides for itself whether its event triggers it (triggers.js watchMatches, w.m59), or false
+ * @param {Game} g @param {any} w @param {any} s the watching permanent @param {any} q its controller @param {any} info */
+export function match59(g, w, s, q, info) {
+  if (!on59(g)) return false;
+  const o = info?.o;
+  switch (w.m59) {
+    // Tiller Engine: "Whenever a land you control enters tapped"
+    case 'enteredTapped59': return !!o && o.zone === 'battlefield' && !!o.fx.type.land && o.controller === q.idx && !!o.tapped;
+    // Parapet Thrasher: "Whenever one or more Dragons you control deal combat damage to an opponent": once for each
+    // opponent dealt damage by the batch (a trigger waiting for that opponent takes the rest)
+    case 'dragonsHitOpp59': {
+      if (!o || o.controller !== q.idx || !g.isA(o, 'dragon') || info.target == null || !(info.n > 0)) return false;
+      if (!g.opponents(q).some(x => x.idx === info.target)) return false;
+      if (g.queue.some((/** @type {any} */ x) => x.w === w && x.o === s && x.trig?.target === info.target)) return false;
+      return { ...info };
+    }
+    default: return false;
+  }
+}
 /** @param {Game} g @param {any} p @param {any} src @param {any} e @param {any} ctx @param {any} tgt @param {(n: any) => number} X */
 export async function run51(g, p, src, e, ctx, tgt, X) {
   if (!on51(g)) return;
+  // (rules 59) "choose one that hasn't been chosen this turn": this mode of the source's ability has now been chosen
+  if (g.rules >= 59 && e.slot59 != null) markSlot59(g, src, e);
   const f = RUN[e.id];
   if (f) await f(g, p, src, e, ctx, tgt, X);
 }

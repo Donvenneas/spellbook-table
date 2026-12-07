@@ -225,7 +225,8 @@ export function units(g, p, exclude) {
   // (rules 57) every unit a filter makes, its own or added to it, is made only once its cost is paid
   if (filters57.size) for (const x of u) if (x.src && !x.pool && filters57.has(x.src)) x.filter57 = true;
   // Spirit Guides: exile from hand for one mana (used last)
-  for (const c of p.hand) if (c.fx.handMana) for (const col of c.fx.handMana) u.push({ guide: c, colors: [col] });
+  // (rules 59, rules-judge: a Spirit Guide can't pay for its own casting, 601.2a: it is already on the stack)
+  for (const c of p.hand) if (c.fx.handMana && !(g.rules >= 59 && c === g.payingFor?.o)) for (const col of c.fx.handMana) u.push({ guide: c, colors: [col] });
   // Chromatic Orrery: mana can be spent as though it were any color
   if (p.battlefield.some(o => o.fx.anyColorSpend) || C50.anyColorMana50(g)) for (const x of u) x.colors = [...COLORS, 'C'];
   return u;
@@ -791,7 +792,10 @@ export function castModeRaw(g, p, o) {
   if (pact && !p.agent.human) {
     const owed = (p.pacts || []).reduce((s, x) => s + parseCost(x.cost).generic + parseCost(x.cost).pips.length, 0);
     const need = parseCost(pact.cost).generic + parseCost(pact.cost).pips.length;
-    if (g.sources(p).reduce((a, s) => a + (s.fx.mana?.amount || 1), 0) + p.battlefield.filter(x => x.tapped && x.fx.mana).reduce((a, s) => a + s.fx.mana.amount, 0) < owed + need) return null;
+    // (rules 59, ai-evaluator: the old count added mana of any color and tapped Mana Vaults, which don't untap, so pilots
+    // lost to their own Pact of Negation in 24 of 300 cEDH pod games) the whole debt planned as at the next upkeep
+    if (g.rules >= 59) { if (!pactPayable59(g, p, [...(p.pacts || []).map((/** @type {any} */ x) => x.cost), pact.cost])) return null; }
+    else if (g.sources(p).reduce((a, s) => a + (s.fx.mana?.amount || 1), 0) + p.battlefield.filter(x => x.tapped && x.fx.mana).reduce((a, s) => a + s.fx.mana.amount, 0) < owed + need) return null;
   }
   const { c, extra } = g.costOf(p, o);
   // Overload (702.96): when affordable, the "each" version is cast instead
@@ -1011,4 +1015,18 @@ export function convergeOf(plan) {
   const seen = new Set();
   for (const cs of us.sort((a, b) => a.length - b.length)) { const c = cs.find(x => !seen.has(x)); if (c) seen.add(c); }
   return seen.size;
+}
+
+/** (rules 59) Can p pay these pact costs together at its next upkeep? Its permanents as they will be after its untap step
+ * (all untapped, except those that don't untap: Mana Vault, Basalt Monolith), with an empty mana pool, colors included.
+ * Only p's own permanents are read. @param {any} g @param {any} p @param {string[]} costs */
+export function pactPayable59(g, p, costs) {
+  const cost = { generic: 0, pips: /** @type {any[]} */ ([]), x: 0 };
+  for (const c of costs) { const k = parseCost(c); cost.generic += k.generic; cost.pips.push(...k.pips); }
+  const was = p.battlefield.map((/** @type {any} */ o) => o.tapped), pool = p.pool;
+  try {
+    p.pool = [];
+    for (const o of p.battlefield) if (!o.fx.noUntap) o.tapped = false;
+    return !!g.planPayment(p, cost);
+  } finally { p.battlefield.forEach((/** @type {any} */ o, /** @type {number} */ i) => { o.tapped = was[i]; }); p.pool = pool; }
 }

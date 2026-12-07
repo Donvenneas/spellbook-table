@@ -163,7 +163,10 @@ export const PHASES = [
 // (rules 58, Sprint 3, studio/MASTER_PROJECT_STATUS.md) a spell or ability whose targets all stopped fitting its words
 // doesn't resolve (608.2b, R28), a counter's words limit its target (R31), modal cards read with all their modes, and
 // the AI look-ahead's combo score and board-size cap. Replays at 4-57 play as before)
-export const RULES = 58;
+// (rules 59, Sprint 4, studio/MASTER_PROJECT_STATUS.md) modal triggered and activated abilities choose their modes as
+// they are put on the stack (700.2b), the last modal cards, additional costs paid after the card is on the stack (R04)
+// and the AI's pod combo scoring. Replays at 4-58 play as before)
+export const RULES = 59;
 
 
 
@@ -205,6 +208,7 @@ export class Game {
     /** @type {any} */ this.gyBf34 = null;
     /** @type {any} */ this.inThief = undefined;
     /** the X already paid, while targets are chosen (stackAbility) @type {any} */ this.xNow = undefined;
+    /** (rules 59) the event of the trigger whose modes and targets are being chosen (triggers.js putAbility) @type {any} */ this.trig59 = undefined;
     /** each player's public board at the start of each round (threat.js, item 108) @type {{round: number, idx: number, f: Record<string, number>}[]} */ this.threatLog = [];
     /** look-ahead copies: a spell one seat lets through (lookahead.js, item 101) @type {{q: number, iid: number} | null} */ this.laHold = null;
     // The format's rules (formats.js): starting life, commander damage, the free mulligan
@@ -1434,6 +1438,14 @@ export class Game {
     }
     // (Phase 2D-1) what was paid, for "if the sacrificed creature was legendary", "if the {1}{B} cost was paid", "if
     // you cast this spell during your main phase" (triggers.js evalCond 'cost', 'altPaid', 'castMain')
+    // (rules 59, R04) 601.2a: the card moves to the stack first, then its costs are paid (601.2g-h): a discard or a
+    // sacrifice paid for it can't pick the card itself and sees it on the stack. (Before, it left its zone after.)
+    const from59 = this.rules >= 59 ? o.zone : null;
+    if (from59) {
+      const arr = this.players[o.owner][from59];
+      if (Array.isArray(arr) && arr.includes(o)) arr.splice(arr.indexOf(o), 1);
+      o.zone = 'stack';
+    }
     const costTrail = [], prevTrail = this.trail;
     this.trail = costTrail;
     o.castAlt = mode.alt || null; o.castPhase = this.phase; o.castActive = this.active;
@@ -1534,8 +1546,8 @@ export class Game {
       this.move(o, 'graveyard');
       return true;
     }
-    const fromCommand = o.zone === 'command';
-    const fromHand = o.zone === 'hand';
+    const fromCommand = (from59 ?? o.zone) === 'command';
+    const fromHand = (from59 ?? o.zone) === 'hand';
     if (fromCommand) {
       const n = p.castCount[o.iid] || 0;
       if (n) this.log(`Commander tax: ${this.cn(o)} costs {${2 * n}} more`, { rule: '903.8', kind: 'minor' });
@@ -1605,7 +1617,8 @@ export class Game {
     // (rules 50) cast triggers read by cards50.js (Emrakul, the World Anew; Oblivion Sower)
     if (this.rules >= 50 && o.fx.castSelf50) this.queue.push({ o, effects: o.fx.castSelf50, label: 'cast trigger', p, trig: { o, p: p.idx, x } });
     // Becoming a target: heroic and "whenever ~ becomes the target" watchers
-    for (const t of targets) if (t?.obj) { this.fire('targeted', { o: t.obj, p: p.idx }); if (t.obj.controller === p.idx) this.fire('heroic', { o: t.obj, p: p.idx }); }
+    // (spell59: targeted by a spell, not an ability: Tectonic Giant, rules 59)
+    for (const t of targets) if (t?.obj) { this.fire('targeted', { o: t.obj, p: p.idx, spell59: true }); if (t.obj.controller === p.idx) this.fire('heroic', { o: t.obj, p: p.idx }); }
     this.noteCrime(p, targets);
     // "Whenever you cast" triggers and prowess go on the stack above the spell and resolve first
     this.castTriggers(p, o, mode);
@@ -1613,7 +1626,8 @@ export class Game {
 
     await this.priority(item);
     this.stack.splice(this.stack.indexOf(item), 1);
-    item.status = item.left ? 'removed' : item.countered ? 'countered' : 'resolved';
+    // (rules 59: a spell returned to its owner's hand, Hullbreaker Horror, left the stack without being countered)
+    item.status = item.left || (this.rules >= 59 && item.bounced59) ? 'removed' : item.countered ? 'countered' : 'resolved';
     // (rules 18) Its controller or owner left the game while it was on the stack: it leaves with them (800.4a). A
     // card someone else owns goes to its owner's exile.
     if (item.left) {
@@ -2872,7 +2886,14 @@ export class Game {
     // (rules 15) 602.2b: targets are chosen before the costs are paid, must be legal, and an ability that needs a
     // target can't be activated without one (opts.targets: chosen by the caller)
     let pre = null;
-    const effs0 = (this.rules >= 7 && ab.effects7) || ab.effects || [];
+    let effs0 = (this.rules >= 7 && ab.effects7) || ab.effects || [];
+    // (rules 59, 700.2b) the modes of a modal activated ability are chosen first, then its targets (602.2b)
+    // (rules-judge: an ability with no legal mode, or modes a person cancelled, isn't activated and nothing is paid, 602.2b)
+    if (this.rules >= 59 && effs0.some((/** @type {any} */ x) => x?.k === 'modal')) {
+      const chosen = await triggers.modesNow59(this, p, o, effs0, true);
+      if (!chosen || chosen.length === effs0.filter((/** @type {any} */ x) => x?.k !== 'modal').length) { if (p.agent.human) this.log(`${this.cn(o)}: no mode chosen, so the ability isn't activated`, { kind: 'minor', rule: '602.2b' }); return false; }
+      effs0 = chosen;
+    }
     if (this.rules >= 15 && effs0.some(e => needsTargetIn(e, this.rules))) {
       if (opts.targets) pre = opts.targets;
       else {
@@ -2917,7 +2938,8 @@ export class Game {
       if (plan2 && (await (p.agent.wantsAbilityCopy?.(this, p, o, ab) ?? true))) {
         this.commitPayment(p, plan2);
         this.log(`${this.pn(p)} pays {2}: Rings of Brighthearth copies ${this.cn(o)}'s ability`, { kind: 'minor' });
-        await this.stackAbility(p, o, this.rules >= 7 ? ab.effects.map(e => (e.k === 'untapSelf' ? { ...e, retap: true } : e)) : ab.effects, `${ab.text || 'ability'} (copy)`, 'ability', null, x);
+        // (rules 59) the copy keeps the original's modes (707.10)
+        await this.stackAbility(p, o, this.rules >= 7 ? (this.rules >= 59 ? effs1 : ab.effects).map(e => (e.k === 'untapSelf' ? { ...e, retap: true } : e)) : ab.effects, `${ab.text || 'ability'} (copy)`, 'ability', null, x);
       }
     }
     await this.stackAbility(p, o, effs1, ab.text, 'ability', null, x, pre);

@@ -1,5 +1,5 @@
 {
- "version": "1.100.0",
+ "version": "1.101.0",
  "round": "Round 9",
  "items": [
   {
@@ -283,6 +283,30 @@
    "section": "Studio Sprint 3 (asked for 2026-12-07: \"sprint 3\"; plan and reports in `studio/`)",
    "title": "A real online game between two browsers on this PC (studio S3-3, MULTIPLAYER_AUDIT M-1).",
    "done": "1.100.0."
+  },
+  {
+   "n": 785,
+   "section": "Studio Sprint 4 (asked for 2026-12-07: \"sprint 4\"; plan and reports in `studio/`)",
+   "title": "Modal triggered and activated abilities choose their modes as they go on the stack (studio S4-1, 700.2b; reviewed by rules-judge).",
+   "done": "1.101.0 (rules 59)."
+  },
+  {
+   "n": 786,
+   "section": "Studio Sprint 4 (asked for 2026-12-07: \"sprint 4\"; plan and reports in `studio/`)",
+   "title": "The last six modal cards (studio S4-2, card-fixer; checked by coverage-auditor).",
+   "done": "1.101.0 (rules 59)."
+  },
+  {
+   "n": 787,
+   "section": "Studio Sprint 4 (asked for 2026-12-07: \"sprint 4\"; plan and reports in `studio/`)",
+   "title": "Additional costs are paid after the card is on the stack (studio S4-4, rule 601.2a, rules test R04, the last known rules deviation).",
+   "done": "1.101.0 (rules 59)."
+  },
+  {
+   "n": 788,
+   "section": "Studio Sprint 4 (asked for 2026-12-07: \"sprint 4\"; plan and reports in `studio/`)",
+   "title": "The AI at pods: combo threats, Pact of Negation, hidden cards in the look-ahead (studio S4-3; measured by ai-evaluator).",
+   "done": "1.101.0 (rules 59)."
   }
  ]
 }

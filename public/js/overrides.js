@@ -17,6 +17,11 @@ import { wipeWhere57, wipeWorth57 } from './cards51.js';
 
 /** (rules 58) a cards51.js effect of the rules 58 overrides below @param {string} id @param {Record<string, any>} [extra] */
 const M58 = (id, extra = {}) => ({ k: 'c51', id, since: 58, ...extra });
+/** (rules 59) a cards51.js effect of the rules 59 overrides below @param {string} id @param {Record<string, any>} [extra] */
+const M59 = (id, extra = {}) => ({ k: 'c51', id, since: 59, ...extra });
+/** (rules 59) "any number of target players / opponents": the effect once per possible target (a game has at most nine
+ * players), each "up to one" (cards51.js anyLeft59) @param {string} id @param {string} tg @param {number} n @param {string} grp59 */
+const ANY59 = (id, tg, n, grp59) => Array.from({ length: n }, (_, i) => M59(id, { tg, i, upTo: 1, grp59 }));
 // (rules 58) reported as unread, so coverage counts the card partial: a modal triggered or activated ability whose modes
 // the engine chooses on resolution
 const RESOLVE_MODES58 = 'modes are chosen as the ability resolves, not as it is put on the stack (700.2b): a known gap';
@@ -144,7 +149,50 @@ export const OVERRIDES = {
     set: { modes: { n: 1, modes: [[{ k: 'damage', n: 3, to: 'target creature' }], [M58('gyToHand58')], [M58('tapAllOf58', { tg: 'player' })]] } },
     add: { unread: ['the graveyard card is chosen as the mode resolves, not targeted as the spell is cast (601.2c): a known gap'] },
   }],
+  // ---------- rules 59 (studio S4-2): the modal cards S3-1 left, which needed engine pieces (cards51.js kinds ending in
+  // 59): a spell as the target of an effect other than a counter, "any number of target players", "choose one that
+  // hasn't been chosen this turn", triggers that decide for themselves (w.m59), Role tokens
+  'hullbreaker horror': [{
+    since: 59, note: "choose up to one (before, exactly one); first mode: return target spell you don't control to its owner's hand (before, dropped)",
+    set: { onCast: { what: 'any', effects: [{ k: 'modal', n: 1, min58: 0, modes: [[M59('bounceSpell59', { tg: 'spellNotMine59' })], [{ k: 'bounce', what: 'nonland permanent' }]] }] } },
+  }],
+  'will of the abzan': [{
+    since: 59, note: 'first mode: any number of target opponents each sacrifice a creature with the greatest power among their creatures and lose 3 life (before, dropped)',
+    set: { modes: { n: 1, modes: [ANY59('abzanEdict59', 'oppAny59', 8, 'abzan'), [{ k: 'reanimate', types: ['creature'] }]], up: { cond: { c: 'commander' }, n: 2 } } },
+  }],
+  'thraben charm': [{
+    since: 59, note: "first mode: damage equal to twice the number of creatures you control to target creature; third: exile any number of target players' graveyards (before, both dropped)",
+    set: { modes: { n: 1, modes: [[M59('dmgTwice59', { tg: 'creature' })], [{ k: 'remove', mode: 'destroy', what: 'enchantment' }], ANY59('exileGyAny59', 'playerAny59', 9, 'gy')] } },
+  }],
+  'tiller engine': [{
+    since: 59, note: 'triggers only for a land you control that enters tapped (before, any land); first mode: untap that land (before, dropped)',
+    set: { landfallModes: null },
+    add: { watch: [{ ev: 'enter', what: 'land', ctl: 'you', m59: 'enteredTapped59', effects: [{ k: 'modal', n: 1, modes: [[M59('untapThat59')], [{ k: 'tap', what: 'nonland permanent', n: 1, tr: { ctl: 'opp' } }]] }] }] },
+  }],
+  'parapet thrasher': [{
+    since: 59, note: "Dragons dealing combat damage to an opponent, once for each opponent; a mode can't be chosen twice in a turn; the artifact is that opponent's; second mode: 4 damage to each other opponent (before, dropped)",
+    set: { watch: [{ ev: 'allyCombat', what: 'dragon', m59: 'dragonsHitOpp59', effects: [{ k: 'modal', n: 1, modes: [[M59('destroyThatArt59', { tg: 'thatOppArtifact59', slot59: 0 })], [M59('dmgOtherOpps59', { tg: 'modeFree59', slot59: 1 })], [M59('impulse59', { tg: 'modeFree59', slot59: 2 })]] }] }] },
+  }],
+  'charming scoundrel': [{
+    since: 59, note: 'third mode: a Wicked Role token attached to target creature you control (before, dropped)',
+    set: { etbModes: { n: 1, modes: [[{ k: 'draw', n: 1, until: 26 }, { k: 'discardSelf', n: 1, since: 26 }, { k: 'draw', n: 1, since: 26 }], [{ k: 'treasure', n: 1 }], [M59('role59', { tg: 'ownCreature59', role: 'wicked' })]] } },
+  }],
 };
+
+// (rules 59, 700.2b) modal triggered and activated abilities choose their modes as they go on the stack
+// (triggers.js modesNow59): the rules 58 entries that reported the gap end at 59, and the same reading follows without it
+for (const list of Object.values(OVERRIDES)) {
+  const old = list.find(e => e.since === 58 && e.add?.unread?.includes(RESOLVE_MODES58));
+  if (!old) continue;
+  old.until = 59;
+  const { add, until, ...rest } = old;
+  /** @type {Override} */ const next = { ...rest, since: 59, note: `${old.note}; its modes are chosen as it goes on the stack (700.2b)` };
+  // (coverage-auditor) Tectonic Giant also triggers when it becomes the target of a spell an opponent controls
+  if (list === OVERRIDES['tectonic giant']) next.add = { watch: [{ ev: 'targeted', self: true, oppSpell59: true, effects: old.set?.attack }] };
+  // (coverage-auditor) Bow of Nylea's fourth mode picks its graveyard cards as it resolves, like Naya Charm's
+  if (list === OVERRIDES['bow of nylea']) next.add = { unread: ["the fourth mode's graveyard cards are chosen as it resolves, not targeted as the ability is activated (601.2c): a known gap"] };
+  list.push(next);
+}
 
 /** The entry a game at `rules` plays for this card, or null @param {any} card @param {number} rules */
 export function overrideFor(card, rules) {

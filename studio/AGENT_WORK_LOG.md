@@ -69,6 +69,17 @@ failed and what needs someone else. Never log work that did not happen.
 - **Left open (small):** free mana abilities granted to filter lands (Chromatic Lantern) are lost — understates;
   revealed cards are counted, not named, in the log; ui.js mana display counts a Signet's units at face value.
 
+## 2026-12-07 — Sprint 4 (version 1.101.0, rules 59)
+
+Asked for: "sprint 4". Built by the main session and card-fixer; reviewed by rules-judge, coverage-auditor and ai-evaluator (none reviewed its own work).
+
+- **S4-1 700.2b (main session):** modal triggered and activated abilities choose modes, then targets, as they go on the stack (`triggers.js` `modesNow59`, `engine.js` `activate`, `human.js` `chooseModesAsync`). rules-judge: no High findings; fixed its two Medium ones (an activated ability with no legal mode, or cancelled modes, isn't activated and nothing is paid, R34c; golden.mjs keeps playing rules 58 so `--update` no longer drops those baselines) and L4 (a Spirit Guide can't pay for its own casting).
+- **S4-2 modal cards (card-fixer):** the last six (Hullbreaker Horror, Will of the Abzan, Thraben Charm, Tiller Engine, Parapet Thrasher, Charming Scoundrel), with a spell target for non-counter effects, "any number of target players", "hasn't been chosen this turn" and Role tokens. coverage-auditor found a person's Hullbreaker choice ignored (regex), Parapet's mode freed again when its trigger didn't resolve, Tectonic Giant's targeted trigger unread, Bow of Nylea's fourth mode untargeted: all fixed or counted partial, with tests. Its sample of 20 untested "full" cards: 15 play as printed (75%); the five misreads (Blackblade Reforged, Bojuka Bog, Three Tree City, Bident of Thassa, Storm-Kiln Artist) and Amulet of Vigor are now in `tests/known-defects.json`.
+- **S4-4 R04 (main session):** the card moves to the stack before its costs are paid (601.2a). Rules tests: 43 pass, 0 known deviations.
+- **S4-3 AI (main session):** pod scoring (B2) and look-ahead pilots in `tests/hidden.mjs`, which found look-ahead choices depending on where hidden cards really were (no card read; the copy's shuffle started from the real order): fixed with a fixed order before the shuffle (0 changed in 11,000+ decisions). ai-evaluator (600 cEDH pod games): B2 made no measurable difference; it found AI-7 (Pact of Negation cast without the colored mana for its upkeep, 24 of 300 games lost), fixed with ai.mjs 47-48. AI-8 (rock counters by free counterspells, ~0.1 a game) stays open.
+- **Checks:** all 31 Node suites pass; Vanguard 27/27; fuzz 132 games (seeds 61000, 7000, 91000), 0 errors, 0 broken rules; golden 144, rules 4-58 identical, rules 59 baselines saved; browser self-test 19/19, interface test 21 pass / 0 fail / 1 not run, online test 7/7; shareable zip built, no personal details.
+- **Open:** a modal effect nested inside another effect still chooses on resolution; a person's modal enters trigger is chosen by the AI; a spell's targets are chosen just before it moves to the stack (a card cast from the graveyard can target itself); a card is in no zone during its cost prompts (a seat leaving then); mode buttons show internal effect names; hexproof players are offered as "any number of target players" targets (the effect skips them); AI-8; the real tunnel start (owner).
+
 ## 2026-12-07 — Sprint 3 (version 1.100.0, rules 58)
 
 Asked for: "sprint 3". Built by the main session and card-fixer; reviewed by rules-judge, coverage-auditor and ai-evaluator (none reviewed its own work).

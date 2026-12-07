@@ -627,6 +627,19 @@ export class HumanAgent extends Agent {
   }
   candidates0(g, p, e, src) { return legalTargets(g, p, e, src); }
   async pickTarget(g, p, e, src) {
+    // (rules 59, S4-2) "target spell you don't control" (Hullbreaker Horror): the opponents' spells on the stack, by name
+    if (g.rules >= 59 && e.tg === 'spellNotMine59') {
+      const spells = g.stack.filter((/** @type {any} */ it) => !it.ability && !it.countered && it.p && it.p.idx !== p.idx);
+      if (!spells.length) return null;
+      const none = e.upTo ? [{ label: 'No target', value: 'none' }] : [];
+      const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: choose a spell you don't control`, {
+        buttons: [...spells.map((/** @type {any} */ it, /** @type {number} */ i) => ({ label: `${it.o.card.name} (${g.pn(it.p)})`, value: `s${i}` })), ...none, { label: 'Let the AI pick', value: 'ai' }, { label: 'Cancel', value: 'cancel' }],
+      });
+      if (r.button === 'cancel') return 'cancel';
+      if (r.button === 'none') return { none: true };
+      const it = /^s\d+$/.test(String(r.button)) ? spells[+String(r.button).slice(1)] : null;
+      return it ? { spell: it } : super.chooseTarget(g, p, e, src);
+    }
     const { objs = [], players = [] } = this.candidates(g, p, e, src);
     if (!objs.length && !players.length) return null;
     // (item 389, rules 24) "up to one target": choosing none is allowed
@@ -658,6 +671,14 @@ export class HumanAgent extends Agent {
   // (rules 58, 700.2) The printed number of modes: Done only once the fewest the card allows are chosen (fewer only when
   // fewer modes can be chosen legally); modes without a legal target aren't offered; "you may choose the same mode more
   // than once" keeps every mode on offer (700.2d). The chosen modes are performed in printed order (700.2a).
+  // (rules 59, 700.2b) a modal triggered or activated ability: the person chooses its modes as it goes on the stack
+  // (for a trigger Cancel lets the AI choose: a trigger can't be cancelled)
+  // (activated: Cancel cancels the activation, null)
+  async chooseModesAsync(g, p, o, m, activated = false) {
+    if (g.rules < 59) return undefined;
+    const r = await this.pickModes58(g, p, o, m);
+    return r ?? (activated ? null : super.chooseModes(g, p, o, m));
+  }
   async pickModes58(g, p, o, m) {
     const { n, min, same } = modeCount58(g, p, o, m);
     const legal = m.modes.filter((/** @type {any[]} */ x) => modeLegal58(g, p, o, x));

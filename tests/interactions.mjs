@@ -4,7 +4,7 @@
 //   node tests/interactions.mjs              run them all (exit 1 on any failure)
 //   node tests/interactions.mjs Swords       only the tests whose name contains "Swords"
 // Cards the snapshots don't have are kept in tests/interaction-cards.json (node tests/fetch-interaction-cards.mjs "Name").
-import { scenario, find, all, P, tgtObj, tgtPlayer, resolveEffects, settle, errors, hasCard, logText, card } from './scenario.mjs';
+import { scenario, find, all, P, tgtObj, tgtPlayer, resolveEffects, settle, errors, hasCard, logText, card, record } from './scenario.mjs';
 import { HumanAgent } from '../public/js/human.js';
 import { COMBOS } from '../public/js/combos.js';
 
@@ -5241,6 +5241,231 @@ await test('S3-1 review Naya Charm: tapping creatures is a "becomes tapped" even
   eq(seen, ['Grizzly Bears'], 'one tapped event');
   eq(P(g, 0).agent.effectValue(g, P(g, 0), o, o.fx.modes.modes[2][0], true), 0, 'all tapped already: worth 0');
   noErrors(g);
+});
+
+// ---------- rules 59 (studio S4-2): the modal cards S3-1 left (overrides.js since 59, cards51.js kinds ending in 59)
+const S4 = ['Hullbreaker Horror', 'Will of the Abzan', 'Thraben Charm', 'Tiller Engine', 'Parapet Thrasher', 'Charming Scoundrel'];
+const modesOf59 = o => o.fx.modes?.modes || o.fx.etbModes?.modes || o.fx.landfallModes?.modes || o.fx.onCast?.effects?.[0]?.modes || (o.fx.watch || []).map(w => w.effects?.[0]?.modes).find(Boolean) || [];
+const bullets59 = o => (o.card.text.match(/^\s*•/gm) || []).length;
+// (a stack item for a spell, as Game.cast makes it, for tests of what targets spells)
+const spellItem59 = (g, i, o) => { const it = { o, p: P(g, i), x: 0, targets: [], effects: [], countered: false, sid: 900 + o.iid, kind: 'spell', controller: i, status: 'stack', paid: { alt: null } }; o.zone = 'stack'; g.stack.push(it); return it; };
+await test('S4-2 rules 58 keeps the old readings of the six modal cards fixed at rules 59', async () => {
+  const g58 = await scenario([{ hand: S4 }, {}], { rules: 58 });
+  eq(S4.map(n => modesOf59(find(g58, 0, n, 'hand')).length), [1, 1, 1, 1, 2, 2], 'rules 58: the modes read before');
+  eq(!!find(g58, 0, 'Tiller Engine', 'hand').fx.landfallModes, true, 'rules 58: Tiller Engine is a landfall trigger');
+  const g = await scenario([{ hand: S4 }, {}]);
+  for (const n of S4) { const o = find(g, 0, n, 'hand'); eq(modesOf59(o).length, bullets59(o), `rules 59: ${n} reads every mode`); }
+  eq(find(g, 0, 'Tiller Engine', 'hand').fx.landfallModes, null, 'rules 59: no longer a landfall trigger');
+});
+await test('S4-2 Hullbreaker Horror: returns target spell you don\'t control to its owner\'s hand, as a response (rules 59)', async () => {
+  const g = await scenario([{ battlefield: ['Hullbreaker Horror', 'Mountain'], hand: ['Lightning Bolt'] }, { battlefield: ['Forest', 'Forest'], hand: ['Grizzly Bears'] }]);
+  g.active = 1;
+  let asked = false;
+  for (const q of g.players) q.agent.respondAt = (gg, qq, item) => (qq.idx === 0 && item.name === 'Grizzly Bears' && !asked ? (asked = true, { kind: 'cast', card: find(g, 0, 'Lightning Bolt', 'hand'), targets: [{ player: 1 }] }) : null);
+  ok(await g.cast(P(g, 1), find(g, 1, 'Grizzly Bears', 'hand'), {}), 'P2 casts Grizzly Bears');
+  await settle(g);
+  ok(find(g, 1, 'Grizzly Bears', 'hand'), 'Grizzly Bears went back to P2\'s hand');
+  eq([find(g, 1, 'Grizzly Bears'), P(g, 1).graveyard.length, P(g, 1).life], [undefined, 0, 37], 'not on the battlefield nor in the graveyard; the Bolt resolved');
+  ok(/returns Grizzly Bears to its owner's hand/.test(logText(g)), 'logged');
+  noErrors(g);
+});
+await test('S4-2 Hullbreaker Horror: a spell that can\'t be countered is returned too; your own spell is not a legal target; up to one (rules 59)', async () => {
+  const g = await scenario([{ battlefield: ['Hullbreaker Horror'], hand: ['Lightning Bolt'] }, { hand: ['Hullbreaker Horror'] }]);
+  const src = find(g, 0, 'Hullbreaker Horror');
+  const m = src.fx.onCast.effects[0];
+  eq([m.n, m.min58], [1, 0], 'choose up to one');
+  const { modeLegal58 } = await import('../public/js/resolve.js');
+  const mine = spellItem59(g, 0, find(g, 0, 'Lightning Bolt', 'hand'));
+  eq(modeLegal58(g, P(g, 0), src, m.modes[0]), false, 'only its own spell on the stack: no legal target');
+  const theirs = spellItem59(g, 1, find(g, 1, 'Hullbreaker Horror', 'hand'));
+  eq(modeLegal58(g, P(g, 0), src, m.modes[0]), true, "an opponent's spell: a legal target");
+  await resolveEffects(g, 0, src, m.modes[0], [{ spell: mine }]);
+  eq(mine.countered, false, 'its own spell stays');
+  await resolveEffects(g, 0, src, m.modes[0], [{ spell: theirs }]);
+  eq([theirs.countered, theirs.toHand, theirs.o.fx.uncounterable], [true, true, true], "the uncounterable spell leaves the stack for its owner's hand");
+  noErrors(g);
+});
+await test('S4-2 Will of the Abzan: any number of target opponents each sacrifice their greatest-power creature and lose 3 life (rules 59)', async () => {
+  const g = await scenario([{ hand: ['Will of the Abzan'] }, { battlefield: ['Craterhoof Behemoth', 'Grizzly Bears'] }, { battlefield: ['Llanowar Elves'] }]);
+  mana(g, 0);
+  ok(await cast(g, 0, 'Will of the Abzan'), 'cast');
+  eq([find(g, 1, 'Craterhoof Behemoth'), !!find(g, 1, 'Grizzly Bears'), find(g, 2, 'Llanowar Elves')], [undefined, true, undefined], 'each sacrificed its greatest-power creature');
+  eq([P(g, 0).life, P(g, 1).life, P(g, 2).life], [40, 37, 37], 'each target lost 3 life');
+  noErrors(g);
+});
+await test('S4-2 Will of the Abzan: each copy offers the opponents not yet targeted, and none after a copy without a target (rules 59, 601.2c)', async () => {
+  const g = await scenario([{ hand: ['Will of the Abzan'] }, {}, {}, {}]);
+  const o = find(g, 0, 'Will of the Abzan', 'hand');
+  const { legalTargets } = await import('../public/js/resolve.js');
+  const [e0, e1] = o.fx.modes.modes[0];
+  eq(legalTargets(g, P(g, 0), e0, o).players, [1, 2, 3], 'the first: every opponent');
+  g.pickedTargets = [{ player: 2 }];
+  eq(legalTargets(g, P(g, 0), e1, o).players, [1, 3], 'the second: the others');
+  g.pickedTargets = [{ none: true }];
+  eq(legalTargets(g, P(g, 0), e1, o).players, [], 'none chosen for the first: no more targets');
+  g.pickedTargets = null;
+  // (a player targeted twice is hit once)
+  await resolveEffects(g, 0, o, o.fx.modes.modes[0], [tgtPlayer(1), tgtPlayer(1)]);
+  eq(P(g, 1).life, 37, 'P2 lost 3, once');
+});
+await test('S4-2 Thraben Charm: twice your creatures in damage; exile any number of target players\' graveyards (rules 59)', async () => {
+  const g = await scenario([{ hand: ['Thraben Charm'], battlefield: ['Grizzly Bears', 'Llanowar Elves', 'Birds of Paradise'], graveyard: ['Counterspell'] }, { battlefield: ['Craterhoof Behemoth'], graveyard: ['Lightning Bolt'] }, { graveyard: ['Shivan Dragon'] }]);
+  const o = find(g, 0, 'Thraben Charm', 'hand');
+  const hoof = find(g, 1, 'Craterhoof Behemoth');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[0], [tgtObj(hoof)]);
+  eq(hoof.zone, 'graveyard', '6 damage killed the 5/5');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[2], [tgtPlayer(1), tgtPlayer(2), { none: true }]);
+  eq([P(g, 0).graveyard.length, P(g, 1).graveyard.length, P(g, 2).graveyard.length], [1, 0, 0], "P2's and P3's graveyards exiled, not P1's");
+  noErrors(g);
+});
+await test('S4-2 Thraben Charm: the AI exiles the opponents\' graveyards, never its own (rules 59)', async () => {
+  const g = await scenario([{ hand: ['Thraben Charm'], graveyard: ['Counterspell'] }, { graveyard: ['Lightning Bolt', 'Shivan Dragon', 'Grizzly Bears', 'Craterhoof Behemoth', 'Llanowar Elves', 'Birds of Paradise', 'Sol Ring', 'Wastes', 'Forest', 'Island'] }, { graveyard: ['Swords to Plowshares', 'Path to Exile', 'Beast Within', 'Mountain', 'Plains', 'Swamp', 'Thalia, Guardian of Thraben', 'Jace, the Mind Sculptor', 'Tooth and Nail', 'Naya Charm'] }]);
+  const o = find(g, 0, 'Thraben Charm', 'hand');
+  const mode = o.fx.modes.modes[2];
+  const targets = [];
+  g.pickedTargets = targets;
+  try { for (const e of mode) targets.push(P(g, 0).agent.chooseTarget(g, P(g, 0), e, o)); } finally { g.pickedTargets = null; }
+  eq(targets.filter(Boolean).map(t => t.player).sort(), [1, 2], 'both opponents, once each');
+  await resolveEffects(g, 0, o, mode, targets);
+  eq([P(g, 0).graveyard.length, P(g, 1).graveyard.length, P(g, 2).graveyard.length], [1, 0, 0], 'their graveyards exiled');
+  noErrors(g);
+});
+await test('S4-2 Tiller Engine: a land you control entering tapped is untapped; an untapped land doesn\'t trigger it (rules 59)', async () => {
+  const g = await scenario([{ battlefield: ['Tiller Engine'], hand: ['Path of Ancestry', 'Forest'] }, {}]);
+  g.active = 0;
+  const ev = record(g);
+  await g.playLand(P(g, 0), find(g, 0, 'Path of Ancestry', 'hand')); await settle(g);
+  eq(find(g, 0, 'Path of Ancestry').tapped, false, 'untapped by the trigger');
+  eq(ev.filter(x => x.t === 'push' && x.name === 'Tiller Engine').length, 1, 'one trigger');
+  P(g, 0).landsPlayed = 0; P(g, 0).extraLand = { turn: g.turn, n: 5 };
+  await g.playLand(P(g, 0), find(g, 0, 'Forest', 'hand')); await settle(g);
+  eq(ev.filter(x => x.t === 'push' && x.name === 'Tiller Engine').length, 1, 'no trigger for a land entering untapped');
+  noErrors(g);
+});
+await test('S4-2 Tiller Engine: the second mode taps target nonland permanent an opponent controls (rules 59)', async () => {
+  const g = await scenario([{ battlefield: ['Tiller Engine', 'Path of Ancestry'] }, { battlefield: ['Sol Ring'] }]);
+  const o = find(g, 0, 'Tiller Engine');
+  const w = o.fx.watch.find(x => x.m59);
+  const { match59 } = await import('../public/js/cards51.js');
+  const land = find(g, 0, 'Path of Ancestry');
+  land.tapped = true;
+  ok(match59(g, w, o, P(g, 0), { o: land, p: 0 }), 'a tapped land of ours matches');
+  land.tapped = false;
+  ok(!match59(g, w, o, P(g, 0), { o: land, p: 0 }), 'an untapped one does not');
+  const ring = find(g, 1, 'Sol Ring');
+  await resolveEffects(g, 0, o, w.effects[0].modes[1], [tgtObj(ring)]);
+  eq(ring.tapped, true, 'Sol Ring tapped');
+  noErrors(g);
+});
+await test('S4-2 Parapet Thrasher: once for each opponent the Dragons hit; that opponent\'s artifact; 4 damage to each other opponent (rules 59)', async () => {
+  const g = await scenario([{ battlefield: ['Parapet Thrasher', 'Shivan Dragon'] }, { battlefield: ['Sol Ring'] }, { battlefield: ['Sol Ring'] }]);
+  g.active = 0;
+  const o = find(g, 0, 'Parapet Thrasher');
+  const ev = record(g);
+  const both = [o, find(g, 0, 'Shivan Dragon')];
+  for (const a of both) Object.assign(a, { attacking: 1, blockedBy: [], blocked: false, tapped: true });
+  await g.combatDamage(P(g, 0), false, false); await settle(g);
+  eq(ev.filter(x => x.t === 'push' && x.name === 'Parapet Thrasher').length, 1, 'two Dragons hitting one opponent: one trigger');
+  const m = o.fx.watch[0].effects[0].modes;
+  const [r1, r2] = [find(g, 1, 'Sol Ring'), find(g, 2, 'Sol Ring')];
+  if (r1) { await resolveEffects(g, 0, o, m[0], [tgtObj(r2)], { trig: { o, target: 1 } }); eq(r2.zone, 'battlefield', "another opponent's artifact is not that opponent's"); }
+  const life = [P(g, 1).life, P(g, 2).life];
+  await resolveEffects(g, 0, o, m[1], [], { trig: { o, target: 1 } });
+  eq([P(g, 1).life, P(g, 2).life], [life[0], life[1] - 4], '4 damage to the other opponent only');
+  noErrors(g);
+});
+await test('S4-2 Parapet Thrasher: Dragons hitting two opponents trigger it twice, with two different modes (rules 59)', async () => {
+  const g = await scenario([{ battlefield: ['Parapet Thrasher', 'Shivan Dragon'] }, { battlefield: ['Sol Ring'] }, { battlefield: ['Sol Ring'] }]);
+  g.active = 0;
+  const o = find(g, 0, 'Parapet Thrasher');
+  const ev = record(g);
+  Object.assign(o, { attacking: 1, blockedBy: [], blocked: false, tapped: true });
+  Object.assign(find(g, 0, 'Shivan Dragon'), { attacking: 2, blockedBy: [], blocked: false, tapped: true });
+  await g.combatDamage(P(g, 0), false, false); await settle(g);
+  eq(ev.filter(x => x.t === 'push' && x.name === 'Parapet Thrasher').length, 2, 'one trigger for each opponent');
+  eq(new Set(o.modes59?.slots || []).size, 2, 'two different modes chosen');
+  noErrors(g);
+});
+await test('S4-2 Parapet Thrasher: a mode chosen this turn can\'t be chosen again; it can next turn (rules 59)', async () => {
+  const g = await scenario([{ battlefield: ['Parapet Thrasher'], library: ['Lightning Bolt', 'Counterspell'] }, { battlefield: ['Sol Ring'] }, {}]);
+  const o = find(g, 0, 'Parapet Thrasher');
+  const m = o.fx.watch[0].effects[0].modes;
+  const { modeLegal58 } = await import('../public/js/resolve.js');
+  eq(m.map(x => modeLegal58(g, P(g, 0), o, x)), [true, true, true], 'all three at first');
+  await resolveEffects(g, 0, o, m[2], [], { trig: { o, target: 1 } });
+  ok(P(g, 0).exile.some(x => x.mayPlay), 'the top card exiled, playable');
+  eq(m.map(x => modeLegal58(g, P(g, 0), o, x)), [true, true, false], 'the exile mode is used up this turn');
+  g.turn++;
+  eq(m.map(x => modeLegal58(g, P(g, 0), o, x)), [true, true, true], 'a new turn');
+  noErrors(g);
+});
+await test('S4-2 Charming Scoundrel: a Wicked Role on target creature you control; a newer Role replaces it; opponents lose 1 each time one goes (rules 59)', async () => {
+  const g = await scenario([{ battlefield: ['Charming Scoundrel', 'Grizzly Bears'] }, { battlefield: ['Llanowar Elves'] }, {}]);
+  const o = find(g, 0, 'Charming Scoundrel'), bears = find(g, 0, 'Grizzly Bears');
+  const m = o.fx.etbModes.modes;
+  const { legalTargets } = await import('../public/js/resolve.js');
+  eq(legalTargets(g, P(g, 0), m[2][0], o).objs.map(x => x.card.name).sort(), ['Charming Scoundrel', 'Grizzly Bears'], 'only creatures you control');
+  await resolveEffects(g, 0, o, m[2], [tgtObj(bears)]);
+  const role = P(g, 0).battlefield.find(x => x.token && x.fx.type.aura);
+  ok(role && role.attachedTo === bears && role.fx.subtypes.includes('role'), 'a Role attached to the Bears');
+  eq([g.power(bears), g.toughness(bears)], [3, 3], '+1/+1');
+  await resolveEffects(g, 0, o, m[2], [tgtObj(bears)]);
+  eq(P(g, 0).battlefield.filter(x => x.fx.type.aura).length, 1, 'the older Role went to the graveyard (303.7a)');
+  eq([P(g, 1).life, P(g, 2).life], [39, 39], 'each opponent lost 1');
+  await resolveEffects(g, 1, find(g, 1, 'Llanowar Elves'), [{ k: 'remove', mode: 'destroy', what: 'creature' }], [tgtObj(bears)]);
+  eq([P(g, 0).battlefield.filter(x => x.fx.type.aura).length, P(g, 1).life, P(g, 2).life], [0, 38, 38], 'the creature died: the Role went too, each opponent lost 1');
+  noErrors(g);
+});
+await test('S4-2 Charming Scoundrel: the AI puts the Role on its own creature as it enters (rules 59)', async () => {
+  const g = await scenario([{ hand: ['Charming Scoundrel'], battlefield: ['Craterhoof Behemoth'] }, { battlefield: ['Llanowar Elves'] }]);
+  mana(g, 0);
+  const o = find(g, 0, 'Charming Scoundrel', 'hand');
+  const picked = P(g, 0).agent.chooseModes(g, P(g, 0), o, o.fx.etbModes);
+  ok(picked.length > 0, 'a mode chosen');
+  if (picked.some(e => e.id === 'role59')) eq(P(g, 0).agent.chooseTarget(g, P(g, 0), picked[0], o)?.obj?.controller, 0, 'its own creature');
+  ok(await cast(g, 0, 'Charming Scoundrel'), 'cast');
+  ok(!P(g, 1).battlefield.some(x => x.fx.type.aura), 'no Role on an opponent\'s creature');
+  noErrors(g);
+});
+
+// ---------- Sprint 4 review (coverage-auditor, rules 59)
+await test('S4 review Hullbreaker Horror: the spell a person clicks is the one returned (rules 59)', async () => {
+  const g = await scenario([{ battlefield: ['Hullbreaker Horror'] }, { hand: ['Grizzly Bears', 'Craterhoof Behemoth'] }, {}]);
+  for (const n of ['Grizzly Bears', 'Craterhoof Behemoth']) spellItem59(g, 1, find(g, 1, n, 'hand'));
+  const src = find(g, 0, 'Hullbreaker Horror');
+  const e = src.fx.onCast.effects[0].modes[0][0];
+  for (const [click, name] of [['s0', 'Grizzly Bears'], ['s1', 'Craterhoof Behemoth']]) {
+    const h = new HumanAgent('balanced', { ask: async () => ({ button: click }) });
+    P(g, 0).agent = h;
+    eq((await h.pickTarget(g, P(g, 0), e, src))?.spell?.o.card.name, name, `clicked ${click}`);
+  }
+});
+await test('S4 review Parapet Thrasher: a mode chosen for a trigger that never resolves stays chosen this turn (rules 59, 700.2b)', async () => {
+  const g = await scenario([{ battlefield: ['Parapet Thrasher'] }, { battlefield: ['Sol Ring', 'Mind Stone'] }, {}]);
+  g.active = 0; g.phase = 'combat';
+  const o = find(g, 0, 'Parapet Thrasher');
+  const p0 = P(g, 0), cm = p0.agent.chooseModes.bind(p0.agent);
+  p0.agent.chooseModes = (gg, p, s, m) => (s === o ? m.modes[0] : cm(gg, p, s, m));
+  let gone = false;
+  for (const q of g.players) q.agent.respondAt = (gg, qq, item) => { if (!gone && item.o === o) { gone = true; const t = item.targets?.[0]?.obj; if (t) g.move(t, 'graveyard'); } return null; };
+  Object.assign(o, { attacking: 1, blockedBy: [], blocked: false, tapped: true });
+  await g.combatDamage(P(g, 0), false, false); await settle(g);
+  ok(gone, 'the trigger was on the stack with its target');
+  const { modeLegal58 } = await import('../public/js/resolve.js');
+  g.trig59 = { o, target: 1 };
+  try { eq(o.fx.watch[0].effects[0].modes.map(m => modeLegal58(g, P(g, 0), o, m)), [false, true, true], 'the destroy mode was chosen this turn'); } finally { g.trig59 = undefined; }
+  noErrors(g);
+});
+await test("S4 review Tectonic Giant: becoming the target of an opponent's spell triggers it, an ability doesn't (rules 59)", async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Tectonic Giant'] }, { hand: ['Lightning Bolt'], battlefield: ['Mountain'] }, {}], { rules });
+    g.active = 1;
+    const ev = record(g);
+    ok(await g.cast(P(g, 1), find(g, 1, 'Lightning Bolt', 'hand'), { targets: [tgtObj(find(g, 0, 'Tectonic Giant'))] }), 'cast'); await settle(g);
+    noErrors(g);
+    return ev.filter(x => x.t === 'push' && x.name === 'Tectonic Giant').length;
+  };
+  eq([await run(undefined), await run(58)], [1, 0], 'triggers at rules 59, not at rules 58');
 });
 
 const failed = results.filter(([, e]) => e);

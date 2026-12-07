@@ -352,6 +352,8 @@ export function watchLabel(g, ev, info) {
 export function watchMatches(g, w, s, q, info) {
   // (rules 50) cards50.js watchers decide for themselves
   if (w.m50) return C50.match50(g, w, s, q, info);
+  // (rules 59, S4-2) watchers that decide for themselves (Tiller Engine, Parapet Thrasher: cards51.js match59)
+  if (w.m59 && g.rules >= 59) return C51.match59(g, w, s, q, info);
   const mine = info.p === q.idx;
   if (w.self && info.o !== s) return false;
   // A background's granted trigger needs a commander on the battlefield
@@ -382,6 +384,8 @@ export function watchMatches(g, w, s, q, info) {
       if (w.what) return info.o.controller === q.idx && g.isA(info.o, w.what);
       return true;
     case 'targeted':
+      // (rules 59) "becomes the target of a spell an opponent controls" (Tectonic Giant)
+      if (w.oppSpell59 && (g.rules < 59 || !info.spell59 || info.p === q.idx)) return false;
       if (w.what) return info.o.controller === q.idx && g.isA(info.o, w.what) && (!w.byOpp || info.p !== q.idx);
       return true;
     case 'leaveBf': {
@@ -613,10 +617,37 @@ export async function stackAbility(g, p, src, effects, label, kind = 'ability', 
   const item = await putAbility(g, p, src, effects, label, kind, trig, x, pre);
   if (item) await resolveAbility(g, item);
 }
+// (rules 59, 700.2b) a modal triggered or activated ability's modes are chosen as it is put on the stack, before its
+// targets (601.2b-c by way of 602.2b and 603.3c), not as it resolves: the opponents see the modes and targets while
+// they can respond. A mode with no legal target can't be chosen; with no mode left the trigger is removed (603.3c).
+// (rules 58 and before: the { k: 'modal' } effect chooses on resolution, resolve.js)
+// (activated: a person's Cancel cancels the activation, and modesNow59 returns null)
+/** @param {import('./engine.js').Game} g @param {any[]} effects @param {boolean} [activated] @returns {Promise<any[] | null>} */
+export async function modesNow59(g, p, src, effects, activated = false) {
+  if (g.rules < 59 || !effects?.some((/** @type {any} */ e) => e?.k === 'modal')) return effects;
+  const out = [];
+  for (const e of effects) {
+    if (e?.k !== 'modal') { out.push(e); continue; }
+    const asked = p.agent.chooseModesAsync ? await p.agent.chooseModesAsync(g, p, src, e, activated) : undefined;
+    if (asked === null && activated) return null;
+    out.push(...(asked || p.agent.chooseModes(g, p, src, e)));
+  }
+  return out;
+}
 // Put an ability on the stack: targets (pre: already chosen, 602.2b at rules 15), ward, the stack object. Returns it,
 // or null (nothing to do, or countered by ward).
 /** @param {import('./engine.js').Game} g @param {any} [trig] @param {any[] | null} [pre] */
 export async function putAbility(g, p, src, effects, label, kind = 'ability', trig = null, x = 0, pre = null) {
+  // (rules 59) the trigger's event, while its modes and targets are chosen ("target artifact that opponent controls")
+  const prevTrig = g.trig59;
+  if (g.rules >= 59) g.trig59 = trig;
+  try {
+    return await putAbility0(g, p, src, effects, label, kind, trig, x, pre);
+  } finally { if (g.rules >= 59) g.trig59 = prevTrig; }
+}
+/** @param {import('./engine.js').Game} g @param {any} [trig] @param {any[] | null} [pre] */
+async function putAbility0(g, p, src, effects, label, kind = 'ability', trig = null, x = 0, pre = null) {
+  if (!pre) effects = /** @type {any[]} */ (await modesNow59(g, p, src, effects));
   if (!effects?.length) return null;
   // (a human player is asked; the AI answers straight away)
   const targets = [];
@@ -647,6 +678,9 @@ export async function putAbility(g, p, src, effects, label, kind = 'ability', tr
   const item = stamp(g, { o: src, p, x, targets, effects, ability: true, label, countered: false, kind, trig }, kind, { x });
 
   g.stack.push(item);
+  // (rules 59, coverage-auditor) "choose one that hasn't been chosen this turn" (Parapet Thrasher): the mode counts as
+  // chosen once the ability is on the stack, even if it is countered or its target goes away (700.2b)
+  if (g.rules >= 59) for (const e of effects) if (e?.slot59 != null) C51.markSlot59(g, src, e);
   const tgtText = targets.filter(t => t && !t.none).map(t => g.tname(t)).join(', ');
   g.log(`${g.cn(src)} — ${esc(label)}${tgtText ? ` targeting ${tgtText}` : ''}`, { kind: kind === 'trigger' ? 'trigger' : 'minor', rule: kind === 'trigger' ? '603.3' : null });
   await g.beat(0.5);

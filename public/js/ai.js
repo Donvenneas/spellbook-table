@@ -16,6 +16,8 @@ import { esc } from './util.js';
 import { bestAttacks, bestBlocks } from './combatai.js';
 import { knownType, isKing, comboSpares } from './kingdomsPlay.js';
 import { lookAheadPlay, lookAheadRespond, lookAheadAttacks, lookAheadEot } from './lookahead.js';
+// (Sprint 4) the look-ahead entry points, called through this object so tests/hidden.mjs can ask each decision again
+export const LA = { play: lookAheadPlay, respond: lookAheadRespond, attacks: lookAheadAttacks, eot: lookAheadEot };
 import { DUNGEONS, roomEffects } from './dungeons.js';
 import { AI_LOOP_REPS } from './loops.js';
 import { threatMult } from './threat.js';
@@ -924,7 +926,7 @@ export class Agent {
         }
         // (rules 53) Momir Basic: after the land drop, before anything else spends the mana
         if (g.momir && (await this.momirPlay(g, p))) continue;
-        const best = this.lookahead && !g.sim ? await lookAheadPlay(this, g, p, phase) : this.bestPlay(g, p, phase);
+        const best = this.lookahead && !g.sim ? await LA.play(this, g, p, phase) : this.bestPlay(g, p, phase);
         if (!best) break;
         const ok = await best.run();
         if (ok) continue;
@@ -2041,7 +2043,7 @@ export class Agent {
       }
       if (!best && !ability && !ping) return;
       // (rules 5, item 101: a look-ahead pilot checks casting now against holding)
-      if (best && !ability && !ping && this.lookahead && !this.noLaEot && !g.sim && g.rules >= 5 && !(await lookAheadEot(this, g, q, best))) return;
+      if (best && !ability && !ping && this.lookahead && !this.noLaEot && !g.sim && g.rules >= 5 && !(await LA.eot(this, g, q, best))) return;
       g.log(`End of ${g.pn(active)}'s turn: ${g.pn(q)} ${ping ? 'uses ' + g.cn(ping.o) : 'uses mana held up'}`, { kind: 'minor' });
       if (ping) { await g.ping(q, ping.o, ping.plan.targets); continue; }
       if (ability) { await g.activate(q, ability.o, ability.ab, { x: ability.x }); continue; }
@@ -2261,7 +2263,7 @@ export class Agent {
   // What the engine asks (item 101: with look-ahead on, a counter-or-not choice is checked on a copy of the game first)
   /** @returns {any} */
   respondAt(g, q, item) {
-    if (this.lookahead && !this.noLaRespond && !g.sim && g.rules >= 5) return lookAheadRespond(this, g, q, item, isCounter);
+    if (this.lookahead && !this.noLaRespond && !g.sim && g.rules >= 5) return LA.respond(this, g, q, item, isCounter);
     return this.respond(g, q, item);
   }
   /** @returns {any} */
@@ -2552,7 +2554,7 @@ export class Agent {
     // planner looks at nine attackers at most. Blocks, Fog, protection and damage are all left to combat.
     if (g.rules >= 11 && p.comboAttack === g.turn) return comboAlphaStrike(g, p);
     const usual = this.declareAttackersPlan(g, p);
-    if (this.lookahead && !this.noLaAttack && !g.sim && g.rules >= 5) return lookAheadAttacks(this, g, p, usual);
+    if (this.lookahead && !this.noLaAttack && !g.sim && g.rules >= 5) return LA.attacks(this, g, p, usual);
     return usual;
   }
   declareAttackersPlan(g, p) {

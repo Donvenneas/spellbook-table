@@ -509,6 +509,45 @@ await test('40. Look-ahead: a tutor that finds a combo piece and a held counters
     legal: ['score the position'], expected: [true, true], actual: [g58 - g57 >= 15, c58 - c57 >= 2],
     why: 'A tutor that finds the last combo piece used to look free (a card leaves the hand, a card arrives), so the look-ahead let it resolve; a counterspell was worth no more than any card, so spending it on a mana rock looked good. Rules 57 replays keep the old score.' });
 });
+await test('46. Look-ahead at a pod: the opponent closest to a combo counts in full (rules 59, ai-evaluator B2)', async () => {
+  const drop = async rules => {
+    const pod = async hand => { const g = await table([{ battlefield: ['Island'] }, { battlefield: ["Thassa's Oracle", 'Island', 'Swamp'], hand }, { battlefield: ['Forest'] }, { battlefield: ['Plains'] }], { rules }); return positionScore(P(g, 0).agent, g, P(g, 0)); };
+    return (await pod(['Grizzly Bears'])) - (await pod(['Demonic Consultation']));
+  };
+  const [d59, d58] = [await drop(undefined), await drop(58)];
+  decision({ state: "a four-player pod; one opponent has Thassa's Oracle and Demonic Consultation (a ready combo) versus Thassa's Oracle and a Grizzly Bears",
+    legal: ['score the position'], expected: [true, true], actual: [d59 >= 22, d58 < 16],
+    why: `Any one opponent's combo wins the game, so the closest one should weigh as much as in a duel. Rules 58 averaged it with the other opponents' scores: a ready combo cost the position ${d58.toFixed(1)} at a pod against 24 in a duel; rules 59 costs ${d59.toFixed(1)}. Rules 58 replays keep the old score.` });
+});
+await test('47. Pact of Negation: not cast without two blue sources for its upkeep, nor counting a tapped Mana Vault (rules 59, ai-evaluator)', async () => {
+  const run = async (bf, rules) => {
+    const g = await table([{ battlefield: ['Underground Sea', 'Bayou', 'Volcanic Island', 'Swamp', "Thassa's Oracle"], hand: ['Demonic Tutor'], library: ['Demonic Consultation'], filler: 40, style: 'cedh' },
+      { battlefield: bf, hand: ['Pact of Negation'], filler: 40, style: 'cedh' }, { battlefield: ['Forest'], filler: 40 }, { battlefield: ['Plains'], filler: 40 }], { rules });
+    const vault = find(g, 1, 'Mana Vault'); if (vault) vault.tapped = true;
+    g.turn = 7;
+    await g.cast(P(g, 0), find(g, 0, 'Demonic Tutor', 'hand'), {});
+    await settle(g);
+    noErrors(g);
+    return find(g, 1, 'Pact of Negation', 'graveyard') ? 'casts Pact' : 'holds Pact';
+  };
+  const boards = [['Underground Sea', 'Sol Ring', 'Mountain', 'Swamp'], ['Forest', 'Forest', 'Sol Ring', 'Llanowar Elves'], ['Badlands', 'Island', 'Swamp', 'Mana Vault'], ['Island', 'Island', 'Swamp', 'Swamp', 'Mountain']];
+  const actual = [];
+  for (const bf of boards) actual.push(await run(bf));
+  actual.push(await run(boards[0], 58));
+  decision({ state: "a four-player pod; an opponent with Thassa's Oracle casts Demonic Tutor; the cEDH pilot holds Pact of Negation with (a) Underground Sea, Sol Ring, Mountain, Swamp; (b) Forest, Forest, Sol Ring, Llanowar Elves; (c) Badlands, Island, Swamp and a tapped Mana Vault; (d) Island, Island, Swamp, Swamp, Mountain; (e) board (a) at rules 58",
+    legal: ['counter it with Pact of Negation', 'let it resolve'], expected: ['holds Pact', 'holds Pact', 'holds Pact', 'casts Pact', 'casts Pact'], actual,
+    why: "Pact of Negation's {3}{U}{U} must be paid at the next upkeep or its caster loses. The affordability check counted 5 mana of any color and counted a tapped Mana Vault, which doesn't untap, so pilots died to their own Pact in 24 of 300 four-player cEDH games (seeds 90010, 90068, 90024, 90035). Rules 58 replays keep the old check." });
+});
+await test('48. Look-ahead: a Pact owed counts against the position (rules 59, ai-evaluator)', async () => {
+  const score = async (bf, owes, rules) => { const g = await table([{ battlefield: bf }, { battlefield: ['Forest'] }, { battlefield: ['Plains'] }, { battlefield: ['Swamp'] }], { rules }); if (owes) P(g, 0).pacts = [{ cost: '{3}{U}{U}', from: g.turn, name: 'Pact of Negation' }]; return positionScore(P(g, 0).agent, g, P(g, 0)); };
+  const cant = ['Underground Sea', 'Sol Ring', 'Mountain', 'Swamp'], can = ['Island', 'Island', 'Swamp', 'Swamp', 'Mountain'];
+  const dropCant = (await score(cant, false)) - (await score(cant, true));
+  const dropCan = (await score(can, false)) - (await score(can, true));
+  const drop58 = (await score(cant, false, 58)) - (await score(cant, true, 58));
+  decision({ state: 'a pod; the pilot owes {3}{U}{U} for Pact of Negation with one blue source (cannot pay), then with two Islands among five lands (can pay); then the first board at rules 58',
+    legal: ['score the position'], expected: [true, true, true], actual: [dropCant >= 40, dropCan > 0 && dropCan < dropCant, drop58 === 0],
+    why: `A response rollout ends before the pilot's own upkeep and positionScore ignored p.pacts, so countering with Pact of Negation looked free. 44 of 79 look-ahead Pact counters at rules 59 were look-ahead flips, some on Brainstorm, Land Tax and Thought Vessel. Drops now: ${dropCant.toFixed(1)} (can't pay), ${dropCan.toFixed(1)} (can pay).` });
+});
 await test('41. Look-ahead: none on a board of more than ' + BOARD_CAP58 + ' permanents (rules 58, AI-6)', async () => {
   const run = async rules => {
     const g = await table([{ battlefield: ['Forest', 'Forest', 'Mountain', 'Mountain', 'Grizzly Bears'], hand: ['Hill Giant', 'Lightning Bolt', 'Llanowar Elves'] }, { battlefield: ['Giant Spider', ...Array(BOARD_CAP58).fill('Forest')], hand: ['Giant Growth'] }], { rules });

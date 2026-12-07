@@ -12,6 +12,8 @@ import { Agent } from './ai.js';
 import { keyValue } from './combatai.js';
 import { makeRng, shuffle } from './util.js';
 import { comboState } from './combos.js';
+import { pactPayable59 } from './mana.js';
+import { parseCost } from './basics.js';
 
 // Tuning (head-to-head runs; see ROADMAP item 83)
 export const LOOKAHEAD = {
@@ -87,12 +89,18 @@ function simAgent(a, map) {
 }
 
 // Hidden information: shuffle every library, and redeal each opponent's hand from their hand and library
+// (rules 59, Sprint 4) the cards go into a fixed order (by object id) before they are shuffled, so the copy's hands and
+// libraries depend only on what the pilot could know (which cards are hidden), never on where each one really is
+// (tests/hidden.mjs --lookahead). Before, the shuffle started from the real order: no card was read, but the copy came
+// out different when only hidden cards had moved.
+const byIid59 = (/** @type {any} */ a, /** @type {any} */ b) => a.iid - b.iid;
 function determinize(ng, me, rand) {
   for (const q of ng.players) {
     if (q.lost) continue;
-    if (q.idx === me) { shuffle(q.library, rand); continue; }
+    if (q.idx === me) { if (ng.rules >= 59) q.library.sort(byIid59); shuffle(q.library, rand); continue; }
     const n = q.hand.length;
     const pool = [...q.hand, ...q.library];
+    if (ng.rules >= 59) pool.sort(byIid59);
     shuffle(pool, rand);
     q.hand = pool.slice(0, n);
     q.library = pool.slice(n);
@@ -103,14 +111,17 @@ function determinize(ng, me, rand) {
 
 // ---------- scoring a position (from p's side)
 const lifeVal = l => (l <= 0 ? -40 : 14 * Math.log1p(l));
-function sideScore(agent, g, q) {
+function sideScore(agent, g, q, noCombo = false) {
   if (q.lost) return -250;
   let s = lifeVal(q.life) - q.poison * 3;
   const cmd = Math.max(0, ...Object.values(q.cmdDamage || {}));
   if (cmd > 10) s -= (cmd - 10) * 1.5;
   for (const o of q.battlefield) s += o.fx.type.land ? 1.5 : keyValue(agent, g, o);
   s += q.hand.length * 1.5;
-  if (g.rules >= 58) s += comboScore58(g, q);
+  if (g.rules >= 58) s += noCombo ? comboParts58(g, q).counters * 2.5 : comboScore58(g, q);
+  // (rules 59, ai-evaluator) a pact owed: one that can't be paid at the next upkeep loses the game; one that can costs
+  // next turn's mana. (A response's rollout ends before that upkeep, so a Pact of Negation looked free.)
+  if (g.rules >= 59 && q.pacts?.length) s -= pactPayable59(g, q, q.pacts.map((/** @type {any} */ x) => x.cost)) ? q.pacts.reduce((/** @type {number} */ a, /** @type {any} */ x) => a + parseCost(x.cost).generic + parseCost(x.cost).pips.length, 0) * 1.5 : 60;
   return s;
 }
 // (rules 58, AI-4) a combo-aware score. Without it a tutor looked free (one card leaves the hand, one arrives) and a
@@ -118,6 +129,12 @@ function sideScore(agent, g, q) {
 // battlefield, in the command zone, in hand; in the copy an opponent's hand is a guess, except for what a tutor found)
 // and for counterspells held.
 export function comboScore58(g, q) {
+  const { best, counters } = comboParts58(g, q);
+  // (a held counterspell is worth keeping at any table, combos or not: ai-evaluator review, case 43; it reads no deck list)
+  return best + counters * 2.5;
+}
+/** the closest combo's worth and the counterspells held @returns {{ best: number, counters: number }} */
+export function comboParts58(g, q) {
   const seen = new Set(), books = [];
   for (const z of ['battlefield', 'command', 'hand', 'graveyard']) for (const o of q[z]) for (const c of g.combosFor(o.card)) if (!seen.has(c)) { seen.add(c); books.push(c); }
   // (ai-evaluator review: a piece a tutor put on top of the library is found too: Vampiric Tutor, Imperial Seal. In the
@@ -130,8 +147,7 @@ export function comboScore58(g, q) {
     best = Math.max(best, c.result === 'mana' ? w / 2 : w);
   }
   const counters = q.hand.filter(o => o.fx.spell?.some((/** @type {any} */ e) => e.k === 'counter')).length;
-  // (a held counterspell is worth keeping at any table, combos or not: ai-evaluator review, case 43; it reads no deck list)
-  return best + counters * 2.5;
+  return { best, counters };
 }
 // (rules 58, AI-6) no look-ahead on a very large board: copying and playing it out took 6-33 s a main phase at 290
 // permanents (seed 73013); at 160 a main phase still took 5-7 s, at 100 under 3 s (ai-evaluator, Sprint 3). Counted in
@@ -144,6 +160,13 @@ export function positionScore(agent, g, p, opps = g.opponents(p).map(q => q.idx)
   if (g.over && (g.winner === p || (g.winners || []).includes(p))) return 1000;
   opps = opps.map(i => g.players[i]);
   if (!opps.length) return sideScore(agent, g, p);
+  // (rules 59, ai-evaluator B2) at a pod the opponent closest to a combo counts in full: averaged with the others, a
+  // ready combo at a four-player table weighed about half what it does in a duel, though any one combo wins the game
+  if (g.rules >= 59 && opps.length > 1) {
+    const os = opps.map(q => sideScore(agent, g, q, true));
+    const combo = Math.max(...opps.map(q => (q.lost ? 0 : comboParts58(g, q).best)));
+    return sideScore(agent, g, p) - (os.reduce((a, b) => a + b, 0) / os.length * 0.6 + Math.max(...os) * 0.4) - combo;
+  }
   const os = opps.map(q => sideScore(agent, g, q));
   return sideScore(agent, g, p) - (os.reduce((a, b) => a + b, 0) / os.length * 0.6 + Math.max(...os) * 0.4);
 }

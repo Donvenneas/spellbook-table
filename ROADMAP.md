@@ -1896,6 +1896,16 @@ FORGE-STUDY.md studies the open-source Forge engine (GPL: ideas only, nothing co
 - [x] 784. A real online game between two browsers on this PC (studio S3-3, MULTIPLAYER_AUDIT M-1).
   - Done: 1.100.0. `node tests/online.mjs "<path to chrome.exe>"` (needs a running server; not in CI) opens a host page and a friend's join link in headless Chrome: the friend sees only their own hand, their clicks play the Forest in the host's game, the turn ends from their page, and the page matches the engine.
 
+### Studio Sprint 4 (asked for 2026-12-07: "sprint 4"; plan and reports in `studio/`)
+- [x] 785. Modal triggered and activated abilities choose their modes as they go on the stack (studio S4-1, 700.2b; reviewed by rules-judge).
+  - Done: 1.101.0 (rules 59). `triggers.js` `modesNow59`: modes, then targets, are chosen as the ability is put on the stack, so opponents see them while they can respond; a person is asked, a trigger with no legal mode is removed (603.3c), and an activated ability with no legal mode (or modes a person cancels) isn't activated and nothing is paid. A Rings of Brighthearth copy keeps the original's modes. Glissa Sunslayer, Ghalta and Mavren, Bow of Nylea, Power Conduit and Tectonic Giant no longer carry the gap note; Tectonic Giant also triggers when an opponent's spell targets it. Rules tests R34, R34b, R34c.
+- [x] 786. The last six modal cards (studio S4-2, card-fixer; checked by coverage-auditor).
+  - Done: 1.101.0 (rules 59). Hullbreaker Horror (a spell you don't control returns to its owner's hand; a person picks it from buttons), Will of the Abzan and Thraben Charm ("any number of target players"), Tiller Engine (only your lands that enter tapped), Parapet Thrasher (once per opponent hit; a mode chosen this turn can't be chosen again, even if its trigger never resolved), Charming Scoundrel (a Wicked Role token).
+- [x] 787. Additional costs are paid after the card is on the stack (studio S4-4, rule 601.2a, rules test R04, the last known rules deviation).
+  - Done: 1.101.0 (rules 59). Fling is on the stack when its creature is sacrificed; a Spirit Guide can't pay for its own casting. Rules tests: 43 pass, 0 known deviations.
+- [x] 788. The AI at pods: combo threats, Pact of Negation, hidden cards in the look-ahead (studio S4-3; measured by ai-evaluator).
+  - Done: 1.101.0 (rules 59). At a pod the opponent closest to a combo counts in full (no measurable change in 600 cEDH pod games). AI pilots no longer cast Pact of Negation without the colored mana to pay it at the next upkeep (a tapped Mana Vault no longer counts); they lost to their own Pact in 24 of 300 pod games before. The look-ahead counts a Pact owed against the position, and deals hidden cards from a fixed order, so its choices never depend on where an opponent's hidden cards really are: `tests/hidden.mjs` now also checks look-ahead pilots (0 changed). `tests/ai.mjs` 46-48.
+
 ## Next: the design work list (asked for 2026-11-14: "the next 100+ improvements to the design, UI, functionality and accessibility")
 
 The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any

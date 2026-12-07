@@ -46,6 +46,9 @@ The `STRENGTH` comment in main.js ("Beginner 38%, Casual 44%, Expert 49–51%") 
 | AI-4 | **fixed 1.100.0 (rules 58)** | Look-ahead counters mana rocks and lets tutors resolve. Combo-aware score (pieces on top of the library included) and held counters: rock counters 70 → 35 games, tutors let through 34 → 23 games of 600 cEDH duels; win share unchanged (48.5% → ~50%, not significant) | 9 + 6 of 40 |
 | AI-5 | P2 | Necropotence pays 6 life whatever the hand size; good cards discarded at cleanup | 3 of 7 games with it |
 | AI-6 | **fixed 1.100.0 (rules 58)** | Look-ahead time grows with the board. No look-ahead above 100 permanents (at 100: under 3 s a main phase; at 160 it was still 5-7 s) | 1 stall |
+| AI-7 | **fixed 1.101.0 (rules 59)** | Pact of Negation cast without the colored mana for its upkeep (a tapped Mana Vault counted too): the caster lost in 24 of 300 cEDH pod games. The whole debt is planned as at the next upkeep, colors included; the look-ahead counts a Pact owed against the position (ai.mjs 47, 48) | 24 of 300 |
+| AI-8 | P2 | Look-ahead still counters mana rocks with free counters (Force of Will, Fierce Guardianship, Pact) about 0.1 times a pod game: one rollout swings more than the 1.5 margin. Needs a larger margin for non-threats or two rollouts (seeds 90068, 90164, 90254) | ~34 of 300 |
+| B2 | **done 1.101.0 (rules 59)** | Pod scoring: the opponent closest to a combo counts in full. No measurable change over 300 paired cEDH pod seeds (look-ahead share 54.0% → 57.9%, z = 0.95) and no cost in time (ai.mjs 46) | — |
 
 A scratch-only test of the AI-2 and AI-3 rules beat Strong **60.5%** in cEDH pods (p≈0.0002), more than the look-ahead gains anywhere.
 
