@@ -9,7 +9,8 @@ import { aiHint } from './aihints.js';
 import { aiWorthOf } from './registry.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
-import { targetLegal, spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits } from './resolve.js';
+import { targetLegal, spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
+import { needsTargetIn } from './effects.js';
 import { combosIn, comboState, comboBlocked, comboPlay } from './combos.js';
 import { esc } from './util.js';
 import { bestAttacks, bestBlocks } from './combatai.js';
@@ -771,11 +772,33 @@ export class Agent {
   }
   // Modal spells: score each mode on its own and take the best ones the card allows
   chooseModes(g, p, o, modal) {
+    if (g.rules >= 58) return this.chooseModes58(g, p, o, modal);
     const scored = modal.modes.map(es => ({ es, v: es.reduce((s, e) => s + this.effectValue(g, p, o, e, true), 0) }))
       .filter(m => m.v > 0).sort((a, b) => b.v - a.v);
     // "If you control a commander as you cast it, you may choose both instead"
     const n = modal.up && g.evalCond(p, o, modal.up.cond, { kicked: o.kicked }) ? modal.up.n : modal.n;
     return scored.slice(0, n).flatMap(m => m.es);
+  }
+  // (rules 58, 700.2) The printed number of modes (fewer only where the words allow it or fewer can be chosen legally),
+  // only modes with legal targets, the same mode again where the card allows it (700.2d: Eldrazi Confluence), each
+  // pick aiming at what earlier picks don't already take; the chosen modes in printed order (700.2a)
+  chooseModes58(g, p, o, modal) {
+    const { n, min, same } = modeCount58(g, p, o, modal);
+    const legal = modal.modes.filter((/** @type {any[]} */ x) => modeLegal58(g, p, o, x));
+    /** @type {any[][]} */ const picks = [];
+    /** @type {any[]} */ const taken = [];
+    const prev = g.pickedTargets;
+    try {
+      for (let k = 0; k < n; k++) {
+        g.pickedTargets = taken.map(obj => ({ obj }));
+        const pool = same ? legal : legal.filter(x => !picks.includes(x));
+        const top = pool.map(es => ({ es, v: es.reduce((s, e) => s + this.effectValue(g, p, o, e, true), 0) })).sort((a, b) => b.v - a.v)[0];
+        if (!top || (top.v <= 0 && picks.length >= min)) break;
+        picks.push(top.es);
+        if (same) for (const e of top.es) if (needsTargetIn(e, g.rules)) { const t = this.chooseTarget(g, p, e, o); if (t?.obj) { taken.push(t.obj); g.pickedTargets = taken.map(obj => ({ obj })); } }
+      }
+    } finally { g.pickedTargets = prev; }
+    return picks.sort((a, b) => modal.modes.indexOf(a) - modal.modes.indexOf(b)).flat();
   }
   // Rings of Brighthearth: copy an ability when the {2} isn't needed for something better this turn
   /** @returns {any} (a seat played by a person answers later: HumanAgent overrides this with an async version) */
@@ -1371,7 +1394,9 @@ export class Agent {
       case 'wipe': case 'sweep': {
         const dies = o => (e.k === 'sweep' ? o.fx.type.creature && g.toughness(o) <= N(e.n) && !g.has(o, 'indestructible')
           : this.matches(o, { 'other creatures': 'creature', creatures: 'creature', 'nonland permanents': 'nonland permanent', artifacts: 'artifact', enchantments: 'enchantment', 'artifacts and enchantments': 'artifact or enchantment',
-            'nontoken creatures': 'creature', 'nonartifact creatures': 'creature', "creatures you don't control": 'creature', 'creatures your opponents control': 'creature', "nonland permanents you don't control": 'nonland permanent', planeswalkers: 'planeswalker', lands: 'land' }[e.what] || 'creature') && (e.mode === 'exile' || !g.has(o, 'indestructible')));
+            'nontoken creatures': 'creature', 'nonartifact creatures': 'creature', "creatures you don't control": 'creature', 'creatures your opponents control': 'creature', "nonland permanents you don't control": 'nonland permanent', planeswalkers: 'planeswalker', lands: 'land' }[e.what] || 'creature') && (e.mode === 'exile' || !g.has(o, 'indestructible'))
+          // (rules 58: "all non-Dragon creatures" spares the Dragons, Crux of Fate)
+          && !(g.rules >= 58 && e.notTribe && g.isA(o, e.notTribe)));
         const theirs = opps.reduce((s, q) => s + q.battlefield.filter(dies).reduce((a, o) => a + this.value(g, o) + this.comboDanger(g, o), 0), 0);
         // (one-sided wipes leave our own board alone)
         const mine = /you don't control|opponents control/.test(e.what || '') ? 0 : p.battlefield.filter(dies).reduce((a, o) => a + this.value(g, o), 0);

@@ -361,7 +361,7 @@ test('R28', 'A spell whose only target no longer fits its words doesn\'t resolve
     ok(done && !mm.fx.type.artifact, 'Mirage Mirror became a copy of Llanowar Elves in response');
     eq(P(g, 0).battlefield.filter(o => o.token).length, 0, `Saproling tokens (log: ${logText(g).split('\n').slice(-2).join(' / ')})`);
     noErrors(g);
-  }, 'the "every target is illegal" check (engine.js spells, triggers.js resolveAbility) uses validTarget only, not the target\'s words (targetLegal): the destroy part is skipped but the rest of the spell resolves, making X Saprolings from the illegal target\'s mana value. Fuzz: seed 61010 Volatile Stormdrake\'s second trigger gives 4 energy after its target became illegal.');
+  });
 test('R29', 'Targets stay legal after a "hit that instead" deal', '601.2c, 115.1', 'engine.js redirectTalk/cast, ai.js redirectOffer/considerRedirect', 'High',
   'four players: an AI casts Doom Blade at Llanowar Elves; the Elves\' controller may point it elsewhere, but never at Purphoros (not a creature with too little devotion), which is not a legal target',
   async () => {
@@ -412,8 +412,41 @@ test('R31', 'A counterspell\'s words limit its target', '601.2c, 115.1', 'stack.
     g.stack.push(item);
     const r = await g.cast(P(g, 0), reb, { effects: reb.fx.modes.modes[0], targets: [{ spell: item }], response: item });
     eq([r, reb.zone], [false, 'hand'], 'refused, still in hand');
-  }, 'targetsBad checks given targets with validTarget and targetLegal, and neither applies counterFits (the words of a counter effect); the spell is cast and does nothing on resolution. A person\'s response always aims a counter at the spell it answers (human.js castWithChoices spellTarget). Fuzz: seed 61011 (the random seat).');
+  });
 
+test('R28b', 'Rules 57 replays keep the old resolution of a spell whose target stopped fitting', '608.2b', 'engine.js, stack.js stillLegal58', 'Medium',
+  'at rules 57 (old replays) Artifact Mutation still resolves its token part after Mirage Mirror stops being an artifact, as before',
+  async () => {
+    const g = await table([{ battlefield: ['Forest', 'Forest', 'Mountain'], hand: ['Artifact Mutation'] }, { battlefield: ['Mirage Mirror', 'Llanowar Elves', 'Island', 'Island'] }], { rules: 57 });
+    const mm = find(g, 1, 'Mirage Mirror'), elves = find(g, 1, 'Llanowar Elves');
+    let done = false;
+    P(g, 1).agent.respondAt = (gg, q, item) => { if (!done && item.o.card.name === 'Artifact Mutation') { done = true; return { kind: 'activate', o: mm, ab: mm.fx.abilities[0] }; } return null; };
+    P(g, 1).agent.chooseTarget = () => ({ obj: elves });
+    ok(await cast(g, 0, 'Artifact Mutation', { targets: [{ obj: mm }] }), 'cast');
+    ok(P(g, 0).battlefield.filter(o => o.token).length > 0, 'Saproling tokens made, as before');
+  });
+test('R31b', 'Rules 57 replays keep the old counter target check', '601.2c', 'stack.js targetsBad', 'Low',
+  'at rules 57 (old replays) Red Elemental Blast may still be cast at a colorless spell, as before',
+  async () => {
+    const g = await table([{ battlefield: ['Mountain'], hand: ['Red Elemental Blast'] }, { battlefield: ['Island'], hand: ['Fellwar Stone'] }], { active: 1, rules: 57 });
+    const fs = find(g, 1, 'Fellwar Stone', 'hand'), reb = find(g, 0, 'Red Elemental Blast', 'hand');
+    const item = { o: fs, p: P(g, 1), effects: [], targets: [] };
+    g.stack.push(item);
+    const r = await g.cast(P(g, 0), reb, { effects: reb.fx.modes.modes[0], targets: [{ spell: item }], response: item });
+    eq(r, true, 'cast, as before');
+  });
+
+test('R31c', "\"If it's blue\" doesn't limit a counter's target", '601.2c, 608.2b', 'stack.js counterWords58', 'Low',
+  "Pyroblast (counter target spell if it's blue) may target Lightning Bolt at rules 58; the Bolt resolves",
+  async () => {
+    const g = await table([{ battlefield: ['Mountain'], hand: ['Pyroblast'] }, { battlefield: ['Mountain'], hand: ['Lightning Bolt'] }], { active: 1 });
+    const bolt = find(g, 1, 'Lightning Bolt', 'hand'), pyro = find(g, 0, 'Pyroblast', 'hand');
+    const item = { o: bolt, p: P(g, 1), effects: [], targets: [] };
+    g.stack.push(item);
+    const r = await g.cast(P(g, 0), pyro, { effects: pyro.fx.modes ? pyro.fx.modes.modes[0] : pyro.fx.spell, targets: [{ spell: item }], response: item });
+    eq([r, item.countered || false], [true, false], 'cast, and the Bolt is not countered');
+    noErrors(g);
+  });
 test('R30c', 'A player target changes only to a player the effect allows', '115.7a, 601.2c', 'resolve.js targetLegal', 'Medium',
   '"target opponent" can never be changed to its own caster at rules 56; rules 55 kept the old answer; an effect that is missing is never a legal target',
   async () => {

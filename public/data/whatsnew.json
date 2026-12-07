@@ -1,5 +1,5 @@
 {
- "version": "1.99.0",
+ "version": "1.100.0",
  "round": "Round 9",
  "items": [
   {
@@ -259,6 +259,30 @@
    "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
    "title": "Targets of triggered abilities and of copies are checked like a spell's (studio S2-6, rules-judge T-1).",
    "done": "1.99.0 (rules 57)."
+  },
+  {
+   "n": 781,
+   "section": "Studio Sprint 3 (asked for 2026-12-07: \"sprint 3\"; plan and reports in `studio/`)",
+   "title": "A spell or ability whose targets all stopped fitting its words doesn't resolve, and a counter's words limit its target (studio S3-4, rules tests R28, R31).",
+   "done": "1.100.0 (rules 58)."
+  },
+  {
+   "n": 782,
+   "section": "Studio Sprint 3 (asked for 2026-12-07: \"sprint 3\"; plan and reports in `studio/`)",
+   "title": "Modal cards read every printed mode (studio S3-1, card-fixer; reviewed by coverage-auditor and rules-judge).",
+   "done": "1.100.0 (rules 58)."
+  },
+  {
+   "n": 783,
+   "section": "Studio Sprint 3 (asked for 2026-12-07: \"sprint 3\"; plan and reports in `studio/`)",
+   "title": "The look-ahead knows combos and stops on very large boards (studio S3-2, AI-4 and AI-6; measured by ai-evaluator).",
+   "done": "1.100.0 (rules 58)."
+  },
+  {
+   "n": 784,
+   "section": "Studio Sprint 3 (asked for 2026-12-07: \"sprint 3\"; plan and reports in `studio/`)",
+   "title": "A real online game between two browsers on this PC (studio S3-3, MULTIPLAYER_AUDIT M-1).",
+   "done": "1.100.0."
   }
  ]
 }

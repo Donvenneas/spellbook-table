@@ -160,7 +160,10 @@ export const PHASES = [
 // (rules 57, Sprint 2, studio/MASTER_PROJECT_STATUS.md) AI combo discipline (Thassa's Oracle, Demonic Consultation,
 // Necropotence), target checks for triggers and copies, hidden card names, and the card fixes of S2-2. Replays at 4-56
 // play as before)
-export const RULES = 57;
+// (rules 58, Sprint 3, studio/MASTER_PROJECT_STATUS.md) a spell or ability whose targets all stopped fitting its words
+// doesn't resolve (608.2b, R28), a counter's words limit its target (R31), modal cards read with all their modes, and
+// the AI look-ahead's combo score and board-size cap. Replays at 4-57 play as before)
+export const RULES = 58;
 
 
 
@@ -1629,7 +1632,8 @@ export class Game {
     if (item.countered) { this.move(o, item.toExile ? 'exile' : item.toHand ? 'hand' : gone === 'hand' ? 'graveyard' : gone); await this.beat(0.4); return true; }
     // A spell whose every target has become illegal doesn't resolve
     const chosen = targets.filter(t => t && !t.none);
-    if (!o.fx.type.permanent && chosen.length && chosen.every(t => !this.validTarget(t, p, o))) {
+    // (rules 58, R28) the target's words count too: a target that no longer fits them is illegal (608.2b)
+    if (!o.fx.type.permanent && chosen.length && targets.every((t, i) => !t || t.none || !S.stillLegal58(this, p, o, effects?.[i], t))) {
       this.log(`${this.cn(o)} fizzles: its target is no longer legal`, { rule: '608.2b', kind: 'minor' });
       item.status = 'fizzled';
       if (o.spellCopy) cease(); else this.move(o, gone === 'hand' ? 'graveyard' : gone);

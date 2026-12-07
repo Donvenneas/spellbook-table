@@ -1,6 +1,6 @@
 # Master project status (dashboard)
 
-Updated 2026-12-06 after Sprint 2. Version 1.99.0, rules 57, branch `mechanics-audit-batches-1-21`.
+Updated 2026-12-07 after Sprint 3. Version 1.100.0, rules 58, branch `mechanics-audit-batches-1-21`.
 Read this first; every number links to the document that measured it.
 
 ## Health at a glance
@@ -9,11 +9,12 @@ Read this first; every number links to the document that measured it.
 |---|---|
 | Node suites | **31 / 31 pass**; browser self-test 19/19; interface test 21 pass, 0 fail ([REGRESSION_TEST_REPORT](REGRESSION_TEST_REPORT.md)) |
 | Golden games, replays | 138 games, 0 differences; replays exact |
-| Rules tests | 31 pass, 3 known deviations (R04 Low, R28 Medium, R31 Low) |
+| Online | two-browser game on localhost 7/7 (`tests/online.mjs`, not in CI) |
+| Rules tests | 38 pass, 1 known deviation (R04 Low) |
 | Cards measured (3,500 most-played Commander) | 545 verified · 2,435 unverified (a sample says ~60% of those really work) · 390 partial · 126 incorrect · 4 blocked ([coverage](CARD_IMPLEMENTATION_COVERAGE.md)) |
 | Mechanics inventory | 332 mechanics, batches 1–21 done ([inventory](GAME_MECHANICS_INVENTORY.md)) |
 | P0 open | 0 |
-| P1 open | M-1 two-browser online test; push for CI (owner) |
+| P1 open | push for CI (owner) |
 
 ## Completion by department (honest stages)
 
@@ -76,12 +77,16 @@ All six tasks done and reviewed by rules-judge (its findings fixed, see [AGENT_W
 
 S2-2 works mostly in `effects.js`; S2-1 and S2-6 touch the engine and go one after the other.
 
+## Sprint 3 — done 2026-12-07 (1.100.0, rules 58)
+
+S3-1 modal cards (17 of 23; card-fixer, checked by coverage-auditor) · S3-2 combo-aware look-ahead and board cap (measured by ai-evaluator) · S3-3 two-browser online test · S3-4 R28 and R31 (rules-judge). Every reviewer finding was fixed or is listed as open in [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
+
 ## Next (proposed)
 
 | Task | Who |
 |---|---|
-| One real tunnel start on Windows (checks the Cloudflare signer pin; the .exe is rebuilt and passed servers.mjs 13/13) | owner or main session |
-| M-1: a two-browser online game test on localhost | main session, security-auditor |
-| The 23 modal cards with fewer modes read than printed | card-fixer, coverage-auditor |
-| A combo-aware look-ahead score (AI-4) and a board-size cap (AI-6); then measure Expert again | main session, ai-evaluator |
-| R28 and R31, the last known rules deviations above Low | main session, rules-judge |
+| One real tunnel start on Windows (checks the Cloudflare signer pin), then the online test through the tunnel | owner, main session |
+| Modal triggered and activated abilities choose their mode as they go on the stack (700.2b; 5 cards partial) | main session, rules-judge |
+| The 6 modal cards left (spell targets for non-counter effects, "any number of target players", Role tokens) | card-fixer, coverage-auditor |
+| Pod scoring of opponents' combo progress (ai-evaluator B2); look-ahead agents in hidden.mjs | main session, ai-evaluator |
+| R04 (additional costs paid before the card is on the stack), the last known rules deviation | main session, rules-judge |

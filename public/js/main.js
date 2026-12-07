@@ -385,7 +385,7 @@ function newGame(opts = {}) {
       puzzle: opts.puzzle || null,
       // Expedition fights bring their own seats ({ name, deck, style, bracket })
       seats: opts.customSeats ? opts.customSeats.map((s, i) => ({ name: s.name, color: allSeats[i].color, style: s.style, deck: s.deck, bracket: s.bracket ?? null }))
-        : opts.puzzle ? opts.puzzleDecks.map((deck, i) => ({ name: opts.puzzle.players[i].name || `Player ${i + 1}`, color: allSeats[i].color, style: i === 0 ? 'human' : 'balanced', deck, bracket: null })) : seats.map((s, i) => {
+        : opts.puzzle ? opts.puzzleDecks.map((deck, i) => ({ name: opts.puzzle.players[i].name || `Player ${i + 1}`, color: allSeats[i].color, style: opts.seatStyles?.[i] || (i === 0 ? 'human' : 'balanced'), deck, bracket: null })) : seats.map((s, i) => {
         // In a match, the deck as sideboarded for this game
         const deck = match?.decks[i] || s.deck;
         // The seat's bracket (or the deck's estimated one) sets how sharply its AI plays; bracket 5 plays cEDH.
@@ -3633,7 +3633,7 @@ Rules.load().then(() => {
 });
 
 installPreview(iid => game?.objects.get(iid));
-if (UITEST) /** @type {any} */ (window).ctTest = { startPuzzle, humanUI, prefs, applyDisplay: () => applyDisplay(), game: () => game, view: () => view, clock: () => clock, setup: () => setup };
+if (UITEST) /** @type {any} */ (window).ctTest = { startPuzzle, humanUI, prefs, applyDisplay: () => applyDisplay(), game: () => game, view: () => view, clock: () => clock, setup: () => setup, room: () => room };
 // (1.55.0) a card picture that fails to load is replaced by the card's face in words (the card is found by the data-iid
 // of the element holding the picture, or by the card the preview is showing)
 installImageFallback((host, img) => {

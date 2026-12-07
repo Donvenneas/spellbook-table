@@ -8,7 +8,7 @@ import { analyzeCard, needsTarget, needsTargetIn, condText } from './effects.js'
 import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './combos.js';
 import { shuffle, esc, makeRng, yieldTick } from './util.js';
 import { loopWatch, loopEnded, backstop, preferredFirst } from './loops.js';
-import { stamp, targetOk56, legalPick57 } from './stack.js';
+import { stamp, targetOk56, legalPick57, stillLegal58 } from './stack.js';
 import { refreshLayers40 } from './layers.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
@@ -662,7 +662,7 @@ export async function resolveAbility(g, item) {
   if (item.countered) { item.status = 'countered'; return; }
   const chosen = targets.filter(t => t && !t.none);
   // (Phase 2E-3, rules 26: "This ability still resolves if its target becomes illegal", Gilded Drake)
-  if (chosen.length && chosen.every(t => !g.validTarget(t, p, src)) && !(g.rules >= 26 && (effects || []).some((/** @type {any} */ e) => e.resolvesAnyway26))) {
+  if (chosen.length && targets.every((/** @type {any} */ t, /** @type {number} */ i) => !t || t.none || !stillLegal58(g, p, src, effects?.[i], t)) && !(g.rules >= 26 && (effects || []).some((/** @type {any} */ e) => e.resolvesAnyway26))) {
     item.status = 'fizzled';
     g.log(`${g.cn(src)}'s ability does nothing: its target is no longer legal`, { rule: '608.2b', kind: 'minor' });
     return;

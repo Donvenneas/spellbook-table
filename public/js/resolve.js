@@ -168,6 +168,34 @@ export function legalTargets(g, p, e, src) {
     default: { const d = effectDef(e.k, g.rules); return d?.targets ? d.targets(g, p, e, src) : {}; }
   }
 }
+// (rules 58, 700.2 / 601.2c) Can this mode of a modal spell be chosen: every effect in it that targets has a legal target
+// (a counter or copy of a spell needs a spell on the stack; a kind with no target list is taken as choosable)
+/** @param {import('./engine.js').Game} g @param {any} p @param {any} src @param {any[]} mode */
+export function modeLegal58(g, p, src, mode) {
+  return mode.every(e => {
+    if (!needsTargetIn(e, g.rules)) return true;
+    if (['counter', 'counterAbility', 'copySpell'].includes(e.k)) return g.stack.some((/** @type {any} */ it) => it.o !== src);
+    const prev = g.targetSrc;
+    g.targetSrc = src;
+    try {
+      const l = legalTargets(g, p, e, src);
+      if (!l.objs && !l.players) return true;
+      return (l.objs || []).some(o => targetFits(g, p, e, o, src)) || !!l.players?.length;
+    } finally { g.targetSrc = prev; }
+  });
+}
+// (rules 58, 700.2) How many modes a modal spell takes: { n, min }. "Choose two" is exactly two (fewer only when fewer can
+// be chosen legally); "one or both", "one or more", "up to one" (min58) and a commander's "you may choose both instead"
+// allow fewer. same: a mode may be chosen more than once (700.2d).
+/** @param {import('./engine.js').Game} g @param {any} p @param {any} o @param {any} m */
+export function modeCount58(g, p, o, m) {
+  const up = !!m.up && g.evalCond(p, o, m.up.cond, { kicked: o.kicked });
+  const n = up ? m.up.n : m.n;
+  const legal = m.modes.filter((/** @type {any[]} */ x) => modeLegal58(g, p, o, x)).length;
+  const most = m.same58 ? (legal ? n : 0) : Math.min(n, legal);
+  const min = Math.min(most, up ? 1 : m.min58 ?? n);
+  return { n: most, min, same: !!m.same58 };
+}
 // (item 209, rules 17) The effect with its "what" replaced by the list of kinds its words name, when they name several
 /** @param {import('./engine.js').Game} g @param {any} e */
 export const withKinds = (g, e) => (g.rules >= 17 && e.tr?.kinds ? { ...e, what: e.tr.kinds } : e);

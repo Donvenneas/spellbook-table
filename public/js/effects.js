@@ -2238,7 +2238,9 @@ export function analyzeCard(card) {
       const bullets = [];
       while (lines[li + 1]?.startsWith('•')) bullets.push(bulletEffects(lines[++li].slice(1)));
       const n = { one: 1, two: 2, three: 3, 'one or both': 2, 'up to one': 1 }[m[1]] || 99;
-      const modal = { n, modes: bullets.filter(b => b.length) };
+      // (rules 58, 700.2) how few modes may be chosen, where the words allow fewer than n ("one or both", "up to one")
+      const min = { 'one or both': 1, 'one or more': 1, 'any number': 1, 'up to one': 0 }[m[1]];
+      const modal = { n, modes: bullets.filter(b => b.length), ...(min != null ? { min58: min } : {}) };
       if (/^(?:when|whenever) ~ enters/.test(line)) { fx.etbModes = modal; continue; }
       if (/whenever a land (?:you control enters|enters)/.test(line)) { fx.landfallModes = modal; continue; }
       if (type.instant || type.sorcery) { fx.modes = modal; continue; }
@@ -2583,7 +2585,8 @@ export function analyzeCard(card) {
     if ((m = line.match(/^choose (three|two|four)\. you may choose the same mode more than once\.?$/))) {
       const bullets = [];
       while (lines[li + 1]?.startsWith('•')) bullets.push(bulletEffects(lines[++li].slice(1)));
-      const modal = { n: num(m[1]), modes: bullets.filter(b => b.length) };
+      // (rules 58, 700.2d: the same mode may be chosen more than once)
+      const modal = { n: num(m[1]), modes: bullets.filter(b => b.length), same58: true };
       if (type.instant || type.sorcery) fx.modes = modal; else fx.etbModes = modal;
       continue;
     }
@@ -3191,7 +3194,16 @@ const compText = e => (!e.comp ? '' : ', its controller ' + [e.comp.gain === 'po
 
 const EFFECT_TEXT = {
   // (rules 51) cards51.js effects, in words
-  c51: e => ({ tezUntap: 'untap an artifact or creature', tezEmblem: 'get an emblem', tezCounters: 'three +1/+1 counters on an artifact', oswald: 'search for an artifact one mana value higher', karnstruct: 'create a Construct token', silenceNC: "opponents can't cast noncreature spells", untapLandsX: 'untap X lands', moogle: 'find an artifact card with mana value 2 or less', torque: 'a permanent becomes an artifact', kozScry: 'scry X, then draw', kozExile: 'exile up to X cards from graveyards', tappedTreasure: 'create a tapped Treasure', damage4: '4 damage to a creature', phaseOut: 'a creature phases out', cauldron: 'exile a card from a graveyard', apple: "exile an opponent's hand to play this turn", twoDraw: 'two players each draw a card', sevinne: 'copy it', stones: 'you and an opponent each create a tapped Powerstone', rite: "add {R} for each Rite of Flame in graveyards", untapOther: 'untap another artifact' })[/** @type {string} */ (e.id)] || 'its ability',
+  c51: e => ({ tezUntap: 'untap an artifact or creature', tezEmblem: 'get an emblem', tezCounters: 'three +1/+1 counters on an artifact', oswald: 'search for an artifact one mana value higher', karnstruct: 'create a Construct token', silenceNC: "opponents can't cast noncreature spells", untapLandsX: 'untap X lands', moogle: 'find an artifact card with mana value 2 or less', torque: 'a permanent becomes an artifact', kozScry: 'scry X, then draw', kozExile: 'exile up to X cards from graveyards', tappedTreasure: 'create a tapped Treasure', damage4: '4 damage to a creature', phaseOut: 'a creature phases out', cauldron: 'exile a card from a graveyard', apple: "exile an opponent's hand to play this turn", twoDraw: 'two players each draw a card', sevinne: 'copy it', stones: 'you and an opponent each create a tapped Powerstone', rite: "add {R} for each Rite of Flame in graveyards", untapOther: 'untap another artifact',
+    // (rules 58, overrides.js: modes the reader dropped)
+    drawMaxPow58: `draw cards equal to the greatest power among non-${e.not} creatures you control`, teamPump58: `non-${e.not} creatures you control get +${e.p}/+${e.t} until end of turn`,
+    exileGyOf58: "exile target player's graveyard", selfHurt58: 'each creature deals 1 damage to its controller', loot58: 'target player draws two cards, then discards two',
+    treasureFor58: 'target player creates a Treasure', edict58: `each opponent sacrifices a ${e.what === 'token' ? 'creature token' : e.what}`, rmCounters58: `remove up to ${e.n} counters from target permanent`,
+    wipeTribe58: `destroy all ${e.tribe} creatures`, dino58: 'a tapped and attacking X/X Dinosaur with trample (X: greatest power among other attackers)', drawT58: 'target player draws X cards',
+    millT58: 'target player mills twice X cards', gyBottom58: `put up to ${e.n} cards from your graveyard on the bottom of your library`, ptMod58: `target creature gets +${e.p}/${e.t} until end of turn`,
+    tutorN58: `search for up to ${e.n} ${(e.types || []).join(' or ')} cards`, chargeOn58: 'a charge counter on target artifact', tectonic58: 'exile the top two cards; play one of them until the end of your next turn',
+    gyToHand58: 'return a card from a graveyard to its owner\'s hand', tapAllOf58: 'tap all creatures target player controls',
+    blinkAny58: "exile target nonland permanent, then return it tapped under its owner's control", shuffleSelf58: 'shuffle this card into your library from your graveyard' })[/** @type {string} */ (e.id)] || 'its ability',
   discard: e => `${e.who} discards ${amount(e.n)}`,
   addMana: e => `add ${e.syms.map(c => (c === '*' ? '{any}' : `{${c}}`)).join('')}`,
   silence: e => `${e.who} can't cast spells this turn`,

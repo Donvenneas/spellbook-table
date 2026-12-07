@@ -68,3 +68,14 @@ failed and what needs someone else. Never log work that did not happen.
   library; Vanquisher's Banner triggers only on creature spells; Grasp's flags clear when it leaves exile.
 - **Left open (small):** free mana abilities granted to filter lands (Chromatic Lantern) are lost — understates;
   revealed cards are counted, not named, in the log; ui.js mana display counts a Signet's units at face value.
+
+## 2026-12-07 — Sprint 3 (version 1.100.0, rules 58)
+
+Asked for: "sprint 3". Built by the main session and card-fixer; reviewed by rules-judge, coverage-auditor and ai-evaluator (none reviewed its own work).
+
+- **S3-1 modal cards (card-fixer):** 17 of 23 flagged cards read every mode (overrides with `since: 58`, new kinds in cards51.js). coverage-auditor verified 14, found Eldrazi Confluence misread (no repeated modes, wrong blink), Kogla and Yidaro's channel not shuffling, and AI misplays with Drown in Dreams and Crux of Fate; rules-judge found modal abilities choosing modes on resolution. All fixed or now counted partial: 11 full, 6 partial. "Choose N" is exactly N for the AI and for a person (700.2, 700.2d). Six cards stay flagged with reasons.
+- **S3-4 rules (main session):** R28 and R31 fixed (`stack.js` `stillLegal58`, `counterWords58`). rules-judge: no High findings; its three fixes applied (Pyroblast's "if it's blue" stays any target, R31c; resolution checks the same target positions as casting; the combo score reads no deck list).
+- **S3-2 AI (main session):** `comboScore58` and `BOARD_CAP58`. ai-evaluator (1,520 seeded games) found the first version blind to a piece a tutor put on top of the library (tutors let through rose 34 → 39 games) and the cap too high; fixed (top card counted, counters valued at every table, cap 100). Its runs with the top-card fix: rock counters 70 → 35, tutors let through 34 → 23 games of 600 cEDH duels. Win share against Strong unchanged within ±4 points. Cases 40-45 in ai.mjs.
+- **S3-3 M-1 (main session):** `tests/online.mjs`, a host page and a friend's join link in headless Chrome on localhost: 7/7.
+- **Checks:** all 31 Node suites pass; fuzz 120 games (seeds 7000, 91000), 0 errors, 0 broken rules; golden 138, rules 4-57 identical, rules 58 baselines saved; on the final code: browser self-test 19/19, interface test 21 pass / 0 fail / 1 not run, online test 7/7; shareable zip built, no personal details.
+- **Open:** modal triggered/activated abilities still choose modes on resolution (5 cards partial); pod scoring averages opponents' combo progress (ai-evaluator B2); hidden.mjs doesn't run look-ahead agents; one real tunnel start on Windows (owner); the internet-tunnel version of the online test.

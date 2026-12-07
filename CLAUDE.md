@@ -57,6 +57,8 @@ Completions: `node tests/completions.mjs [name filter]` (CI runs it too) checks 
 
 Card and interaction tests: `node tests/interactions.mjs [name filter]` (CI runs it too) builds small boards from card names (`tests/scenario.mjs`) and checks one card or interaction each. Every card fix gets a test here. Card data the snapshots lack goes in `tests/interaction-cards.json` via `node tests/fetch-interaction-cards.mjs "Card Name"`.
 
+Online game: `node tests/online.mjs "<path to chrome.exe>"` (not in CI; needs a running server) plays a puzzle turn between a host page and a friend's join link in headless Chrome (`startPuzzle(pz, { seatStyles })`, `ctTest.room()`): hidden cards, answers reaching the host, the friend's page matching the engine.
+
 Fuzz games: `node tests/fuzz.mjs` (CI runs it too; `--games 60 --seed 7000` for more) plays random decks with one seat answering every prompt at random, under the rules watcher.
 
 Replays: `node tests/replay.mjs` (CI runs it too) saves a game as a replay and loads it again after Scryfall data, Commander Spellbook answers and other games have changed, checks the card hashes, and loads a pre-1.24 replay. Replays (format 7, `replaydata.js`) keep their own card data and Spellbook combos; each Game has its own combo book (`opts.spellbook`), never a shared list.

@@ -15,6 +15,12 @@ import { registerEffect } from './registry.js';
 import { analyzeCard } from './effects.js';
 import { wipeWhere57, wipeWorth57 } from './cards51.js';
 
+/** (rules 58) a cards51.js effect of the rules 58 overrides below @param {string} id @param {Record<string, any>} [extra] */
+const M58 = (id, extra = {}) => ({ k: 'c51', id, since: 58, ...extra });
+// (rules 58) reported as unread, so coverage counts the card partial: a modal triggered or activated ability whose modes
+// the engine chooses on resolution
+const RESOLVE_MODES58 = 'modes are chosen as the ability resolves, not as it is put on the stack (700.2b): a known gap';
+
 /** @typedef {{ since: number, until?: number, note: string, rewrite?: [string, string][], set?: Record<string, any>, add?: Record<string, any[]>, unread?: 'clear' }} Override */
 
 /** @type {Record<string, Override[]>} keyed by the card's lower-case name (the front face for double-faced cards) */
@@ -53,6 +59,90 @@ export const OVERRIDES = {
   'expel the interlopers': [{
     since: 57, note: 'a number from 0 to 10 is chosen; destroys only the creatures with at least that much power (before, every creature)',
     set: { spell: [{ k: 'c51', id: 'expel57', since: 57 }] }, unread: 'clear',
+  }],
+  // ---------- rules 58 (studio S3-1): modal cards whose reading had fewer modes than the "•" modes printed (a mode the
+  // reader couldn't read was dropped without a word; coverage.mjs family check). Every printed mode, in printed order;
+  // new effects are cards51.js kinds ending in 58.
+  'return of the wildspeaker': [{
+    since: 58, note: 'first mode: draw cards equal to the greatest power among non-Human creatures you control; the +3/+3 is for non-Human creatures only (before, the draw mode was dropped and Humans got +3/+3 too)',
+    set: { modes: { n: 1, modes: [[M58('drawMaxPow58', { not: 'human' })], [M58('teamPump58', { p: 3, t: 3, not: 'human' })]] } },
+  }],
+  'rakdos charm': [{
+    since: 58, note: "exiles target player's graveyard (before, every opponent's); third mode: each creature deals 1 damage to its controller (before, dropped)",
+    set: { modes: { n: 1, modes: [[M58('exileGyOf58', { tg: 'player' })], [{ k: 'remove', mode: 'destroy', what: 'artifact' }], [M58('selfHurt58')]] } },
+  }],
+  'prismari command': [{
+    since: 58, note: 'target player draws two cards, then discards two (before, you drew two); third mode: target player creates a Treasure (before, dropped)',
+    set: { modes: { n: 2, modes: [[{ k: 'damage', n: 2, to: 'any target' }], [M58('loot58', { tg: 'player', n: 2 })], [M58('treasureFor58', { tg: 'player' })], [{ k: 'remove', mode: 'destroy', what: 'artifact' }]] } },
+  }],
+  "sheoldred's edict": [{
+    since: 58, note: 'second mode: each opponent sacrifices a creature token (before, any creature); third mode: a planeswalker (before, dropped)',
+    set: { modes: { n: 1, modes: [[{ k: 'edict', n: 1, nontoken: true, what: 'creature', that: false }], [M58('edict58', { what: 'token' })], [M58('edict58', { what: 'planeswalker' })]] } },
+  }],
+  'glissa sunslayer': [{
+    since: 58, note: 'third mode: remove up to three counters from target permanent (before, dropped)',
+    set: { combatDamage: [{ k: 'modal', n: 1, modes: [[{ k: 'draw', n: 1 }, { k: 'loseSelf', n: 1, since: 16 }], [{ k: 'remove', mode: 'destroy', what: 'enchantment' }], [M58('rmCounters58', { tg: 'permanent', n: 3 })]] }] },
+    add: { unread: [RESOLVE_MODES58] },
+  }],
+  'aether channeler': [{
+    since: 58, note: 'second mode: return another target nonland permanent to its owner\'s hand (before, dropped)',
+    set: { etbModes: { n: 1, modes: [[{ k: 'token', n: 1, p: 1, t: 1, desc: 'white bird', kw: ['flying'] }], [{ k: 'bounce', what: 'nonland permanent', tr: { other: true } }], [{ k: 'draw', n: 1 }]] } },
+  }],
+  'crux of fate': [{
+    since: 58, note: 'first mode: destroy all Dragon creatures (before, dropped)',
+    set: { modes: { n: 1, modes: [[M58('wipeTribe58', { tribe: 'dragon' })], [{ k: 'wipe', mode: 'destroy', what: 'creatures', notTribe: 'dragon' }]] } },
+  }],
+  'ghalta and mavren': [{
+    since: 58, note: 'first mode: a tapped and attacking X/X Dinosaur with trample, X the greatest power among other attacking creatures (before, dropped)',
+    set: { watch: [{ ev: 'youAttack', effects: [{ k: 'modal', n: 1, modes: [[M58('dino58')], [{ k: 'token', n: 'X', p: 1, t: 1, desc: 'white vampire', kw: ['lifelink'], xw: { dyn: 'attackers', other: true } }]] }] }] },
+    add: { unread: [RESOLVE_MODES58] },
+  }],
+  'drown in dreams': [{
+    since: 58, note: 'target player draws X (before, you drew X); second mode: target player mills twice X cards (before, dropped)',
+    set: { modes: { n: 1, modes: [[M58('drawT58', { tg: 'player', n: 'X' })], [M58('millT58', { tg: 'player', n: 'X', mult: 2 })]], up: { cond: { c: 'commander' }, n: 2 } } },
+  }],
+  'bow of nylea': [{
+    since: 58, note: 'fourth mode: put up to four cards from your graveyard on the bottom of your library (before, dropped)',
+    set: { abilities: [{ cost: '{1}{G}', tap: true, sorcery: false, text: 'modalx.', sacSelf: false, life: 0, discard: 0,
+      costs: { mana: '{1}{G}', tap: true, life: 0, discard: null, discardHand: false, sacSelf: false, sac: null, exileSelf: false, exileGy: 0, tapOthers: null, removeCounters: 0, bounce: null },
+      effects: [{ k: 'modal', n: 1, modes: [[{ k: 'counters', n: 1, on: 'target creature' }], [{ k: 'damage', n: 2, to: 'target creature', tr: { kw: ['flying'] } }], [{ k: 'gain', n: 3 }], [M58('gyBottom58', { n: 4 })]] }] }] },
+    add: { unread: [RESOLVE_MODES58] },
+  }],
+  'eldrazi confluence': [{
+    since: 58, note: 'first mode: target creature gets +3/-3 until end of turn (before, dropped); the same mode may be chosen more than once; the exile mode takes any nonland permanent and returns it tapped under its owner\'s control',
+    set: { modes: { n: 3, same58: true, modes: [[M58('ptMod58', { tg: 'creature', p: 3, t: -3 })], [M58('blinkAny58', { tg: 'nonland' })],
+      [{ k: 'token', n: 1, p: 1, t: 1, desc: 'colorless eldrazi scion', kw: [], text26: 'sacrifice this creature: add {c}.' }, { k: 'addMana', syms: ['C'], until: 26 }]] } },
+  }],
+  'kogla and yidaro': [{
+    since: 58, note: 'first mode: it gains trample and haste until end of turn (before, dropped); channel shuffles the card into the library before the draw (before, it stayed in the graveyard)',
+    set: { etbModes: { n: 1, modes: [[{ k: 'pumpSelf', p: 0, t: 0, kw: ['trample', 'haste'] }], [{ k: 'fight' }]] },
+      channel: { cost: '{2}{R}{G}', effects: [{ k: 'remove', mode: 'destroy', what: 'artifact or enchantment', tr: { kinds: ['artifact', 'enchantment'] }, upTo: 1 }, { k: 'remove', mode: 'destroy', what: 'artifact or enchantment', dup: true }, M58('shuffleSelf58'), { k: 'draw', n: 1 }] } },
+  }],
+  'tooth and nail': [{
+    since: 58, note: 'first mode finds up to two creature cards (before, one); second mode: put up to two creature cards from your hand onto the battlefield (before, dropped)',
+    set: { modes: { n: 1, modes: [[M58('tutorN58', { n: 2, types: ['creature'] })], [{ k: 'fromHand', what: 'creature', n: 2 }]] } },
+  }],
+  "archenemy's charm": [{
+    since: 58, note: 'second mode: return one or two creature and/or planeswalker cards from your graveyard to your hand (before, dropped); the third mode\'s lifelink goes on the target creature',
+    set: { modes: { n: 1, modes: [[{ k: 'remove', mode: 'exile', what: 'creature or planeswalker', tr: { kinds: ['creature', 'planeswalker'] } }], [{ k: 'regrow', n: 2, types: ['creature', 'planeswalker'] }],
+      [{ k: 'counters', n: 2, on: 'target creature', tr: { ctl: 'you' } }, { k: 'them27', kw: ['lifelink'] }]] } },
+  }],
+  'power conduit': [{
+    since: 58, note: 'first mode: put a charge counter on target artifact (before, dropped)',
+    set: { abilities: [{ cost: '', tap: true, sorcery: false, text: 'modalx.', sacSelf: false, life: 0, discard: 0,
+      costs: { mana: '', tap: true, life: 0, discard: null, discardHand: false, sacSelf: false, sac: null, exileSelf: false, exileGy: 0, tapOthers: null, removeCounters: 0, bounce: null, removeAny: 1 },
+      effects: [{ k: 'modal', n: 1, modes: [[M58('chargeOn58', { tg: 'artifact' })], [{ k: 'counters', n: 1, on: 'target creature' }]] }] }] },
+    add: { unread: [RESOLVE_MODES58] },
+  }],
+  'tectonic giant': [{
+    since: 58, note: 'second mode: exile the top two cards, choose one, you may play it until the end of your next turn (before, dropped)',
+    set: { attack: [{ k: 'modal', n: 1, modes: [[{ k: 'damage', n: 3, to: 'each opponent' }], [M58('tectonic58')]] }] },
+    add: { unread: [RESOLVE_MODES58] },
+  }],
+  'naya charm': [{
+    since: 58, note: 'second mode: return target card from a graveyard to its owner\'s hand (before, dropped); the third taps the creatures of one target player (before, every opponent\'s)',
+    set: { modes: { n: 1, modes: [[{ k: 'damage', n: 3, to: 'target creature' }], [M58('gyToHand58')], [M58('tapAllOf58', { tg: 'player' })]] } },
+    add: { unread: ['the graveyard card is chosen as the mode resolves, not targeted as the spell is cast (601.2c): a known gap'] },
   }],
 };
 

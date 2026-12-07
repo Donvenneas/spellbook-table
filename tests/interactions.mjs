@@ -5006,6 +5006,243 @@ await test('S2-2 review: Burning Inquiry\'s "at random" discard is not read as a
   eq(card('Burning Inquiry').fx.spell.filter(e => e.k === 'discard' && e.since === 57).length, 0, 'no chosen discard added');
 });
 
+// ---------- rules 58 (studio S3-1): modal cards read with every printed "•" mode (overrides.js, cards51.js kinds ending in 58)
+await test('S3-1 rules 57 keeps the old modes of the modal cards fixed at rules 58', async () => {
+  const spells = { 'Return of the Wildspeaker': 1, 'Rakdos Charm': 2, 'Prismari Command': 3, "Sheoldred's Edict": 2, 'Crux of Fate': 1, 'Drown in Dreams': 1, 'Eldrazi Confluence': 2, 'Tooth and Nail': 1, "Archenemy's Charm": 2, 'Naya Charm': 2 };
+  const g = await scenario([{ hand: Object.keys(spells) }, {}], { rules: 57 });
+  for (const [n, k] of Object.entries(spells)) eq(find(g, 0, n, 'hand').fx.modes.modes.length, k, `rules 57: ${n}`);
+  const g58 = await scenario([{ hand: Object.keys(spells) }, {}]);
+  for (const n of Object.keys(spells)) eq(find(g58, 0, n, 'hand').fx.modes.modes.length, (find(g58, 0, n, 'hand').card.text.match(/^\s*•/gm) || []).length, `rules 58: ${n} reads every mode`);
+});
+await test('S3-1 Return of the Wildspeaker: draws for the greatest non-Human power; +3/+3 skips Humans (rules 58)', async () => {
+  const g = await scenario([{ hand: ['Return of the Wildspeaker'], battlefield: ['Craterhoof Behemoth', 'Thalia, Guardian of Thraben'] }, {}]);
+  const o = find(g, 0, 'Return of the Wildspeaker', 'hand');
+  const hand = P(g, 0).hand.length;
+  await resolveEffects(g, 0, o, o.fx.modes.modes[0]);
+  eq(P(g, 0).hand.length, hand + 5, 'drew 5 (Craterhoof\'s power)');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[1]);
+  eq([g.power(find(g, 0, 'Craterhoof Behemoth')), g.power(find(g, 0, 'Thalia, Guardian of Thraben'))], [8, 2], 'Craterhoof +3, Thalia (Human) unchanged');
+  noErrors(g);
+});
+await test('S3-1 Rakdos Charm: exiles one target player\'s graveyard; each creature deals 1 damage to its controller (rules 58)', async () => {
+  const g = await scenario([{ hand: ['Rakdos Charm'], battlefield: ['Grizzly Bears'] }, { battlefield: ['Grizzly Bears', 'Llanowar Elves'], graveyard: ['Lightning Bolt'] }, { graveyard: ['Counterspell'] }]);
+  const o = find(g, 0, 'Rakdos Charm', 'hand');
+  eq(o.fx.modes.modes.length, 3, 'three modes');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[0], [tgtPlayer(1)]);
+  eq([P(g, 1).graveyard.length, P(g, 2).graveyard.length], [0, 1], 'only P2\'s graveyard exiled');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[2]);
+  eq([P(g, 0).life, P(g, 1).life, P(g, 2).life], [39, 38, 40], 'each creature hurt its controller');
+  noErrors(g);
+});
+await test('S3-1 Prismari Command: target player loots two; target player creates a Treasure (rules 58)', async () => {
+  const g = await scenario([{ hand: ['Prismari Command'] }, { hand: ['Lightning Bolt', 'Counterspell'] }]);
+  const o = find(g, 0, 'Prismari Command', 'hand');
+  eq(o.fx.modes.modes.length, 4, 'four modes');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[1], [tgtPlayer(1)]);
+  eq([P(g, 1).hand.length, P(g, 1).graveyard.length], [2, 2], 'P2 drew two and discarded two');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[2], [tgtPlayer(1)]);
+  eq(P(g, 1).battlefield.filter(x => x.token && /treasure/i.test(x.card.name)).length, 1, 'P2 has a Treasure');
+  noErrors(g);
+});
+await test('S3-1 Sheoldred\'s Edict: a creature token, or a planeswalker (rules 58)', async () => {
+  const g = await scenario([{ hand: ["Sheoldred's Edict"] }, { battlefield: ['Grizzly Bears', 'Jace, the Mind Sculptor'] }]);
+  const o = find(g, 0, "Sheoldred's Edict", 'hand');
+  eq(o.fx.modes.modes.length, 3, 'three modes');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[1]);
+  eq(find(g, 1, 'Grizzly Bears')?.zone, 'battlefield', 'a nontoken creature is not a creature token');
+  const t = g.createToken(P(g, 1), { k: 'token', p: 1, t: 1, desc: 'white soldier', kw: [] }, o);
+  await resolveEffects(g, 0, o, o.fx.modes.modes[1]);
+  ok(t.zone !== 'battlefield', 'the token was sacrificed');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[2]);
+  eq(find(g, 1, 'Jace, the Mind Sculptor'), undefined, 'Jace sacrificed');
+  noErrors(g);
+});
+await test('S3-1 Glissa Sunslayer: removes up to three counters from target permanent (rules 58)', async () => {
+  const g = await scenario([{ battlefield: ['Glissa Sunslayer'] }, { battlefield: ['Jace, the Mind Sculptor'] }]);
+  const o = find(g, 0, 'Glissa Sunslayer'), jace = find(g, 1, 'Jace, the Mind Sculptor');
+  const m = o.fx.combatDamage[0].modes;
+  eq(m.length, 3, 'three modes');
+  eq(jace.loyalty, 3, 'Jace at 3');
+  await resolveEffects(g, 0, o, m[2], [tgtObj(jace)]);
+  eq(jace.zone, 'graveyard', 'three loyalty counters removed: Jace is gone');
+  noErrors(g);
+});
+await test('S3-1 Aether Channeler: returns another target nonland permanent (rules 58)', async () => {
+  const g = await scenario([{ battlefield: ['Aether Channeler'] }, { battlefield: ['Sol Ring'] }]);
+  const o = find(g, 0, 'Aether Channeler');
+  eq(o.fx.etbModes.modes.length, 3, 'three modes');
+  await resolveEffects(g, 0, o, o.fx.etbModes.modes[1], [tgtObj(o)]);
+  eq(o.zone, 'battlefield', 'not itself ("another")');
+  await resolveEffects(g, 0, o, o.fx.etbModes.modes[1], [tgtObj(find(g, 1, 'Sol Ring'))]);
+  ok(find(g, 1, 'Sol Ring', 'hand'), 'Sol Ring returned');
+  noErrors(g);
+});
+await test('S3-1 Crux of Fate: destroy all Dragon creatures (rules 58)', async () => {
+  const g = await scenario([{ hand: ['Crux of Fate'], battlefield: ['Shivan Dragon'] }, { battlefield: ['Grizzly Bears'] }]);
+  const o = find(g, 0, 'Crux of Fate', 'hand');
+  eq(o.fx.modes.modes.length, 2, 'two modes');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[0]);
+  eq([find(g, 0, 'Shivan Dragon'), find(g, 1, 'Grizzly Bears')?.zone], [undefined, 'battlefield'], 'the Dragon died, the Bears stayed');
+  noErrors(g);
+});
+await test('S3-1 Ghalta and Mavren: a tapped and attacking X/X Dinosaur, X the greatest power among other attackers (rules 58)', async () => {
+  const g = await scenario([{ battlefield: ['Ghalta and Mavren', 'Craterhoof Behemoth', 'Grizzly Bears'] }, {}]);
+  const o = find(g, 0, 'Ghalta and Mavren');
+  const m = o.fx.watch.find(w => w.ev === 'youAttack').effects[0].modes;
+  eq(m.length, 2, 'two modes');
+  for (const n of ['Craterhoof Behemoth', 'Grizzly Bears']) Object.assign(find(g, 0, n), { attacking: 1, blockedBy: [], blocked: false, tapped: true });
+  await resolveEffects(g, 0, o, m[0]);
+  const t = P(g, 0).battlefield.find(x => x.token);
+  ok(t, 'a token');
+  eq([g.power(t), g.toughness(t), t.tapped, t.attacking, g.has(t, 'trample')], [5, 5, true, 1, true], '5/5, tapped, attacking P2, trample');
+  noErrors(g);
+});
+await test('S3-1 Drown in Dreams: target player draws X; target player mills twice X (rules 58)', async () => {
+  const g = await scenario([{ hand: ['Drown in Dreams'] }, { filler: 20 }]);
+  const o = find(g, 0, 'Drown in Dreams', 'hand');
+  eq(o.fx.modes.modes.length, 2, 'two modes');
+  const [h, lib] = [P(g, 1).hand.length, P(g, 1).library.length];
+  await resolveEffects(g, 0, o, o.fx.modes.modes[0], [tgtPlayer(1)], { x: 3 });
+  eq(P(g, 1).hand.length, h + 3, 'P2 drew 3');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[1], [tgtPlayer(1)], { x: 3 });
+  eq(P(g, 1).library.length, lib - 9, 'P2 milled 6 after drawing 3');
+  noErrors(g);
+});
+await test('S3-1 Bow of Nylea: up to four cards from your graveyard on the bottom of your library (rules 58)', async () => {
+  const g = await scenario([{ battlefield: ['Bow of Nylea'], graveyard: ['Lightning Bolt', 'Counterspell', 'Grizzly Bears'] }, {}]);
+  const o = find(g, 0, 'Bow of Nylea');
+  const m = o.fx.abilities[0].effects[0].modes;
+  eq(m.length, 4, 'four modes');
+  await resolveEffects(g, 0, o, m[3]);
+  eq(P(g, 0).graveyard.length, 0, 'graveyard emptied');
+  eq(P(g, 0).library.slice(0, 3).map(x => x.card.name).sort(), ['Counterspell', 'Grizzly Bears', 'Lightning Bolt'], 'on the bottom');
+  noErrors(g);
+});
+await test('S3-1 Eldrazi Confluence: target creature gets +3/-3 (rules 58)', async () => {
+  const g = await scenario([{ hand: ['Eldrazi Confluence'] }, { battlefield: ['Grizzly Bears', 'Craterhoof Behemoth'] }]);
+  const o = find(g, 0, 'Eldrazi Confluence', 'hand');
+  eq(o.fx.modes.modes.length, 3, 'three modes');
+  const hoof = find(g, 1, 'Craterhoof Behemoth');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[0], [tgtObj(hoof)]);
+  eq([g.power(hoof), g.toughness(hoof)], [8, 2], 'Craterhoof 8/2');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[0], [tgtObj(find(g, 1, 'Grizzly Bears'))]);
+  eq(find(g, 1, 'Grizzly Bears'), undefined, 'the Bears (2/-1) died');
+  noErrors(g);
+});
+await test('S3-1 Kogla and Yidaro: it gains trample and haste (rules 58)', async () => {
+  const g = await scenario([{ battlefield: ['Kogla and Yidaro'] }, {}]);
+  const o = find(g, 0, 'Kogla and Yidaro');
+  eq(o.fx.etbModes.modes.length, 2, 'two modes');
+  await resolveEffects(g, 0, o, o.fx.etbModes.modes[0]);
+  ok(g.has(o, 'trample') && g.has(o, 'haste'), 'trample and haste');
+  noErrors(g);
+});
+await test('S3-1 Tooth and Nail: finds two creature cards; puts two from the hand onto the battlefield (rules 58)', async () => {
+  const g = await scenario([{ hand: ['Tooth and Nail', 'Shivan Dragon', 'Grizzly Bears'], library: ['Craterhoof Behemoth', 'Llanowar Elves'] }, {}]);
+  const o = find(g, 0, 'Tooth and Nail', 'hand');
+  eq(o.fx.modes.modes.length, 2, 'two modes');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[0]);
+  ok(find(g, 0, 'Craterhoof Behemoth', 'hand') && find(g, 0, 'Llanowar Elves', 'hand'), 'both creature cards found');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[1]);
+  eq(P(g, 0).battlefield.filter(x => x.fx.type.creature).length, 2, 'two creatures put onto the battlefield');
+  noErrors(g);
+});
+await test('S3-1 Archenemy\'s Charm: returns two creature or planeswalker cards; lifelink on the target (rules 58)', async () => {
+  const g = await scenario([{ hand: ["Archenemy's Charm"], battlefield: ['Grizzly Bears'], graveyard: ['Jace, the Mind Sculptor', 'Shivan Dragon', 'Lightning Bolt'] }, {}]);
+  const o = find(g, 0, "Archenemy's Charm", 'hand');
+  eq(o.fx.modes.modes.length, 3, 'three modes');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[1]);
+  ok(find(g, 0, 'Jace, the Mind Sculptor', 'hand') && find(g, 0, 'Shivan Dragon', 'hand'), 'both returned');
+  ok(find(g, 0, 'Lightning Bolt', 'graveyard'), 'the instant stays');
+  const b = find(g, 0, 'Grizzly Bears');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[2], [tgtObj(b)]);
+  eq([b.counters, g.has(b, 'lifelink')], [2, true], 'two counters and lifelink');
+  noErrors(g);
+});
+await test('S3-1 Power Conduit: a charge counter on target artifact (rules 58)', async () => {
+  const g = await scenario([{ battlefield: ['Power Conduit', 'Sol Ring'] }, {}]);
+  const o = find(g, 0, 'Power Conduit');
+  const m = o.fx.abilities[0].effects[0].modes;
+  eq(m.length, 2, 'two modes');
+  const ring = find(g, 0, 'Sol Ring');
+  await resolveEffects(g, 0, o, m[0], [tgtObj(ring)]);
+  eq(ring.named?.charge, 1, 'a charge counter');
+  noErrors(g);
+});
+await test('S3-1 Tectonic Giant: exiles the top two, one may be played until the end of your next turn (rules 58)', async () => {
+  const g = await scenario([{ battlefield: ['Tectonic Giant'], library: ['Lightning Bolt', 'Counterspell'] }, {}]);
+  const o = find(g, 0, 'Tectonic Giant');
+  const m = o.fx.attack[0].modes;
+  eq(m.length, 2, 'two modes');
+  toTop(g, 0, 'Lightning Bolt'); toTop(g, 0, 'Counterspell');
+  await resolveEffects(g, 0, o, m[1]);
+  const ex = ['Lightning Bolt', 'Counterspell'].map(n => find(g, 0, n, 'exile'));
+  ok(ex.every(Boolean), 'both exiled');
+  eq(ex.filter(x => x.mayPlay?.p === 0).length, 1, 'only one may be played');
+  eq(ex.find(x => x.mayPlay).mayPlay.until, g.turn + 2, 'until the end of the next turn');
+  noErrors(g);
+});
+await test('S3-1 Naya Charm: a card from a graveyard to its owner\'s hand; taps one target player\'s creatures (rules 58)', async () => {
+  const g = await scenario([{ hand: ['Naya Charm'], graveyard: ['Shivan Dragon'] }, { battlefield: ['Grizzly Bears'] }, { battlefield: ['Llanowar Elves'] }]);
+  const o = find(g, 0, 'Naya Charm', 'hand');
+  eq(o.fx.modes.modes.length, 3, 'three modes');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[1]);
+  ok(find(g, 0, 'Shivan Dragon', 'hand'), 'returned to hand');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[2], [tgtPlayer(1)]);
+  eq([find(g, 1, 'Grizzly Bears').tapped, find(g, 2, 'Llanowar Elves').tapped], [true, false], 'only P2\'s creatures tapped');
+  noErrors(g);
+});
+await test('S3-1 review Eldrazi Confluence: the exile mode takes an opponent\'s permanent and returns it tapped under its owner\'s control (rules 58)', async () => {
+  const g = await scenario([{ hand: ['Eldrazi Confluence'] }, { battlefield: ['Sol Ring'] }]);
+  const o = find(g, 0, 'Eldrazi Confluence', 'hand'), ring = find(g, 1, 'Sol Ring');
+  ok(o.fx.modes.same58, 'the same mode may be chosen more than once');
+  await resolveEffects(g, 0, o, o.fx.modes.modes[1], [tgtObj(ring)]);
+  ok(!/not a legal target/.test(logText(g)), 'a legal target');
+  eq([ring.zone, ring.tapped, ring.controller], ['battlefield', true, 1], 'back tapped under P2');
+  noErrors(g);
+});
+await test('S3-1 review Eldrazi Confluence: the AI chooses +3/-3 three times and kills three creatures (rules 58, 700.2d)', async () => {
+  const g = await scenario([{ hand: ['Eldrazi Confluence'] }, { battlefield: ['Grizzly Bears', 'Llanowar Elves', 'Birds of Paradise'] }]);
+  mana(g, 0);
+  ok(await cast(g, 0, 'Eldrazi Confluence'), 'cast');
+  eq(P(g, 1).battlefield.filter(x => x.fx.type.creature).length, 0, 'all three died');
+  noErrors(g);
+});
+await test('S3-1 review: a person must choose the printed number of modes; repeats only where allowed (rules 58, 700.2)', async () => {
+  const run = async (name, answers, rules) => {
+    const g = await scenario([{ hand: [name] }, { battlefield: ['Grizzly Bears', 'Sol Ring'] }], { rules });
+    const o = find(g, 0, name, 'hand');
+    const asked = [];
+    const h = new HumanAgent('balanced', { ask: async (html, q) => { asked.push(q.buttons.map(b => b.label)); const a = answers.shift(); return { button: a === 'done' ? 'done' : q.buttons[a]?.value }; } });
+    P(g, 0).agent = h;
+    return { modes: await h.pickModes(g, P(g, 0), o), asked };
+  };
+  const p = await run('Prismari Command', [0, 'done', 0], 58);
+  ok(!p.asked[1].includes('Done'), 'no Done after one mode of "choose two"');
+  eq(p.asked.length, 2, 'asked twice');
+  const old = await run('Prismari Command', [0, 'done'], 57);
+  ok(old.asked[1].includes('Done'), 'rules 57: Done after one mode, as before');
+  const c = await run('Eldrazi Confluence', [0, 0, 0], 58);
+  eq(c.modes.filter(e => e.id === 'ptMod58').length, 3, 'Eldrazi Confluence: the same mode three times');
+});
+await test('S3-1 review Kogla and Yidaro: channel shuffles the card into the library, then draws (rules 58)', async () => {
+  const g = await scenario([{ graveyard: ['Kogla and Yidaro'] }, { battlefield: ['Sol Ring'] }]);
+  const o = find(g, 0, 'Kogla and Yidaro', 'graveyard');
+  const hand = P(g, 0).hand.length;
+  await resolveEffects(g, 0, o, o.fx.channel.effects, [tgtObj(find(g, 1, 'Sol Ring'))]);
+  eq([o.zone, P(g, 0).hand.length - hand, find(g, 1, 'Sol Ring')], [P(g, 0).hand.includes(o) ? 'hand' : 'library', 1, undefined], 'shuffled into the library, a card drawn, Sol Ring destroyed');
+  noErrors(g);
+});
+await test('S3-1 review Naya Charm: tapping creatures is a "becomes tapped" event; nothing to tap is worth nothing to the AI (rules 58)', async () => {
+  const g = await scenario([{ hand: ['Naya Charm'] }, { battlefield: ['Grizzly Bears'] }]);
+  const o = find(g, 0, 'Naya Charm', 'hand');
+  const seen = []; const fire = g.fire.bind(g); g.fire = (ev, info) => { if (ev === 'tapped') seen.push(info.o.card.name); return fire(ev, info); };
+  await resolveEffects(g, 0, o, o.fx.modes.modes[2], [tgtPlayer(1)]);
+  eq(seen, ['Grizzly Bears'], 'one tapped event');
+  eq(P(g, 0).agent.effectValue(g, P(g, 0), o, o.fx.modes.modes[2][0], true), 0, 'all tapped already: worth 0');
+  noErrors(g);
+});
+
 const failed = results.filter(([, e]) => e);
 for (const [n, e] of failed) console.log(`FAIL ${n}\n     ${e.message.split('\n')[0]}`);
 console.log(`Interactions: ${results.length} tests, ${results.length - failed.length} passed, ${failed.length} failed.`);

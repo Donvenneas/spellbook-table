@@ -11,6 +11,7 @@
 import { Agent } from './ai.js';
 import { keyValue } from './combatai.js';
 import { makeRng, shuffle } from './util.js';
+import { comboState } from './combos.js';
 
 // Tuning (head-to-head runs; see ROADMAP item 83)
 export const LOOKAHEAD = {
@@ -109,8 +110,34 @@ function sideScore(agent, g, q) {
   if (cmd > 10) s -= (cmd - 10) * 1.5;
   for (const o of q.battlefield) s += o.fx.type.land ? 1.5 : keyValue(agent, g, o);
   s += q.hand.length * 1.5;
+  if (g.rules >= 58) s += comboScore58(g, q);
   return s;
 }
+// (rules 58, AI-4) a combo-aware score. Without it a tutor looked free (one card leaves the hand, one arrives) and a
+// mana rock looked worth a counterspell. A side gains for the combo it is closest to assembling (pieces on the
+// battlefield, in the command zone, in hand; in the copy an opponent's hand is a guess, except for what a tutor found)
+// and for counterspells held.
+export function comboScore58(g, q) {
+  const seen = new Set(), books = [];
+  for (const z of ['battlefield', 'command', 'hand', 'graveyard']) for (const o of q[z]) for (const c of g.combosFor(o.card)) if (!seen.has(c)) { seen.add(c); books.push(c); }
+  // (ai-evaluator review: a piece a tutor put on top of the library is found too: Vampiric Tutor, Imperial Seal. In the
+  // copy that card is the one the copy's own tutor put there; nothing hidden is read)
+  const top = q.library[q.library.length - 1];
+  let best = 0;
+  for (const c of books) {
+    const st = comboState(g, q, c), n = c.keys.length, have = n - st.missing.filter((/** @type {any} */ m) => !(top && m.o === top)).length;
+    const w = have === n ? 24 : have === n - 1 && n > 1 ? 8 : 0;
+    best = Math.max(best, c.result === 'mana' ? w / 2 : w);
+  }
+  const counters = q.hand.filter(o => o.fx.spell?.some((/** @type {any} */ e) => e.k === 'counter')).length;
+  // (a held counterspell is worth keeping at any table, combos or not: ai-evaluator review, case 43; it reads no deck list)
+  return best + counters * 2.5;
+}
+// (rules 58, AI-6) no look-ahead on a very large board: copying and playing it out took 6-33 s a main phase at 290
+// permanents (seed 73013); at 160 a main phase still took 5-7 s, at 100 under 3 s (ai-evaluator, Sprint 3). Counted in
+// permanents, never milliseconds, so replays stay exact.
+export const BOARD_CAP58 = 100;
+const tooBig58 = g => g.rules >= 58 && g.players.reduce((a, q) => a + q.battlefield.length, 0) > BOARD_CAP58;
 // (opps: the seats that were opponents when the decision was made)
 export function positionScore(agent, g, p, opps = g.opponents(p).map(q => q.idx)) {
   if (p.lost || (g.over && g.winner && g.winner !== p && !(g.winners || []).includes(p))) return -1000;
@@ -176,7 +203,7 @@ export const laStats = { decisions: 0, sims: 0, changed: 0, dropped: 0, errors: 
 // The pilot's pick for this main-phase decision, checked by look-ahead
 export async function lookAheadPlay(agent, g, p, phase) {
   const best = agent.bestPlay(g, p, phase);
-  if (!best || !best.opts || g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05) return best;
+  if (!best || !best.opts || g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05 || tooBig58(g)) return best;
   if (agent.laTurn !== g.turn) { agent.laTurn = g.turn; agent.laCount = 0; }
   if (agent.laCount >= budgetFor(agent, g).perTurn) return best;
   const ks = keysOf(best.opts);
@@ -283,7 +310,7 @@ async function simulateRespond(agent, g, q, item, counter, seed, oppIdx) {
 
 export async function lookAheadRespond(agent, g, q, item, isCounter) {
   const usual = agent.respond(g, q, item);
-  if (g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05 || item.ability || item.loopStart || item.countered) return usual;
+  if (g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05 || item.ability || item.loopStart || item.countered || tooBig58(g)) return usual;
   // (any spell cast in response — removal, protection — is checked against letting the spell resolve; a counterspell
   // also when the usual answer is to let it through)
   if (usual && usual.kind !== 'cast') return usual;
@@ -350,7 +377,7 @@ async function simulateAttack(agent, g, p, plan, seed, oppIdx) {
   return { score: positionScore(cp.agent, ng, cp, oppIdx), steps: ng.steps };
 }
 export async function lookAheadAttacks(agent, g, p, usual) {
-  if (g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05 || g.stack.length) return usual;
+  if (g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05 || g.stack.length || tooBig58(g)) return usual;
   const ready = p.battlefield.filter(o => g.canAttack(o) && g.dmgPower(o) > 0);
   const opps = g.opponents(p);
   if (!ready.length || !opps.length) return usual;
@@ -409,7 +436,7 @@ async function simulateEot(agent, g, q, card, cast, seed, oppIdx) {
   return { score: positionScore(cq.agent, ng, cq, oppIdx), steps: ng.steps };
 }
 export async function lookAheadEot(agent, g, q, card) {
-  if (g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05 || g.stack.length) return true;
+  if (g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05 || g.stack.length || tooBig58(g)) return true;
   if (agent.laTurn !== g.turn) { agent.laTurn = g.turn; agent.laCount = 0; }
   if (agent.laCount >= budgetFor(agent, g).perTurn) return true;
   agent.laCount++;

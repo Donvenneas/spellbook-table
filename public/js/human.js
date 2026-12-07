@@ -9,7 +9,7 @@ import { parseCost } from './basics.js';
 import { loopColors } from './mana.js';
 import { needsTarget, needsTargetIn, costText } from './effects.js';
 import { esc, makeRng } from './util.js';
-import { targetFits, legalTargets, tutorFits } from './resolve.js';
+import { targetFits, legalTargets, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
 import { canAnnounce, announceLabel, announceHuman } from './kingdomsPlay.js';
 import { attackPlanner, declToRecord, recordToDecl } from './attackplan.js';
 import { aiBands36, validBand36 } from './combat.js';
@@ -641,6 +641,7 @@ export class HumanAgent extends Agent {
   }
   async pickModes(g, p, o) {
     const m = o.fx.modes;
+    if (g.rules >= 58) return this.pickModes58(g, p, o, m);
     const chosen = [];
     const n = m.up && g.evalCond(p, o, m.up.cond, { kicked: o.kicked }) ? m.up.n : m.n;
     for (let k = 0; k < Math.min(n, m.modes.length); k++) {
@@ -653,6 +654,28 @@ export class HumanAgent extends Agent {
       chosen.push(r.button);
     }
     return chosen.flat();
+  }
+  // (rules 58, 700.2) The printed number of modes: Done only once the fewest the card allows are chosen (fewer only when
+  // fewer modes can be chosen legally); modes without a legal target aren't offered; "you may choose the same mode more
+  // than once" keeps every mode on offer (700.2d). The chosen modes are performed in printed order (700.2a).
+  async pickModes58(g, p, o, m) {
+    const { n, min, same } = modeCount58(g, p, o, m);
+    const legal = m.modes.filter((/** @type {any[]} */ x) => modeLegal58(g, p, o, x));
+    /** @type {any[][]} */ const chosen = [];
+    const label = (/** @type {any[]} */ x) => x.map(e => e.k === 'c51' ? e.id : e.k).join(' + ');
+    for (let k = 0; k < n; k++) {
+      const left = same ? legal : legal.filter(x => !chosen.includes(x));
+      if (!left.length) break;
+      const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: choose a mode (${k + 1} of ${min < n ? `up to ${n}` : n})${k >= min ? ' or stop here' : ''}`, {
+        buttons: [...left.map(x => ({ label: label(x), value: x })), ...(k >= min ? [{ label: 'Done', value: 'done' }] : []), { label: 'Cancel', value: 'cancel' }],
+      });
+      if (r.button === 'cancel') return null;
+      if (r.button === 'done' && k >= min) break;
+      const pick = left.find(x => x === r.button) || left.find(x => JSON.stringify(x) === JSON.stringify(r.button));
+      if (!pick) return null;
+      chosen.push(pick);
+    }
+    return chosen.sort((a, b) => m.modes.indexOf(a) - m.modes.indexOf(b)).flat();
   }
   // Choose targets (and modes) for a card, then cast it. Returns false if you cancelled
   async castWithChoices(g, p, o, extra = {}) {

@@ -194,6 +194,9 @@ export function targets51(g, p, e) {
   if (e.tg === 'nonland') return { objs: all.filter(o => !o.fx.type.land && g.canTarget(p, o)) };
   if (e.tg === 'opp') return { players: g.opponents(p).map(q => q.idx) };
   if (e.tg === 'player') return { players: g.alive().map(q => q.idx) };
+  // (rules 58) Glissa Sunslayer's permanent, Power Conduit's artifact
+  if (e.tg === 'permanent' && g.rules >= 58) return { objs: all.filter(o => g.canTarget(p, o)) };
+  if (e.tg === 'artifact' && g.rules >= 58) return { objs: all.filter(o => o.fx.type.artifact && g.canTarget(p, o)) };
   return {};
 }
 /** @param {Game} g @param {any} p @param {any} e @param {any} src */
@@ -202,6 +205,7 @@ export function aiTarget51(g, p, e, src) {
   let t;
   try { t = targets51(g, p, e); } finally { g.targetSrc = prev; }
   const objs = t.objs || [];
+  if (g.rules >= 58) { const t58 = aiTarget58(g, p, e, objs); if (t58 !== undefined) return t58; }
   const manaOf = (/** @type {any} */ o) => (o.fx.mana ? g.manaAmount(p, o) : 0);
   if (e.tg === 'artOrCreature' || e.tg === 'otherArtifact') {
     // (untap: our tapped mana rock that makes the most, else our tapped creature)
@@ -229,6 +233,7 @@ export function aiTarget51(g, p, e, src) {
 }
 /** @param {Game} g @param {any} p @param {any} src @param {any} e */
 export function value51(g, p, src, e) {
+  { const v = value58(g, p, src, e); if (v !== undefined) return v; }
   switch (e.id) {
     case 'tezUntap': return 1.5;
     case 'tezEmblem': return 8;
@@ -479,7 +484,317 @@ const RUN = {
     g.untapObj(o);
     g.log(`${g.cn(src)} untaps ${g.cn(o)}`, { kind: 'minor' });
   },
+  ...RUN58(),
 };
+
+// ---------- rules 58 (studio S3-1): the modes of modal cards the reader dropped (overrides.js entries with since: 58)
+const on58 = (/** @type {Game} */ g) => g.rules >= 58;
+const HARMFUL58 = new Set(['-1/-1', 'stun', 'rad', 'poison', 'age', 'time']);
+/** The kinds of counters on a permanent (as resolve.js proliferate30 counts them) @param {any} o */
+const counterKinds58 = o => [...(o.counters > 0 ? ['+1/+1'] : o.counters < 0 ? ['-1/-1'] : []), ...(o.fx.type.planeswalker && o.loyalty > 0 ? ['loyalty'] : []), ...(o.timeCounters > 0 ? ['time'] : []),
+  ...(o.fx.type.battle && o.defense > 0 ? ['defense'] : []), ...Object.entries(o.named || {}).filter(([, v]) => Number(v) > 0).map(([k]) => k)];
+/** Creatures p controls that aren't of the tribe e.not ("non-Human creatures you control") @param {Game} g @param {any} e */
+const notTribe58 = (g, p, e) => p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && !(e.not && g.isA(o, e.not)));
+/** Return of the Wildspeaker's draw @param {Game} g */
+const maxPow58 = (g, p, e) => Math.max(0, ...notTribe58(g, p, e).map((/** @type {any} */ o) => g.power(o)));
+/** The creatures attacking now other than src (Ghalta and Mavren) @param {Game} g */
+const otherAttackers58 = (g, src) => g.alive().flatMap(q => q.battlefield).filter((/** @type {any} */ o) => o.fx.type.creature && o.attacking != null && o !== src);
+/** What an edict58 makes q sacrifice from @param {any} q @param {string} what */
+const edictPool58 = (q, what) => q.battlefield.filter((/** @type {any} */ o) => (what === 'planeswalker' ? o.fx.type.planeswalker : o.fx.type.creature && o.token));
+/** Rakdos Charm: what each creature dealing 1 damage to its controller costs p's opponents, less what it costs p @param {Game} g */
+const hurtWorth58 = (g, p) => g.opponents(p).reduce((s, q) => s + q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature).length * (q.life <= q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature).length ? 10 : 0.7), 0)
+  - p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature).length * (p.life <= p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature).length ? 100 : 0.9);
+function RUN58() {
+  /** @type {Record<string, (g: Game, p: any, src: any, e: any, ctx: any, tgt: any, X: (n: any) => number) => Promise<void> | void>} */
+  const R = {
+    // Return of the Wildspeaker: "Draw cards equal to the greatest power among non-Human creatures you control."
+    drawMaxPow58(g, p, src, e) {
+      if (!on58(g)) return;
+      const n = maxPow58(g, p, e);
+      if (n > 0) g.draw(p, n); else g.log(`${g.cn(src)}: ${g.pn(p)} controls no non-${e.not} creature with power above 0, no cards`, { kind: 'minor' });
+    },
+    // Return of the Wildspeaker: "Non-Human creatures you control get +3/+3 until end of turn."
+    teamPump58(g, p, src, e) {
+      if (!on58(g)) return;
+      const objs = notTribe58(g, p, e);
+      for (const o of objs) { o.tempP += e.p; o.tempT += e.t; }
+      g.log(`${g.cn(src)}: ${objs.length} non-${e.not} creature${objs.length === 1 ? '' : 's'} ${g.pn(p)} controls get +${e.p}/+${e.t} until end of turn`, { kind: 'minor' });
+    },
+    // Rakdos Charm: "Exile target player's graveyard."
+    exileGyOf58(g, p, src, e, ctx, tgt) {
+      const q = on58(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      const n = q.graveyard.length;
+      for (const o of [...q.graveyard]) g.move(o, 'exile');
+      g.log(`${g.cn(src)} exiles ${g.pn(q)}'s graveyard (${n} card${n === 1 ? '' : 's'})`, { kind: 'removal' });
+    },
+    // Rakdos Charm: "Each creature deals 1 damage to its controller." (each creature is the source: lifelink, infect)
+    selfHurt58(g, p, src) {
+      if (!on58(g)) return;
+      const objs = g.alive().flatMap(q => q.battlefield).filter((/** @type {any} */ o) => o.fx.type.creature);
+      for (const o of objs) { const q = g.players[o.controller]; if (q && !q.lost) g.damagePlayer(q, 1, o, false); }
+      g.log(`${g.cn(src)}: each creature deals 1 damage to its controller (${objs.length} creature${objs.length === 1 ? '' : 's'})`, { kind: 'damage' });
+    },
+    // Prismari Command: "Target player draws two cards, then discards two cards."
+    async loot58(g, p, src, e, ctx, tgt) {
+      const q = on58(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      g.draw(q, e.n || 2);
+      const cards = (await q.agent.chooseDiscard(g, q, Math.min(e.n || 2, q.hand.length))) || [];
+      g.discard(q, cards);
+    },
+    // Prismari Command: "Target player creates a Treasure token."
+    async treasureFor58(g, p, src, e, ctx, tgt) {
+      const q = on58(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      await g.doEffect(q, src, { k: 'treasure', n: 1 }, {}, 0);
+    },
+    // Sheoldred's Edict: "Each opponent sacrifices a creature token / a planeswalker of their choice."
+    async edict58(g, p, src, e) {
+      if (!on58(g)) return;
+      for (const q of g.opponents(p)) {
+        const pool = edictPool58(q, e.what);
+        const [o] = await pick(g, q, pool, 1, `${g.cn(src)}: choose a ${e.what === 'planeswalker' ? 'planeswalker' : 'creature token'} to sacrifice`, () => [worst(g, q, pool)].filter(Boolean));
+        if (o) g.sacrifice(q, o);
+      }
+    },
+    // Glissa Sunslayer: "Remove up to three counters from target permanent." (a person picks each one, or stops)
+    async rmCounters58(g, p, src, e, ctx, tgt) {
+      const o = on58(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield') return;
+      const took = [];
+      for (let k = 0; k < (e.n || 3); k++) {
+        const kinds = counterKinds58(o);
+        if (!kinds.length) break;
+        let kind = null;
+        if (p.agent.human && p.agent.ui && !g.sim) {
+          const r = await p.agent.ui.ask(`${g.cn(src)}: remove a counter from ${g.cn(o)} (${took.length} removed)`, { buttons: [...kinds.map(x => ({ label: `${x} counter`, value: x })), { label: 'Stop', value: '' }] });
+          kind = kinds.includes(r?.button) ? r.button : null;
+        } else {
+          // (the AI: helpful counters off an opponent's permanent, harmful ones off its own)
+          const mine = o.controller === p.idx;
+          kind = (mine ? kinds.filter(x => HARMFUL58.has(x)) : ['loyalty', '+1/+1', ...kinds].filter(x => kinds.includes(x) && !HARMFUL58.has(x)))[0] || null;
+        }
+        if (!kind) break;
+        if (kind === '+1/+1') o.counters--; else if (kind === '-1/-1') o.counters++; else if (kind === 'loyalty') o.loyalty--;
+        else if (kind === 'time') o.timeCounters--; else if (kind === 'defense') o.defense--; else o.named[kind]--;
+        took.push(kind);
+      }
+      g.log(took.length ? `${g.cn(src)} removes ${took.length} counter${took.length === 1 ? '' : 's'} from ${g.cn(o)} (${took.join(', ')})` : `${g.cn(src)}: no counters removed from ${g.cn(o)}`, { kind: 'minor' });
+    },
+    // Crux of Fate: "Destroy all Dragon creatures."
+    async wipeTribe58(g, p, src, e) {
+      if (!on58(g)) return;
+      const n = wipeWhere57(g, p, src, { mode: 'destroy' }, (/** @type {any} */ o) => o.fx.type.creature && g.isA(o, e.tribe));
+      g.log(`${g.cn(src)} destroys all ${e.tribe} creatures — ${n} gone`, { kind: 'removal' });
+      await g.beat(0.8);
+    },
+    // Ghalta and Mavren: "Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the
+    // greatest power among other attacking creatures." (it attacks a player or planeswalker the others attack: 508.4)
+    async dino58(g, p, src) {
+      if (!on58(g)) return;
+      const others = otherAttackers58(g, src);
+      const x = Math.max(0, ...others.map((/** @type {any} */ o) => g.power(o)));
+      const before = new Set(p.battlefield);
+      await g.doEffect(p, src, { k: 'token', n: 1, p: x, t: x, desc: 'green dinosaur', kw: ['trample'] }, {}, 0);
+      const made = p.battlefield.filter((/** @type {any} */ o) => !before.has(o) && o.token);
+      /** @type {Map<string, any>} */
+      const at = new Map();
+      for (const o of others) { const key = `${o.attacking}:${o.attackingObj?.iid ?? ''}`; const v = at.get(key) || { attacking: o.attacking, attackingObj: o.attackingObj || null, n: 0 }; v.n++; at.set(key, v); }
+      let where = [...at.values()].sort((a, b) => b.n - a.n)[0] || null;
+      if (where && at.size > 1 && p.agent.human && p.agent.ui && !g.sim) {
+        const list = [...at.values()];
+        const r = await p.agent.ui.ask(`${g.cn(src)}: what does the Dinosaur attack?`, { buttons: list.map((v, i) => ({ label: v.attackingObj ? g.cn(v.attackingObj) : g.pn(g.players[v.attacking]), value: i })) });
+        if (Number.isInteger(r?.button) && list[r.button]) where = list[r.button];
+      }
+      for (const m of made) {
+        if (where && m.zone === 'battlefield') Object.assign(m, { tapped: true, attacking: where.attacking, attackingObj: where.attackingObj, blockedBy: [], blocked: false });
+        else if (m.zone === 'battlefield') m.tapped = true;
+      }
+      if (made.length) g.log(`${g.pn(p)} creates ${made.length === 1 ? 'a' : made.length} tapped${where ? ' and attacking' : ''} ${x}/${x} Dinosaur token${made.length === 1 ? '' : 's'} with trample (${g.cn(src)})`, { kind: 'minor' });
+    },
+    // Drown in Dreams: "Target player draws X cards."
+    drawT58(g, p, src, e, ctx, tgt, X) {
+      const q = on58(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      g.draw(q, Math.max(0, X(e.n)));
+    },
+    // Drown in Dreams: "Target player mills twice X cards." (the engine's mill: Bruvac and the like apply)
+    async millT58(g, p, src, e, ctx, tgt, X) {
+      if (!on58(g) || tgt?.player == null) return;
+      await g.doEffect(p, src, { k: 'mill', who: 'target player', n: Math.max(0, X(e.n)) * (e.mult || 1) }, { targets: [tgt] }, 0);
+    },
+    // Bow of Nylea: "Put up to four target cards from your graveyard on the bottom of your library in any order." (the
+    // cards are picked as it resolves, as the engine does for graveyard targets; the order picked is the order put)
+    async gyBottom58(g, p, src, e) {
+      if (!on58(g)) return;
+      const pool = p.graveyard.filter((/** @type {any} */ o) => o !== src);
+      const got = await pick(g, p, pool, e.n || 4, `${g.cn(src)}: choose up to ${e.n || 4} cards to put on the bottom of your library`, () => [...pool].sort((a, b) => p.agent.value(g, b) - p.agent.value(g, a)).slice(0, e.n || 4));
+      for (const c of got) if (c.zone === 'graveyard') g.move(c, 'library', { bottom: true });
+      g.log(`${g.pn(p)} puts ${got.length} card${got.length === 1 ? '' : 's'} from their graveyard on the bottom of their library (${g.cn(src)})`, { kind: 'minor' });
+    },
+    // Eldrazi Confluence: "Target creature gets +3/-3 until end of turn."
+    ptMod58(g, p, src, e, ctx, tgt) {
+      const o = on58(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield') return;
+      o.tempP += e.p; o.tempT += e.t;
+      g.log(`${g.cn(o)} gets ${e.p >= 0 ? '+' : ''}${e.p}/${e.t >= 0 ? '+' : ''}${e.t} until end of turn (${g.cn(src)})`, { kind: e.t < 0 ? 'removal' : 'minor' });
+    },
+    // Tooth and Nail: "Search your library for up to two creature cards, reveal them, put them into your hand, then
+    // shuffle." (one search: Aven Mindcensor's top four and Opposition Agent apply, as for resolve.js 'tutor')
+    async tutorN58(g, p, src, e) {
+      if (!on58(g)) return;
+      g.fire('search', { p: p.idx });
+      let pool = p.library.filter((/** @type {any} */ x) => (e.types || []).some((/** @type {string} */ t) => x.fx.type[t]));
+      if (g.opponents(p).some(q => q.battlefield.some((/** @type {any} */ s) => s.fx.searchTop4))) { const top = new Set(p.library.slice(-4)); pool = pool.filter((/** @type {any} */ x) => top.has(x)); }
+      const got = await pick(g, p, pool, e.n || 2, `${g.cn(src)}: choose up to ${e.n || 2} ${(e.types || []).join(' or ')} cards`, () => [...pool].sort((a, b) => p.agent.value(g, b) + mv(b) * 0.3 - p.agent.value(g, a) - mv(a) * 0.3).slice(0, e.n || 2));
+      const agent = g.opponents(p).find(q => q.battlefield.some((/** @type {any} */ o) => o.fx.searchHate));
+      shuffle(p.library, g.rand);
+      for (const c of got) g.move(c, agent ? 'exile' : 'hand');
+      if (agent && got.length) g.log(`${g.pn(agent)}'s Opposition Agent controls the search: ${got.map((/** @type {any} */ c) => g.cn(c)).join(', ')} exiled instead`, { kind: 'removal' });
+      else g.log(got.length ? `${g.pn(p)} searches for ${got.map((/** @type {any} */ c) => g.cn(c)).join(' and ')} and puts ${got.length === 1 ? 'it' : 'them'} into their hand` : `${g.cn(src)}: ${g.pn(p)} finds nothing`, { kind: 'minor' });
+    },
+    // Power Conduit: "Put a charge counter on target artifact."
+    chargeOn58(g, p, src, e, ctx, tgt) {
+      const o = on58(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield' || !o.fx.type.artifact) return;
+      const k = g.moreCounters(o, 1, 'charge');
+      (o.named ||= {}).charge = (o.named.charge || 0) + k;
+      g.log(`${g.cn(o)} gets ${k === 1 ? 'a' : k} charge counter${k === 1 ? '' : 's'} (${g.cn(src)})`, { kind: 'minor' });
+    },
+    // Tectonic Giant: "Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you
+    // may play that card." (the other stays exiled)
+    async tectonic58(g, p, src) {
+      if (!on58(g)) return;
+      const got = p.library.slice(-2).reverse();
+      for (const c of got) g.move(c, 'exile');
+      const [c] = await pick(g, p, got, 1, `${g.cn(src)}: choose the card you may play until the end of your next turn`, () => [best(g, p, got)].filter(Boolean));
+      if (c) c.mayPlay = { p: p.idx, until: g.turn + g.alive().length, free: false };
+      g.log(`${g.pn(p)} exiles ${got.map((/** @type {any} */ x) => g.cn(x)).join(', ')}${c ? ` and may play ${g.cn(c)} until the end of their next turn` : ''} (${g.cn(src)})`, { kind: 'minor' });
+    },
+    // Naya Charm: "Return target card from a graveyard to its owner's hand." (picked as it resolves, as the engine does
+    // for graveyard targets)
+    async gyToHand58(g, p, src) {
+      if (!on58(g)) return;
+      const pool = g.players.flatMap(q => q.graveyard).filter((/** @type {any} */ o) => o !== src);
+      const own = pool.filter((/** @type {any} */ o) => o.owner === p.idx);
+      const [c] = await pick(g, p, pool, 1, `${g.cn(src)}: choose a card in a graveyard to return to its owner's hand`, () => [best(g, p, own.length ? own : pool)].filter(Boolean));
+      if (!c || c.zone !== 'graveyard') return;
+      g.move(c, 'hand');
+      g.log(`${g.cn(src)} returns ${g.cn(c)} to ${g.pn(g.players[c.owner])}'s hand`, { kind: 'minor' });
+    },
+    // Naya Charm: "Tap all creatures target player controls." (each one that becomes tapped is a 'tapped' event)
+    tapAllOf58(g, p, src, e, ctx, tgt) {
+      const q = on58(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      const objs = q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && !o.tapped);
+      for (const o of objs) { o.tapped = true; g.fire('tapped', { o, p: o.controller }); }
+      g.log(`${g.cn(src)} taps all creatures ${g.pn(q)} controls (${objs.length})`, { kind: 'removal' });
+    },
+    // Kogla and Yidaro's channel: "Shuffle this card into your library from your graveyard" (only from the graveyard)
+    shuffleSelf58(g, p, src) {
+      if (!on58(g) || src.zone !== 'graveyard') return;
+      const q = g.players[src.owner];
+      g.move(src, 'library');
+      shuffle(q.library, g.rand);
+      g.log(`${g.pn(q)} shuffles ${g.cn(src)} into their library`, { kind: 'minor' });
+    },
+    // Eldrazi Confluence: "Exile target nonland permanent, then return it to the battlefield tapped under its owner's
+    // control." (any player's permanent; a token exiled stays gone, 111.7)
+    blinkAny58(g, p, src, e, ctx, tgt) {
+      const o = on58(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield' || o.fx.type.land) return;
+      if (o.token) { g.move(o, 'exile'); g.log(`${g.cn(src)} exiles ${g.cn(o)} (a token: it doesn't return)`, { kind: 'removal' }); return; }
+      const owner = g.players[o.owner];
+      g.move(o, 'exile', { stay: true });
+      if (!owner || owner.lost || o.zone !== 'exile') return;
+      o.controller = owner.idx;
+      g.move(o, 'battlefield', { tapped: true });
+      g.log(`${g.cn(src)} exiles ${g.cn(o)} and returns it to the battlefield tapped under ${g.pn(owner)}'s control`, { kind: 'minor' });
+      g.trigger(o, 'etb');
+    },
+  };
+  return R;
+}
+/** (rules 58) The X the AI is weighing for an X spell (its candidate, or what its mana pays after the rest of the cost) @param {Game} g */
+const x58 = (g, p, src) => p.agent.xOverride ?? g.xNow ?? Math.max(0, g.availableMana(p) - mv(src || g.targetSrc));
+/** (rules 58) What the targets chosen so far for this spell already take (Game.pickedTargets) @param {Game} g */
+const taken58 = g => new Set((g.pickedTargets || []).map((/** @type {any} */ t) => t?.obj).filter(Boolean));
+/** (rules 58) The AI's target for a rules 58 effect, or undefined when the usual choice (aiTarget51) applies
+ * @param {Game} g @param {any} p @param {any} e @param {any[]} objs */
+function aiTarget58(g, p, e, objs) {
+  const opps = [...g.opponents(p)];
+  switch (e.id) {
+    case 'exileGyOf58': { const q = opps.sort((a, b) => b.graveyard.length - a.graveyard.length || a.idx - b.idx)[0]; return q ? { player: q.idx } : null; }
+    // (Drown in Dreams' draw: always itself; value58 keeps the mode out when X would empty its library)
+    case 'drawT58': return { player: p.idx };
+    case 'millT58': { const q = opps.sort((a, b) => a.library.length - b.library.length || a.idx - b.idx)[0]; return q ? { player: q.idx } : null; }
+    case 'tapAllOf58': {
+      const pow = (/** @type {any} */ q) => q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && !o.tapped).reduce((s, /** @type {any} */ o) => s + g.power(o), 0);
+      const q = opps.sort((a, b) => pow(b) - pow(a) || a.idx - b.idx)[0];
+      return q ? { player: q.idx } : null;
+    }
+    case 'blinkAny58': {
+      // (an opponent's token is gone for good; else our own permanent whose enter ability is worth repeating)
+      const free = objs.filter(o => !taken58(g).has(o) && o !== g.targetSrc && !o.fx.type.land);
+      const tok = best(g, p, free.filter(o => o.token && o.controller !== p.idx));
+      if (tok) return { obj: tok };
+      const own = free.filter(o => o.controller === p.idx && !o.token && o.fx.etb?.length && !o.fx.etb.some((/** @type {any} */ x) => x.k === 'blink' || (x.k === 'c51' && x.id === 'blinkAny58')));
+      const o = own.sort((a, b) => p.agent.value(g, b) - p.agent.value(g, a))[0];
+      return o ? { obj: o } : null;
+    }
+    case 'ptMod58': {
+      // (+3/-3: a creature of an opponent's it kills, not one an earlier choice already aims at)
+      const o = best(g, p, objs.filter(o => !taken58(g).has(o) && o.controller !== p.idx && g.toughness(o) - (o.damage || 0) + e.t <= 0 && !g.has(o, 'indestructible')));
+      return o ? { obj: o } : null;
+    }
+    case 'rmCounters58': {
+      const helpful = (/** @type {any} */ o) => counterKinds58(o).filter(k => !HARMFUL58.has(k)).length;
+      const o = best(g, p, objs.filter(o => o.controller !== p.idx && helpful(o) > 0)) || best(g, p, objs.filter(o => o.controller === p.idx && counterKinds58(o).some(k => HARMFUL58.has(k))));
+      return o ? { obj: o } : null;
+    }
+    case 'chargeOn58': {
+      const own = objs.filter(o => o.controller === p.idx);
+      const o = own.sort((a, b) => (b.named?.charge || 0) - (a.named?.charge || 0) || p.agent.value(g, b) - p.agent.value(g, a))[0];
+      return o ? { obj: o } : null;
+    }
+    default: return undefined;
+  }
+}
+/** (rules 58) The AI's worth of a rules 58 effect, or undefined @param {Game} g @param {any} p @param {any} src @param {any} e */
+function value58(g, p, src, e) {
+  if (!on58(g)) return undefined;
+  const all = g.players.flatMap(q => q.battlefield);
+  switch (e.id) {
+    case 'drawMaxPow58': return maxPow58(g, p, e) * 0.9;
+    case 'teamPump58': return notTribe58(g, p, e).length * (g.active === p.idx && g.phase === 'main1' ? 1 : 0.4);
+    case 'exileGyOf58': return Math.max(0, ...g.opponents(p).map(q => q.graveyard.length * 0.15));
+    case 'selfHurt58': return hurtWorth58(g, p);
+    case 'loot58': return 1;
+    case 'treasureFor58': return 1;
+    case 'edict58': return g.opponents(p).reduce((s, q) => { const o = worst(g, q, edictPool58(q, e.what)); return s + (o ? Math.max(0.5, p.agent.value(g, o) * 0.5) : 0); }, 0) || -1;
+    case 'rmCounters58': return aiTarget58(g, p, e, all.filter(o => g.canTarget(p, o))) ? 1.5 : 0;
+    case 'wipeTribe58': return wipeWorth57(g, p, (/** @type {any} */ o) => o.fx.type.creature && g.isA(o, e.tribe));
+    case 'dino58': return Math.max(0, ...otherAttackers58(g, src).map((/** @type {any} */ o) => g.power(o))) * 0.8;
+    // (Drown in Dreams: its own draw only while X leaves a card in the library; the mill by how much of the smallest
+    // opposing library it takes)
+    case 'drawT58': { const x = x58(g, p, src); return x > 0 && x < p.library.length ? x * 0.8 : -5; }
+    case 'millT58': { const x = x58(g, p, src) * (e.mult || 1); const lib = Math.min(...g.opponents(p).map(q => q.library.length)); return x <= 0 ? 0 : x >= lib ? 12 : x * 0.15; }
+    case 'gyBottom58': return 0.05;
+    case 'ptMod58': { const t = aiTarget58(g, p, e, all.filter(o => o.fx.type.creature && g.canTarget(p, o))); return t?.obj ? p.agent.value(g, t.obj) * 0.9 : 0; }
+    case 'tutorN58': return 3;
+    case 'chargeOn58': return p.battlefield.some((/** @type {any} */ o) => o.fx.type.artifact && (o.named?.charge || 0) > 0) ? 0.3 : 0;
+    case 'tectonic58': return 1.2;
+    case 'blinkAny58': { const prev = g.targetSrc; g.targetSrc = src; try { const t = aiTarget58(g, p, e, all.filter(o => !o.fx.type.land && g.canTarget(p, o))); return t?.obj ? (t.obj.token && t.obj.controller !== p.idx ? p.agent.value(g, t.obj) * 0.9 : 1) : 0; } finally { g.targetSrc = prev; } }
+    case 'gyToHand58': { const o = best(g, p, p.graveyard.filter((/** @type {any} */ x) => x !== src)); return o ? Math.max(0.3, p.agent.value(g, o) * 0.4) : 0; }
+    case 'tapAllOf58': {
+      // (nothing to tap is worth nothing)
+      if (!g.opponents(p).some(q => q.battlefield.some((/** @type {any} */ o) => o.fx.type.creature && !o.tapped))) return 0;
+      return g.active === p.idx && g.phase === 'main1' ? 1.5 : 0.3;
+    }
+    default: return undefined;
+  }
+}
 /** @param {Game} g @param {any} p @param {any} src @param {any} e @param {any} ctx @param {any} tgt @param {(n: any) => number} X */
 export async function run51(g, p, src, e, ctx, tgt, X) {
   if (!on51(g)) return;

@@ -29,6 +29,6 @@ matchmaking service: that would need hosting, which the free-only rule excludes.
 
 | Id | Priority | Finding |
 |---|---|---|
-| M-1 | P1 | No automated test plays a real game between two browsers through the tunnel. Everything above is tested with a fake room. A local two-browser test (host and guest pages on `localhost`, no tunnel) is possible without paid services. |
+| M-1 | **local test done 1.100.0** | A real game between two browsers on localhost: `node tests/online.mjs "<chrome.exe>"` (host page + friend's join link in headless Chrome; hidden cards, answers reaching the host, the friend's page matching the engine; 7/7). Not in CI (needs a server and Chrome). Still untested: the same through the internet tunnel. |
 | M-2 | P2 | The tunnel tool download is not verified (AUDIT 203; see SECURITY_AUDIT S-1). |
 | M-3 | P3 | POLISH-ROADMAP section Q (20 items) covers social features for online seats. |

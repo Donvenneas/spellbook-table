@@ -1886,6 +1886,16 @@ FORGE-STUDY.md studies the open-source Forge engine (GPL: ideas only, nothing co
 - [x] 780. Targets of triggered abilities and of copies are checked like a spell's (studio S2-6, rules-judge T-1).
   - Done: 1.99.0 (rules 57). An illegal target the agent picks for a triggered ability is refused before the ability goes on the stack (603.3d); a copy's illegal new target leaves the original's (707.10c). Rules tests R32, R33.
 
+### Studio Sprint 3 (asked for 2026-12-07: "sprint 3"; plan and reports in `studio/`)
+- [x] 781. A spell or ability whose targets all stopped fitting its words doesn't resolve, and a counter's words limit its target (studio S3-4, rules tests R28, R31).
+  - Done: 1.100.0 (rules 58). On resolution each target is checked against its effect's words too (608.2b, `stack.js` `stillLegal58`); Red Elemental Blast can't be cast at a colorless spell, while Pyroblast's "if it's blue" stays any target. Rules tests R28, R31, R31c, with rules 57 twins R28b, R31b.
+- [x] 782. Modal cards read every printed mode (studio S3-1, card-fixer; reviewed by coverage-auditor and rules-judge).
+  - Done: 1.100.0 (rules 58). 17 of the 23 cards the coverage check flagged: Return of the Wildspeaker, Rakdos Charm, Prismari Command, Sheoldred's Edict, Glissa Sunslayer, Aether Channeler, Crux of Fate, Ghalta and Mavren, Drown in Dreams, Bow of Nylea, Eldrazi Confluence, Kogla and Yidaro, Tooth and Nail, Archenemy's Charm, Power Conduit, Tectonic Giant, Naya Charm (11 count full, 6 partial with the reason). "Choose N" means N, and "you may choose the same mode more than once" is allowed, for the AI and for a person. Hullbreaker Horror, Will of the Abzan, Thraben Charm, Tiller Engine, Parapet Thrasher and Charming Scoundrel stay flagged.
+- [x] 783. The look-ahead knows combos and stops on very large boards (studio S3-2, AI-4 and AI-6; measured by ai-evaluator).
+  - Done: 1.100.0 (rules 58). The position score counts how close each side is to a known combo (a piece a tutor put on top of the library included) and every counterspell held; in ai-evaluator's 600 cEDH duels (with the top-of-library fix, before the last change that values a held counter at every table) the look-ahead countered mana rocks in 35 games instead of 70 and let tutors resolve in 23 instead of 34. No look-ahead above 100 permanents. `tests/ai.mjs` 40-45. Win share against Strong did not measurably change.
+- [x] 784. A real online game between two browsers on this PC (studio S3-3, MULTIPLAYER_AUDIT M-1).
+  - Done: 1.100.0. `node tests/online.mjs "<path to chrome.exe>"` (needs a running server; not in CI) opens a host page and a friend's join link in headless Chrome: the friend sees only their own hand, their clicks play the Forest in the host's game, the turn ends from their page, and the page matches the engine.
+
 ## Next: the design work list (asked for 2026-11-14: "the next 100+ improvements to the design, UI, functionality and accessibility")
 
 The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any

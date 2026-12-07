@@ -43,9 +43,9 @@ The `STRENGTH` comment in main.js ("Beginner 38%, Casual 44%, Expert 49–51%") 
 |---|---|---|---|
 | AI-2 | P1 | Thassa's Oracle cast as a plain 1/3 while its combo partners are still in the library | 26 of 40 cEDH duels |
 | AI-3 | P1 | Demonic Consultation used as a plain tutor: exiles the library without winning, then the pilot decks | 11 of 40; 2 losses |
-| AI-4 | P2 | Look-ahead counters mana rocks and lets tutors resolve | 9 + 6 of 40 |
+| AI-4 | **fixed 1.100.0 (rules 58)** | Look-ahead counters mana rocks and lets tutors resolve. Combo-aware score (pieces on top of the library included) and held counters: rock counters 70 → 35 games, tutors let through 34 → 23 games of 600 cEDH duels; win share unchanged (48.5% → ~50%, not significant) | 9 + 6 of 40 |
 | AI-5 | P2 | Necropotence pays 6 life whatever the hand size; good cards discarded at cleanup | 3 of 7 games with it |
-| AI-6 | P2 | Look-ahead time grows with the board (290 permanents: 6–33 s per main phase; seed 73013) | 1 stall |
+| AI-6 | **fixed 1.100.0 (rules 58)** | Look-ahead time grows with the board. No look-ahead above 100 permanents (at 100: under 3 s a main phase; at 160 it was still 5-7 s) | 1 stall |
 
 A scratch-only test of the AI-2 and AI-3 rules beat Strong **60.5%** in cEDH pods (p≈0.0002), more than the look-ahead gains anywhere.
 

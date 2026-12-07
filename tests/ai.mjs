@@ -9,7 +9,7 @@ import { scenario, card, find, P, logText, errors, settle } from './scenario.mjs
 import { RULES } from '../public/js/engine.js';
 import { Agent } from '../public/js/ai.js';
 import { HumanAgent } from '../public/js/human.js';
-import { lookAheadPlay } from '../public/js/lookahead.js';
+import { lookAheadPlay, positionScore, laStats, BOARD_CAP58 } from '../public/js/lookahead.js';
 import { targetLegal } from '../public/js/resolve.js';
 
 const args = process.argv.slice(2);
@@ -495,6 +495,91 @@ await test('39. Necropotence: the AI pays only for cards it can keep (rules 57)'
   };
   decision({ state: 'Necropotence, 40 life, 5 cards in hand, second main phase', legal: ['pay 0 to 6 life'], expected: [2, 6], actual: [await paid(undefined), await paid(56)],
     why: 'The cards arrive at the end step and cleanup discards down to 7: life paid beyond 7 minus the hand buys nothing and discards good cards. Rules 56 replays keep paying 6.' });
+});
+
+await test('40. Look-ahead: a tutor that finds a combo piece and a held counterspell count in the score (rules 58, AI-4)', async () => {
+  const score = async (hand, rules) => {
+    const g = await table([{ battlefield: ["Thassa's Oracle", 'Island', 'Swamp'], hand }, { battlefield: ['Island'] }], { rules });
+    return positionScore(P(g, 1).agent, g, P(g, 1));
+  };
+  const gain = async rules => (await score(['Grizzly Bears'], rules)) - (await score(['Demonic Consultation'], rules));
+  const counter = async rules => { const g = await table([{ battlefield: ['Island'], hand: ['Counterspell'] }, { battlefield: ["Thassa's Oracle"], hand: ['Demonic Consultation'] }], { rules }); const h = await table([{ battlefield: ['Island'], hand: ['Grizzly Bears'] }, { battlefield: ["Thassa's Oracle"], hand: ['Demonic Consultation'] }], { rules }); return positionScore(P(g, 0).agent, g, P(g, 0)) - positionScore(P(h, 0).agent, h, P(h, 0)); };
+  const [g58, g57, c58, c57] = [await gain(undefined), await gain(57), await counter(undefined), await counter(57)];
+  decision({ state: "an opponent with Thassa's Oracle on the battlefield: Demonic Consultation in their hand versus Grizzly Bears; a Counterspell held versus a Grizzly Bears",
+    legal: ['score the position'], expected: [true, true], actual: [g58 - g57 >= 15, c58 - c57 >= 2],
+    why: 'A tutor that finds the last combo piece used to look free (a card leaves the hand, a card arrives), so the look-ahead let it resolve; a counterspell was worth no more than any card, so spending it on a mana rock looked good. Rules 57 replays keep the old score.' });
+});
+await test('41. Look-ahead: none on a board of more than ' + BOARD_CAP58 + ' permanents (rules 58, AI-6)', async () => {
+  const run = async rules => {
+    const g = await table([{ battlefield: ['Forest', 'Forest', 'Mountain', 'Mountain', 'Grizzly Bears'], hand: ['Hill Giant', 'Lightning Bolt', 'Llanowar Elves'] }, { battlefield: ['Giant Spider', ...Array(BOARD_CAP58).fill('Forest')], hand: ['Giant Growth'] }], { rules });
+    P(g, 0).agent = new Agent('balanced', { lookahead: true });
+    const before = laStats.decisions;
+    await lookAheadPlay(P(g, 0).agent, g, P(g, 0), 'main1');
+    return laStats.decisions - before;
+  };
+  decision({ state: '' + (BOARD_CAP58 + 6) + ' permanents on the battlefield, a main-phase play to choose', legal: ['the usual pick', 'a looked-ahead pick'], expected: [0, 1], actual: [await run(undefined), await run(57)],
+    why: 'Copying and playing out a 290-permanent board took 6-33 s a main phase (seed 73013). The cap counts permanents, not time, so replays stay exact; rules 57 replays still look ahead.' });
+});
+
+await test('42. Look-ahead: a tutor that puts the last combo piece on top of the library is countered (rules 58, AI-4)', async () => {
+  const run = async (tutor, pod) => {
+    const seats = [{ battlefield: ['Underground Sea', 'Bayou', 'Volcanic Island', 'Swamp', "Thassa's Oracle"], hand: [tutor], library: ['Demonic Consultation', 'Tainted Pact'], filler: 40, style: 'cedh' },
+      { battlefield: ['Island', 'Island', 'Island', 'Island'], hand: ['Counterspell', 'Opt'], filler: 40, style: 'cedh' }];
+    if (pod) seats.push({ battlefield: ['Forest', 'Forest'], filler: 40 }, { battlefield: ['Plains', 'Plains'], filler: 40 });
+    const g = await table(seats);
+    const la = new Agent('cedh', { lookahead: true }); la.learned = P(g, 1).agent.learned; P(g, 1).agent = la;
+    g.turn = 7;
+    await g.cast(P(g, 0), find(g, 0, tutor, 'hand'), {});
+    await settle(g);
+    noErrors(g);
+    return find(g, 1, 'Counterspell', 'graveyard') ? 'counters it' : 'lets it resolve';
+  };
+  const actual = [];
+  for (const pod of [false, true]) for (const t of ['Mystical Tutor', 'Vampiric Tutor', 'Imperial Seal']) actual.push(await run(t, pod));
+  decision({ state: "an opponent with Thassa's Oracle on the battlefield casts Mystical Tutor, Vampiric Tutor or Imperial Seal (Demonic Consultation still in the library); the look-ahead pilot holds Counterspell; a duel, then a four-player pod",
+    legal: ['counter it', 'let it resolve'], expected: Array(6).fill('counters it'), actual,
+    why: "The tutored card waits on top of the library for the next draw, so letting the tutor resolve hands over the last piece of Thassa's Oracle + Demonic Consultation. comboScore58 only looks at the battlefield, command zone, hand and graveyard, so a piece on top of the library is not seen and the tutor looked like a card spent for nothing (Sprint 3 cEDH duels, seed 71049 game 98 and seed 71089 game 178, were lost to Thassa's Oracle this way). The copy's own tutor put the card there; nothing hidden is read." });
+});
+await test('43. Look-ahead: a held counterspell is worth more than a mana rock even with no combos at the table (rules 58, AI-4)', async () => {
+  const actual = [];
+  for (const rock of ['Talisman of Dominance', 'Arcane Signet']) {
+    const g = await table([{ battlefield: ['Underground Sea', 'Bayou', 'Volcanic Island'], hand: [rock], filler: 40 },
+      { battlefield: ['Island', 'Island', 'Island', 'Island'], hand: ['Counterspell', 'Opt'], filler: 40 }]);
+    const la = new Agent('balanced', { lookahead: true }); la.learned = P(g, 1).agent.learned; P(g, 1).agent = la;
+    g.turn = 7;
+    await g.cast(P(g, 0), find(g, 0, rock, 'hand'), {});
+    await settle(g);
+    noErrors(g);
+    actual.push(find(g, 0, rock) ? 'lets it resolve' : 'counters it');
+  }
+  decision({ state: 'an opponent casts a two-mana rock on turn 4; the look-ahead pilot holds Counterspell; no deck at the table has a combo',
+    legal: ['counter it', 'let it resolve'], expected: ['lets it resolve', 'lets it resolve'], actual,
+    why: 'Trading the only counterspell for the weakest card on the stack is a bad one-for-one at any table. The first rules 58 score valued a held counterspell only while someone had a combo, so tables without combos still countered rocks; it now counts at every table.' });
+});
+await test('44. Modes: Drown in Dreams never makes an opponent draw, and its own draw never empties the library (rules 58, S3-1)', async () => {
+  const run = async (own, opp) => {
+    const g = await table([{ hand: ['Drown in Dreams'], battlefield: Array(8).fill('Island'), filler: own }, { filler: opp }]);
+    const best = P(g, 0).agent.bestPlay(g, P(g, 0), 'main1');
+    ok(best?.o?.card?.name === 'Drown in Dreams', 'it casts Drown in Dreams');
+    await g.cast(P(g, 0), find(g, 0, 'Drown in Dreams', 'hand'), best.choice || {}); await settle(g);
+    noErrors(g);
+    const l = lines(g);
+    return l.some(s => /^P2 draws/.test(s)) ? 'P2 draws' : P(g, 0).lost ? 'P1 decks itself' : l.some(s => /^P1 draws/.test(s)) ? 'P1 draws' : l.some(s => /P2 mills/.test(s)) ? 'P2 mills' : 'nothing';
+  };
+  const actual = [await run(6, 20), await run(30, 20), await run(2, 9)];
+  decision({ state: 'eight Islands; P1 library 6 / P2 library 20, then 30 / 20, then 2 / 9', legal: ['P1 draws X', 'P2 draws X', 'P2 mills twice X'],
+    expected: [actual[0] === 'P2 mills' ? 'P2 mills' : 'P1 draws', 'P1 draws', 'P2 mills'], actual,
+    why: 'A "target player draws X" mode is for its caster: aimed at an opponent it is a gift unless it decks them, and drawing past its own library loses the game. The first rules 58 reading guessed X as all the mana less one and valued the draw at 2 whoever it hit (coverage-auditor: "P2 draws 5 cards").' });
+});
+await test('45. Modes: Crux of Fate with an own Dragon destroys the non-Dragon creatures (rules 58, S3-1)', async () => {
+  const g = await table([{ hand: ['Crux of Fate'], battlefield: ['Shivan Dragon', ...Array(5).fill('Swamp')] }, { battlefield: ['Craterhoof Behemoth', 'Grizzly Bears', 'Serra Angel'] }]);
+  const best = P(g, 0).agent.bestPlay(g, P(g, 0), 'main1');
+  const casts = best?.o?.card?.name === 'Crux of Fate';
+  if (casts) { await g.cast(P(g, 0), find(g, 0, 'Crux of Fate', 'hand'), best.choice || {}); await settle(g); }
+  noErrors(g);
+  decision({ state: 'P1: Shivan Dragon and Crux of Fate; P2: Craterhoof Behemoth, Grizzly Bears, Serra Angel', legal: ['destroy all Dragons', 'destroy all non-Dragons', 'hold it'],
+    expected: ['cast', 'Shivan Dragon', 0], actual: [casts ? 'cast' : 'hold', nm(find(g, 0, 'Shivan Dragon')), P(g, 1).battlefield.filter(o => o.fx.type.creature).length],
+    why: 'The wipe value counted the Dragon among its own losses although "non-Dragon creatures" spares it, so the mode scored -100 and no mode was chosen.' });
 });
 
 for (const [name, e] of results) console.log(`${e ? 'FAIL' : 'ok  '}  ${name}${e ? `\n        ${e.message}` : ''}`);

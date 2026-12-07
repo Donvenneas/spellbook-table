@@ -24,12 +24,12 @@ proposed fix, verification. AUDIT-ROADMAP.md is the model for this format.
 | S-6, S-7 | fixed | Hidden card names leak to other seats (dig/search log lines; Praetor's Grasp exile) | SECURITY_AUDIT | — |
 | S-8 | fixed | `server.ps1` freezes on one slow friend connection | SECURITY_AUDIT | — |
 | C-1 | fixed | 10 cards the coverage tool counted "full" play wrongly (Rakdos Signet and ~19 like it, Austere Command, Untimely Malfunction, Mystic Forge, Sensei's Divining Top, Vanquisher's Banner, Eternal Witness, Gruul Turf, Selvala, Geier Reach Sanitarium) | `tests/known-defects.json` "(S1-3)"; proposed tests in AGENT_WORK_LOG | card-fixer |
-| C-2 | partly fixed (23 modal cards left) | Coverage checks blind to: modal cards with fewer modes read than bullets printed (17 candidates), "destroy all creatures with …" conditions | proposed coverage.mjs family checks | coverage.mjs |
+| C-2 | mostly fixed 1.100.0 (6 modal cards left: Hullbreaker Horror, Will of the Abzan, Thraben Charm, Tiller Engine, Parapet Thrasher, Charming Scoundrel) | Coverage checks blind to: modal cards with fewer modes read than bullets printed (17 candidates), "destroy all creatures with …" conditions | proposed coverage.mjs family checks | coverage.mjs |
 | T-1 | fixed (triggers, copies) | Target checks not yet at the rules 56 standard: trigger targets (`triggers.js putAbility`), new targets for copies (`copyTargets33`), targets chosen during resolution, the same object twice for one "target", a redirect aimed at a multi-target spell | rules-judge review of S1-1 | — |
 | R29 | fixed | **Fixed 2026-12-06 (rules 56).** AI-chosen targets are not checked for legality when casting (`targetsBad` with `given = false`); redirect deals test only words. Fuzz still sees illegal targets (Requisition Raid, Naturalize). Breaks "every action validated by the same rules engine". | `node tests/rules.mjs` (KNOWN R29); `node tests/fuzz.mjs` | rules.mjs; stack.js:116 |
-| R28 | P2 | A spell whose only target no longer fits its words still resolves its other parts | `node tests/rules.mjs` (KNOWN R28) | rules.mjs |
+| R28 | **fixed 1.100.0 (rules 58)** | A spell whose only target no longer fits its words still resolved its other parts | `node tests/rules.mjs` R28, R28b (rules 57 kept) | rules.mjs |
 | R30 | fixed | **Fixed 2026-12-06 (rules 56).** Redirect takes the agent's new target without checking it | `node tests/rules.mjs` (KNOWN R30) | rules.mjs; resolve.js `redirect` |
-| R31 | P3 | Counterspell words not checked on a given target | `node tests/rules.mjs` (KNOWN R31) | rules.mjs |
+| R31 | **fixed 1.100.0 (rules 58)** | Counterspell words not checked on a given target; "if it's blue" (Pyroblast) stays any target (rules-judge) | `node tests/rules.mjs` R31, R31b, R31c | rules.mjs |
 | R04 | P3 | Additional costs paid before the spell is on the stack (601.2) | `node tests/rules.mjs` (KNOWN R04) | rules.mjs |
 | B-2 | P2 | 116 snapshot cards play differently from their text (65 misread, 51 stronger than printed) | `node tests/coverage.mjs` | card-coverage.md |
 | B-3 | P2 | 390 snapshot cards have a line or sentence that does nothing | same | card-coverage.md |
