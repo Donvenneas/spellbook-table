@@ -16,10 +16,15 @@
   "Dalkovan Encampment": "makes the Warriors at once instead of a delayed \"whenever you attack this turn\" trigger (Phase 2F)",
   "Whip of Erebos": "\"if it would leave the battlefield, exile it instead\" is not applied to the returned creature (Phase 2F)",
   "Will of the Jeskai": "its first mode (each player may discard their hand and draw five cards) is read as you drawing five (Phase 2F)",
-  "Amulet of Vigor": "read as 'lands you control enter untapped' (a replacement, lands only) instead of a trigger for any permanent that enters tapped; enters-tapped triggers (Tiller Engine) never see it",
-  "Blackblade Reforged": "+1/+1 flat instead of +1/+1 for each land you control; equip {3} for any creature, Equip {7} not read",
-  "Bojuka Bog": "exiles every opponent's graveyard instead of one target player's",
-  "Three Tree City": "{T} makes one mana of any color, not {C}; the {2},{T} tribe ability is merged into it",
-  "Bident of Thassa": "goads opponents' creatures until your next turn instead of making them attack this turn (they may attack you)",
-  "Storm-Kiln Artist": "magecraft doesn't trigger on copied instants and sorceries"
+  "Ashling, Flame Dancer": "adds {R}{R}{R}{R} on every resolution, not only the third; the second-resolution damage skips each creature the opponents control",
+  "Three Tree City": "the {2},{T} mana ability goes on the stack (605.3b) and is not counted when paying costs",
+  "Phyrexian Tower": "{T}: Add {C} is read as one mana of {B} or {C}",
+  "Warren Soultrader": "the 'Pay 1 life' part of its sacrifice cost is not paid",
+  "Snakeskin Veil": "'It gains hexproof until end of turn' gives nothing (pumpTrig needs a trigger object; a spell has none)",
+  "Dispatch": "metalcraft exiles a separately chosen creature instead of 'that creature' (the tapped target)",
+  "Rhythm of the Wild": "every spell you control can't be countered, not only creature spells; riot is granted as an anthem keyword and does nothing (no counter, no haste)",
+  "Utopia Sprawl": "Enchant Forest is not enforced: it can enchant any land",
+  "Yavimaya, Cradle of Growth": "other lands tap for {G} but don't get the Forest type",
+  "City of Brass": "you lose 1 life instead of being dealt 1 damage (prevention and damage triggers don't see it)",
+  "Galvanic Iteration": "\"when you cast your next instant or sorcery spell this turn, copy that spell\" is read as an immediate copy with nothing to copy: the delayed trigger is not made"
 }

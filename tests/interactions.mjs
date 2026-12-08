@@ -5468,6 +5468,156 @@ await test("S4 review Tectonic Giant: becoming the target of an opponent's spell
   eq([await run(undefined), await run(58)], [1, 0], 'triggers at rules 59, not at rules 58');
 });
 
+// ---------- Studio Sprint 5 (S5-2): the six misreads of the Sprint 4 coverage sample (rules 60)
+await test('S5-2 Amulet of Vigor: a trigger for any permanent you control entering tapped; Tiller Engine sees the land enter tapped (rules 60)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Amulet of Vigor', 'Tiller Engine'], hand: ['Path of Ancestry', 'Grizzly Bears'] }, {}], { rules });
+    g.active = 0;
+    const ev = record(g);
+    await g.playLand(P(g, 0), find(g, 0, 'Path of Ancestry', 'hand')); await settle(g);
+    const bears = find(g, 0, 'Grizzly Bears', 'hand');
+    g.move(bears, 'battlefield', { tapped: true }); await settle(g);
+    noErrors(g);
+    return { land: find(g, 0, 'Path of Ancestry').tapped, bears: bears.tapped, amulet: ev.filter(x => x.t === 'push' && x.name === 'Amulet of Vigor').length, tiller: ev.filter(x => x.t === 'push' && x.name === 'Tiller Engine').length };
+  };
+  eq(await run(undefined), { land: false, bears: false, amulet: 2, tiller: 1 }, 'rules 60: two Amulet triggers (land and creature), Tiller Engine triggers too');
+  eq(await run(59), { land: false, bears: true, amulet: 0, tiller: 0 }, 'rules 59: the land entered untapped, the creature stayed tapped');
+});
+await test("S5-2 Amulet of Vigor: an opponent's permanent entering tapped doesn't trigger it (rules 60)", async () => {
+  const g = await scenario([{ battlefield: ['Amulet of Vigor'] }, { hand: ['Path of Ancestry'] }]);
+  g.active = 1;
+  await g.playLand(P(g, 1), find(g, 1, 'Path of Ancestry', 'hand')); await settle(g);
+  eq(find(g, 1, 'Path of Ancestry').tapped, true, "the opponent's land stays tapped");
+  noErrors(g);
+});
+await test('S5-2 Blackblade Reforged: +1/+1 for each land you control; Equip legendary creature {3}, Equip {7} for any creature (rules 60)', async () => {
+  const g = await scenario([{ battlefield: ['Blackblade Reforged', 'Grizzly Bears', 'Thalia, Guardian of Thraben', 'Forest', 'Forest', 'Forest', 'Forest'] }, { battlefield: ['Forest'] }]);
+  mana(g, 0); g.phase = 'main1';
+  const bb = find(g, 0, 'Blackblade Reforged'), bears = find(g, 0, 'Grizzly Bears'), thalia = find(g, 0, 'Thalia, Guardian of Thraben');
+  eq(await g.equip(P(g, 0), bb, bears), false, 'the {3} line refuses a creature that is not legendary');
+  ok(await g.equip(P(g, 0), bb, thalia), 'equip legendary creature {3}'); await settle(g);
+  eq([g.power(thalia), g.toughness(thalia)], [6, 5], 'Thalia 2/1 + four lands');
+  const ab = bb.fx.abilities.find(a => a.cost === '{7}');
+  ok(ab && ab.sorcery, 'Equip {7}, as a sorcery');
+  ok(await g.activate(P(g, 0), bb, ab, { targets: [tgtObj(bears)] }), 'Equip {7} onto the Bears'); await settle(g);
+  eq([bb.attachedTo === bears, g.power(bears), g.toughness(bears), g.power(thalia)], [true, 6, 6, 2], 'Bears 2/2 + four lands; Thalia back to 2/1');
+  g.move(find(g, 0, 'Forest'), 'graveyard');
+  eq(g.power(bears), 5, 'counted as it is looked at: one land fewer');
+  noErrors(g);
+});
+await test('S5-2 Blackblade Reforged under rules 59: +1/+1 flat, equip {3} onto any creature', async () => {
+  const g = await scenario([{ battlefield: ['Blackblade Reforged', 'Grizzly Bears', 'Forest', 'Forest'] }, {}], { rules: 59 });
+  mana(g, 0); g.phase = 'main1';
+  const bb = find(g, 0, 'Blackblade Reforged'), bears = find(g, 0, 'Grizzly Bears');
+  ok(await g.equip(P(g, 0), bb, bears), 'equipped'); await settle(g);
+  eq([g.power(bears), bb.fx.abilities.length], [3, 0], '+1/+1, no Equip {7}');
+});
+await test("S5-2 Bojuka Bog: exiles one target player's graveyard, not every opponent's (rules 60)", async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Bojuka Bog'] }, { graveyard: ['Grizzly Bears', 'Lightning Bolt'] }, { graveyard: ['Opt'] }], { rules });
+    g.active = 0;
+    await g.playLand(P(g, 0), find(g, 0, 'Bojuka Bog', 'hand')); await settle(g);
+    noErrors(g);
+    return [P(g, 1).graveyard.length, P(g, 2).graveyard.length];
+  };
+  eq(await run(undefined), [0, 1], "rules 60: the AI targets the bigger graveyard; the other stays");
+  eq(await run(59), [0, 0], 'rules 59: every opponent\'s, as before');
+});
+await test("S5-2 Bojuka Bog family: Tormod's Crypt exiles the graveyard of the player it targets (rules 60)", async () => {
+  const g = await scenario([{ battlefield: ["Tormod's Crypt"] }, { graveyard: ['Grizzly Bears'] }, { graveyard: ['Opt', 'Brainstorm'] }]);
+  const o = find(g, 0, "Tormod's Crypt");
+  ok(await g.activate(P(g, 0), o, o.fx.abilities[0], { targets: [null, tgtPlayer(1)] }), 'activated (one target per effect: the rules 59 reading asks none)'); await settle(g);
+  eq([P(g, 1).graveyard.length, P(g, 2).graveyard.length], [0, 2], 'only the target\'s graveyard');
+  noErrors(g);
+});
+await test('S5-2 Three Tree City: {T} makes {C}; {2},{T} adds one chosen color for each creature of the chosen type (rules 60)', async () => {
+  const g = await scenario([{ battlefield: ['Three Tree City', 'Llanowar Elves', 'Elvish Mystic', 'Elvish Archdruid', 'Grizzly Bears', 'Forest', 'Forest'], hand: ['Craterhoof Behemoth'] }, {}]);
+  g.active = 0; g.phase = 'main1';
+  const city = find(g, 0, 'Three Tree City');
+  city.chosenType = 'elf';
+  eq(g.manaUnitsOf(P(g, 0), city).map(u => u.colors), [['C']], '{T}: Add {C}');
+  const ab = city.fx.abilities.find(a => a.cost === '{2}');
+  ok(ab && ab.tap, 'the {2}, {T} ability');
+  ok(await g.activate(P(g, 0), city, ab), 'activated'); await settle(g);
+  eq(P(g, 0).pool.map(u => u.colors), [['G'], ['G'], ['G']], 'three green (three Elves; the Bears are not counted)');
+  eq([city.tapped, P(g, 0).battlefield.filter(o => o.card.name === 'Forest' && o.tapped).length], [true, 2], 'the city and two Forests tapped');
+  noErrors(g);
+});
+await test('S5-2 Three Tree City under rules 59: one line of any color, as before', async () => {
+  const g = await scenario([{ battlefield: ['Three Tree City'] }, {}], { rules: 59 });
+  const city = find(g, 0, 'Three Tree City');
+  eq([city.fx.mana.dyn, city.fx.abilities.length], ['tribeMax', 0], 'the old reading');
+});
+await test("S5-2 Bident of Thassa: opponents' creatures attack this turn if able, and may attack you: not goad (rules 60)", async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Bident of Thassa', 'Island', 'Island'] }, { battlefield: ['Grizzly Bears'] }], { rules });
+    g.active = 1; g.phase = 'main1';
+    const b = find(g, 0, 'Bident of Thassa'), bears = find(g, 1, 'Grizzly Bears');
+    ok(await g.activate(P(g, 0), b, b.fx.abilities[0]), 'activated on the opponent\'s turn'); await settle(g);
+    const state = { goaded: !!bears.goaded, must: bears.mustAttack27 === g.turn };
+    for (const q of g.players) { q.agent.declareAttackers = async () => []; q.agent.declareAttackersPlan = undefined; }
+    await g.combat(P(g, 1)); await settle(g);
+    noErrors(g);
+    return { ...state, life: P(g, 0).life };
+  };
+  eq(await run(undefined), { goaded: false, must: true, life: 38 }, 'rules 60: must attack, not goaded; it attacked the Bident\'s controller');
+  eq((await run(59)).goaded, true, 'rules 59: goaded, as before');
+});
+await test('S5-2 Storm-Kiln Artist: magecraft triggers on copying an instant or sorcery; Archmage Emeritus too (rules 60)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Storm-Kiln Artist', 'Archmage Emeritus'], hand: ['Reverberate'] }, { hand: ['Lightning Bolt'] }], { rules });
+    const it = spellItem59(g, 1, find(g, 1, 'Lightning Bolt', 'hand'));
+    it.targets = [tgtPlayer(0)];
+    const hand = P(g, 0).hand.length;
+    const rev = find(g, 0, 'Reverberate', 'hand');
+    await resolveEffects(g, 0, rev, rev.fx.spell, [{ spell: it }]);
+    noErrors(g);
+    return [P(g, 0).battlefield.filter(o => o.token && /treasure/i.test(o.card.name)).length, P(g, 0).hand.length - hand];
+  };
+  eq(await run(undefined), [1, 1], 'rules 60: a Treasure and a card for the copy');
+  eq(await run(59), [0, 0], 'rules 59: nothing, as before');
+});
+
+await test('S5 Storm-Kiln Artist: each storm copy of Grapeshot triggers magecraft too (rules 60)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Storm-Kiln Artist', 'Mountain', 'Mountain'], hand: ['Grapeshot'] }, {}], { rules });
+    g.active = 0; g.phase = 'main1';
+    g.turnSpellCount = { turn: g.turn, n: 2 };
+    ok(await cast(g, 0, 'Grapeshot', { targets: [tgtPlayer(1)] }), 'cast');
+    noErrors(g);
+    return P(g, 0).battlefield.filter(o => o.token && /treasure/i.test(o.card.name)).length;
+  };
+  eq([await run(undefined), await run(59)], [3, 1], 'Treasures: the cast and two storm copies at rules 60; the cast only at rules 59');
+});
+
+await test("S5 Commit // Memory on a commander its owner sends to the command zone: it stays there, the library untouched (rules 60, fuzz seed 7049)", async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Commit // Memory'] }, { battlefield: ['Grizzly Bears'] }], { rules });
+    const bears = find(g, 1, 'Grizzly Bears');
+    bears.isCommander = true;
+    P(g, 1).agent.commanderToCommandZone = () => true;
+    const lib = P(g, 1).library.length, top = P(g, 1).library[P(g, 1).library.length - 1];
+    const o = find(g, 0, 'Commit // Memory', 'hand');
+    await resolveEffects(g, 0, o, o.fx.spell, [tgtObj(bears)]);
+    noErrors(g);
+    return [bears.zone, P(g, 1).library.includes(bears), P(g, 1).library.length - lib, P(g, 1).library.includes(top)];
+  };
+  eq(await run(undefined), ['command', false, 0, true], 'rules 60: in the command zone only, the library as it was');
+  eq((await run(59))[1], true, 'rules 59 replays keep the old behaviour (also put into the library)');
+});
+
+await test('S5 audit Storm-Kiln Artist: copies from Double Vision and Thousand-Year Storm trigger magecraft (rules 60)', async () => {
+  const tre = g => P(g, 0).battlefield.filter(o => o.token && /treasure/i.test(o.card.name)).length;
+  const run = async (bf, hand, prior = 0) => {
+    const g = await scenario([{ battlefield: ['Storm-Kiln Artist', ...bf], hand }, {}]);
+    mana(g, 0); g.phase = 'main1';
+    if (prior) g.turnSpellCount = { turn: g.turn, n: prior };
+    for (const n of hand) ok(await cast(g, 0, n), `${n} cast`);
+    noErrors(g); return tre(g);
+  };
+  eq([await run(['Double Vision'], ['Opt']), await run(['Thousand-Year Storm'], ['Opt'], 1)], [2, 2], 'one Treasure per cast and per copy');
+});
+
 const failed = results.filter(([, e]) => e);
 for (const [n, e] of failed) console.log(`FAIL ${n}\n     ${e.message.split('\n')[0]}`);
 console.log(`Interactions: ${results.length} tests, ${results.length - failed.length} passed, ${failed.length} failed.`);

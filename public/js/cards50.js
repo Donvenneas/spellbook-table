@@ -7,6 +7,7 @@
 // every other answer.
 
 /** @typedef {import('./engine.js').Game} Game */
+import { attachPT60 } from './cards51.js';
 
 // ---------- small helpers
 /** @param {Game} g */
@@ -523,8 +524,10 @@ export function playerAuraValue50(g, p, o) { return o.fx.s50?.enchantPlayer === 
 /** @param {Game} g @param {any} o */
 export function pt50(g, o) {
   if (!on50(g) || !o.fx.type.creature) return null;
-  { const F = flags50(g); if (!F.has('coat') && !F.has('legendAnthem') && !F.has('equipPower')) return null; }
-  let p = 0, t = 0;
+  // (rules 60, S5-2) Blackblade Reforged: "+1/+1 for each land you control" (cards51.js attachPT60)
+  const a60 = g.rules >= 60 ? attachPT60(g, o) : null;
+  { const F = flags50(g); if (!F.has('coat') && !F.has('legendAnthem') && !F.has('equipPower')) return a60; }
+  let p = a60?.p || 0, t = a60?.t || 0;
   const all = g.players.flatMap(q => q.battlefield);
   const coats = all.filter(s => s.fx.s50?.coat).length;
   if (coats) {
@@ -1721,6 +1724,9 @@ Object.assign(RUN, {
     const o = tgt?.obj;
     if (!o || o.zone !== 'battlefield') return;
     g.move(o, 'library');
+    // (rules 60, fuzz seed 7049) a commander its owner sent to the command zone instead stays there: before, it was
+    // put into the library too (and the library's top card taken out)
+    if (g.rules >= 60 && o.zone !== 'library') return;
     const L = g.players[o.owner].library;
     L.splice(L.indexOf(o), 1); L.splice(Math.max(0, L.length - 1), 0, o);
     g.log(`${g.cn(o)} is put into its owner's library second from the top`, { kind: 'removal' });

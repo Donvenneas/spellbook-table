@@ -9,7 +9,7 @@ import { scenario, card, find, P, logText, errors, settle } from './scenario.mjs
 import { RULES } from '../public/js/engine.js';
 import { Agent } from '../public/js/ai.js';
 import { HumanAgent } from '../public/js/human.js';
-import { lookAheadPlay, positionScore, laStats, BOARD_CAP58 } from '../public/js/lookahead.js';
+import { lookAheadPlay, positionScore, laStats, BOARD_CAP58, manaOnly60, MANA_MARGIN60 } from '../public/js/lookahead.js';
 import { targetLegal } from '../public/js/resolve.js';
 
 const args = process.argv.slice(2);
@@ -547,6 +547,57 @@ await test('48. Look-ahead: a Pact owed counts against the position (rules 59, a
   decision({ state: 'a pod; the pilot owes {3}{U}{U} for Pact of Negation with one blue source (cannot pay), then with two Islands among five lands (can pay); then the first board at rules 58',
     legal: ['score the position'], expected: [true, true, true], actual: [dropCant >= 40, dropCan > 0 && dropCan < dropCant, drop58 === 0],
     why: `A response rollout ends before the pilot's own upkeep and positionScore ignored p.pacts, so countering with Pact of Negation looked free. 44 of 79 look-ahead Pact counters at rules 59 were look-ahead flips, some on Brainstorm, Land Tax and Thought Vessel. Drops now: ${dropCant.toFixed(1)} (can't pay), ${dropCan.toFixed(1)} (can pay).` });
+});
+await test('49. Look-ahead: countering a mana rock or a ritual needs a much larger gain (rules 60, AI-8)', async () => {
+  const names = ['Sol Ring', 'Chrome Mox', 'Thought Vessel', 'Lotus Petal', 'Mana Vault', 'Dark Ritual', 'Basalt Monolith', 'Grim Monolith', 'Llanowar Elves', 'Demonic Tutor', 'Rhystic Study', 'Isochron Scepter'];
+  const g = await table([{ hand: names }, {}]);
+  const actual = names.map(n => manaOnly60(find(g, 0, n, 'hand')));
+  decision({ state: "which spells count as 'only makes mana' for the look-ahead's counter margin: " + names.join(', '),
+    legal: ['mana only', 'something else'], expected: [true, true, true, true, true, true, false, false, false, false, false, false], actual,
+    why: `One rollout swings 10-35 points between countering and letting a spell resolve, and the 1.5 margin let free counterspells go on Chrome Mox, Thought Vessel and Lotus Petal in about 0.1 of every cEDH pod game (ai-evaluator, seeds 90068, 90164, 90254). At rules 60 countering a spell that only makes mana must win by ${MANA_MARGIN60}. Monoliths and creatures stay ordinary: they are combo pieces or threats.` });
+});
+await test('50. Mode buttons show the printed mode, not an internal effect name (Sprint 5)', async () => {
+  const g = await table([{ hand: ['Thraben Charm', 'Will of the Abzan'] }, {}, {}]);
+  const actual = [];
+  for (const n of ['Thraben Charm', 'Will of the Abzan']) {
+    const o = find(g, 0, n, 'hand');
+    /** @type {string[]} */ let labels = [];
+    const h = new HumanAgent('balanced', { ask: async (/** @type {any} */ t, /** @type {any} */ opts) => { labels = opts.buttons.map((/** @type {any} */ b) => b.label); return { button: 'cancel' }; } });
+    await h.pickModes58(g, P(g, 0), o, o.fx.modes);
+    actual.push(labels.filter(l => !['Done', 'Cancel'].includes(l)).every(l => !/w+59|c51/.test(l) && l.length > 12));
+  }
+  decision({ state: "a person chooses modes for Thraben Charm and Will of the Abzan", legal: ['readable labels', 'internal names'], expected: [true, true], actual,
+    why: "Sprint 4's review saw Will of the Abzan's first mode offered as \"abzanEdict59\" eight times. Each button now shows the card's own bullet text." });
+});
+await test('51. Combos: no two-spell combo under a one-spell-each-turn limit (rules 60, ai-evaluator S5)', async () => {
+  const run = async (rules, capper) => {
+    const g = await table([{ battlefield: ['Island', 'Island', 'Swamp', 'Swamp'], hand: ["Thassa's Oracle", 'Demonic Consultation'], filler: 40 }, { battlefield: [capper] }], { rules });
+    const ready0 = P(g, 0).agent.readyCombos(g, P(g, 0), 'main1').length;
+    await P(g, 0).agent.mainPhase(g, P(g, 0), 'main1'); await settle(g);
+    return [ready0, lines(g).some(l => /goes for a combo/.test(l))];
+  };
+  const actual = [];
+  for (const c of ['Archon of Emeria', 'Rule of Law', 'Ethersworn Canonist']) actual.push(...await run(RULES, c));
+  actual.push((await run(59, 'Archon of Emeria'))[0]);
+  decision({ state: "UUBB open; hand Thassa's Oracle and Demonic Consultation; an opponent has Archon of Emeria, then Rule of Law, then Ethersworn Canonist; then Archon at rules 59",
+    legal: ['go for the combo', 'hold it'], expected: [0, false, 0, false, 0, false, 1], actual,
+    why: "Only one spell can be cast this turn, and the combo needs two: Consultation resolves, exiles cards, and the Oracle stays in hand. In 300 cEDH pod games (seeds 90000-90299, rules 60) 50 combo attempts of 635 ended 'can't pay for', about 33 of them under Archon of Emeria or a kin. Rules 59 replays keep the old readiness." });
+});
+await test('52. Blocks: a mana creature does not chump a 4/4 at 40 life, least of all with a Pact to pay (rules 60, ai-evaluator S5)', async () => {
+  const board = async (life, rules) => {
+    const g = await table([{ battlefield: ['Serra Angel'] }, { battlefield: ['Birds of Paradise', 'Island', 'Plains', 'Plains', 'Bayou', 'Forest', 'Scrubland'] }], { rules });
+    ready(g, 0);
+    P(g, 1).life = life;
+    P(g, 1).pacts = [{ cost: '{3}{U}{U}', from: g.turn, name: 'Pact of Negation' }];
+    return blocksOf(g, 1, attacking(g, 0, ['Serra Angel'], 1)).map(x => nm(x.b));
+  };
+  decision({ state: 'Serra Angel (4/4 flier) attacks the AI at 40 life; its blue sources are Island and Birds of Paradise, and it owes Pact of Negation ({3}{U}{U}) at its next upkeep',
+    legal: ['Birds of Paradise', 'no block'], expected: [], actual: await board(40),
+    why: "4 of 40 life is cheap; the Birds are a mana source and the second blue for the Pact. Seed 90137: P2 chumped Heliod with Birds at 38 life and was eliminated for not paying Pact of Negation." });
+  decision({ state: 'the same attack with the AI at 4 life', legal: ['Birds of Paradise', 'no block'], expected: ['Birds of Paradise'], actual: await board(4),
+    why: 'Now the 4 damage is lethal: the chump block is right.' });
+  decision({ state: 'the first board at rules 59', legal: ['Birds of Paradise', 'no block'], expected: ['Birds of Paradise'], actual: await board(40, 59),
+    why: 'Rules 59 replays keep the old block.' });
 });
 await test('41. Look-ahead: none on a board of more than ' + BOARD_CAP58 + ' permanents (rules 58, AI-6)', async () => {
   const run = async rules => {

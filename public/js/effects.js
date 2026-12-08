@@ -294,7 +294,11 @@ const PATTERNS = [
   // (Phase 2F-1, used from rules 27: '… tapped and attacking', Ilharg, the Raze-Boar)
   [/put (?:a|an|up to one) (land|creature|permanent|artifact|nonland permanent) card from your hand onto the battlefield( tapped and attacking)?/, m => ({ k: 'fromHand', what: m[1], ...(m[2] ? { attacking27: true } : {}) })],
   [/shuffle your graveyard into your library/, () => ({ k: 'reshuffle' })],
-  [/exile (?:all cards from )?(?:target player's|each opponent's|all opponents'|all|each player's) graveyards?|exile all graveyards/, () => ({ k: 'exileGy', all: true })],
+  // (rules 60, S5-2) "exile target player's graveyard" (Bojuka Bog, Tormod's Crypt) is one targeted player's graveyard
+  // (cards51.js exileGyOf58); older games keep every opponent's (until: 60)
+  [/exile (?:all cards from )?(?:target player's|each opponent's|all opponents'|all|each player's) graveyards?|exile all graveyards/, m => (/^exile target player's graveyard\b/.test(m[0])
+    ? [{ k: 'exileGy', all: true, until: 60 }, { k: 'c51', id: 'exileGyOf58', tg: 'player', since: 60 }]
+    : { k: 'exileGy', all: true })],
   [/exile (?:up to (?:one|two|three) )?target cards? from (?:a|an opponent's) graveyard/, () => ({ k: 'exileGy', all: false })],
   [/return all (creature|artifact|enchantment|land|permanent)? ?cards from (your|all|each player's) graveyards? to the battlefield/, m => ({ k: 'massReanimate', what: m[1] || 'permanent', all: m[2] !== 'your' })],
   [/\badd (one|two|three|x) mana of any (?:one )?(?:color|type)/, m => ({ k: 'addMana', syms: Array(num(m[1]) === 'X' ? 1 : num(m[1])).fill('*') })],
@@ -358,7 +362,9 @@ const PATTERNS = [
   [/you may cast (?:a|target) ([\w ]*?)(?:creature )?(?:spell|card) from your graveyard this turn/, m => ({ k: 'gyCastTurn', types: typeWords(m[1]), ...gyWords25(m[0]) })],
   [/you may play lands and cast spells from your graveyard/, () => ({ k: 'gyCastTurn', types: [] })],
   [/each creature you control with power (\d+) or greater gets \+(\d+)\/\+(\d+)(?: and gains ([\w, ]+))? until end of turn/, m => ({ k: 'teamPump', p: +m[2], t: +m[3], kw: kwList(m[4]), minPower: +m[1] })],
-  [/creatures your opponents control attack this turn if able/, () => ({ k: 'goad', all: true })],
+  // (rules 60, S5-2) Bident of Thassa: not goad (701.15), they may attack anyone, you too (cards51.js mustAttackOpp60);
+  // older games keep the goad (until: 60)
+  [/creatures your opponents control attack this turn if able/, () => [{ k: 'goad', all: true, until: 60 }, { k: 'c51', id: 'mustAttackOpp60', since: 60 }]],
   // (rules 6: "nonbasic" is kept, and "exile target land card from a graveyard" is a card in a graveyard, not a land)
   [/(destroy|exile) target (land|nonbasic land)( cards? from a graveyard)?/, m => ({ k: 'remove', mode: m[1], what: 'land', ...(m[2] === 'nonbasic land' ? { nonbasic: true } : {}), ...(m[3] ? { gyCard: true } : {}) })],
   [/exile target (instant or sorcery|creature|artifact|enchantment) card from a graveyard/, m => ({ k: 'gyExile', types: m[1].split(' or ') })],
@@ -2265,6 +2271,8 @@ export function analyzeCard(card) {
       // the earlier ones are kept in onCast27 (engine.js castTriggers); onCast stays the last, as older games read it
       if (effects.length && fx.onCast) (fx.onCast27 ||= []).push(fx.onCast);
       if (effects.length) { fx.onCast = { what: /^(?:[\w ]+ — )?whenever you cast a spell of the chosen type/.test(line) ? 'chosen' : (m[1] || 'any').trim(), effects };
+        // (rules 60, S5-2) magecraft: "whenever you cast or copy …" triggers on copies too (cards51.js magecraftCopy60)
+        if (/^(?:[\w ]+ — )?whenever you cast or copy /.test(line)) fx.onCast.copy60 = true;
         // (Keeper of Secrets: only spells cast from elsewhere; Monstrous Vortex: big creatures; Ojer Pakpatiq: from your hand)
         if (/from anywhere other than your hand/.test(line)) fx.onCast.notHand = true;
         else if (/spell from your hand/.test(line)) fx.onCast.fromHand = true;
@@ -3203,7 +3211,9 @@ const EFFECT_TEXT = {
     millT58: 'target player mills twice X cards', gyBottom58: `put up to ${e.n} cards from your graveyard on the bottom of your library`, ptMod58: `target creature gets +${e.p}/${e.t} until end of turn`,
     tutorN58: `search for up to ${e.n} ${(e.types || []).join(' or ')} cards`, chargeOn58: 'a charge counter on target artifact', tectonic58: 'exile the top two cards; play one of them until the end of your next turn',
     gyToHand58: 'return a card from a graveyard to its owner\'s hand', tapAllOf58: 'tap all creatures target player controls',
-    blinkAny58: "exile target nonland permanent, then return it tapped under its owner's control", shuffleSelf58: 'shuffle this card into your library from your graveyard' })[/** @type {string} */ (e.id)] || 'its ability',
+    blinkAny58: "exile target nonland permanent, then return it tapped under its owner's control", shuffleSelf58: 'shuffle this card into your library from your graveyard',
+    // (rules 60, S5-2)
+    mustAttackOpp60: 'creatures your opponents control attack this turn if able', equip60: 'attach to target creature you control', treeMana60: 'add one chosen color for each creature of the chosen type you control', untapThat59: 'untap that permanent' })[/** @type {string} */ (e.id)] || 'its ability',
   discard: e => `${e.who} discards ${amount(e.n)}`,
   addMana: e => `add ${e.syms.map(c => (c === '*' ? '{any}' : `{${c}}`)).join('')}`,
   silence: e => `${e.who} can't cast spells this turn`,
@@ -3473,7 +3483,7 @@ export function describeFx(fx) {
   if (fx.etbModes) out.push(`ETB choose ${fx.etbModes.n >= 99 ? 'any' : fx.etbModes.n}: ${fx.etbModes.modes.map(list).join(' / ')}`);
   if (fx.saga) out.push(fx.saga.map((c, i) => `chapter ${i + 1}: ${c?.length ? list(c) : '(not modelled)'}`).join(' · '));
   for (const oc of fx.onCast27 || []) out.push(`whenever you cast ${oc.what === 'any' ? 'a' : `${/^[aeiou]/.test(oc.what) ? 'an' : 'a'} ${oc.what}`} spell: ${list(oc.effects)}`);
-  if (fx.onCast) out.push(`whenever you cast ${fx.onCast.what === 'any' ? 'a' : `${/^[aeiou]/.test(fx.onCast.what) ? 'an' : 'a'} ${fx.onCast.what}`} spell: ${list(fx.onCast.effects)}`);
+  if (fx.onCast) out.push(`whenever you cast ${fx.onCast.copy60 ? 'or copy ' : ''}${fx.onCast.what === 'any' ? 'a' : `${/^[aeiou]/.test(fx.onCast.what) ? 'an' : 'a'} ${fx.onCast.what}`} spell: ${list(fx.onCast.effects)}`);
   if (fx.controlAura) out.push('you control the enchanted permanent');
   if (fx.landfall.length) out.push(`landfall: ${list(fx.landfall)}`);
   if (fx.landfallModes) out.push(`landfall, choose one: ${fx.landfallModes.modes.map(list).join(' / ')}`);

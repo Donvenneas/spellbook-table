@@ -19,6 +19,11 @@ import { wipeWhere57, wipeWorth57 } from './cards51.js';
 const M58 = (id, extra = {}) => ({ k: 'c51', id, since: 58, ...extra });
 /** (rules 59) a cards51.js effect of the rules 59 overrides below @param {string} id @param {Record<string, any>} [extra] */
 const M59 = (id, extra = {}) => ({ k: 'c51', id, since: 59, ...extra });
+/** (rules 60) a cards51.js effect of the rules 60 overrides below @param {string} id @param {Record<string, any>} [extra] */
+const M60 = (id, extra = {}) => ({ k: 'c51', id, since: 60, ...extra });
+/** (rules 60) an activated ability for set / add (the shape effects.js gives one) @param {string} cost @param {boolean} tap @param {string} text @param {any[]} effects @param {Record<string, any>} [extra] */
+const AB60 = (cost, tap, text, effects, extra = {}) => ({ cost, tap, sorcery: false, text, effects, ...extra,
+  costs: { mana: cost, tap, life: 0, discard: null, discardHand: false, sacSelf: false, sac: null, exileSelf: false, exileGy: 0, tapOthers: null, removeCounters: 0, bounce: null }, sacSelf: false, life: 0, discard: 0 });
 /** (rules 59) "any number of target players / opponents": the effect once per possible target (a game has at most nine
  * players), each "up to one" (cards51.js anyLeft59) @param {string} id @param {string} tg @param {number} n @param {string} grp59 */
 const ANY59 = (id, tg, n, grp59) => Array.from({ length: n }, (_, i) => M59(id, { tg, i, upTo: 1, grp59 }));
@@ -176,6 +181,29 @@ export const OVERRIDES = {
   'charming scoundrel': [{
     since: 59, note: 'third mode: a Wicked Role token attached to target creature you control (before, dropped)',
     set: { etbModes: { n: 1, modes: [[{ k: 'draw', n: 1, until: 26 }, { k: 'discardSelf', n: 1, since: 26 }, { k: 'draw', n: 1, since: 26 }], [{ k: 'treasure', n: 1 }], [M59('role59', { tg: 'ownCreature59', role: 'wicked' })]] } },
+  }],
+  // ---------- rules 60 (studio S5-2): misreads the Sprint 4 coverage sample found (tests/known-defects.json before).
+  // Bident of Thassa, Bojuka Bog and Storm-Kiln Artist are read right by effects.js itself from rules 60 (their
+  // families: "attack this turn if able", "exile target player's graveyard", magecraft on copies)
+  'amulet of vigor': [{
+    since: 60, note: "a trigger: whenever a permanent you control enters tapped, untap it (before, a replacement: lands you control enter untapped, which enters-tapped triggers such as Tiller Engine's never saw)",
+    set: { landsUntapped: null },
+    add: { watch: [{ ev: 'enter', m59: 'enteredTappedAny60', effects: [M60('untapThat59')] }] },
+  }],
+  'blackblade reforged': [{
+    since: 60, note: 'equipped creature gets +1/+1 for each land you control (before, +1/+1); Equip legendary creature {3} (before, any creature); Equip {7} (before, unread)',
+    set: { attachBuff: { p: 0, t: 0, kw: [] }, attachPer60: { p: 1, t: 1, what: 'land' }, equip: '{3}', equipLegend60: true },
+    add: {
+      abilities: [AB60('{7}', false, 'equip {7}', [M60('equip60', { tg: 'equipTarget60' })], { sorcery: true })],
+      // (the {7} line is an ability of its own: what changes equip costs, Puresteel Paladin, Bruenor Battlehammer, the
+      // AI's equip planning, sees only the legendary {3} line)
+      unread: ["Equip {7} is not seen as an equip ability by effects that change equip costs (Bruenor Battlehammer), and Puresteel Paladin's Equip {0} keeps the legendary-only restriction (702.6d): a known gap"],
+    },
+  }],
+  'three tree city': [{
+    since: 60, note: '{T}: Add {C} (before, any color); {2}, {T}: choose a color, add that much of it for each creature of the chosen type you control (before, merged into the first line, free)',
+    set: { mana: { amount: 1, colors: ['C'], sac: false } },
+    add: { abilities: [AB60('{2}', true, 'choose a color. add an amount of mana of that color equal to the number of creatures you control of the chosen type.', [M60('treeMana60')])] },
   }],
 };
 

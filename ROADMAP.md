@@ -1906,6 +1906,18 @@ FORGE-STUDY.md studies the open-source Forge engine (GPL: ideas only, nothing co
 - [x] 788. The AI at pods: combo threats, Pact of Negation, hidden cards in the look-ahead (studio S4-3; measured by ai-evaluator).
   - Done: 1.101.0 (rules 59). At a pod the opponent closest to a combo counts in full (no measurable change in 600 cEDH pod games). AI pilots no longer cast Pact of Negation without the colored mana to pay it at the next upkeep (a tapped Mana Vault no longer counts); they lost to their own Pact in 24 of 300 pod games before. The look-ahead counts a Pact owed against the position, and deals hidden cards from a fixed order, so its choices never depend on where an opponent's hidden cards really are: `tests/hidden.mjs` now also checks look-ahead pilots (0 changed). `tests/ai.mjs` 46-48.
 
+### Studio Sprint 5 (asked for 2026-12-07: "sprint 5"; plan and reports in `studio/`)
+- [x] 789. Six card misreads from the Sprint 4 coverage sample (studio S5-2, card-fixer; checked by coverage-auditor).
+  - Done: 1.102.0 (rules 60). Amulet of Vigor is a trigger for any permanent that enters tapped (Tiller Engine sees the land enter tapped); Blackblade Reforged gives +1/+1 for each land, with both equip lines (partial: Equip {7} is not seen by equip-cost changers); "exile target player's graveyard" is one player's (Bojuka Bog, Tormod's Crypt, Boggart Trawler); Three Tree City taps for {C} and has its own creature-type ability; Bident of Thassa makes creatures attack this turn (they may attack you), not goad; "whenever you cast or copy" magecraft triggers on copies, storm copies included (Storm-Kiln Artist, Archmage Emeritus, Veyran, Ashling, Sedgemoor Witch, Professor Onyx).
+- [x] 790. A player with hexproof can't be targeted by opponents (studio S5-4, 702.11c; reviewed by rules-judge).
+  - Done: 1.102.0 (rules 60). Leyline of Sanctity: an opponent's spell or ability can't target its controller (before, the target was allowed and the effect skipped them); teammates still can (Two-Headed Giant, Kingdoms); a person isn't offered them, the AI aims elsewhere. A spell whose caster is eliminated while its costs are paid leaves the game with them (800.4a). Rules tests R35, R35b, R36.
+- [x] 791. The AI's counters, combos and blocks (studio S5-3, AI-8; measured by ai-evaluator).
+  - Done: 1.102.0 (rules 60). The look-ahead counters a mana rock or ritual only for a much larger gain (rock counters 26 → 8 in 300 cEDH pod games; Monoliths and visible combos unaffected). A combo isn't started when a one-spell-each-turn limit (Archon of Emeria, Rule of Law, Ethersworn Canonist) stops its pieces being cast together. A mana creature isn't thrown in front of an attacker at a high life total, and never when a Pact owed needs its mana. `tests/ai.mjs` 49, 51, 52.
+- [x] 792. Mode buttons show each mode as printed (studio S5-5).
+  - Done: 1.102.0. A person choosing modes sees the card's own "•" lines instead of internal effect names ("abzanEdict59").
+- [x] 793. Commit // Memory on a commander sent to the command zone (fuzz seed 7049).
+  - Done: 1.102.0 (rules 60). The commander stays in the command zone; before, it was also put into the library and the library's top card taken out.
+
 ## Next: the design work list (asked for 2026-11-14: "the next 100+ improvements to the design, UI, functionality and accessibility")
 
 The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any

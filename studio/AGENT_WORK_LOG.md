@@ -69,6 +69,18 @@ failed and what needs someone else. Never log work that did not happen.
 - **Left open (small):** free mana abilities granted to filter lands (Chromatic Lantern) are lost — understates;
   revealed cards are counted, not named, in the log; ui.js mana display counts a Signet's units at face value.
 
+## 2026-12-07 — Sprint 5 (version 1.102.0, rules 60)
+
+Asked for: "sprint 5". Built by the main session and card-fixer; reviewed by rules-judge, coverage-auditor and ai-evaluator (none reviewed its own work). Two reviewers were cut off by the usage limit and resumed.
+
+- **S5-2 card misreads (card-fixer):** Amulet of Vigor, Bojuka Bog family, Three Tree City, Bident of Thassa, Storm-Kiln Artist (and the "cast or copy" magecraft family); Blackblade Reforged partial. coverage-auditor: Amulet, Bog, Bident verified; it found magecraft missing on "copy that spell" copies (fixed: Double Vision, Thousand-Year Storm, Sevinne's Reclamation), Three Tree City's {2},{T} on the stack (back in known-defects), Blackblade's Puresteel gap (in its unread note). Its new sample of 20 untested "full" cards: 12 play as printed (60%, against 75% in Sprint 4); the misreads (Phyrexian Tower, Warren Soultrader, Snakeskin Veil, Dispatch, Rhythm of the Wild, Utopia Sprawl, Yavimaya, City of Brass) plus Ashling and Galvanic Iteration are in `tests/known-defects.json`.
+- **S5-4 rules (main session):** player hexproof (702.11c; rules-judge's Medium fixed: teammates may target), a spell leaving with a caster eliminated during its costs (800.4a). rules-judge confirmed no change was needed for nested modal effects (only Caesar, a reflexive trigger) or self-targeting (object targets are battlefield-only). Fuzz found Commit // Memory putting a commander sent to the command zone into the library too (since 1.91.0): fixed at rules 60.
+- **S5-3 AI (main session):** AI-8 margin; ai-evaluator measured rock counters 26 → 8 flips in 300 cEDH pod games, Pact fix holding, nothing worse. It found AI-9 (combos under one-spell limits) and AI-10 (mana creatures chump-blocking, a Pact owed): both fixed (ai.mjs 51, 52). AI-11 stays open.
+- **S5-5 interface:** mode buttons show the printed bullet text (coverage-auditor checked all 21 cards with card-fixer effects: every label lines up).
+- **Golden:** the list now plays rules 58 and 59 as well, so `--update` keeps the last two versions' baselines (rules 59 was dropped once and restored from the last commit).
+- **Checks:** all 31 Node suites pass; Vanguard 27/27; fuzz 132 games (seeds 61000, 7000, 91000), 0 errors, 0 broken rules; golden 150, rules 4-59 identical, rules 60 baselines saved; browser self-test 19/19, interface test 21 pass / 0 fail / 1 not run, online test 7/7; shareable zip built, no personal details.
+- **Open:** the 11 known-defects entries above; AI-11; Blackblade's equip-cost gap; Three Tree City's mana ability; the real tunnel start (owner).
+
 ## 2026-12-07 — Sprint 4 (version 1.101.0, rules 59)
 
 Asked for: "sprint 4". Built by the main session and card-fixer; reviewed by rules-judge, coverage-auditor and ai-evaluator (none reviewed its own work).

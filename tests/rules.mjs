@@ -542,6 +542,46 @@ test('R34c', 'An activated ability with no legal mode is not activated', '700.2,
     eq(src.tapped, false, 'the {T} cost was not paid');
   });
 
+test('R35', "A player with hexproof can't be targeted by an opponent", '702.11c, 601.2c', 'resolve.js validTarget, hexPlayer60', 'Medium',
+  "Lightning Bolt can't be cast at a player who controls Leyline of Sanctity (rules 60); the AI aims elsewhere; rules 59 replays still let it be cast and do nothing",
+  async () => {
+    const run = async rules => {
+      const g = await table([{ battlefield: ['Mountain'], hand: ['Lightning Bolt'] }, { battlefield: ['Leyline of Sanctity'] }, {}], { rules });
+      const r = await cast(g, 0, 'Lightning Bolt', { targets: [{ player: 1 }] });
+      return { cast: r, life: P(g, 1).life };
+    };
+    eq(await run(undefined), { cast: false, life: 40 }, 'rules 60: not cast');
+    eq(await run(59), { cast: true, life: 40 }, 'rules 59: cast, and the damage skipped');
+    const g = await table([{ battlefield: ['Mountain'] }, { battlefield: ['Leyline of Sanctity'] }, {}]);
+    const t = P(g, 0).agent.chooseTarget(g, P(g, 0), { k: 'damage', n: 3, to: 'target player' }, find(g, 0, 'Mountain'));
+    ok(t?.player !== 1, `the AI doesn't pick the hexproof player (${JSON.stringify(t)})`);
+  });
+test('R35b', 'A teammate may target a player with hexproof', '702.11c, 810', 'resolve.js hexPlayer60', 'Medium',
+  'Two-Headed Giant: P1 controls Leyline of Sanctity; teammate P2 may target P1, the opposing team may not (rules 60)',
+  async () => {
+    const g = await table([{ battlefield: ['Leyline of Sanctity'] }, {}, {}, {}]);
+    g.teams = true;
+    g.players.forEach((q, i) => { q.team = i < 2 ? 0 : 1; });
+    eq([g.validTarget({ player: 0 }, P(g, 1), null), g.validTarget({ player: 0 }, P(g, 2), null), g.validTarget({ player: 0 }, P(g, 0), null)], [true, false, true], 'teammate, opponent, P1 itself');
+  });
+test('R36', 'A player who leaves while paying a cost takes the spell along', '800.4a, 601.2a', 'engine.js cast midCast60, triggers.js leaveGame18', 'Low',
+  "P1 is eliminated while Fling's sacrifice is being paid (a concession waits for the next state-based check, so only a direct loss reaches this window): Fling is out of the game, never on the stack, and nothing is dealt (rules 60)",
+  async () => {
+    const g = await table([{ battlefield: ['Mountain', 'Mountain', 'Hill Giant'], hand: ['Fling'] }, {}, {}]);
+    const fling = find(g, 0, 'Fling', 'hand');
+    const pay = g.payCosts.bind(g);
+    let once = false;
+    g.payCosts = async (...a) => { if (!once && a[1] === fling) { once = true; g.lose(P(g, 0), 'left the game (test)', '800.4a'); } return pay(...a); };
+    const ev = record(g);
+    await g.cast(P(g, 0), fling, { targets: [{ player: 1 }] });
+    await settle(g);
+    ok(once, 'P1 left during the cost');
+    ok(P(g, 0).lost, 'P1 left the game');
+    eq(fling.zone, 'gone', 'Fling left the game with its owner');
+    ok(!ev.some(e => e.t === 'push' && e.name === 'Fling'), 'Fling never went on the stack');
+    eq(P(g, 1).life, 40, 'no damage');
+  });
+
 // ---------- run
 const results = [];
 for (const t of tests) {

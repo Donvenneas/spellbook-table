@@ -9,7 +9,7 @@ import { aiHint } from './aihints.js';
 import { aiWorthOf } from './registry.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
-import { targetLegal, spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
+import { targetLegal, spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits, modeLegal58, modeCount58, hexPlayer60 } from './resolve.js';
 import { needsTargetIn } from './effects.js';
 import { combosIn, comboState, comboBlocked, comboPlay } from './combos.js';
 import { esc } from './util.js';
@@ -17,6 +17,19 @@ import { bestAttacks, bestBlocks } from './combatai.js';
 import { knownType, isKing, comboSpares } from './kingdomsPlay.js';
 import { lookAheadPlay, lookAheadRespond, lookAheadAttacks, lookAheadEot } from './lookahead.js';
 // (Sprint 4) the look-ahead entry points, called through this object so tests/hidden.mjs can ask each decision again
+/** (rules 60) can the pieces of a ready combo still to be cast not all be cast this turn? @param {any} g @param {any} p @param {any} st */
+export function comboCapped60(g, p, st) {
+  const toCast = (st.found || []).map((/** @type {any} */ f) => f.o).filter((/** @type {any} */ o) => o && o.zone !== 'battlefield' && !o.fx.type.land);
+  if (!toCast.length) return false;
+  if (toCast.some((/** @type {any} */ o) => g.spellCapped(p, o))) return true;
+  for (const q of g.alive()) for (const s of q.battlefield) {
+    const cap = s.fx.spellCap;
+    if (!cap) continue;
+    const kind = cap === 'any' ? () => true : cap === 'noncreature' ? (/** @type {any} */ o) => !o.fx.type.creature : (/** @type {any} */ o) => !o.fx.type.artifact;
+    if (g.castThisTurn(p).filter(kind).length + toCast.filter(kind).length > 1) return true;
+  }
+  return false;
+}
 export const LA = { play: lookAheadPlay, respond: lookAheadRespond, attacks: lookAheadAttacks, eot: lookAheadEot };
 import { DUNGEONS, roomEffects } from './dungeons.js';
 import { AI_LOOP_REPS } from './loops.js';
@@ -639,8 +652,10 @@ export class Agent {
     try { t = this.chooseTarget0(g, p, withKinds(g, e), src); } finally { g.targetSrc = prev; this.fitNow = prevFit; }
     if (t?.obj && !targetFits(g, p, e, t.obj, src)) return null;
     if (t?.obj && taken?.has(t.obj)) return null;
-    if (g.rules >= 13 && t?.player != null && t.player !== p.idx && g.players[t.player]?.shield >= g.turn) {
-      const other = g.opponents(p).filter(q => !(q.shield >= g.turn)).sort((a, b) => a.life - b.life || a.idx - b.idx)[0];
+    // (rules 60: a player with hexproof can't be targeted either)
+    const shut = (/** @type {any} */ q) => q.shield >= g.turn || hexPlayer60(g, q, p);
+    if (g.rules >= 13 && t?.player != null && t.player !== p.idx && shut(g.players[t.player])) {
+      const other = g.opponents(p).filter(q => !shut(q)).sort((a, b) => a.life - b.life || a.idx - b.idx)[0];
       return other ? { ...t, player: other.idx } : null;
     }
     return t;
@@ -854,6 +869,10 @@ export class Agent {
     if (combo.result === 'attack' && phase !== 'main1') return null;
     // (pieces that tap must be on the battlefield untapped and free of summoning sickness, and so on)
     if (comboBlocked(g, p, combo, st)) return null;
+    // (rules 60, ai-evaluator S5) a combo whose pieces still to be cast can't all be cast this turn under a "one spell each
+    // turn" limit (Archon of Emeria, Rule of Law, Ethersworn Canonist) or a casting ban isn't started: the first piece
+    // would go off alone (Demonic Consultation exiling the library while Thassa's Oracle stays in hand)
+    if (g.rules >= 60 && comboCapped60(g, p, st)) return null;
     // Unbounded mana with nothing to spend it on wins nothing: hold it until there's an outlet
     // (rules 21: a person is offered it anyway, and decides; the mana lasts the turn)
     if (combo.result === 'mana' && !g.manaOutlet(p) && !(this.human && g.rules >= 21)) return null;
@@ -1174,7 +1193,8 @@ export class Agent {
     if (phase === 'main1') {
       for (const eq of p.battlefield.filter(o => o.fx.equip && (!o.fx.reconfigure || g.rules >= 5))) {
         const holder = eq.attachedTo;
-        const best = this.bestOwn(g, p, o => o.fx.type.creature && !o.sick && o !== eq);
+        // (rules 60) Blackblade Reforged's equip line is "Equip legendary creature {3}" (overrides.js equipLegend60)
+        const best = this.bestOwn(g, p, o => o.fx.type.creature && !o.sick && o !== eq && (!eq.fx.equipLegend60 || o.fx.type.legendary));
         if (!best || holder === best || !g.planPayment(p, g.equipCost(p, eq), 0)) continue;
         if (holder && holder.zone === 'battlefield' && !holder.sick) continue;
         const b = eq.fx.attachBuff || { p: 1, t: 1 };

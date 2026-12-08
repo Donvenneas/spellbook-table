@@ -1,5 +1,5 @@
 {
- "version": "1.101.0",
+ "version": "1.102.0",
  "round": "Round 9",
  "items": [
   {
@@ -307,6 +307,36 @@
    "section": "Studio Sprint 4 (asked for 2026-12-07: \"sprint 4\"; plan and reports in `studio/`)",
    "title": "The AI at pods: combo threats, Pact of Negation, hidden cards in the look-ahead (studio S4-3; measured by ai-evaluator).",
    "done": "1.101.0 (rules 59)."
+  },
+  {
+   "n": 789,
+   "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
+   "title": "Six card misreads from the Sprint 4 coverage sample (studio S5-2, card-fixer; checked by coverage-auditor).",
+   "done": "1.102.0 (rules 60)."
+  },
+  {
+   "n": 790,
+   "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
+   "title": "A player with hexproof can't be targeted by opponents (studio S5-4, 702.11c; reviewed by rules-judge).",
+   "done": "1.102.0 (rules 60)."
+  },
+  {
+   "n": 791,
+   "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
+   "title": "The AI's counters, combos and blocks (studio S5-3, AI-8; measured by ai-evaluator).",
+   "done": "1.102.0 (rules 60)."
+  },
+  {
+   "n": 792,
+   "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
+   "title": "Mode buttons show each mode as printed (studio S5-5).",
+   "done": "1.102.0."
+  },
+  {
+   "n": 793,
+   "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
+   "title": "Commit // Memory on a commander sent to the command zone (fuzz seed 7049).",
+   "done": "1.102.0 (rules 60)."
   }
  ]
 }

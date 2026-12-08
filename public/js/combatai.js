@@ -9,6 +9,7 @@
 //    chump unless the alternative is losing.
 //  • bestAttacks(): attacks chosen one ply deep: every candidate attack is scored against the
 //    defender's best blocks, plus the risk of the backswing on the next turns.
+import { pactPayable59 } from './mana.js';
 
 const has = (g, o, k) => g.has(o, k);
 // (rules 55) the combat damage a creature assigns (its toughness under Doran and kin; Game.dmgPower)
@@ -102,6 +103,22 @@ const LIFE_K = 3;
 const cmdCost = total => (total >= 21 ? 1000 : total >= 14 ? (total - 13) * 3 : 0);
 
 // ---------- blocks
+// (rules 60, ai-evaluator S5) a mana creature lost in a block costs its mana too, and everything when a Pact owed can't
+// be paid at the next upkeep without it (seed 90137: Birds of Paradise chumped Heliod at 38 life, and its controller
+// lost to Pact of Negation). Only the blocker's own permanents and debts are read.
+/** @param {any} g @param {any} q @param {any} o */
+function manaLoss60(g, q, o) {
+  if (!o.fx.mana) return 0;
+  let v = 1.5;
+  if (q.pacts?.length) {
+    const costs = q.pacts.map((/** @type {any} */ x) => x.cost);
+    if (pactPayable59(g, q, costs)) {
+      const at = q.battlefield.indexOf(o);
+      if (at >= 0) { q.battlefield.splice(at, 1); try { if (!pactPayable59(g, q, costs)) v += 60; } finally { q.battlefield.splice(at, 0, o); } }
+    }
+  }
+  return v;
+}
 function defenderScore(g, q, agent, plan, nextHit) {
   const r = simulate(g, plan);
   // Attacks on our planeswalkers (rules 5, item 105): that damage takes loyalty, not life; a walker brought to 0 is
@@ -122,7 +139,7 @@ function defenderScore(g, q, agent, plan, nextHit) {
   let s = -lifeCost(g, q, Math.max(0, (r.toPlayer.get(q.idx) || 0) - offWalkers), nextHit, agent.combatTune?.life ?? LIFE_K) - walkerCost;
   s -= cmdCost(r.cmd.get(q.idx) || 0);
   for (const o of r.dead) {
-    if (o.controller === q.idx) s -= keyValue(agent, g, o);
+    if (o.controller === q.idx) s -= keyValue(agent, g, o) + (g.rules >= 60 ? manaLoss60(g, q, o) : 0);
     else s += (agent.value(g, o) + agent.comboDanger(g, o)) * 0.9;
   }
   return s;

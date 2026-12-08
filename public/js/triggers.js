@@ -965,6 +965,13 @@ function leaveGame18(g, q) {
     it.left = it.countered = true; n++;
   }
   for (let i = g.queue.length - 1; i >= 0; i--) if (g.queue[i].p === q) { g.queue.splice(i, 1); n++; }
+  // (rules 60) a spell of theirs, or one they own, whose costs were being paid: it isn't on the stack yet (engine.js
+  // cast). A card they own leaves the game; another player's card they were casting is exiled (800.4a).
+  const mc = g.rules >= 60 ? g.midCast60 : null;
+  if (mc && mc.o.zone === 'stack' && (mc.p === q || mc.o.owner === q.idx)) {
+    if (mc.o.owner === q.idx) mc.o.zone = 'gone'; else g.move(mc.o, 'exile');
+    n++;
+  }
   if (n) g.log(`${g.pn(q)}'s spells and abilities leave the stack`, { rule: '800.4a', kind: 'minor' });
   for (const zone of ['hand', 'library', 'graveyard', 'exile']) {
     for (const o of q[zone]) { if (o.owner === q.idx) o.zone = 'gone'; }

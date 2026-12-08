@@ -199,6 +199,8 @@ export function targets51(g, p, e) {
   // (rules 59) the targets of the rules 59 overrides (Hullbreaker Horror, Will of the Abzan, Thraben Charm, Parapet
   // Thrasher, Charming Scoundrel)
   if (g.rules >= 59) { const t59 = targets59(g, p, e, all, src); if (t59) return t59; }
+  // (rules 60) Blackblade Reforged's Equip {7}
+  if (g.rules >= 60) { const t60 = targets60(g, p, e, src); if (t60) return t60; }
   // (rules 58) Glissa Sunslayer's permanent, Power Conduit's artifact
   if (e.tg === 'permanent' && g.rules >= 58) return { objs: all.filter(o => g.canTarget(p, o)) };
   if (e.tg === 'artifact' && g.rules >= 58) return { objs: all.filter(o => o.fx.type.artifact && g.canTarget(p, o)) };
@@ -210,6 +212,7 @@ export function aiTarget51(g, p, e, src) {
   let t;
   try { t = targets51(g, p, e); } finally { g.targetSrc = prev; }
   const objs = t.objs || [];
+  if (g.rules >= 60) { const t60 = aiTarget60(g, p, e, objs, src); if (t60 !== undefined) return t60; }
   if (g.rules >= 59) { const t59 = aiTarget59(g, p, e, objs, src); if (t59 !== undefined) return t59; }
   if (g.rules >= 58) { const t58 = aiTarget58(g, p, e, objs); if (t58 !== undefined) return t58; }
   const manaOf = (/** @type {any} */ o) => (o.fx.mana ? g.manaAmount(p, o) : 0);
@@ -239,6 +242,7 @@ export function aiTarget51(g, p, e, src) {
 }
 /** @param {Game} g @param {any} p @param {any} src @param {any} e */
 export function value51(g, p, src, e) {
+  { const v = value60(g, p, src, e); if (v !== undefined) return v; }
   { const v = value59(g, p, src, e); if (v !== undefined) return v; }
   { const v = value58(g, p, src, e); if (v !== undefined) return v; }
   switch (e.id) {
@@ -474,6 +478,8 @@ const RUN = {
     if (src.castAlt !== 'flashback' && src.castFrom !== 'graveyard') return;
     if (!(await mayDo(g, p, `${g.cn(src)}: copy it (cast from a graveyard)?`, true))) return;
     g.log(`${g.pn(p)} copies ${g.cn(src)}`, { kind: 'minor', rule: '707.10' });
+    // (rules 60, coverage-auditor) the copy triggers "cast or copy" magecraft
+    if (g.rules >= 60) magecraftCopy60(g, p, src);
     await g.runEffects(p, src, [{ k: 'reanimate', types: ['creature', 'artifact', 'enchantment', 'planeswalker', 'land'], maxMv: 3, tr25: { mv: { max: 3 } } }]);
   },
   stones(g, p, src, e, ctx, tgt) {
@@ -493,6 +499,7 @@ const RUN = {
   },
   ...RUN58(),
   ...RUN59(),
+  ...RUN60(),
 };
 
 // ---------- rules 58 (studio S3-1): the modes of modal cards the reader dropped (overrides.js entries with since: 58)
@@ -1040,6 +1047,8 @@ export function match59(g, w, s, q, info) {
   switch (w.m59) {
     // Tiller Engine: "Whenever a land you control enters tapped"
     case 'enteredTapped59': return !!o && o.zone === 'battlefield' && !!o.fx.type.land && o.controller === q.idx && !!o.tapped;
+    // (rules 60) Amulet of Vigor: "Whenever a permanent you control enters tapped" (any permanent, not only lands)
+    case 'enteredTappedAny60': return g.rules >= 60 && !!o && o.zone === 'battlefield' && o.controller === q.idx && !!o.tapped;
     // Parapet Thrasher: "Whenever one or more Dragons you control deal combat damage to an opponent": once for each
     // opponent dealt damage by the batch (a trigger waiting for that opponent takes the rest)
     case 'dragonsHitOpp59': {
@@ -1049,6 +1058,128 @@ export function match59(g, w, s, q, info) {
       return { ...info };
     }
     default: return false;
+  }
+}
+// ---------- rules 60 (studio S5-2): the misreads of the Sprint 4 coverage sample (tests/known-defects.json before)
+//   mustAttackOpp60  "Creatures your opponents control attack this turn if able" (Bident of Thassa): not goad, they may
+//                    attack anyone, the activator included
+//   equip60          Blackblade Reforged's "Equip {7}" (any creature you control; its fx.equip is "Equip legendary
+//                    creature {3}", fx.equipLegend60)
+//   treeMana60       Three Tree City's "{2}, {T}: Choose a color. Add an amount of mana of that color equal to the number
+//                    of creatures you control of the chosen type."
+//   attachPer60      "Equipped creature gets +1/+1 for each land you control" (attachPT60, asked by cards50.js pt50)
+//   onCast.copy60    magecraft: "whenever you cast or copy an instant or sorcery spell" (magecraftCopy60)
+const on60 = (/** @type {Game} */ g) => g.rules >= 60;
+const COLOR_NAME60 = /** @type {Record<string, string>} */ ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' });
+/** (rules 60) The targets of a rules 60 effect, or null @param {Game} g @param {any} p @param {any} e @param {any} src */
+function targets60(g, p, e, src) {
+  if (e.tg === 'equipTarget60') return { objs: p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && o !== src && g.canTarget(p, o, src)) };
+  return null;
+}
+/** (rules 60) The AI's target for a rules 60 effect, or undefined @param {Game} g @param {any} p @param {any} e @param {any[]} objs @param {any} src */
+function aiTarget60(g, p, e, objs, src) {
+  if (e.id !== 'equip60') return undefined;
+  const o = best(g, p, objs.filter(x => x !== src?.attachedTo));
+  return o ? { obj: o } : null;
+}
+/** (rules 60) The creatures of Three Tree City's chosen type you control @param {any} p @param {any} src */
+const treeCount60 = (p, src) => (src?.chosenType ? p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && (o.fx.subtypes.includes(src.chosenType) || o.fx.kw.has('changeling'))).length : 0);
+/** (rules 60) The color the AI wants most: the colored symbols of the spells in its hand and command zone @param {any} p */
+function wantColor60(p) {
+  /** @type {Record<string, number>} */ const n = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  for (const c of [...p.hand, ...p.command]) if (!c.fx.type.land) for (const m of String(c.card.manaCost || '').matchAll(/\{([WUBRG])(?:\/[WUBRGP2])?\}/g)) n[m[1]]++;
+  const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  if (top && top[1] > 0) return top[0];
+  return COLORS.find(c => (p.commanders || []).some((/** @type {any} */ k) => (k.colorIdentity || []).includes(c))) || 'W';
+}
+/** (rules 60) The AI's worth of a rules 60 effect, or undefined @param {Game} g @param {any} p @param {any} src @param {any} e */
+function value60(g, p, src, e) {
+  if (!on60(g)) return undefined;
+  switch (e.id) {
+    // (worth something only on an opponent's turn before its attacks: they must attack, maybe into our blockers)
+    case 'mustAttackOpp60': {
+      const q = g.players[g.active];
+      if (!q || q.idx === p.idx || !['upkeep', 'draw', 'main1', 'begCombat'].includes(g.phase)) return 0;
+      return 0.3 * q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && !o.tapped).length;
+    }
+    case 'equip60': {
+      if (src?.attachedTo?.zone === 'battlefield') return 0;
+      // (a legendary creature takes the cheaper Equip legendary creature {3})
+      if (p.battlefield.some((/** @type {any} */ o) => o.fx.type.creature && o.fx.type.legendary)) return 0;
+      const t = aiTarget60(g, p, e, targets60(g, p, { tg: 'equipTarget60' }, src)?.objs || [], src);
+      return t?.obj ? 1 + 0.4 * p.battlefield.filter((/** @type {any} */ o) => o.fx.type.land).length : 0;
+    }
+    case 'treeMana60': {
+      // (like addManaN: worth it when the mana unlocks something in hand; the {2} and the land's own {C} are spent)
+      const n = treeCount60(p, src), avail = g.availableMana(p), after = avail - 3 + n;
+      if (n <= 3) return 0;
+      const unlocks = [...p.hand, ...p.command].some((/** @type {any} */ o) => !o.fx.type.land && mv(o) > avail && mv(o) <= after && (p.agent.value(g, o) >= 3 || p.agent.pieceWorth?.(g, p, o)));
+      return unlocks ? n : 0;
+    }
+    default: return undefined;
+  }
+}
+function RUN60() {
+  /** @type {Record<string, (g: Game, p: any, src: any, e: any, ctx: any, tgt: any, X: (n: any) => number) => Promise<void> | void>} */
+  const R60 = {
+    // Bident of Thassa: "Creatures your opponents control attack this turn if able." The creatures there as it resolves
+    // (611.2c); they attack any player or planeswalker they could (combat.js mustAttack27), not only goaded away from you
+    mustAttackOpp60(g, p, src) {
+      if (!on60(g)) return;
+      const objs = g.opponents(p).flatMap(q => q.battlefield).filter((/** @type {any} */ o) => o.fx.type.creature);
+      for (const o of objs) o.mustAttack27 = g.turn;
+      g.log(`${g.cn(src)}: ${objs.length} creature${objs.length === 1 ? '' : 's'} ${g.pn(p)}'s opponents control attack this turn if able`, { kind: 'minor' });
+    },
+    // Blackblade Reforged: "Equip {7}" (702.6a: attach to target creature you control; as equipAttach resolves)
+    equip60(g, p, src, e, ctx, tgt) {
+      const o = on60(g) ? tgt?.obj : null;
+      if (src.zone !== 'battlefield' || src.controller !== p.idx || !o || o.zone !== 'battlefield' || o.controller !== p.idx || !o.fx.type.creature || o === src) { g.log(`${g.cn(src)}: equip does nothing`, { kind: 'minor', rule: '701.3b' }); return; }
+      if (src.attachedTo === o) return;
+      g.attachEquipment(p, src, o);
+    },
+    // Three Tree City: "Choose a color. Add an amount of mana of that color equal to the number of creatures you control
+    // of the chosen type." (a person chooses the color; the AI the color its hand needs most)
+    async treeMana60(g, p, src) {
+      if (!on60(g)) return;
+      const n = treeCount60(p, src);
+      let col = wantColor60(p);
+      if (p.agent.human && p.agent.ui && !g.sim) {
+        const r = await p.agent.ui.ask(`${g.cn(src)}: choose a color (${n} mana)`, { buttons: COLORS.map(c => ({ label: COLOR_NAME60[c], value: c })) });
+        if (COLORS.includes(r?.button)) col = r.button;
+      }
+      for (let k = 0; k < n; k++) p.pool.push({ colors: [col] });
+      g.log(`${g.pn(p)} chooses ${COLOR_NAME60[col]} and adds ${n} ${COLOR_NAME60[col]} mana (${g.cn(src)}: ${src.chosenType || 'no creature type'})`, { kind: 'minor' });
+      g.emit('update');
+    },
+  };
+  return R60;
+}
+/** (rules 60) "Equipped creature gets +1/+1 for each land you control" (Blackblade Reforged): what the Equipment
+ * attached to o adds ("you" is the Equipment's controller), or null @param {Game} g @param {any} o */
+export function attachPT60(g, o) {
+  if (!on60(g) || o.zone !== 'battlefield') return null;
+  let p = 0, t = 0;
+  for (const a of g.attachments(o)) {
+    const per = a.fx.attachPer60;
+    if (!per) continue;
+    const q = g.players[a.controller];
+    const k = q ? q.battlefield.filter((/** @type {any} */ x) => g.isA(x, per.what)).length : 0;
+    p += per.p * k; t += per.t * k;
+  }
+  return p || t ? { p, t } : null;
+}
+/** (rules 60; magecraft is an ability word, 207.2c) Copying an instant or sorcery spell triggers "whenever you cast or copy" abilities of
+ * the copier's permanents (Storm-Kiln Artist, Archmage Emeritus, Professor Onyx): one trigger per copy @param {Game} g
+ * @param {any} q the player who copies @param {any} o the spell copied */
+export function magecraftCopy60(g, q, o) {
+  if (!on60(g) || !q || q.lost || !o?.fx || !(o.fx.type.instant || o.fx.type.sorcery)) return;
+  for (const s of q.battlefield) {
+    if (s === o) continue;
+    for (const oc of [...(s.fx.onCast27 || []), s.fx.onCast]) {
+      if (!oc?.copy60 || !(oc.what === 'instant or sorcery' || oc.what === 'any' || g.spellIs(o, oc.what))) continue;
+      if (oc.turnOnce9 && !g.onceOk(s, 'cast')) continue;
+      g.queue.push({ o: s, effects: oc.effects, label: `${o.card.name} was copied`, p: q, trig: { o, p: q.idx } });
+    }
   }
 }
 /** @param {Game} g @param {any} p @param {any} src @param {any} e @param {any} ctx @param {any} tgt @param {(n: any) => number} X */
@@ -1125,7 +1256,7 @@ export const castBan51 = (g, p, o) => on51(g) && g.ncSilenced51?.[p.idx] === g.t
 /** An activated ability (not a mana ability) that can't be activated: Grand Abolisher, Disruptor Flute @param {Game} g */
 export function abilityBan51(g, p, o, ab) {
   if (!on51(g)) return false;
-  const manaAb = (ab?.effects || []).length > 0 && ab.effects.every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN');
+  const manaAb = (ab?.effects || []).length > 0 && ab.effects.every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN' || (g.rules >= 60 && e.k === 'c51' && e.id === 'treeMana60'));
   if (g.active !== p.idx && (o.fx.type.artifact || o.fx.type.creature || o.fx.type.enchantment) && g.players[g.active]?.battlefield.some((/** @type {any} */ s) => s.fx.abolisher51)) return true;
   if (!manaAb && g.alive().some(q => q.battlefield.some((/** @type {any} */ s) => s.fx.fluteLock51 && s.chosenName51 === o.card.name))) return true;
   return false;
@@ -1139,6 +1270,9 @@ export function damageOps51(g, src) {
 }
 /** Equip worthy (Mjölnir): a legendary non-Villain creature that's red and/or white @param {Game} g */
 export function equipOk51(g, eq, target) {
+  // (rules 60) Blackblade Reforged: its equip ability (fx.equip) is "Equip legendary creature {3}"; Equip {7} is an
+  // ability of its own (equip60)
+  if (g.rules >= 60 && eq.fx.equipLegend60 && !target?.fx?.type?.legendary) return false;
   if (!on51(g) || !eq.fx.worthy51) return true;
   const cols = g.colorsOf(target);
   return !!target.fx.type.legendary && !target.fx.subtypes.includes('villain') && (cols.includes('R') || cols.includes('W'));

@@ -331,6 +331,11 @@ async function simulateRespond(agent, g, q, item, counter, seed, oppIdx) {
   return { score: positionScore(cq.agent, ng, cq, oppIdx), steps: ng.steps };
 }
 
+/** (rules 60, AI-8) how much better countering a mana rock or ritual must score than letting it resolve */
+export const MANA_MARGIN60 = 12;
+/** a spell that only makes mana: a noncreature mana permanent (Sol Ring, Chrome Mox) or a ritual (Dark Ritual) @param {any} o */
+export const manaOnly60 = o => !o.fx.type.creature && !o.fx.type.planeswalker && ((o.fx.type.permanent && !!o.fx.mana && !(o.fx.abilities || []).some((/** @type {any} */ a) => !(a.effects || []).every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN')))
+  || (!o.fx.type.permanent && (o.fx.spell || []).length > 0 && o.fx.spell.every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN')));
 export async function lookAheadRespond(agent, g, q, item, isCounter) {
   const usual = agent.respond(g, q, item);
   if (g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05 || item.ability || item.loopStart || item.countered || tooBig58(g)) return usual;
@@ -364,7 +369,10 @@ export async function lookAheadRespond(agent, g, q, item, isCounter) {
       return usual;
     }
   }
-  if (res[1] < res[0] + LOOKAHEAD.margin) return usual;
+  // (rules 60, AI-8) countering a mana rock or a ritual must win by much more: one rollout swings 10-35 points, and
+  // the usual margin let free counterspells go on Chrome Mox and Thought Vessel (ai-evaluator, seeds 90068, 90164)
+  const need = g.rules >= 60 && !usual && manaOnly60(item.o) ? MANA_MARGIN60 : LOOKAHEAD.margin;
+  if (res[1] < res[0] + need) return usual;
   laStats.changed++;
   if (usual) {
     agent.explain(g, q, `looks ahead: letting ${item.o.card.name} resolve leaves a better position (${res[1].toFixed(1)}) than ${other ? `responding with ${usual.card.card.name}` : 'countering it'} (${res[0].toFixed(1)})`);

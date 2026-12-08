@@ -166,7 +166,10 @@ export const PHASES = [
 // (rules 59, Sprint 4, studio/MASTER_PROJECT_STATUS.md) modal triggered and activated abilities choose their modes as
 // they are put on the stack (700.2b), the last modal cards, additional costs paid after the card is on the stack (R04)
 // and the AI's pod combo scoring. Replays at 4-58 play as before)
-export const RULES = 59;
+// (rules 60, Sprint 5, studio/MASTER_PROJECT_STATUS.md) a player with hexproof can't be targeted by opponents, a spell
+// whose caster leaves while its costs are paid leaves with them (800.4a), the AI's rock counters (AI-8) and the card
+// misreads of the Sprint 4 coverage sample. Replays at 4-59 play as before)
+export const RULES = 60;
 
 
 
@@ -209,6 +212,7 @@ export class Game {
     /** @type {any} */ this.inThief = undefined;
     /** the X already paid, while targets are chosen (stackAbility) @type {any} */ this.xNow = undefined;
     /** (rules 59) the event of the trigger whose modes and targets are being chosen (triggers.js putAbility) @type {any} */ this.trig59 = undefined;
+    /** (rules 60) the spell between leaving its zone and reaching the stack, while its costs are paid (cast) @type {any} */ this.midCast60 = null;
     /** each player's public board at the start of each round (threat.js, item 108) @type {{round: number, idx: number, f: Record<string, number>}[]} */ this.threatLog = [];
     /** look-ahead copies: a spell one seat lets through (lookahead.js, item 101) @type {{q: number, iid: number} | null} */ this.laHold = null;
     // The format's rules (formats.js): starting life, commander damage, the free mulligan
@@ -1184,6 +1188,8 @@ export class Game {
 
   async cast(p, o, choice = {}) {
     if (this.over || p.lost) return false;
+    // (rules 60) a cast left unfinished by an error never leaves a stale spell for leaveGame18
+    if (this.rules >= 60) this.midCast60 = null;
     // (a bestow or mutate attempt that didn't go through leaves the card as it was)
     if (o.zone === 'hand') { if (o.bestowed) this.unbestow(o); o.mutateOnto = null; }
     const mode = choice.mode || this.castMode(p, o);
@@ -1445,6 +1451,8 @@ export class Game {
       const arr = this.players[o.owner][from59];
       if (Array.isArray(arr) && arr.includes(o)) arr.splice(arr.indexOf(o), 1);
       o.zone = 'stack';
+      // (rules 60, rules-judge L3) known while its costs are paid, so a player leaving then takes it along (800.4a)
+      if (this.rules >= 60) this.midCast60 = { o, p };
     }
     const costTrail = [], prevTrail = this.trail;
     this.trail = costTrail;
@@ -1538,6 +1546,11 @@ export class Game {
     const altText = { flashback: ' with flashback', evoke: ' for its evoke cost', evokePitch: ' for its evoke cost', miracle: ' for its miracle cost', free: ' without paying its mana cost', dash: ' for its dash cost', blitz: ' for its blitz cost', spectacle: ' for its spectacle cost', bestow: ` bestowed on ${auraTarget ? this.cn(auraTarget) : 'a creature'}`, mutate: ` to mutate onto ${o.mutateOnto ? this.cn(o.mutateOnto) : 'a creature'}`, morph: ' face down', madness: ' for its madness cost', cleave: ' with cleave', fuse: ' fused (both halves)', aftermath: ' from their graveyard (aftermath)', retrace34: ' from their graveyard with retrace', mayhem34: ' from their graveyard for its mayhem cost', harmonize34: ' from their graveyard with harmonize', disturb34: ' transformed from their graveyard (disturb)' }[mode.alt] || '';
     if (o.kicked) this.log(`${this.pn(p)} pays the kicker for ${this.cn(o)}`, { kind: 'minor', rule: '702.33a' });
     if (buyback) this.log(`${this.pn(p)} pays buyback for ${this.cn(o)}`, { kind: 'minor', rule: '702.27a' });
+    // (rules 60) the caster or the card's owner left the game while its costs were paid: the spell is gone (800.4a)
+    if (this.rules >= 60) {
+      this.midCast60 = null;
+      if (from59 && (o.zone !== 'stack' || p.lost)) return true;
+    }
     // Ward (702.21): targeting an opponent's warded permanent costs extra, or the spell is countered
     if (!this.payWard(p, [...targets, auraTarget && { obj: auraTarget }], o)) {
       const zoneArr0 = (this.rules >= 25 ? this.players[o.owner] : p)[o.zone];
@@ -1741,21 +1754,23 @@ export class Game {
       // Storm: the copies resolve with the original (their effects are added up for mill; otherwise repeated)
       // (rules 33, 707.10c) each copy may have new targets: the AI picks again, a person is asked (older games reuse them)
       const copyTargets = async () => (this.rules >= 33 ? this.copyTargets33(p, o, effects, targets) : targets);
-      if (casualtyCopy && !this.over) { this.log(`The casualty copy of ${this.cn(o)} resolves`, { kind: 'minor', rule: '702.153a' }); await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); }
-      if (conspireCopy && !this.over) { this.log(`The conspire copy of ${this.cn(o)} resolves`, { kind: 'minor', rule: '702.78a' }); await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); }
+      // (rules 60, S5-2) each copy made here triggers "whenever you cast or copy" magecraft (Storm-Kiln Artist)
+      if (casualtyCopy && !this.over) { if (this.rules >= 60) C51.magecraftCopy60(this, p, o); this.log(`The casualty copy of ${this.cn(o)} resolves`, { kind: 'minor', rule: '702.153a' }); await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); }
+      if (conspireCopy && !this.over) { if (this.rules >= 60) C51.magecraftCopy60(this, p, o); this.log(`The conspire copy of ${this.cn(o)} resolves`, { kind: 'minor', rule: '702.78a' }); await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); }
       // (rules 41) demonstrate: the opponent's copy was put on the stack last, so it resolves first, then the caster's
       if (demo41 && !this.over) {
         const q = demo41, tq = [];
         for (const e of effects) tq.push(needsTargetIn(e, this.rules) ? await (q.agent.chooseTargetAsync?.(this, q, e, o) ?? q.agent.chooseTarget(this, q, e, o)) : null);
+        if (this.rules >= 60) C51.magecraftCopy60(this, q, o);
         this.log(`${this.pn(q)}'s demonstrate copy of ${this.cn(o)} resolves`, { kind: 'minor', rule: '702.144a' });
         await this.runEffects(q, o, effects, { x, targets: tq, strict: true });
-        if (!this.over) { this.log(`${this.pn(p)}'s demonstrate copy of ${this.cn(o)} resolves`, { kind: 'minor', rule: '702.144a' }); await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); }
+        if (!this.over) { if (this.rules >= 60) C51.magecraftCopy60(this, p, o); this.log(`${this.pn(p)}'s demonstrate copy of ${this.cn(o)} resolves`, { kind: 'minor', rule: '702.144a' }); await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); }
       }
-      for (let k = 0; k < replicateCopies && !this.over; k++) { this.log(`A replicate copy of ${this.cn(o)} resolves`, { kind: 'minor', rule: '702.56a' }); await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); }
+      for (let k = 0; k < replicateCopies && !this.over; k++) { if (this.rules >= 60) C51.magecraftCopy60(this, p, o); this.log(`A replicate copy of ${this.cn(o)} resolves`, { kind: 'minor', rule: '702.56a' }); await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); }
       if (gravestormCopies) this.log(`Gravestorm: ${this.cn(o)} is copied ${gravestormCopies} time${gravestormCopies === 1 ? '' : 's'}`, { kind: 'minor', rule: '702.69a' });
-      for (let k = 0; k < gravestormCopies && !this.over; k++) await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true });
+      for (let k = 0; k < gravestormCopies && !this.over; k++) { if (this.rules >= 60) C51.magecraftCopy60(this, p, o); await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); }
       if (stormCopies) this.log(`Storm: ${this.cn(o)} is copied ${stormCopies} time${stormCopies === 1 ? '' : 's'}`, { kind: 'minor', rule: '702.40a' });
-      if (stormCopies && this.rules >= 33) { for (let c = 0; c < stormCopies && !this.over; c++) await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); if (!this.over) await this.runEffects(p, o, effects, { x, targets, strict: true }); }
+      if (stormCopies && this.rules >= 33) { for (let c = 0; c < stormCopies && !this.over; c++) { if (this.rules >= 60) C51.magecraftCopy60(this, p, o); await this.runEffects(p, o, effects, { x, targets: await copyTargets(), strict: true }); } if (!this.over) await this.runEffects(p, o, effects, { x, targets, strict: true }); }
       else if (stormCopies && effects.every(e => e.k === 'mill')) await this.runEffects(p, o, effects, { x, targets, strict: true, copies: stormCopies + 1 });
       else for (let c = 0; c <= stormCopies && !this.over; c++) await this.runEffects(p, o, effects, { x, targets, strict: true });
       this.copyTaken33 = null;

@@ -13,6 +13,9 @@ import { wayMatch } from './basics.js';
 import { effectDef } from './registry.js';
 import { forbids } from './forbids.js';
 
+/** (rules 60) does player q have hexproof against p ("you have hexproof": only opponents are kept out, 702.11c; a
+ * Two-Headed Giant or Kingdoms teammate is not an opponent) @param {any} g @param {any} q @param {any} p */
+export const hexPlayer60 = (g, q, p) => g.rules >= 60 && !!q && q.idx !== p.idx && g.opponents(p).includes(q) && q.battlefield.some((/** @type {any} */ s) => s.fx.hexPlayer);
 /** @param {import('./engine.js').Game} g */
 export function validTarget(g, t, p, src) {
   if (!t) return false;
@@ -20,6 +23,9 @@ export function validTarget(g, t, p, src) {
   if (t.obj) return g.canTarget(p, t.obj, src);
   // (rules 13) A player with protection from everything (Teferi's Protection) can't be targeted by others (702.16j)
   if (t.player != null && g.rules >= 13 && t.player !== p?.idx && g.players[t.player]?.shield >= g.turn) return false;
+  // (rules 60, coverage-auditor) a player with hexproof (Leyline of Sanctity) can't be targeted by an opponent (702.11c);
+  // before, the target was allowed and the effect skipped them
+  if (t.player != null && p && hexPlayer60(g, g.players[t.player], p)) return false;
   return t.player != null && !g.players[t.player].lost;
 }
 // (rules 13) Chaos Warp: the owner of the permanent shuffles it into their library (a token ceases to exist), then
@@ -544,8 +550,11 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const orig = tgt.spell;
       // (Phase 2D-8, rules 25) Twinning Staff: "copy it that many times plus an additional time"
       const extraCopies = g.rules >= 25 ? p.battlefield.filter(s => s.fx.copyPlus).length : 0;
-      for (let k = 0; k < extraCopies; k++) { g.log(`${g.pn(p)} copies ${g.cn(orig.o)} an additional time`, { kind: 'cast', p: p.idx, rule: '707.10' }); await g.runEffects(p, orig.o, orig.o.fx.spell.filter(x => x.k !== 'copySpell'), { x: orig.x, copy: true }); }
+      // (rules 60, S5-2) each copy of an instant or sorcery triggers the copier's magecraft (cards51.js magecraftCopy60)
+      const mage60 = () => { if (g.rules >= 60 && !orig.ability) C51.magecraftCopy60(g, p, orig.o); };
+      for (let k = 0; k < extraCopies; k++) { g.log(`${g.pn(p)} copies ${g.cn(orig.o)} an additional time`, { kind: 'cast', p: p.idx, rule: '707.10' }); mage60(); await g.runEffects(p, orig.o, orig.o.fx.spell.filter(x => x.k !== 'copySpell'), { x: orig.x, copy: true }); }
       g.log(`${g.pn(p)} copies ${g.cn(orig.o)}`, { kind: 'cast', p: p.idx, rule: '707.10' });
+      mage60();
       await g.beat(0.8);
       const copyEffects = orig.o.fx.spell.filter(x => x.k !== 'copySpell');
       // (Phase 2D-3, rules 25: a copy wasn't cast, so no mana was spent on it: converge counts 0, 707.10)
@@ -2445,7 +2454,11 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       if (!o) break;
       g.log(`${g.pn(p)} copies ${g.cn(o)} (${S})`, { kind: 'cast', p: p.idx, rule: '707.10' });
       if (o.fx.type.permanent) { const c = g.createCopy(p, o, false); g.trigger(c, 'etb'); }
-      else await g.runEffects(p, o, o.fx.spell.filter(x => x.k !== 'copySpell' && x.k !== 'counter'), { x: 0 });
+      else {
+        // (rules 60, coverage-auditor) a copy from "copy that spell" triggers magecraft too (Double Vision, Thousand-Year Storm)
+        if (g.rules >= 60) C51.magecraftCopy60(g, p, o);
+        await g.runEffects(p, o, o.fx.spell.filter(x => x.k !== 'copySpell' && x.k !== 'counter'), { x: 0 });
+      }
       break;
     }
     // ---- (rules 13, Phase 2E) Teferi's Protection, Arcane Denial

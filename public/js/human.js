@@ -623,7 +623,12 @@ export class HumanAgent extends Agent {
     g.targetSrc = src;
     // (item 209, rules 17: only the permanents the effect's words allow, e.g. nonblack, mana value 3 or less, you control)
     const taken = e.more && g.rules >= 24 ? new Set((g.pickedTargets || []).map((/** @type {any} */ t) => t?.obj).filter(Boolean)) : null;
-    try { const c = this.candidates0(g, p, e, src); return c.objs ? { ...c, objs: c.objs.filter(o => targetFits(g, p, e, o, src) && !taken?.has(o)) } : c; } finally { g.targetSrc = prev; }
+    try {
+      const c = this.candidates0(g, p, e, src);
+      // (rules 60) players who can't be targeted (hexproof, Teferi's Protection) aren't offered
+      const players = g.rules >= 60 && c.players ? c.players.filter((/** @type {number} */ i) => g.validTarget({ player: i }, p, src)) : c.players;
+      return c.objs ? { ...c, players, objs: c.objs.filter(o => targetFits(g, p, e, o, src) && !taken?.has(o)) } : { ...c, players };
+    } finally { g.targetSrc = prev; }
   }
   candidates0(g, p, e, src) { return legalTargets(g, p, e, src); }
   async pickTarget(g, p, e, src) {
@@ -683,7 +688,15 @@ export class HumanAgent extends Agent {
     const { n, min, same } = modeCount58(g, p, o, m);
     const legal = m.modes.filter((/** @type {any[]} */ x) => modeLegal58(g, p, o, x));
     /** @type {any[][]} */ const chosen = [];
-    const label = (/** @type {any[]} */ x) => x.map(e => e.k === 'c51' ? e.id : e.k).join(' + ');
+    // (Sprint 5) each button shows the mode as printed ("• Return target spell…"), when the card's bullets match its modes;
+    // otherwise "Mode 2: draw + loseSelf", never an internal effect name alone
+    const bullets = String(o.card?.text || '').split('\n').filter(l => l.trim().startsWith('•')).map(l => l.trim().slice(1).trim());
+    const short = (/** @type {string} */ s) => (s.length > 90 ? `${s.slice(0, 87)}…` : s);
+    const label = (/** @type {any[]} */ x) => {
+      const i = m.modes.indexOf(x);
+      if (bullets.length === m.modes.length && i >= 0) return short(bullets[i]);
+      return `Mode ${i + 1}: ${x.map(e => (e.k === 'c51' ? 'card effect' : e.k)).join(' + ')}`;
+    };
     for (let k = 0; k < n; k++) {
       const left = same ? legal : legal.filter(x => !chosen.includes(x));
       if (!left.length) break;

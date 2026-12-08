@@ -1,6 +1,6 @@
 # Master project status (dashboard)
 
-Updated 2026-12-07 after Sprint 4. Version 1.101.0, rules 59, branch `mechanics-audit-batches-1-21`.
+Updated 2026-12-07 after Sprint 5. Version 1.102.0, rules 60, branch `mechanics-audit-batches-1-21`.
 Read this first; every number links to the document that measured it.
 
 ## Health at a glance
@@ -8,9 +8,9 @@ Read this first; every number links to the document that measured it.
 | | |
 |---|---|
 | Node suites | **31 / 31 pass**; browser self-test 19/19; interface test 21 pass, 0 fail ([REGRESSION_TEST_REPORT](REGRESSION_TEST_REPORT.md)) |
-| Golden games, replays | 144 games, 0 differences; replays exact |
+| Golden games, replays | 150 games, 0 differences; replays exact |
 | Online | two-browser game on localhost 7/7 (`tests/online.mjs`, not in CI) |
-| Rules tests | 43 pass, 0 known deviations |
+| Rules tests | 46 pass, 0 known deviations |
 | Cards measured (3,500 most-played Commander) | 545 verified · 2,435 unverified (a sample says ~60% of those really work) · 390 partial · 126 incorrect · 4 blocked ([coverage](CARD_IMPLEMENTATION_COVERAGE.md)) |
 | Mechanics inventory | 332 mechanics, batches 1–21 done ([inventory](GAME_MECHANICS_INVENTORY.md)) |
 | P0 open | 0 |
@@ -85,12 +85,16 @@ S3-1 modal cards (17 of 23; card-fixer, checked by coverage-auditor) · S3-2 com
 
 S4-1 modal abilities choose modes on the stack (rules-judge) · S4-2 the last six modal cards (card-fixer, checked by coverage-auditor) · S4-3 pod scoring, Pact of Negation fix, look-ahead in the hidden-card check (ai-evaluator) · S4-4 R04, no known rules deviations left. Findings and what stays open: [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
 
+## Sprint 5 — done 2026-12-07 (1.102.0, rules 60)
+
+S5-2 six card misreads (card-fixer, checked by coverage-auditor; new sample 60%) · S5-3 AI-8, AI-9, AI-10 (ai-evaluator) · S5-4 player hexproof, leaving mid-cast, Commit // Memory on commanders (rules-judge) · S5-5 readable mode buttons. Details: [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
+
 ## Next (proposed)
 
 | Task | Who |
 |---|---|
 | One real tunnel start on Windows (checks the Cloudflare signer pin), then the online test through the tunnel | owner, main session |
-| The six card misreads coverage-auditor's sample found (Amulet of Vigor, Blackblade Reforged, Bojuka Bog, Three Tree City, Bident of Thassa, Storm-Kiln Artist) and another sample | card-fixer, coverage-auditor |
-| AI-8: the look-ahead counters mana rocks with free counterspells (a larger margin for non-threats, or two rollouts) | main session, ai-evaluator |
-| 601.2a in full: a spell's targets chosen once it is on the stack; a card in no zone during cost prompts; nested modal effects on the stack | main session, rules-judge |
-| Readable mode buttons for people (no internal effect names); hexproof players never offered as targets | main session, design-worker |
+| The 11 known defects from the Sprint 5 sample (Phyrexian Tower, Warren Soultrader, Snakeskin Veil, Dispatch, Rhythm of the Wild, Utopia Sprawl, Yavimaya, City of Brass, Ashling, Galvanic Iteration, Three Tree City's mana ability) | card-fixer, coverage-auditor |
+| The sample fell to 60%: a coverage family check for the patterns behind these misreads (spell-granted keywords, "that creature", mana abilities with costs) | main session, coverage-auditor |
+| AI-11: a response while protecting a combo keeps the mana the next piece needs | main session, ai-evaluator |
+| Blackblade Reforged's equip lines with equip-cost changers (702.6d) | card-fixer |

@@ -47,8 +47,11 @@ The `STRENGTH` comment in main.js ("Beginner 38%, Casual 44%, Expert 49–51%") 
 | AI-5 | P2 | Necropotence pays 6 life whatever the hand size; good cards discarded at cleanup | 3 of 7 games with it |
 | AI-6 | **fixed 1.100.0 (rules 58)** | Look-ahead time grows with the board. No look-ahead above 100 permanents (at 100: under 3 s a main phase; at 160 it was still 5-7 s) | 1 stall |
 | AI-7 | **fixed 1.101.0 (rules 59)** | Pact of Negation cast without the colored mana for its upkeep (a tapped Mana Vault counted too): the caster lost in 24 of 300 cEDH pod games. The whole debt is planned as at the next upkeep, colors included; the look-ahead counts a Pact owed against the position (ai.mjs 47, 48) | 24 of 300 |
-| AI-8 | P2 | Look-ahead still counters mana rocks with free counters (Force of Will, Fierce Guardianship, Pact) about 0.1 times a pod game: one rollout swings more than the 1.5 margin. Needs a larger margin for non-threats or two rollouts (seeds 90068, 90164, 90254) | ~34 of 300 |
+| AI-8 | **fixed 1.102.0 (rules 60)** | Look-ahead countered mana rocks with free counters. Countering a spell that only makes mana needs a gain of 12, not 1.5: rock counters 26 → 8 flips in 300 cEDH pod games; Monoliths and visible combos unaffected; win share unchanged (ai.mjs 49) | 26 of 300 |
 | B2 | **done 1.101.0 (rules 59)** | Pod scoring: the opponent closest to a combo counts in full. No measurable change over 300 paired cEDH pod seeds (look-ahead share 54.0% → 57.9%, z = 0.95) and no cost in time (ai.mjs 46) | — |
+| AI-9 | **fixed 1.102.0 (rules 60)** | Two-spell combos started under a one-spell-each-turn limit (Archon of Emeria, Rule of Law, Ethersworn Canonist): the first piece went off alone. ~33 of 50 "can't pay" combo fizzles in 300 pod games (ai.mjs 51) | ~33 of 300 |
+| AI-10 | **fixed 1.102.0 (rules 60)** | Mana creatures chump-blocked a 4/4 at full life, even when a Pact owed needed their mana (seed 90137: eliminated for not paying). A lost mana creature now costs its mana, and everything if the Pact can't be paid without it (ai.mjs 52) | 1 elimination |
+| AI-11 | P3 | A response cast while protecting a combo can use the mana the next combo piece needs (seed 90137 turn 24: Thalia-taxed Pact paid with the Island Thassa's Oracle needed). Not reproduced on a small board yet | 12 of 50 fizzles involved a response |
 
 A scratch-only test of the AI-2 and AI-3 rules beat Strong **60.5%** in cEDH pods (p≈0.0002), more than the look-ahead gains anywhere.
 
