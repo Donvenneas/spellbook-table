@@ -1,5 +1,5 @@
 {
- "version": "1.102.0",
+ "version": "1.103.0",
  "round": "Round 9",
  "items": [
   {
@@ -337,6 +337,24 @@
    "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
    "title": "Commit // Memory on a commander sent to the command zone (fuzz seed 7049).",
    "done": "1.102.0 (rules 60)."
+  },
+  {
+   "n": 794,
+   "section": "Studio Sprint 6 (asked for 2026-12-09: \"Start Sprint 6\"; plan and reports in `studio/`)",
+   "title": "The eleven card misreads of the Sprint 5 coverage sample, and Blackblade Reforged (studio S6-1, card-fixer; reviewed by rules-judge).",
+   "done": "1.103.0 (rules 61)."
+  },
+  {
+   "n": 795,
+   "section": "Studio Sprint 6 (asked for 2026-12-09: \"Start Sprint 6\"; plan and reports in `studio/`)",
+   "title": "The coverage family check: the patterns behind the misreads (studio S6-2, coverage-auditor and card-fixer).",
+   "done": "1.103.0 (rules 61)."
+  },
+  {
+   "n": 796,
+   "section": "Studio Sprint 6 (asked for 2026-12-09: \"Start Sprint 6\"; plan and reports in `studio/`)",
+   "title": "The AI's responses, counter wars and new choices (studio S6-3, AI-11, AI-12; measured by ai-evaluator).",
+   "done": "1.103.0 (rules 61)."
   }
  ]
 }

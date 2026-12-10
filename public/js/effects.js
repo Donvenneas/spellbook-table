@@ -305,7 +305,8 @@ const PATTERNS = [
   // ---- 1.6.0 families from the card scan
   [/that player mills (\w+|that many) cards?/, m => ({ k: 'mill', who: 'that player', n: m[1] === 'that many' ? { dyn: 'trigN' } : num(m[1]) })],
   [/(each opponent|target player|target opponent|each player) mills? cards equal to the number of cards in (?:your hand|their graveyard)/, m => ({ k: 'mill', who: m[1], n: /hand/.test(m[0]) ? { dyn: 'hand' } : 3 })],
-  [/(?:it|~) deals (\d+|x) damage to you(?:[.,]|$)/, m => ({ k: 'loseSelf', n: num(m[1]) })],
+  // (rules 61, Sprint 6: dmg61, damage and not life loss, so prevention and damage triggers see it: City of Brass)
+  [/(?:it|~) deals (\d+|x) damage to you(?:[.,]|$)/, m => ({ k: 'loseSelf', n: num(m[1]), dmg61: true })],
   [/\bthey (?:each )?lose (\d+|x) life/, m => ({ k: 'loseThat', n: num(m[1]) })],
   [/double the power and toughness of each creature you control/, () => ({ k: 'doublePT', all: true })],
   [/double (?:the power(?: and toughness)? of )?target creature(?:'s power(?: and toughness)?)?/, () => ({ k: 'doublePT', all: false })],
@@ -1465,6 +1466,18 @@ const THEM_RES = [
 const THEM_KINDS = new Set(['token', 'copyToken', 'reanimate', 'massReanimate', 'fromHand', 'pump', 'teamPump', 'counters', 'kwCounter', 'protect', 'attachSelf', 'tap', 'returnSelf', 'reanimateAny']);
 /** @param {any} e @returns {string | null} */
 const lastKind = e => (!e ? null : e.k === 'if' || e.k === 'payFor' || e.k === 'mayCost' ? lastKind(e.effects?.[e.effects.length - 1]) : e.k);
+// (rules 61, Sprint 6) Which spells "… spells you control can't be countered" protects: the card types, "non" types and
+// colors named before "spells" (Rhythm of the Wild: creature spells only). null: every spell. resolve.js cantBeCountered.
+/** @param {string} line @returns {{ types: string[], non: string[], colors: string[], colorless: boolean } | null} */
+export function protWhat61(line) {
+  const pre = (line.match(/^(.*?)spells you (?:control|cast)/) || [])[1] || '';
+  const TY = ['creature', 'enchantment', 'planeswalker', 'artifact', 'instant', 'sorcery'];
+  const types = TY.filter(t => new RegExp(`(?:^|[ ,])${t}\\b`).test(pre));
+  const non = TY.filter(t => new RegExp(`\\bnon${t}\\b`).test(pre));
+  const colors = Object.entries({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' }).filter(([w]) => new RegExp(`\\b${w}\\b`).test(pre)).map(([, c]) => c);
+  const colorless = /\bcolorless\b/.test(pre);
+  return types.length || non.length || colors.length || colorless ? { types, non, colors, colorless } : null;
+}
 /** @param {string} s @param {any} prev the effect read just before, if any */
 function them27(s, prev) {
   if (!THEM_KINDS.has(lastKind(prev) || '')) return null;
@@ -2390,7 +2403,7 @@ export function analyzeCard(card) {
     // Opposition Agent: you control opponents while they search; their tutors come up empty
     if (/^you control your opponents while they're searching their libraries/.test(line)) { fx.searchHate = true; continue; }
     if (/^(?:this spell|~) can't be countered/.test(line)) { fx.uncounterable = true; continue; }
-    if (/^spells you control can't be countered/.test(line) && !/this turn/.test(line)) { fx.protectsSpells = true; continue; }
+    if (/^spells you control can't be countered/.test(line) && !/this turn/.test(line)) { fx.protectsSpells = true; fx.protects61 = protWhat61(line); continue; }
     // Walking Ballista: remove a counter to ping
     if (/^remove a \+1\/\+1 counter from ~: (?:it|~) deals 1 damage to any target/.test(line)) { fx.pingCounters = true; continue; }
     if ((m = line.match(/^creatures can't attack you(?: or planeswalkers you control)? unless their controller pays \{(\d+)\} for each/))) { fx.attackTax = +m[1]; continue; }
@@ -2453,7 +2466,7 @@ export function analyzeCard(card) {
     if ((m = line.match(/^you may return an? (island|forest|swamp|mountain|plains|land) you control to its owner's hand rather than pay ~'s mana cost/))) { fx.altBounce = m[1]; continue; }
     if ((m = line.match(/^evoke—exile an? (white|blue|black|red|green) card from your hand/))) { fx.evokePitch = COLOR_NAME[m[1]]; continue; }
     // Cost changes
-    if ((m = line.match(/^(colorless |creature |noncreature )?spells you cast with mana value (\d+) or greater cost \{(\d+)\} less to cast/))) { fx.costReduce = { what: (m[1] || 'any').trim(), n: +m[3], minMv: +m[2] }; if (/can't be countered/.test(line)) fx.protectsSpells = true; continue; }
+    if ((m = line.match(/^(colorless |creature |noncreature )?spells you cast with mana value (\d+) or greater cost \{(\d+)\} less to cast/))) { fx.costReduce = { what: (m[1] || 'any').trim(), n: +m[3], minMv: +m[2] }; if (/can't be countered/.test(line)) { fx.protectsSpells = true; fx.protects61 = protWhat61(line); } continue; }
     if ((m = line.match(/^the first (creature |noncreature )?spell you cast each turn costs \{(\d+)\} less to cast/))) { fx.costReduce = { what: (m[1] || 'any').trim(), n: +m[2], first: true }; continue; }
     if ((m = line.match(/^spells you cast from your graveyard( or from exile)? cost \{(\d+)\} less to cast/))) { fx.costReduce = { what: 'any', n: +m[2], from: m[1] ? ['graveyard', 'exile'] : ['graveyard'] }; continue; }
     if ((m = line.match(/^(?:eminence — as long as ~ is in the command zone or on the battlefield, )?other (\w+) spells you cast cost \{(\d+)\} less to cast/))) { fx.costReduce = { what: singular(m[1]), n: +m[2], cmdZone: /eminence/.test(line) }; continue; }
@@ -2550,7 +2563,7 @@ export function analyzeCard(card) {
     if ((m = line.match(/^~ has ([\w ,]+?) during your turn\.?$/)) && kwList(m[1]).length) { fx.condBuff = { cond: { c: 'myTurn' }, p: 0, t: 0, kw: kwList(m[1]) }; continue; }
     if ((m = line.match(/^if you tap a permanent for mana, it produces (three times|twice) as much of that mana instead/))) { fx.manaMult = m[1] === 'twice' ? 2 : 3; continue; }
     if (/^you may cast ~ as though it had flash/.test(line)) { fx.kw.add('flash'); continue; }
-    if (/^(?:creature and enchantment |creature, enchantment, and planeswalker )?spells you control can't be countered/.test(line) && !/this turn/.test(line)) { fx.protectsSpells = true; continue; }
+    if (/^(?:creature and enchantment |creature, enchantment, and planeswalker )?spells you control can't be countered/.test(line) && !/this turn/.test(line)) { fx.protectsSpells = true; fx.protects61 = protWhat61(line); continue; }
     if (/^permanents entering don't cause abilities of permanents your opponents control to trigger/.test(line)) { fx.noEtbOpp = true; continue; }
     // Torpor Orb, Hushbringer (rules 6): no triggers from creatures entering (or dying), for every player
     if ((m = line.match(/^creatures entering( or dying)? don't cause abilities to trigger\.?$/))) { fx.noEtbCreature = true; if (m[1]) fx.noDieCreature = true; continue; }
@@ -2615,7 +2628,7 @@ export function analyzeCard(card) {
     if ((m = line.match(/^if one or more artifact tokens would be created under your control, those tokens plus an additional (\d)\/(\d) (?:colorless )?(\w+) artifact creature token with (\w+) are created/))) { fx.extraToken = m[3]; fx.extraTokenOn = 'artifact'; fx.extraTokenStats = { p: +m[1], t: +m[2], kw: [m[4]] }; continue; }
     if ((m = line.match(/^(\w+)s you control and other (\w+)s you control get \+(\d+)\/\+(\d+)(?: and have ([\w ,]+?))?\.?$/))) { fx.anthem = { other: true, tribe: null, what: `${m[1]} or ${m[2]}`, p: +m[3], t: +m[4], kw: kwList(m[5]) }; continue; }
     if ((m = line.match(/^each (legendary|nontoken|artifact) creature you control gets \+(\d+)\/\+(\d+)\.?$/))) { fx.anthem = { other: false, tribe: null, what: m[1], p: +m[2], t: +m[3], kw: [] }; continue; }
-    if (/^(?:green|blue|red|white|black) spells you control can't be countered/.test(line)) { fx.protectsSpells = true; continue; }
+    if (/^(?:green|blue|red|white|black) spells you control can't be countered/.test(line)) { fx.protectsSpells = true; fx.protects61 = protWhat61(line); continue; }
     if (/^equipped creature has "\{t\}: add one mana of any color\.?"/.test(line)) { fx.attachMana = true; continue; }
     if (/^enchanted permanent is a colorless forest land/.test(line)) { fx.attachSet = { p: 0, t: 0, land: true, forest: true }; continue; }
     if (/^if one or more creature tokens would be created under your control, that many 4\/4 white angel creature tokens with flying(?: and vigilance)? are created instead/.test(line)) { fx.tokenAngel = true; continue; }
@@ -2756,7 +2769,7 @@ export function analyzeCard(card) {
     if (/^if a creature dying causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time/.test(line)) { fx.deathTwice = true; continue; }
     // Utopia Sprawl, Wild Growth: the enchanted land makes one more
     if ((m = line.match(/^whenever enchanted land is tapped for mana, its controller adds an additional (\{[wubrgc]\}|one mana of any color|mana of the chosen color)/))) { fx.auraMana = m[1].match(/\{([wubrgc])\}/)?.[1]?.toUpperCase() || '*'; continue; }
-    if (/^(?:creature )?spells you control can't be countered|^creature spells you control can't be countered/.test(line) && !/this turn/.test(line)) { fx.protectsSpells = true; continue; }
+    if (/^(?:creature )?spells you control can't be countered|^creature spells you control can't be countered/.test(line) && !/this turn/.test(line)) { fx.protectsSpells = true; fx.protects61 = protWhat61(line); continue; }
     if ((m = line.match(/^if an effect would create one or more tokens under your control, it creates (twice that many|that many plus one)/))) { fx.tokenBonus = m[1].startsWith('twice') ? 'double' : 'plus'; continue; }
     if (/^when ~ enters, you may exile an? [\w, ]*card from your hand/.test(line)) { fx.imprint = true; continue; }
     // ---- 1.5.0 statics from the card scan
@@ -2838,8 +2851,9 @@ export function analyzeCard(card) {
       if (effects.length) { fx.watch.push({ ev: 'leaveBf', other: /another/.test(m[1]) || !!m[2], nontoken: !!m[3], what: descOf(m[4].replace(/ and\/or /g, ' or ')), ctl, toGy: /graveyard/.test(m[0]), exiled: /exiled/.test(m[0]), noDie: !!m[6], once: m[1] === 'one or more', effects }); continue; }
     }
     // Sacrifice outlets: "Sacrifice a creature: ..." with an optional mana/tap cost first
-    if ((m = line.match(/^((?:\{[^}]+\})*)(?:,? ?pay \d+ life)?,? ?sacrifice (a|another) (creature|artifact|permanent|nontoken creature)[^:]*: (.*)/))) {
-      fx.sacOutlet = { cost: m[1].replace(/\{t\}/g, ''), tap: /\{t\}/.test(m[1]), other: m[2] === 'another', what: m[3].replace('nontoken ', ''), effects: parseEffects(m[4]), mana: /^add /.test(m[4]), text: m[4] };
+    // (rules 61, Sprint 6: "Pay 1 life" in the cost is paid, sacOutlet.life61: Warren Soultrader; Game.sacTo)
+    if ((m = line.match(/^((?:\{[^}]+\})*)(?:,? ?pay (\d+) life)?,? ?sacrifice (a|another) (creature|artifact|permanent|nontoken creature)[^:]*: (.*)/))) {
+      fx.sacOutlet = { cost: m[1].replace(/\{t\}/g, ''), tap: /\{t\}/.test(m[1]), other: m[3] === 'another', what: m[4].replace('nontoken ', ''), effects: parseEffects(m[5]), mana: /^add /.test(m[5]), text: m[5], ...(m[2] ? { life61: +m[2] } : {}) };
       continue;
     }
     // (rules 35) "Whenever ~ attacks while saddled": only then (older games keep the plain attack trigger they read)
@@ -3091,6 +3105,13 @@ export function analyzeCard(card) {
   // (rules 51) the corrected reading of a card a deck audit found misread (cards51.js; scryfall.js builds it as card.v51)
   if (card.fix51) fix51(fx, t, { parseEffects, parseCostText });
   readings13(t, fx);
+  // (rules 61, Sprint 6) "Equipped creature has … ward {2}" (Sheltered by Ghosts, Lavaspur Boots, Winged Boots): the cost
+  // of the ward an Aura or Equipment grants (mana.js wardOf); before, the keyword came without its cost
+  if (fx.attachBuff) {
+    const mw = t.match(/^(?:enchanted|equipped|fortified) (?:creature|permanent|land)[^\n]*?\bward\s*(?:\{(\d+)\}|—\s*pay (\d+) life)/m);
+    if (mw?.[1]) fx.attachWard61 = +mw[1];
+    if (mw?.[2]) fx.attachWardLife61 = +mw[2];
+  }
   return fx;
 }
 
@@ -3285,7 +3306,7 @@ const EFFECT_TEXT = {
   minus: e => `${amount(e.n)} -1/-1 counter(s) on ${e.on}`,
   shrink: e => `target creature -${e.p}/-${e.t}`,
   shrinkAll: e => { const v = x => (x?.dyn === 'twiceX' ? '2X' : x?.dyn ? 'X' : x); return `${e.opp ? "opponents' creatures" : 'all creatures'} -${v(e.p)}/-${v(e.t)}`; },
-  loseSelf: e => `you lose ${amount(e.n)} life`,
+  loseSelf: e => (e.dmg61 ? `it deals ${amount(e.n)} damage to you` : `you lose ${amount(e.n)} life`),
   pumpSelf: e => `this gets ${e.p || e.t ? `+${e.p}/+${e.t}` : ''}${e.kw.length ? ` ${e.kw.join(', ')}` : ''} until end of turn`.replace('gets  ', 'gains '),
   bounceOwn: e => `return a ${e.what} you control to hand`,
   addManaN: e => `add ${amount(e.n)} mana of any colors`,
@@ -3554,7 +3575,7 @@ export function describeFx(fx) {
   if (fx.skipDraw) out.push('skip your draw step');
   if (fx.searchHate) out.push("opponents' tutors come up empty");
   if (fx.uncounterable) out.push("can't be countered");
-  if (fx.protectsSpells) out.push("your spells can't be countered");
+  if (fx.protectsSpells) { const w = fx.protects61; out.push(`your ${w ? [...w.non.map(t => `non${t}`), ...w.colors, ...(w.colorless ? ['colorless'] : []), w.types.join(' or ')].filter(Boolean).join(' ') + ' ' : ''}spells can't be countered`); }
   if (fx.pingCounters) out.push('remove a counter: 1 damage to any target');
   if (fx.altFree === 'storm3') out.push('free after an opponent casts three spells in a turn');
   if (fx.convoke) out.push('convoke');
@@ -3568,7 +3589,7 @@ export function describeFx(fx) {
   if (fx.dies.length) out.push(`dies: ${list(fx.dies)}`);
   // (the creature type it watches is shown too: "another zombie you control dies")
   if (fx.onDeath) out.push(`whenever ${fx.onDeath.other ? 'another ' : 'a '}${fx.onDeath.what ? `${fx.onDeath.what} ` : ''}creature${{ yours: ' you control', opponents: ' an opponent controls', any: '' }[fx.onDeath.who]} dies: ${list(fx.onDeath.effects)}`);
-  if (fx.sacOutlet) out.push(`sacrifice ${fx.sacOutlet.other ? 'another' : 'a'} ${fx.sacOutlet.what}${fx.sacOutlet.cost ? ` (${fx.sacOutlet.cost})` : ''}: ${fx.sacOutlet.effects.length ? list(fx.sacOutlet.effects) : fx.sacOutlet.mana ? 'add mana' : 'other effect'}`);
+  if (fx.sacOutlet) out.push(`sacrifice ${fx.sacOutlet.other ? 'another' : 'a'} ${fx.sacOutlet.what}${fx.sacOutlet.cost ? ` (${fx.sacOutlet.cost})` : ''}${fx.sacOutlet.life61 ? ` (pay ${fx.sacOutlet.life61} life)` : ''}: ${fx.sacOutlet.effects.length ? list(fx.sacOutlet.effects) : fx.sacOutlet.mana ? 'add mana' : 'other effect'}`);
   if (fx.anthem) out.push(`anthem +${fx.anthem.p}/+${fx.anthem.t}${fx.anthem.tribe ? ` (${fx.anthem.tribe})` : ''}`);
   if (fx.attachBuff) out.push(`attached: ${fx.attachBuff.p >= 0 ? '+' : ''}${fx.attachBuff.p}/${fx.attachBuff.t >= 0 ? '+' : ''}${fx.attachBuff.t}${fx.attachBuff.kw.length ? ' ' + fx.attachBuff.kw.join(', ') : ''}`);
   if (fx.pacify) out.push("enchanted creature can't attack");
@@ -3649,6 +3670,7 @@ export function describeFx(fx) {
   if (fx.affinity) out.push('affinity for artifacts');
   if (fx.crew) out.push(`crew ${fx.crew}`);
   if (fx.ward || fx.wardLife) out.push(fx.wardLife ? `ward: ${fx.ward ? `{${fx.ward}} and ` : ''}pay ${fx.wardLife} life` : `ward {${fx.ward}}`);
+  if (fx.attachWard61 || fx.attachWardLife61) out.push(`the creature it is attached to has ward ${fx.attachWard61 ? `{${fx.attachWard61}}` : `(pay ${fx.attachWardLife61} life)`}`);
   if (fx.prot) out.push(`protection from ${fx.prot.join(', ')}`);
   if (fx.landwalk) out.push(`${fx.landwalk}walk`);
   if (fx.splitSecond) out.push('split second');

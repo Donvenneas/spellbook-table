@@ -69,6 +69,17 @@ failed and what needs someone else. Never log work that did not happen.
 - **Left open (small):** free mana abilities granted to filter lands (Chromatic Lantern) are lost — understates;
   revealed cards are counted, not named, in the log; ui.js mana display counts a Signet's units at face value.
 
+## 2026-12-09 — Sprint 6 (version 1.103.0, rules 61)
+
+Asked for: "Start Sprint 6". Built by the main session and card-fixer; reviewed by coverage-auditor, rules-judge and ai-evaluator (none reviewed its own work).
+
+- **S6-1 card misreads (card-fixer):** Phyrexian Tower, Warren Soultrader (and every "Pay N life, Sacrifice" outlet), Snakeskin Veil (spells giving "it" a keyword), Dispatch, Rhythm of the Wild (creature spells only; riot a real choice), Utopia Sprawl (Enchant words enforced, 704.5m), Yavimaya and Urborg (land types), City of Brass and Mana Vault (damage), Ashling, Galvanic Iteration (a delayed trigger), Three Tree City (mana ability), Blackblade Reforged (equip-cost changers; now full).
+- **S6-2 family check (coverage-auditor):** six patterns checked on ~54 cards. Systemic defects fixed by card-fixer: compound "enter" watchers (18 full cards never triggered, a changeling triggered all of them), ward from Auras and Equipment cost {0}, Daybreak Coronet and Lion Umbra Enchant words. 27 more misreads went to `tests/known-defects.json` (variable mana amounts, Prismatic Omen and Dryad land types, Twinferno, Overmaster and others). Seeded sample of 20 untested "full" cards: 18 play as printed (90%), but it is mostly lands and staples.
+- **S6-3 AI (main session):** AI-11 (responses keep the combo's colors). ai-evaluator measured no effect in 300 cEDH pods and found the real cause, AI-12 (counter wars fought with the combo's own blue); fixed, "can't pay" fizzles after the pilot's own response 15 → 3, and the last 3 (Rhystic Study tax paid mid-combo) fixed. Also: Rhythm players' noncreature spells countered, Blackblade's equip pick, life-cost outlets at low life (rules-judge M1), riot and Charismatic Conqueror choices, helpful Auras never given to an opponent (2 → 0 in 200 random pods). ai.mjs 53-62.
+- **rules-judge:** no High. Mediums fixed: life-cost outlets (AI and loop runner), riot once per instance and asked for every nontoken creature, changelings have creature types only, Aura spells rechecked on resolution (608.3b). Lows fixed: rules 58 back in the golden list, 205.1b citation, harmful-Aura replacement target, Ashling's count reset on a zone change, "Enchant creature you control" read for the caster (ai-evaluator). Left: one ward trigger per instance (702.21a), the damage source of "it deals damage to you" on Auras, the "it" fallback.
+- **Golden:** the list plays rules 58, 59 and 60 as well (156 games).
+- **Checks:** all 31 Node suites pass; Vanguard 27/27; fuzz 132 games (seeds 61000, 7000, 91000), 0 errors, 0 broken rules; golden 156, rules 4-60 identical; browser self-test 19/19. After the Rhystic tax fix: golden 156, 0 differ (only rules 61 rows added), hidden 0 changed, typecheck 0, fuzz 12 clean. Interface test 21 pass / 0 fail / 1 not run, online test 7/7; shareable zip built, no personal details.
+
 ## 2026-12-07 — Sprint 5 (version 1.102.0, rules 60)
 
 Asked for: "sprint 5". Built by the main session and card-fixer; reviewed by rules-judge, coverage-auditor and ai-evaluator (none reviewed its own work). Two reviewers were cut off by the usage limit and resumed.

@@ -169,7 +169,9 @@ export const PHASES = [
 // (rules 60, Sprint 5, studio/MASTER_PROJECT_STATUS.md) a player with hexproof can't be targeted by opponents, a spell
 // whose caster leaves while its costs are paid leaves with them (800.4a), the AI's rock counters (AI-8) and the card
 // misreads of the Sprint 4 coverage sample. Replays at 4-59 play as before)
-export const RULES = 60;
+// (rules 61, Sprint 6) the card misreads of the Sprint 5 sample, Blackblade's equip-cost changers and the AI keeping
+// combo mana when it responds (AI-11). Replays at 4-60 play as before)
+export const RULES = 61;
 
 
 
@@ -195,6 +197,7 @@ export class Game {
     /** @type {any[] | undefined} */ this.endSac = undefined;
     /** @type {any[] | null | undefined} (Phase 2F-1: permanents the effect resolving now changed, resolve.js runEffects0) */ this.touched27 = undefined;
     /** @type {any} (Phase 2F-1: the target of the effect resolving now) */ this.lastTgt27 = undefined;
+    /** @type {any[] | undefined} (rules 61: riot choices people make at the next state-based check, zones.js riot61) */ this.riotLater61 = undefined;
     /** @type {{ o: any, ts: any, act: string, mine: number | null }[] | undefined} (Phase 2F-1: "… at the beginning of the next end step") */ this.endLater27 = undefined;
     /** @type {any[] | undefined} (Phase 2D-5: cards exiled "until the next end step" back to their graveyards) */ this.endReturn25 = undefined;
     /** @type {any[] | undefined} (Phase 2E-4: tokens exiled at end of combat) */ this.endCombat26 = undefined;
@@ -1436,6 +1439,18 @@ export class Game {
     if (this.rules >= 23 && !this.sim && !choice.combo) await this.redirectTalk(p, o, effects, targets);
     let auraTarget = null;
     if (o.fx.type.aura && !C50.enchantsPlayer50(this, o)) { auraTarget = choice.auraTarget || p.agent.chooseAuraTarget(this, p, o); if (!auraTarget) return false; }
+    // (rules 61, Sprint 6, 303.4a) the Aura's target must be one its enchant words allow ("Enchant Forest": Utopia Sprawl).
+    // A person's illegal pick is refused; the AI's (it reads only the first word) is replaced by the legal permanent it
+    // values most among its own (an opponent's for a harmful Aura: pacifying, stealing or shrinking, the test
+    // Agent.chooseAuraTarget0 uses), and with none the spell can't be cast
+    if (auraTarget && this.rules >= 61 && zones.enchantOk61(this, o, auraTarget, p.idx) === false) {
+      if (choice.auraTarget || p.agent.human) { this.log(`${this.cn(o)} can't enchant ${this.cn(auraTarget)}`, { kind: 'minor', rule: '303.4a' }); return false; }
+      const legal = this.alive().flatMap(q => q.battlefield).filter(x => zones.enchantOk61(this, o, x, p.idx) && this.canTarget(p, x, o));
+      const buff = o.fx.attachBuff, harm = !!(o.fx.pacify || o.fx.controlAura || (buff && buff.p + buff.t < 0));
+      // (ai-evaluator S6: a helpful Aura only on our own permanents, a harmful one only on an opponent's; with none it isn't cast)
+      auraTarget = legal.filter(x => (x.controller === p.idx) !== harm).sort((a, b) => p.agent.value(this, b) - p.agent.value(this, a))[0] || null;
+      if (!auraTarget) return false;
+    }
     // (rules 15) 601.2c: targets given by the caster must be legal, and a spell that needs a target can't be cast
     // without one (before, it was cast and did nothing). Nothing has been paid yet.
     if (this.rules >= 15 && !choice.combo && !o.fx.type.permanent) {
@@ -1680,6 +1695,15 @@ export class Game {
     }
     // Bestow: with its target gone it resolves as an enchantment creature spell (702.103e)
     if (o.bestowed && !(auraTarget?.zone === 'battlefield')) { this.unbestow(o); auraTarget = null; }
+    // (rules 61, 608.3b) an Aura spell whose target is gone or no longer one it can enchant doesn't resolve: it goes to
+    // its owner's graveyard without entering (no "as it enters" choice, no enter triggers). Before, it entered and fell off.
+    if (this.rules >= 61 && auraTarget && o.fx.type.aura && !o.bestowed && o.zone === 'stack'
+      && (auraTarget.zone !== 'battlefield' || zones.enchantOk61(this, o, auraTarget, p.idx) === false || !this.canTarget(p, auraTarget, o))) {
+      this.log(`${this.cn(o)} doesn't resolve: ${this.cn(auraTarget)} is no longer a legal target`, { kind: 'minor', rule: '608.3b' });
+      this.move(o, 'graveyard');
+      await this.sba();
+      return true;
+    }
     if (o.fx.type.permanent) {
       // (Phase 2D-6, rules 25) Mox Diamond (614.1c, 614.12): as it would enter, its controller may discard a land card; if
       // they don't, it goes to its owner's graveyard instead and never enters
@@ -1693,8 +1717,15 @@ export class Game {
       }
       // (rules 37, 702.98a) unleash: a person chooses as it enters (zones.js entered asks the AI)
       if (this.rules >= 37 && o.fx.unleash37 && p.agent.unleash37Async) o.unleashPick37 = await p.agent.unleash37Async(this, p, o);
+      // (rules 61, 702.136a) riot from Rhythm of the Wild: a person chooses as it enters (zones.js riot61 picks otherwise)
+      // (one answer for each riot instance, 702.136b; a copy of a creature spell becomes a token, which riot skips)
+      if (this.rules >= 61 && o.fx.type.creature && !o.token && !o.spellCopy && p.agent.riot61Async && !this.sim) {
+        const n61 = p.battlefield.filter(s => s.fx.teamRiot).length;
+        if (n61) { o.riotPicks61 = []; for (let k = 0; k < n61; k++) o.riotPicks61.push(await p.agent.riot61Async(this, p, o)); }
+      }
       // (rules 50, 608.3a) a permanent spell enters under its controller's control, whoever owns the card
       this.move(o, 'battlefield', { tapped: o.fx.entersTapped && !o.fx.type.creature, ...(this.rules >= 50 && o.owner !== p.idx && !p.lost ? { under: p.idx } : {}) });
+      if (o.riotPicks61 !== undefined) o.riotPicks61 = undefined;
       if (this.rules >= 50 && o.zone === 'battlefield' && o.owner !== p.idx) this.ctlAdd47(o, p.idx, 'perm');
       // (rules 50, 608.3a) a permanent spell enters under its controller's control, whoever owns the card (a card cast
       // from another player's library or exile: Plargg and Nassari, Gonti, Villainous Wealth)
@@ -1824,6 +1855,13 @@ export class Game {
       for (const oc of [...(this.rules >= 27 ? s.fx.onCast27 || [] : []), s.fx.onCast]) if (oc && (!oc.notHand || o.castFrom !== 'hand') && (!oc.fromHand || o.castFrom === 'hand') && (!oc.minPower || this.basePower(o.card) >= oc.minPower) && (oc.what === 'chosen' ? !!s.chosenType && this.isA(o, s.chosenType) && (!oc.creature57 || !!o.fx.type.creature) : matches[oc.what] ?? this.spellIs(o, oc.what)) && s !== o && (!oc.turnOnce9 || this.onceOk(s, 'cast'))) this.queue.push({ o: s, effects: oc.effects, label: `${o.card.name} was cast`, p, trig: { o, p: p.idx } });
       if (s.fx.kw.has('extort')) extort++;
     }
+    // (rules 61, Sprint 6, 603.7) "When you next cast an instant or sorcery spell this turn, copy that spell" (Galvanic
+    // Iteration, overrides.js nextCopy61): each delayed trigger made this turn triggers once, on this spell
+    if (this.rules >= 61 && p.nextCopy61?.length && (t.instant || t.sorcery) && !o.spellCopy) {
+      const due = p.nextCopy61.filter((/** @type {any} */ d) => d.turn === this.turn);
+      p.nextCopy61 = [];
+      for (const d of due) this.queue.push({ o: d.src, effects: [{ k: 'copyTrig' }], label: `${d.src.card.name}: copy ${o.card.name}`, p, trig: { o, p: p.idx } });
+    }
     // (rules 54, Vanguard) the avatar's "whenever you cast", from the command zone (902.7)
     const av = this.vg54 ? p.vanguard54 : null, aoc = av?.fx.onCast;
     if (aoc && (matches[aoc.what] ?? this.spellIs(o, aoc.what))) this.queue.push({ o: av, effects: aoc.effects, label: `${o.card.name} was cast`, p, trig: { o, p: p.idx } });
@@ -1890,7 +1928,7 @@ export class Game {
     }
   }
   async doResponse(q, r, item) {
-    if (r.kind === 'cast') return this.cast(q, r.card, { targets: r.targets, response: item });
+    if (r.kind === 'cast') return this.cast(q, r.card, { targets: r.targets, response: item, ...(this.rules >= 61 && r.avoid ? { avoid: r.avoid } : {}) });
     if (r.kind === 'sac') return this.sacTo(q, r.outlet, r.victim, ` in response to ${item.o.card.name}`);
     if (r.kind === 'ping') return this.ping(q, r.source, r.targets);
     // (an ability that counters a spell, aimed at the spell it answers: item 97)
@@ -1929,6 +1967,12 @@ export class Game {
     const so = outlet.fx.sacOutlet;
     // (rules 54, Vanguard: an avatar's outlet works from the command zone)
     if (!so || (outlet.zone !== 'battlefield' && !outlet.avatar54) || victim.zone !== 'battlefield' || (so.tap && outlet.tapped)) return false;
+    // (rules 61, Sprint 6) "Pay 1 life, Sacrifice another creature" (Warren Soultrader): the life is part of the cost
+    // (119.4, 602.2b); checked before anything is paid
+    const life61 = this.rules >= 61 ? so.life61 || 0 : 0;
+    if (life61 && !this.canPayCosts(p, outlet, { life: life61 })) return false;
+    if (so.cost && life61 && !this.planPayment(p, parseCost(so.cost), 0)) return false;
+    if (life61) await this.payCosts(p, outlet, { life: life61 });
     if (so.cost) {
       const plan = this.planPayment(p, parseCost(so.cost), 0);
       if (!plan) return false;
@@ -2267,15 +2311,26 @@ export class Game {
     return need.every((/** @type {string[]} */ types) => this.alive().some(q => q.graveyard.some((/** @type {any} */ c) => types.some(t => c.fx.type[t]))));
   }
   // Puresteel Paladin: equip {0} (with metalcraft)
-  equipCost(p, eq) {
+  // (rules 61, Sprint 6, 702.6c-d) an Equipment with more than one equip line (Blackblade Reforged: "Equip legendary
+  // creature {3}" and "Equip {7}", fx.equipLegend61 / fx.equipAny61): the cheapest line the target allows (the legendary
+  // line only for a legendary creature; with no target named, for any legendary creature you control). Puresteel
+  // Paladin's Equip {0} (an equip ability of its own, any creature) and Bruenor's free first equip make it {0}; Zirda's
+  // reduction applies to each line.
+  /** @param {any} p @param {any} eq @param {any} [target] */
+  equipCost(p, eq, target = null) {
     const free = p.battlefield.some(s => s.fx.freeEquip != null && p.battlefield.filter(x => x.fx.type.artifact).length >= s.fx.freeEquip) || C50.freeEquip50(this, p);
+    if (!free && this.rules >= 61 && eq.fx.equipAny61) {
+      const legend = target ? !!target.fx.type.legendary : p.battlefield.some(x => x !== eq && x.fx.type.creature && x.fx.type.legendary);
+      const lines = [...(legend && eq.fx.equipLegend61 ? [eq.fx.equipLegend61] : []), eq.fx.equipAny61].map(c => this.reducedEquip(p, eq, parseCost(c)));
+      return lines.sort((a, b) => (a.generic + a.pips.length) - (b.generic + b.pips.length))[0];
+    }
     return free ? parseCost('{0}') : this.reducedEquip(p, eq, parseCost(eq.fx.equip));
   }
   async equip(p, eq, target) {
     if (this.locked49(eq)) return false;
     // (rules 51) equip is an activated ability of an artifact: Grand Abolisher, Disruptor Flute
     if (C51.abilityBan51(this, p, eq, null)) return false;
-    const plan = this.planPayment(p, this.equipCost(p, eq), 0);
+    const plan = this.planPayment(p, this.equipCost(p, eq, this.rules >= 61 && eq.fx.equipAny61 ? target : null), 0);
     if (!plan) return false;
     // (rules 50) Bruenor Battlehammer: the first equip ability each turn
     if (C50.freeEquip50(this, p) && target !== eq) p.freeEquip50 = this.turn;
@@ -2930,7 +2985,8 @@ export class Game {
     this.commitPayment(p, plan);
     if (ab.tap) { o.tapped = true; this.fire('tapped', { o, p: p.idx }); }
     // (rules 50) "whenever an opponent activates an ability … that isn't a mana ability" (Runic Armasaur, Harsh Mentor)
-    if (this.rules >= 50 && !(ab.effects || []).every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN')) this.fire('activated50', { o, p: p.idx });
+    const mana61 = this.rules >= 61 && !!ab.mana61;
+    if (this.rules >= 50 && !mana61 && !(ab.effects || []).every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN')) this.fire('activated50', { o, p: p.idx });
     o.usedAbility = this.turn;
     this.log(`${this.pn(p)} activates ${this.cn(o)}${hasX ? ` with X = ${x}` : ''}${ab.text ? `: ${esc(ab.text.replace(/\.$/, '').slice(0, 80))}` : ''}`, { kind: 'minor' });
     // Other costs: life, discards, sacrifices, tapping other permanents… (Clue, Food, Survival of the Fittest, Springleaf Drum)
@@ -2943,6 +2999,9 @@ export class Game {
       const sac = costTrail51.find((/** @type {any} */ m) => m.from === 'battlefield' && m.to === 'graveyard');
       effs1 = effs0.map((/** @type {any} */ e) => (e.k === 'c51' && e.needSac ? { ...e, sacMv: sac ? sac.o.card.cmc || 0 : null } : e));
     }
+    // (rules 61, Sprint 6, 605.3b) a mana ability the reader marks (ab.mana61: Three Tree City's {2} line) doesn't use the
+    // stack: it resolves at once, and nothing can respond or copy it
+    if (mana61) { await this.runEffects(p, o, effs1, { x }); this.emit('update'); return true; }
     // Rings of Brighthearth: pay {2} to copy an ability that isn't a mana ability (the copy resolves first).
     // Copying "untap ~" gains nothing here, since mana can't be made between the copy and the original.
     // (rules 7: an untap ability is copied too; the untapped permanent can tap for mana again before the original

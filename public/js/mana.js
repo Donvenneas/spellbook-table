@@ -128,6 +128,21 @@ function alt50(g, p, s) {
   if (a.spend && (g.payingFor?.all || !spendFits(g, a.spend))) return null;
   return { n: a.dyn ? g.countControlled(p, a.dyn) : a.amount, colors: a.colors };
 }
+/** (rules 61) the cost planReal is paying, while it asks for the units @type {any} */
+let costNow61 = null;
+// (rules 61) Three Tree City's {2} line as mana units: how many (creatures of the chosen type) and the one color: the color
+// the cost being paid (or the spell being paid for) needs most, else the color the hand needs most (cards51.js wantColor60). null below four.
+/** @param {import('./engine.js').Game} g @param {any} p @param {any} s */
+function treeUnits61(g, p, s) {
+  const n = C51.treeCount60(p, s);
+  // (tapped by hand it is the {C} line: a person uses the {2} line as an ability, and picks the color)
+  if (n < 4 || g.payingFor?.all) return null;
+  /** @type {Record<string, number>} */ const want = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  const o = g.payingFor && !g.payingFor.all && !g.payingFor.ability ? g.payingFor.o : null;
+  for (const pip of costNow61 ? costNow61.pips : o ? parseCost(o.card?.manaCost || '').pips : []) for (const c of pip) if (c in want) want[c]++;
+  const top = Object.entries(want).sort((a, b) => b[1] - a[1])[0];
+  return { n, col: top && top[1] > 0 ? top[0] : C51.wantColor60(p) };
+}
 /** @param {import('./engine.js').Game} g */
 export function units(g, p, exclude) {
   const u = p.pool.filter(x => g.spendOk(x.only)).map(x => {
@@ -169,9 +184,14 @@ export function units(g, p, exclude) {
     let colors = moon ? ['R'] : anyColor && s.fx.type.land ? COLORS : s.fx.type.land && addCols.length ? [...new Set([...s.fx.mana.colors, ...addCols])] : mox || s.fx.mana.colors;
     // (rules 57, S2-2) a filter (effects.js filter57: "{1}, {T}: Add {B}{R}"): the mana it makes, each symbol its own unit;
     // its cost is paid from other mana when it is used (filterPlan57, tapForMana). Under Blood Moon it is a Mountain.
-    const f57 = g.rules >= 57 && !moon ? s.fx.mana.filter57 : null;
+    // (rules 61, Sprint 6, 605.1a, 605.3a) Three Tree City's "{2}, {T}: Choose a color. Add an amount of mana of that color
+    // equal to the number of creatures you control of the chosen type" is a mana ability: it pays costs like a filter
+    // (its {2} from other mana), all of one color, offered in place of its {C} line when it makes four or more
+    const tree61 = g.rules >= 61 && !moon && s.fx.mana.tree61 ? treeUnits61(g, p, s) : null;
+    const f57 = g.rules >= 57 && !moon && !(s.fx.mana.tree61 && !tree61) ? s.fx.mana.filter57 : null;
     const sym57 = f57?.syms && !(anyColor && s.fx.type.land) ? f57.syms : null;
-    if (f57) { filters57.add(s); if (!s.fx.mana.dyn) n = Math.round(g.manaAmount(p, s) * f57.gross / Math.max(1, s.fx.mana.amount)) + (boost && !s.fx.type.land ? 1 : 0); }
+    if (tree61) { filters57.add(s); n = tree61.n; colors = [tree61.col]; }
+    else if (f57) { filters57.add(s); if (!s.fx.mana.dyn) n = Math.round(g.manaAmount(p, s) * f57.gross / Math.max(1, s.fx.mana.amount)) + (boost && !s.fx.type.land ? 1 : 0); }
     if (alt && !moon && alt.n > n) { n = alt.n; colors = alt.colors; }
     // (rules 50) Plaza of Heroes: {C}, any color for a legendary spell, or a color among your legendary permanents
     if (g.rules >= 50 && s.fx.mana.among50 && !moon && !anyColor) {
@@ -328,7 +348,11 @@ export function planPayment(g, p, cost, extra = 0, exclude = null, avoid = null,
 }
 /** The payment from p's real mana: pool and untapped sources @param {import('./engine.js').Game} g */
 function planReal(g, p, cost, extra, exclude, avoid, help) {
-  const units = g.units(p, exclude).concat(help);
+  // (rules 61: the cost being paid picks Three Tree City's color, treeUnits61)
+  const prev61 = costNow61;
+  costNow61 = g.rules >= 61 ? cost : null;
+  let units;
+  try { units = g.units(p, exclude).concat(help); } finally { costNow61 = prev61; }
   // (rules 12) Phyrexian and two-brid symbols have two ways to be paid: planTagged tries them
   if (g.rules >= 12 && cost.pips.some((/** @type {any} */ x) => x.phy || x.two)) return planTagged(g, p, units, cost, extra, avoid);
   return greedyPlan(units, cost.pips, cost.generic + extra, avoid);
@@ -549,6 +573,10 @@ export function spellIs(g, o, what) {
 /** @param {import('./engine.js').Game} g */
 export function countControlled(g, p, what) { return p.battlefield.filter(o => g.isA(o, what)).length; }
 const COLOR_WORDS = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+/** (rules 61) the basic land types and their mana (305.6) @type {Record<string, string>} */
+const LAND_TYPE61 = { forest: 'G', swamp: 'B', island: 'U', mountain: 'R', plains: 'W', plain: 'W' };
+/** (rules 61) Does a permanent make every land that basic land type too (fx.allLandsAdd)? @param {import('./engine.js').Game} g @param {string} col */
+const addedLandType61 = (g, col) => g.alive().some(q => q.battlefield.some(s => s.fx.allLandsAdd === col));
 /** @param {import('./engine.js').Game} g */
 export function isA(g, o, what) {
   if (!what || what === 'permanent' || what === 'any') return true;
@@ -562,6 +590,10 @@ export function isA(g, o, what) {
     if (w in o.fx.type) return o.fx.type[w];
     // (rules 7) colors: "blue creature" (Grand Architect), "white permanent"…
     if (g.rules >= 7 && w in COLOR_WORDS) return g.colorsOf(o).includes(COLOR_WORDS[w]);
+    // (rules 61, Sprint 6, 205.1b, 305.6) "Each land is a Forest in addition to its other land types" (Yavimaya, Cradle of
+    // Growth; Urborg, Tomb of Yawgmoth): every land on the battlefield has that land type too (Enchant Forest, "Forests
+    // you control"); before, only the mana
+    if (g.rules >= 61 && o.fx.type.land && o.zone === 'battlefield' && w.replace(/s$/, '') in LAND_TYPE61 && addedLandType61(g, LAND_TYPE61[w.replace(/s$/, '')])) return true;
     return o.fx.subtypes.includes(w) || o.fx.subtypes.includes(w.replace(/s$/, '')) || (o.fx.type.creature && (o.fx.kw.has('changeling') || o.fx.allTypes || !!g.players[o.controller]?.battlefield.some(s => s.fx.allTypesTeam)));
   });
 }
@@ -983,6 +1015,8 @@ export function wardOf(g, o) {
     if (w.counters ? !(o.counters > 0 || (o.named && Object.values(o.named).some(v => v > 0))) : !(w.what === 'commander' ? o.isCommander : g.spellIs(o, w.what))) continue;
     n = Math.max(n, w.n); life = Math.max(life, w.life);
   }
+  // (rules 61, Sprint 6) ward from an Aura or Equipment on it keeps its cost (effects.js attachWard61: Winged Boots {4})
+  if (g.rules >= 61 && o.zone === 'battlefield') for (const a of g.attachments(o)) { n = Math.max(n, a.fx.attachWard61 || 0); life = Math.max(life, a.fx.attachWardLife61 || 0); }
   return { n, life };
 }
 // "Damage can't be prevented" (Questing Beast, Sunspine Lynx)

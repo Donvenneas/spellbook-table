@@ -599,6 +599,146 @@ await test('52. Blocks: a mana creature does not chump a 4/4 at 40 life, least o
   decision({ state: 'the first board at rules 59', legal: ['Birds of Paradise', 'no block'], expected: ['Birds of Paradise'], actual: await board(40, 59),
     why: 'Rules 59 replays keep the old block.' });
 });
+await test('53. Responses: protecting a combo keeps the mana the next piece needs (rules 61, AI-11)', async () => {
+  const run = async rules => {
+    const g = await table([{ battlefield: ['Island', 'Island', 'Swamp', 'Bayou', 'Bayou'], hand: ["Thassa's Oracle", 'Pact of Negation', 'Demonic Consultation'], filler: 40, style: 'cedh' },
+      { battlefield: ['Island', 'Island', 'Island', 'Thalia, Guardian of Thraben'], hand: ['Counterspell'], filler: 40, style: 'cedh' }], { rules, round: 6 });
+    g.turn = 11;
+    // (the opponent counters Demonic Consultation; the pilot fights back with Pact of Negation, taxed {1} by Thalia)
+    const cs = find(g, 1, 'Counterspell', 'hand'); let used = false;
+    P(g, 1).agent.respondAt = P(g, 1).agent.respond = (_g, _q, it) => { if (used || it.o.card.name !== 'Demonic Consultation') return null; used = true; return { kind: 'cast', card: cs, targets: [{ spell: it }] }; };
+    await g.cast(P(g, 0), find(g, 0, 'Demonic Consultation', 'hand'), { combo: true, avoid: new Set(['U']) });
+    await settle(g);
+    noErrors(g);
+    if (!find(g, 0, 'Pact of Negation', 'graveyard')) return 'no Pact';
+    return P(g, 0).battlefield.filter(o => o.card.name === 'Island' && !o.tapped).length + ' Islands untapped';
+  };
+  decision({ state: "the pilot casts Demonic Consultation (Thassa's Oracle in hand) with Island, Island, Swamp, Bayou, Bayou; an opponent with Thalia counters it and the pilot answers with Pact of Negation, which Thalia taxes {1}; (b) the same at rules 60",
+    legal: ['pay the tax with a Bayou', 'pay it with an Island'], expected: ['2 Islands untapped', '1 Islands untapped'], actual: [await run(), await run(60)],
+    why: "Thassa's Oracle costs {U}{U}: an Island spent on the Pact's tax leaves the combo one blue short (seed 90137 turn 24). Rules 60 replays keep the old payment." });
+});
+await test('54. Counters: Rhythm of the Wild protects creature spells only (rules 61, card-fixer S6)', async () => {
+  const run = async rules => {
+    const g = await table([{ battlefield: ['Underground Sea', 'Bayou', 'Volcanic Island', 'Swamp', "Thassa's Oracle", 'Rhythm of the Wild'], hand: ['Demonic Tutor'], library: ['Demonic Consultation'], filler: 40, style: 'cedh' },
+      { battlefield: ['Island', 'Island', 'Island'], hand: ['Counterspell'], filler: 40, style: 'cedh' }], { rules });
+    g.turn = 7;
+    await g.cast(P(g, 0), find(g, 0, 'Demonic Tutor', 'hand'), {});
+    await settle(g);
+    noErrors(g);
+    return find(g, 1, 'Counterspell', 'graveyard') ? 'counters' : 'holds Counterspell';
+  };
+  decision({ state: "an opponent with Thassa's Oracle and Rhythm of the Wild casts Demonic Tutor; the cEDH pilot holds Counterspell; (b) the same at rules 60",
+    legal: ['counter it', 'let it resolve'], expected: ['counters', 'holds Counterspell'], actual: [await run(), await run(60)],
+    why: "Rhythm of the Wild only stops creature spells from being countered. The AI skipped countering every spell of a player who had any spell-protecting permanent. Rules 60 replays keep the old check." });
+});
+await test('55. Equipment: Blackblade Reforged goes on the creature whose equip line can be paid (rules 61, card-fixer S6)', async () => {
+  const run = async lands => {
+    const g = await table([{ battlefield: ['Blackblade Reforged', 'Serra Angel', 'Thalia, Guardian of Thraben', ...Array(lands).fill('Mountain')] }, { battlefield: ['Plains'] }]);
+    ready(g, 0);
+    const best = play(g, 0);
+    return (best?.opts || []).filter(o => /equips Blackblade/.test(o.why)).map(o => o.why)[0] || 'no equip';
+  };
+  decision({ state: 'Blackblade Reforged, Serra Angel (not legendary) and Thalia, Guardian of Thraben (legendary) with (a) 3 Mountains, (b) 7 Mountains',
+    legal: ['equip Serra Angel for {7}', 'equip Thalia for {3}', 'no equip'], expected: ['equips Blackblade Reforged to Thalia, Guardian of Thraben', 'equips Blackblade Reforged to Serra Angel'], actual: [await run(3), await run(7)],
+    why: 'Equip legendary creature {3} and Equip {7} are two lines: with three lands only the legendary creature can be equipped; with seven the better creature can.' });
+});
+await test('56. Aristocrats: a sacrifice outlet that costs life is not used at 1 life (rules 61, rules-judge S6)', async () => {
+  const run = async (life, rules) => {
+    const g = await table([{ battlefield: ['Warren Soultrader', 'Llanowar Elves', 'Blood Artist', 'Cruel Celebrant'] }, { battlefield: ['Plains'] }], { rules, phase: 'main2' });
+    find(g, 0, 'Llanowar Elves').token = true;
+    P(g, 0).life = life;
+    const best = play(g, 0, 'main2');
+    return (best?.opts || []).some(o => /sacrifices/.test(o.why)) ? 'sacrifices' : 'keeps';
+  };
+  decision({ state: 'main 2 with Warren Soultrader ("Pay 1 life, Sacrifice another creature: Create a Treasure"), a Llanowar Elves token, Blood Artist and Cruel Celebrant at (a) 1 life, (b) 20 life, (c) 1 life at rules 60',
+    legal: ['sacrifice the Elves token', 'keep it'], expected: ['keeps', 'sacrifices', 'sacrifices'], actual: [await run(1), await run(20), await run(1, 60)],
+    why: 'At rules 61 the outlet pays its life: at 1 life the AI would pay itself to 0 and lose. Rules 60 never paid the life, so its choice is unchanged.' });
+});
+await test('57. Counter wars: no fight over a combo piece when paying for the counter leaves the next piece unpayable (ai-evaluator S6, AI-12)', async () => {
+  const run = async lands => {
+    const g = await table([{ battlefield: lands, hand: ["Thassa's Oracle", 'Swan Song', 'Demonic Consultation'], filler: 40, style: 'cedh' },
+      { battlefield: ['Island', 'Island', 'Island'], hand: ['Counterspell'], filler: 40, style: 'cedh' }], { round: 6 });
+    g.turn = 11;
+    // (an opponent counters Demonic Consultation, cast as the first piece of Thassa's Oracle + Demonic Consultation)
+    const cs = find(g, 1, 'Counterspell', 'hand'); let used = false;
+    P(g, 1).agent.respondAt = P(g, 1).agent.respond = (_g, _q, it) => { if (used || it.o.card.name !== 'Demonic Consultation') return null; used = true; return { kind: 'cast', card: cs, targets: [{ spell: it }] }; };
+    await g.cast(P(g, 0), find(g, 0, 'Demonic Consultation', 'hand'), { combo: true, avoid: new Set(['U']) });
+    await settle(g);
+    noErrors(g);
+    return find(g, 0, 'Swan Song', 'hand') ? 'holds Swan Song' : 'casts Swan Song';
+  };
+  decision({ state: "the pilot casts Demonic Consultation (Thassa's Oracle {1}{U}{U} in hand) and an opponent counters it; the pilot holds Swan Song {U} with (a) Island, Swamp, Talisman of Dominance, Mountain (seed 90214 turn 12), (b) three Islands, Swamp, Mountain",
+    legal: ['Swan Song the Counterspell', 'let Consultation be countered'], expected: ['holds Swan Song', 'casts Swan Song'], actual: [await run(['Island', 'Swamp', 'Talisman of Dominance', 'Mountain']), await run(['Island', 'Island', 'Island', 'Swamp', 'Mountain'])],
+    why: "With two blue sources, Swan Song's {U} leaves Thassa's Oracle unpayable: the fight wins Consultation (which then names a card and exiles 6 cards for nothing), gives the opponent a 2/2 Bird and spends the counter a later attempt needs. With three blue sources the fight is right. Avoiding colors for generic mana (AI-11) can't help: Swan Song's own pip is blue (15 of 24 \"can't pay\" fizzles in 300 cEDH pods, unchanged at rules 61)." });
+});
+await test('58. Riot: the +1/+1 counter when the creature would not attack this turn anyway (ai-evaluator S6)', async () => {
+  const run = async opp => {
+    const g = await table([{ battlefield: ['Forest', 'Forest', 'Forest', 'Rhythm of the Wild'], hand: ['Grizzly Bears'] }, { battlefield: ['Plains', ...opp] }]);
+    ready(g, 0);
+    await castBy(g, 0, 'Grizzly Bears');
+    noErrors(g);
+    const o = find(g, 0, 'Grizzly Bears');
+    return `${o.counters ? 'counter' : g.has(o, 'haste') ? 'haste' : 'neither'}, attacks: ${attacks(g, 0).length ? 'yes' : 'no'}`;
+  };
+  decision({ state: 'Rhythm of the Wild; Grizzly Bears cast in the first main phase against (a) an empty board, (b) an untapped Colossal Dreadmaw',
+    legal: ['a +1/+1 counter', 'haste'], expected: ['haste, attacks: yes', 'counter, attacks: no'], actual: [await run([]), await run(['Colossal Dreadmaw'])],
+    why: "Haste is worth it only when the creature then attacks; into a 6/6 the Bears stay home, and the permanent +1/+1 counter is lost for nothing (zones.js riot61 picks haste for any creature with power above 0 before combat)." });
+});
+await test('59. Charismatic Conqueror: a creature that would attack this turn is not tapped (ai-evaluator S6)', async () => {
+  const run = async (creature, extra = []) => {
+    const g = await table([{ battlefield: [...Array(8).fill('Forest'), ...extra], hand: [creature] }, { battlefield: ['Plains', 'Charismatic Conqueror'] }]);
+    ready(g, 0);
+    await castBy(g, 0, creature);
+    noErrors(g);
+    const o = find(g, 0, creature);
+    return `${o.tapped ? 'tapped' : 'untapped'}, attacks: ${attacks(g, 0).some(a => a.startsWith(creature)) ? 'yes' : 'no'}`;
+  };
+  decision({ state: "an opponent's Charismatic Conqueror; the AI casts (a) Questing Beast (haste), (b) Craterhoof Behemoth (haste) beside two Grizzly Bears, in its first main phase",
+    legal: ['tap it', "don't tap it (the opponent gets a 1/1 lifelink Vampire)"], expected: ['untapped, attacks: yes', 'untapped, attacks: yes'], actual: [await run('Questing Beast'), await run('Craterhoof Behemoth', ['Grizzly Bears', 'Grizzly Bears'])],
+    why: "A 1/1 lifelink token is cheap next to a hasty attacker's damage (Craterhoof's whole attack). overrides.js conqueror61 taps every creature that enters on its controller's turn; before rules 61 the trigger never fired, so Questing Beast attacked." });
+});
+
+await test('60. Auras: a buff Aura with no legal creature of ours stays in hand, not on an opponent\'s creature (rules 61, ai-evaluator S6)', async () => {
+  const run = async ownCounter => {
+    const g = await table([{ battlefield: ['Forest', 'Forest', 'Plains', 'Plains', { name: 'Grizzly Bears', counters: ownCounter }], hand: ['Lion Umbra'] }, { battlefield: ['Plains', { name: 'Hill Giant', counters: 1 }] }], { rules: 61 });
+    ready(g, 0);
+    const best = play(g, 0);
+    if (best?.why === 'casts Lion Umbra') await best.run();
+    await settle(g);
+    noErrors(g);
+    const u = find(g, 0, 'Lion Umbra', 'hand') || g.players.flatMap(q => q.battlefield).find(o => o.card.name === 'Lion Umbra');
+    return u?.zone === 'hand' ? 'keeps Lion Umbra' : `Lion Umbra on ${nm(u?.attachedTo)}`;
+  };
+  decision({ state: "Lion Umbra (Enchant modified creature, +3/+3, umbra armor) in hand; Grizzly Bears (a) with no counter, (b) with a +1/+1 counter; the opponent's Hill Giant has a +1/+1 counter",
+    legal: ['Lion Umbra on Hill Giant', 'keep it', '(b) Lion Umbra on Grizzly Bears'], expected: ['keeps Lion Umbra', 'Lion Umbra on Grizzly Bears'], actual: [await run(0), await run(1)],
+    why: "chooseAuraTarget reads only the first word of the enchant line and picks Grizzly Bears; at rules 61 Game.cast replaces an illegal AI pick with the legal permanent it values most, own first, which here is the opponent's creature: a +3/+3 Aura given away (seeds 95041 Lion Umbra, 95194 Daybreak Coronet in 200 random-deck pods)." });
+});
+await test('61. Auras: "Enchant creature you control" is read for the caster, not the card\'s owner (rules 61, ai-evaluator S6)', async () => {
+  const g = await table([{ battlefield: ['Mountain', 'Mountain', 'Mountain', 'Grizzly Bears'], hand: ['Pain for All'] }, { battlefield: ['Plains', 'Hill Giant'] }], { rules: 61 });
+  ready(g, 0);
+  // (a card the opponent owns, cast by seat 1 as with Gonti, Night Minister: seed 95130 turn 28)
+  const o = find(g, 0, 'Pain for All', 'hand'); o.owner = 1; o.controller = 1;
+  await castBy(g, 0, 'Pain for All');
+  noErrors(g);
+  decision({ state: 'seat 1 casts Pain for All (Enchant creature you control) that seat 2 owns; seat 1 has Grizzly Bears, seat 2 Hill Giant',
+    legal: ['Pain for All on Grizzly Bears'], expected: 'on Grizzly Bears', actual: o.zone === 'battlefield' ? `on ${nm(o.attachedTo)}` : `in the ${o.zone}`,
+    why: "The AI picks its own Grizzly Bears; zones.js enchantOk61 compares with aura.controller (still the owner while it is cast), so Game.cast rejects the Bears and puts it on Hill Giant, and state-based actions then put it into the graveyard." });
+});
+await test('62. Combos: no Rhystic Study tax paid with the mana the next combo piece needs (rules 61, ai-evaluator S6 rerun)', async () => {
+  const run = async lands => {
+    const g = await table([{ battlefield: lands, hand: ["Thassa's Oracle", 'Demonic Consultation'], filler: 40, style: 'cedh' }, { battlefield: ['Plains', 'Rhystic Study'], filler: 40, style: 'cedh' }], { round: 6 });
+    g.turn = 11;
+    const combo = (P(g, 0).combos || []).find(c => /Oracle/.test(c.label) && /Consultation/.test(c.label));
+    ok(combo, "the pilot knows Thassa's Oracle + Demonic Consultation");
+    await g.goOff(P(g, 0), combo);
+    await settle(g);
+    noErrors(g);
+    return g.over && g.winner === P(g, 0) ? 'wins' : 'fizzles';
+  };
+  decision({ state: "an opponent's Rhystic Study; the pilot goes for Thassa's Oracle + Demonic Consultation with (a) Island, Island, Swamp, Bayou (seeds 90059, 90138, 90215), (b) three Islands, Swamp, Bayou",
+    legal: ['pay {1} for each spell', 'let the opponent draw'], expected: ['wins', 'wins'], actual: [await run(['Island', 'Island', 'Swamp', 'Bayou']), await run(['Island', 'Island', 'Island', 'Swamp', 'Bayou'])],
+    why: "A card drawn by an opponent doesn't matter to a pilot about to win; paying {1} for Rhystic Study on Consultation with an Island left Thassa's Oracle {U}{U} unpayable. The tax is now paid only when the rest of the combo stays payable, and its payment keeps the combo's colors back." });
+});
 await test('41. Look-ahead: none on a board of more than ' + BOARD_CAP58 + ' permanents (rules 58, AI-6)', async () => {
   const run = async rules => {
     const g = await table([{ battlefield: ['Forest', 'Forest', 'Mountain', 'Mountain', 'Grizzly Bears'], hand: ['Hill Giant', 'Lightning Bolt', 'Llanowar Elves'] }, { battlefield: ['Giant Spider', ...Array(BOARD_CAP58).fill('Forest')], hand: ['Giant Growth'] }], { rules });

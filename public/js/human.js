@@ -7,6 +7,7 @@ import { DUNGEONS } from './dungeons.js';
 import { canMomir, momirMaxX, momirActivate, MOMIR_TEXT } from './momir.js';
 import { parseCost } from './basics.js';
 import { loopColors } from './mana.js';
+import { enchantOk61 } from './zones.js';
 import { needsTarget, needsTargetIn, costText } from './effects.js';
 import { esc, makeRng } from './util.js';
 import { targetFits, legalTargets, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
@@ -501,6 +502,11 @@ export class HumanAgent extends Agent {
     const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: unleash it? It enters with a +1/+1 counter, but can't block while it has one.`, { buttons: [{ label: 'Unleash', value: true, primary: true }, { label: 'No', value: false }] });
     return r.button === true;
   }
+  // (rules 61) riot (Rhythm of the Wild): a +1/+1 counter, or haste?
+  async riot61Async(g, p, o) {
+    const r = await this.ui.ask(`<b>${esc(o.card.name)}</b> has riot: it enters with a +1/+1 counter, or it gains haste.`, { buttons: [{ label: '+1/+1 counter', value: 'counter', primary: true }, { label: 'Haste', value: 'haste' }] });
+    return r.button === 'haste' ? 'haste' : 'counter';
+  }
   // (rules 37) graft: move a +1/+1 counter onto the creature that entered?
   async graftMove37Async(g, p, s, to) {
     const r = await this.ui.ask(`<b>${esc(s.card.name)}</b> (graft): move a +1/+1 counter onto <b>${esc(to.card.name)}</b>?`, { buttons: [{ label: 'Move it', value: true, primary: true }, { label: 'No', value: false }] });
@@ -730,7 +736,9 @@ export class HumanAgent extends Agent {
     if (o.fx.type.aura) {
       // (what it can enchant: "Enchant artifact" for Power Artifact, lands, any permanent, else creatures)
       const what = (o.card.text.match(/^enchant (\w+)/im) || [])[1]?.toLowerCase() || 'creature';
-      const ok = x => (what === 'permanent' ? true : what === 'artifact' ? x.fx.type.artifact : what === 'land' ? x.fx.type.land : what === 'planeswalker' ? x.fx.type.planeswalker : x.fx.type.creature);
+      const ok0 = x => (what === 'permanent' ? true : what === 'artifact' ? x.fx.type.artifact : what === 'land' ? x.fx.type.land : what === 'planeswalker' ? x.fx.type.planeswalker : x.fx.type.creature);
+      // (rules 61) the whole enchant line when it is read ("Enchant Forest", "Enchant creature you control")
+      const ok = x => { const r = g.rules >= 61 ? enchantOk61(g, o, x, p.idx) : null; return r == null ? ok0(x) : r; };
       const objs = g.players.flatMap(q => q.battlefield).filter(x => ok(x) && g.canTarget(p, x, o));
       const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: choose ${/^[aeiou]/.test(what) ? 'an' : 'a'} ${esc(what)} to enchant`, { objs, buttons: [{ label: 'Cancel', value: 'cancel' }] });
       if (!r.obj) return false;

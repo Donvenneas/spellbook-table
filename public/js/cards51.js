@@ -1083,9 +1083,9 @@ function aiTarget60(g, p, e, objs, src) {
   return o ? { obj: o } : null;
 }
 /** (rules 60) The creatures of Three Tree City's chosen type you control @param {any} p @param {any} src */
-const treeCount60 = (p, src) => (src?.chosenType ? p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && (o.fx.subtypes.includes(src.chosenType) || o.fx.kw.has('changeling'))).length : 0);
+export const treeCount60 = (p, src) => (src?.chosenType ? p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && (o.fx.subtypes.includes(src.chosenType) || o.fx.kw.has('changeling'))).length : 0);
 /** (rules 60) The color the AI wants most: the colored symbols of the spells in its hand and command zone @param {any} p */
-function wantColor60(p) {
+export function wantColor60(p) {
   /** @type {Record<string, number>} */ const n = { W: 0, U: 0, B: 0, R: 0, G: 0 };
   for (const c of [...p.hand, ...p.command]) if (!c.fx.type.land) for (const m of String(c.card.manaCost || '').matchAll(/\{([WUBRG])(?:\/[WUBRGP2])?\}/g)) n[m[1]]++;
   const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0];

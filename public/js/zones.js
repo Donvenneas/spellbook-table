@@ -49,6 +49,8 @@ export function move(g, o, to, opts = {}) {
   if (from === 'battlefield' && to !== 'battlefield') restoreLayers40(o);
   // (rules 39) a promised gift belongs to the spell and the permanent it becomes, not to a later object
   if (to !== 'battlefield' && o.gift39) o.gift39 = null;
+  // (rules 61, 400.7) a new object: Ashling's "times this ability has resolved this turn" starts over
+  if (o.ashling61 && to !== from) o.ashling61 = null;
   // (rules 57, rules-judge review of S2-4, 406.3) a face-down exiled card is looked at only while it stays in exile
   if (g.rules >= 57 && from === 'exile' && to !== 'exile' && o.seenBy57 != null) { o.seenBy57 = undefined; o.hiddenExile = false; }
   // Grafdigger's Cage, Soulless Jailer: cards in graveyards (and libraries) can't enter the battlefield
@@ -276,9 +278,12 @@ export function move(g, o, to, opts = {}) {
       g.log(`${g.cn(o)} enters with ${o.impending} time counters (impending): it isn't a creature yet`, { kind: 'minor', rule: '702.176a' });
     }
     // Riot for the team, and "each other creature you control enters with an additional +1/+1 counter"
+    let riotK61 = 0;
     if (o.fx.type.creature) for (const s of ctl.battlefield) {
       if (s === o) continue;
-      if (s.fx.teamRiot && !o.token) o.counters += 1;
+      // (rules 61, Sprint 6, 702.136a-b) riot is a choice as it enters, one for each instance: a +1/+1 counter, or haste
+      // (riot61). Before, always the counter.
+      if (s.fx.teamRiot && !o.token) { if (g.rules >= 61) riot61(g, ctl, o, riotK61++); else o.counters += 1; }
       const tc = s.fx.teamCounter;
       // (Arwen, Master Biomancer: as many as its toughness or power; Giada: one for each Angel already there)
       if (tc?.dynSelf || tc?.perTribe) { if (!tc.tribe || g.isA(o, tc.tribe)) { const k = tc.dynSelf === 'power' ? g.power(s) : tc.dynSelf === 'toughness' ? g.toughness(s) : ctl.battlefield.filter(x => x !== o && x.fx.type.creature && g.isA(x, tc.tribe)).length; if (k > 0) o.counters += g.moreCounters(o, k); } }
@@ -293,6 +298,67 @@ export function move(g, o, to, opts = {}) {
     if (g.batch) g.batch.entering.push(o); else g.entered(o);
   }
   return o;
+}
+// (rules 61, Sprint 6, 702.136a) Riot granted by Rhythm of the Wild: "You may have this permanent enter with an additional
+// +1/+1 counter on it. If you don't, it gains haste." Each instance is its own choice (702.136b), k counts them.
+//   a person casting the creature was asked for each instance as the spell resolved (o.riotPicks61[k]);
+//   a person whose creature arrives any other way (reanimated, put onto the battlefield) gets the counter now, and is
+//   asked at the next state-based check, before anything else happens (riotAsk61, from Game.sba): "haste" there swaps
+//   the counter for haste (the move itself can't wait for an answer);
+//   the AI: haste when the creature could still attack this turn (its controller's turn, before combat, power above 0,
+//   no haste or defender yet), else the counter.
+/** @param {import('./engine.js').Game} g @param {any} p @param {any} o @param {number} [k] */
+export function riot61(g, p, o, k = 0) {
+  const asked = o.riotPicks61?.[k];
+  const later = !asked && !!p.agent.human && !!p.agent.riot61Async && !g.sim;
+  // (the AI: haste only when the creature would attack this turn: before combat on its turn, and not when every opponent
+  // has an untapped creature that would block it, kill it and survive — ai-evaluator S6)
+  const walled = () => g.opponents(p).every(q => q.battlefield.some(b => b.fx.type.creature && !b.tapped && g.power(b) >= g.toughness(o) && g.toughness(b) > g.power(o)));
+  const pick = asked ?? (later ? 'counter' : g.active === p.idx && ['untap', 'upkeep', 'draw', 'main1'].includes(g.phase) && g.power(o) > 0 && !g.has(o, 'haste') && !g.has(o, 'defender') && !walled() ? 'haste' : 'counter');
+  if (pick === 'haste') { (o.permKw ||= new Set()).add('haste'); g.log(`${g.cn(o)} enters with riot: it gains haste`, { kind: 'minor', rule: '702.136a' }); return; }
+  const n = g.moreCounters(o, 1);
+  o.counters += n;
+  if (later) { (g.riotLater61 ||= []).push({ o, ts: o.ts, n, p: p.idx }); return; }
+  g.log(`${g.cn(o)} enters with riot: a +1/+1 counter`, { kind: 'minor', rule: '702.136a' });
+}
+// (rules 61) The riot choices of people whose creatures entered other than by being cast (riot61): asked now
+/** @param {import('./engine.js').Game} g */
+export async function riotAsk61(g) {
+  while (g.riotLater61?.length) {
+    const { o, ts, n, p } = g.riotLater61.shift();
+    const q = g.players[p];
+    if (o.zone !== 'battlefield' || o.ts !== ts || !q) continue;
+    const pick = await q.agent.riot61Async(g, q, o);
+    if (pick === 'haste' && o.zone === 'battlefield' && o.ts === ts) {
+      o.counters = Math.max(0, o.counters - n);
+      (o.permKw ||= new Set()).add('haste');
+      g.log(`${g.cn(o)} entered with riot: it gains haste`, { kind: 'minor', rule: '702.136a' });
+    } else g.log(`${g.cn(o)} entered with riot: a +1/+1 counter`, { kind: 'minor', rule: '702.136a' });
+  }
+}
+// (rules 61, Sprint 6, 303.4a, 702.5a) Can this Aura enchant x by its "Enchant …" words? true or false when the words are
+// plain card types or land types ("Enchant Forest", "Enchant creature or planeswalker you control"); null when they
+// aren't read here ("Enchant creature card in a graveyard", "Enchant player"), which leaves the old choice alone.
+/** @param {import('./engine.js').Game} g @param {any} aura @param {any} x @returns {boolean | null} */
+// (ctl: who controls the Aura: its caster while it is cast, as with a card owned by someone else — Gonti, Night Minister)
+export function enchantOk61(g, aura, x, ctl = aura.controller) {
+  const line = String(aura?.card?.text || '').split('\n').find(l => /^enchant /i.test(l));
+  const w = line?.replace(/\s*\(.*$/, '').replace(/^enchant /i, '').trim().toLowerCase();
+  if (!w) return null;
+  // "Enchant creature with another Aura attached to it" (Daybreak Coronet); "Enchant modified creature" (Lion Umbra:
+  // counters, Equipment, or Auras its controller controls, 700.9: the Umbra itself keeps it modified)
+  if (w === 'creature with another aura attached to it') return !!x && x.zone === 'battlefield' && !!x.fx.type.creature && g.attachments(x).some((/** @type {any} */ a) => a !== aura && a.fx.type.aura);
+  if (w === 'modified creature') return !!x && x.zone === 'battlefield' && !!x.fx.type.creature && ((x.counters || 0) > 0 || Object.values(x.named || {}).some(v => Number(v) > 0)
+    || g.attachments(x).some((/** @type {any} */ a) => (a.fx.type.equipment || (a.fx.type.aura && a.controller === x.controller))));
+  const m = w.match(/^(.+?)(?: (you control|an opponent controls|you don't control))?$/);
+  const words = (m?.[1] || '').split(/,? or |, /).map(s => s.trim()).filter(Boolean);
+  const KNOWN = /^(creature|land|artifact|enchantment|planeswalker|permanent|nonland permanent|battle|forest|island|swamp|mountain|plains)$/;
+  if (!words.length || !words.every(s => KNOWN.test(s))) return null;
+  if (!x || x.zone !== 'battlefield') return false;
+  if (m?.[2] === 'you control' && x.controller !== ctl) return false;
+  if ((m?.[2] === 'an opponent controls' || m?.[2] === "you don't control") && x.controller === ctl) return false;
+  // (a land type needs a land: a changeling has every creature type, not land types, 702.73a)
+  return words.some(s => (/^(forest|island|swamp|mountain|plains)$/.test(s) ? !!x.fx.type.land && g.isA(x, s) : g.isA(x, s)));
 }
 // "Choose a creature type" on resolution: the commonest type among these cards (p's creatures by default)
 /** @param {import('./engine.js').Game} g */

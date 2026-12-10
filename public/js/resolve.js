@@ -219,7 +219,19 @@ export function cantBeCountered(g, item) {
   if (!item || item.ability) return false;
   const o = item.o;
   return !!(o.fx.uncounterable || item.uncounterable || (g.rules >= 5 && item.p?.shieldTurn === g.turn) || g.alive().some(q => q.battlefield.some(x => x.fx.noCounterAll))
-    || g.players[o.owner]?.battlefield.some(x => x.fx.protectsSpells && (!x.fx.costReduce?.minMv || (o.card.cmc || 0) >= x.fx.costReduce.minMv)));
+    || g.players[o.owner]?.battlefield.some(x => x.fx.protectsSpells && (!x.fx.costReduce?.minMv || (o.card.cmc || 0) >= x.fx.costReduce.minMv) && (g.rules < 61 || protFits61(g, o, x.fx.protects61))));
+}
+// (rules 61, Sprint 6) Does a "… spells you control can't be countered" line cover this spell (effects.js protWhat61)?
+// Rhythm of the Wild: creature spells only; before, every spell.
+/** @param {import('./engine.js').Game} g @param {any} o @param {any} w */
+function protFits61(g, o, w) {
+  if (!w) return true;
+  const t = o.fx.type, cols = g.colorsOf(o);
+  if (w.types.length && !w.types.some((/** @type {string} */ x) => t[x])) return false;
+  if (w.non.some((/** @type {string} */ x) => t[x])) return false;
+  if (w.colors.length && !w.colors.some((/** @type {string} */ c) => cols.includes(c))) return false;
+  if (w.colorless && cols.length) return false;
+  return true;
 }
 export function targetFits(g, p, e, o, src) {
   // (item 389: a copy's restrictions are read from rules 24, e.tr24)
@@ -397,7 +409,9 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const plan = payer && !payer.lost && g.planPayment(payer, { generic: e.tax, pips: [], x: 0 });
       const pays = plan && (await (payer.agent.payTaxAsync ? payer.agent.payTaxAsync(g, payer, src, e) : payer.agent.payTax(g, payer, src, e)));
       if (pays) {
-        g.commitPayment(payer, g.planPayment(payer, { generic: e.tax, pips: [], x: 0 }) || plan);
+        // (rules 61) the payment keeps back the colors a combo of the payer's still needs (Agent.comboAvoid61)
+        const avoid61 = g.rules >= 61 && payer.agent.comboAvoid61 ? payer.agent.comboAvoid61(g, payer) : null;
+        g.commitPayment(payer, g.planPayment(payer, { generic: e.tax, pips: [], x: 0 }, 0, null, avoid61) || plan);
         g.log(`${g.pn(payer)} pays {${e.tax}} for ${S}`, { kind: 'minor' });
       } else {
         if (payer && !payer.lost) g.log(`${g.pn(payer)} doesn't pay {${e.tax}} for ${S}`, { kind: 'minor' });
@@ -2244,7 +2258,11 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       g.log(`${S}: each player loses ${n} life`);
       break;
     }
-    case 'loseSelf': { const n = X(e.n); p.life -= n; g.emit('life', { p: p.idx, d: -n }); g.log(`${g.pn(p)} loses ${n} life (${S})`, { kind: 'minor' }); break; }
+    case 'loseSelf': {
+      // (rules 61, Sprint 6) "~ deals 1 damage to you" (City of Brass) is damage from the source: prevention, "whenever
+      // you're dealt damage" and the rest see it (120.3); before, life loss
+      if (e.dmg61 && g.rules >= 61) { const n = X(e.n); if (n > 0) { g.damagePlayer(p, n, src, false); g.log(`${S} deals ${n} damage to ${g.pn(p)}`, { kind: 'minor' }); } break; }
+      const n = X(e.n); p.life -= n; g.emit('life', { p: p.idx, d: -n }); g.log(`${g.pn(p)} loses ${n} life (${S})`, { kind: 'minor' }); break; }
     case 'monarch': g.setMonarch(p, S); break;
     case 'fromHand': {
       const pool = p.hand.filter(o => o !== src && (e.what === 'land' ? o.fx.type.land : e.what === 'nonland permanent' ? o.fx.type.permanent && !o.fx.type.land : g.isA(o, e.what) && o.fx.type.permanent) && (!e.tribes || e.tribes.some(t => g.isA(o, t.replace(/s$/, '')))));
@@ -2442,7 +2460,11 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       break;
     }
     case 'pumpTrig': case 'pumpAttached': {
-      const o = e.k === 'pumpAttached' ? src.attachedTo : ctx.trig?.o;
+      // (rules 61, Sprint 6) with no trigger (a spell or an activated ability: "Put a +1/+1 counter on target creature you
+      // control. It gains hexproof until end of turn", Snakeskin Veil), "it" is the one permanent the effect before this
+      // one targeted or changed (ctx.them27); before, nothing happened
+      const them61 = g.rules >= 61 && e.k === 'pumpTrig' && !ctx.trig?.o ? (ctx.them27 || []).filter((/** @type {any} */ x) => x.zone === 'battlefield') : [];
+      const o = e.k === 'pumpAttached' ? src.attachedTo : ctx.trig?.o || (them61.length === 1 ? them61[0] : null);
       if (!o || o.zone !== 'battlefield') break;
       o.tempP += X(e.p); o.tempT += X(e.t);
       if (e.kw.length) o.tempKw = new Set([...(o.tempKw || []), ...e.kw]);

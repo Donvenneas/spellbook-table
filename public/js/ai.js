@@ -30,6 +30,41 @@ export function comboCapped60(g, p, st) {
   }
   return false;
 }
+// (rules 61, AI-11) The colors that the pieces still to be cast of a ready combo need (every piece found and usable,
+// or on the stack as our spell; the pieces in hand or the command zone): a response keeps them back when paying generic
+// mana (a Thalia-taxed Pact of Negation is paid with a Bayou, not the Island Thassa's Oracle needs)
+export function comboKeep61(g, p) {
+  const keep = new Set();
+  for (const combo of p.combos || []) {
+    if (comboScore(combo, p) < 500) continue;
+    const st = comboState(g, p, combo);
+    // (a piece we cast that is on the stack, being protected, counts as found)
+    const lc = (/** @type {any} */ s) => String(s || '').toLowerCase();
+    const onStack = (/** @type {any} */ f) => g.stack.some((/** @type {any} */ s) => s.p === p && !s.ability && s.o && [lc(s.o.card.name), lc(s.o.card.frontName)].includes(lc(f.name)));
+    if (!st.missing.every(onStack)) continue;
+    for (const f of st.found) if (f.o && (f.zone === 'hand' || f.zone === 'command') && !f.o.fx.type.land)
+      for (const c of parseCost(f.o.card.manaCost || '').pips.flat()) if ('WUBRG'.includes(c)) keep.add(c);
+  }
+  return keep;
+}
+// (rules 61, ai-evaluator S6, AI-12) What the pieces still to be cast of a combo whose missing pieces are our spells on
+// the stack cost (Thassa's Oracle while Demonic Consultation is fought over), or null when no such combo
+export function comboRest61(g, p) {
+  const lc = (/** @type {any} */ s) => String(s || '').toLowerCase();
+  for (const combo of p.combos || []) {
+    if (comboScore(combo, p) < 500) continue;
+    const st = comboState(g, p, combo);
+    if (!st.missing.length) continue;
+    if (!st.missing.every((/** @type {any} */ f) => g.stack.some((/** @type {any} */ s) => s.p === p && !s.ability && s.o && [lc(s.o.card.name), lc(s.o.card.frontName)].includes(lc(f.name))))) continue;
+    const total = { generic: 0, pips: /** @type {any[]} */ ([]), x: 0 };
+    for (const f of st.found) if (f.o && (f.zone === 'hand' || f.zone === 'command') && !f.o.fx.type.land) {
+      const { c, extra } = g.costOf(p, f.o);
+      total.generic += c.generic + extra; total.pips.push(...c.pips);
+    }
+    return total;
+  }
+  return null;
+}
 export const LA = { play: lookAheadPlay, respond: lookAheadRespond, attacks: lookAheadAttacks, eot: lookAheadEot };
 import { DUNGEONS, roomEffects } from './dungeons.js';
 import { AI_LOOP_REPS } from './loops.js';
@@ -264,6 +299,8 @@ export class Agent {
   // Rhystic Study, Smothering Tithe: pay when what the watcher would get is worth more than what the
   // mana would do for us. On our own turn the mana is needed for spells (and never during a combo);
   // on someone else's turn it would mostly sit idle, so pay unless that breaks our counterspell mana.
+  // (rules 61) the colors a tax payment keeps back: those a ready or running combo still needs (resolve.js 'tax')
+  comboAvoid61(g, p) { const k = comboKeep61(g, p); return k.size ? k : null; }
   payTax(g, p, src, t) {
     const avail = g.availableMana(p);
     if (avail < t.tax || g.infinite(p)) return g.infinite(p);
@@ -273,9 +310,16 @@ export class Agent {
       * (g.archenemy === watcher?.idx ? 1.4 : 1) * (this.style === 'cedh' ? 1.2 : 1);
     if (g.active !== p.idx) return left >= this.reserveFor(g, p) || gift >= 4;
     // Our turn: what still needs casting?
+    // (rules 61, ai-evaluator S6) a combo under way (its missing pieces our spells on the stack) or ready: the tax is paid
+    // only if the rest of the combo can still be paid with its colors (Rhystic Study's {1} paid with the Island Thassa's
+    // Oracle needs: seeds 90059, 90138, 90215)
+    const tax61 = { generic: t.tax, pips: [], x: 0 };
+    const rest61 = g.rules >= 61 ? comboRest61(g, p) : null;
+    if (rest61) return !!g.planPayment(p, g.addCost(tax61, rest61), 0);
     const ready = this.readyCombos(g, p, 'main1');
     if (ready.some(r => r.payable)) {
       const need = ready.find(r => r.payable).cost;
+      if (g.rules >= 61) return !!g.planPayment(p, g.addCost(tax61, need), 0);
       return left >= need.generic + need.pips.length;
     }
     const wants = p.hand.filter(o => !o.fx.type.land && !!g.castMode(p, o)).map(o => o.card.cmc || 0).sort((a, b) => b - a);
@@ -1194,8 +1238,13 @@ export class Agent {
       for (const eq of p.battlefield.filter(o => o.fx.equip && (!o.fx.reconfigure || g.rules >= 5))) {
         const holder = eq.attachedTo;
         // (rules 60) Blackblade Reforged's equip line is "Equip legendary creature {3}" (overrides.js equipLegend60)
-        const best = this.bestOwn(g, p, o => o.fx.type.creature && !o.sick && o !== eq && (!eq.fx.equipLegend60 || o.fx.type.legendary));
-        if (!best || holder === best || !g.planPayment(p, g.equipCost(p, eq), 0)) continue;
+        // (rules 61) Blackblade has two lines, {3} for a legendary creature and {7} for any: the best creature whose line we can
+        // pay, a legendary one first when the {7} can't be paid
+        const any61 = g.rules >= 61 && !!eq.fx.equipAny61;
+        const fit = (/** @type {any} */ o) => o.fx.type.creature && !o.sick && o !== eq && (any61 || !eq.fx.equipLegend60 || o.fx.type.legendary);
+        let best = this.bestOwn(g, p, fit);
+        if (any61 && best && !g.planPayment(p, g.equipCost(p, eq, best), 0)) best = this.bestOwn(g, p, o => fit(o) && o.fx.type.legendary);
+        if (!best || holder === best || !g.planPayment(p, g.equipCost(p, eq, any61 ? best : null), 0)) continue;
         if (holder && holder.zone === 'battlefield' && !holder.sick) continue;
         const b = eq.fx.attachBuff || { p: 1, t: 1 };
         opts.push({ s: 2 + b.p + b.t * 0.5, why: `equips ${eq.card.name} to ${best.card.name}`, run: () => g.equip(p, eq, best) });
@@ -1221,7 +1270,11 @@ export class Agent {
       for (const outlet of [...p.battlefield, ...(g.vg54 && p.vanguard54 ? [p.vanguard54] : [])].filter(o => o.fx.sacOutlet && !o.fx.sacOutlet.mana && o.fx.sacOutlet.what !== 'artifact')) {
         const so = outlet.fx.sacOutlet;
         if ((so.tap && outlet.tapped) || (so.cost && !g.planPayment(p, parseCost(so.cost), 0))) continue;
-        const payoff = so.effects.reduce((s, e) => s + this.effectValue(g, p, outlet, e, false), 0)
+        // (rules 61, rules-judge S6) an outlet that costs life (Warren Soultrader, Yawgmoth, Razaketh) is used only with
+        // life to spare, and the life counts against the payoff
+        const life61 = g.rules >= 61 ? so.life61 || 0 : 0;
+        if (life61 && p.life - life61 < 5) continue;
+        const payoff = -life61 * 0.4 + so.effects.reduce((s, e) => s + this.effectValue(g, p, outlet, e, false), 0)
           + p.battlefield.filter(w => w.fx.onDeath && w.fx.onDeath.who !== 'opponents').reduce((s, w) => s + w.fx.onDeath.effects.reduce((a, e) => a + this.effectValue(g, p, w, e, false), 0), 0);
         const fodder = p.battlefield.filter(o => o.fx.type.creature && o !== outlet && !o.isCommander && !this.pieceWorth(g, p, o) && !o.fx.onDeath && !o.fx.sacOutlet)
           .map(o => ({ o, cost: this.value(g, o) * (o.token ? 0.5 : 1) - o.fx.dies.length * 1.5 }))
@@ -2283,8 +2336,11 @@ export class Agent {
   // What the engine asks (item 101: with look-ahead on, a counter-or-not choice is checked on a copy of the game first)
   /** @returns {any} */
   respondAt(g, q, item) {
-    if (this.lookahead && !this.noLaRespond && !g.sim && g.rules >= 5) return LA.respond(this, g, q, item, isCounter);
-    return this.respond(g, q, item);
+    const r = this.lookahead && !this.noLaRespond && !g.sim && g.rules >= 5 ? LA.respond(this, g, q, item, isCounter) : this.respond(g, q, item);
+    // (rules 61, AI-11) a spell cast in response keeps back the colors our ready combo still needs
+    if (g.rules < 61 || this.human) return r;
+    const add = (/** @type {any} */ x) => { if (x?.kind === 'cast' && !x.avoid) { const keep = comboKeep61(g, q); if (keep.size) x.avoid = keep; } return x; };
+    return r && typeof r.then === 'function' ? r.then(add) : add(r);
   }
   /** @returns {any} */
   respond(g, q, item) {
@@ -2409,7 +2465,9 @@ export class Agent {
   }
   counterResponse(g, q, item) {
     if (item.ability) return this.abilityCounter(g, q, item);
-    if (item.o.fx.uncounterable || g.players[item.o.owner]?.battlefield.some(o => o.fx.protectsSpells)) return null;
+    // (rules 61) which spells a Rhythm of the Wild-style permanent protects is left to cantBeCountered below (only creature
+    // spells for Rhythm): before, any such permanent kept the AI from countering every spell of its controller
+    if (item.o.fx.uncounterable || (g.rules < 61 && g.players[item.o.owner]?.battlefield.some(o => o.fx.protectsSpells))) return null;
     if (g.rules >= 19 && cantBeCountered(g, item)) { this.explain(g, q, `lets ${item.o.card.name} resolve: it can't be countered`); return null; }
     const usable = q.hand.filter(o => isCounter(o) && !!g.castMode(q, o) && this.counterUsable(g, q, o, item));
     // (rules 5, item 97: a permanent's counter ability — Glen Elendra Archmage, Siren Stormtamer — when there's no
@@ -2435,8 +2493,23 @@ export class Agent {
         || (mySpell.targets || []).some(t => t?.obj?.controller === q.idx);
       // (rules 19) a counterspell aimed at our spell that can't be countered does nothing: no need to fight
       if (g.rules >= 19 && cantBeCountered(g, mySpell)) return null;
-      if (worth) g.log(`${g.pn(q)} fights back over ${g.cn(s)}`, { kind: 'minor' });
-      return worth ? as(cheapest()) : null;
+      if (!worth) return null;
+      // (rules 61, AI-12) over a combo piece, only a counterspell that leaves the rest of the combo payable: paying Swan
+      // Song's {U} out of the {U}{U} Thassa's Oracle needs wins the fight and loses the combo
+      const rest = g.rules >= 61 ? comboRest61(g, q) : null;
+      if (rest) {
+        const fits = usable.filter(c => {
+          const mode = g.castMode(q, c);
+          const { c: base, extra } = g.costOf(q, c);
+          const own = mode?.alt ? g.altCost(c, mode.alt) : base;
+          return !!g.planPayment(q, g.addCost({ ...own, generic: own.generic + extra, x: 0 }, rest), 0);
+        }).sort((a, b) => a.card.cmc - b.card.cmc);
+        if (!fits.length) { this.explain(g, q, `lets the counter war over ${s.card.name} go: answering it would leave the rest of the combo unpaid`); return null; }
+        g.log(`${g.pn(q)} fights back over ${g.cn(s)}`, { kind: 'minor' });
+        return as(fits[0]);
+      }
+      g.log(`${g.pn(q)} fights back over ${g.cn(s)}`, { kind: 'minor' });
+      return as(cheapest());
     }
     if (item.targets.some(t => t?.spell)) {
       // Counter wars with three or more players (rules 5, item 106): someone counters a counterspell that was

@@ -66,7 +66,8 @@ export async function runLoopBlock(g, p, block, n, hooks = {}) {
       if (x.k === 'sac') {
         const v = p.battlefield.find(y => y.card.name === x.name && y.fx.type.creature && (y !== o || !o.fx.sacOutlet?.other));
         if (!v || !o.fx.sacOutlet || (o.fx.sacOutlet.tap && o.tapped)) { why = `${x.name} can't be sacrificed to ${o.card.name}`; break; }
-        await g.sacTo(p, o, v);
+        // (rules 61) an outlet whose cost can't be paid any more (the life for Warren Soultrader) stops the run
+        if (!(await g.sacTo(p, o, v)) && g.rules >= 61) { why = `${o.card.name}'s cost can't be paid`; break; }
         continue;
       }
       const ab = g.abilitiesOf(o)[x.i];

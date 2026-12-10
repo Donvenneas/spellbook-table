@@ -1,6 +1,6 @@
 # Master project status (dashboard)
 
-Updated 2026-12-07 after Sprint 5. Version 1.102.0, rules 60, branch `mechanics-audit-batches-1-21`.
+Updated 2026-12-09 after Sprint 6. Version 1.103.0, rules 61, branch `mechanics-audit-batches-1-21`.
 Read this first; every number links to the document that measured it.
 
 ## Health at a glance
@@ -8,10 +8,10 @@ Read this first; every number links to the document that measured it.
 | | |
 |---|---|
 | Node suites | **31 / 31 pass**; browser self-test 19/19; interface test 21 pass, 0 fail ([REGRESSION_TEST_REPORT](REGRESSION_TEST_REPORT.md)) |
-| Golden games, replays | 150 games, 0 differences; replays exact |
+| Golden games, replays | 156 games (rules 4-25, 58-61), 0 differences; replays exact |
 | Online | two-browser game on localhost 7/7 (`tests/online.mjs`, not in CI) |
 | Rules tests | 46 pass, 0 known deviations |
-| Cards measured (3,500 most-played Commander) | 545 verified · 2,435 unverified (a sample says ~60% of those really work) · 390 partial · 126 incorrect · 4 blocked ([coverage](CARD_IMPLEMENTATION_COVERAGE.md)) |
+| Cards measured (3,500 most-played Commander) | 651 verified · 2,310 unverified (seeded sample 90%, family checks weaker: see Next) · 397 partial · 142 incorrect · 4 blocked ([coverage](CARD_IMPLEMENTATION_COVERAGE.md)) |
 | Mechanics inventory | 332 mechanics, batches 1–21 done ([inventory](GAME_MECHANICS_INVENTORY.md)) |
 | P0 open | 0 |
 | P1 open | push for CI (owner) |
@@ -89,12 +89,17 @@ S4-1 modal abilities choose modes on the stack (rules-judge) · S4-2 the last si
 
 S5-2 six card misreads (card-fixer, checked by coverage-auditor; new sample 60%) · S5-3 AI-8, AI-9, AI-10 (ai-evaluator) · S5-4 player hexproof, leaving mid-cast, Commit // Memory on commanders (rules-judge) · S5-5 readable mode buttons. Details: [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
 
+## Sprint 6 — done 2026-12-09 (1.103.0, rules 61)
+
+S6-1 the eleven Sprint 5 misreads and Blackblade Reforged (card-fixer) · S6-2 coverage family check (coverage-auditor): compound "enter" watchers, ward from attachments, Enchant words, given land types fixed; 27 more misreads listed · S6-3 AI-11, AI-12 and the new choices (ai-evaluator: response fizzles 15 → 3 → 0 known) · rules-judge's four Mediums fixed (riot per instance, changelings, Aura spells on resolution, life-cost outlets). Details: [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
+
 ## Next (proposed)
 
 | Task | Who |
 |---|---|
 | One real tunnel start on Windows (checks the Cloudflare signer pin), then the online test through the tunnel | owner, main session |
-| The 11 known defects from the Sprint 5 sample (Phyrexian Tower, Warren Soultrader, Snakeskin Veil, Dispatch, Rhythm of the Wild, Utopia Sprawl, Yavimaya, City of Brass, Ashling, Galvanic Iteration, Three Tree City's mana ability) | card-fixer, coverage-auditor |
-| The sample fell to 60%: a coverage family check for the patterns behind these misreads (spell-granted keywords, "that creature", mana abilities with costs) | main session, coverage-auditor |
-| AI-11: a response while protecting a combo keeps the mana the next piece needs | main session, ai-evaluator |
-| Blackblade Reforged's equip lines with equip-cost changers (702.6d) | card-fixer |
+| Variable mana amounts: "Add X mana", "an amount equal to", "for each" (Gyre Sage, Priest of Titania, Marwyn, Kami of Whispered Hopes, Sanctum Weaver, Axebane Guardian, Overgrown Battlement; 14 full cards read as 1 mana) | card-fixer |
+| Given land types and grants: Prismatic Omen, Dryad of the Ilysian Grove, Chromatic Lantern, The World Tree, Horizon of Progress, Springleaf Drum, The Eternity Elevator | card-fixer |
+| The other family-check misreads in tests/known-defects.json (Twinferno, Overmaster, Herd Heirloom, Xenagos, Kazuul, Gift of Immortality, Super State, Mechanized Production, Kaya's Ghostform, Etali, Jeska's Will, Legion Leadership, Hidden Hideout, Thran Power Suit) | card-fixer, coverage-auditor |
+| rules-judge lows left open: each ward a separate trigger (702.21a, today the larger cost), "it deals damage to you" source on Auras, the "it" fallback after an effect that touched nothing | main session |
+| A fresh unbiased coverage sample after these fixes (the Sprint 6 seeded sample was 90%, mostly lands and staples) | coverage-auditor |

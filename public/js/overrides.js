@@ -191,7 +191,7 @@ export const OVERRIDES = {
     add: { watch: [{ ev: 'enter', m59: 'enteredTappedAny60', effects: [M60('untapThat59')] }] },
   }],
   'blackblade reforged': [{
-    since: 60, note: 'equipped creature gets +1/+1 for each land you control (before, +1/+1); Equip legendary creature {3} (before, any creature); Equip {7} (before, unread)',
+    since: 60, until: 61, note: 'equipped creature gets +1/+1 for each land you control (before, +1/+1); Equip legendary creature {3} (before, any creature); Equip {7} (before, unread)',
     set: { attachBuff: { p: 0, t: 0, kw: [] }, attachPer60: { p: 1, t: 1, what: 'land' }, equip: '{3}', equipLegend60: true },
     add: {
       abilities: [AB60('{7}', false, 'equip {7}', [M60('equip60', { tg: 'equipTarget60' })], { sorcery: true })],
@@ -199,11 +199,46 @@ export const OVERRIDES = {
       // AI's equip planning, sees only the legendary {3} line)
       unread: ["Equip {7} is not seen as an equip ability by effects that change equip costs (Bruenor Battlehammer), and Puresteel Paladin's Equip {0} keeps the legendary-only restriction (702.6d): a known gap"],
     },
+  }, {
+    since: 61, note: "equipped creature gets +1/+1 for each land you control; two equip lines, Equip legendary creature {3} and Equip {7}: Game.equipCost takes the cheapest the target allows, and Puresteel Paladin's Equip {0}, Bruenor Battlehammer and Zirda apply to each (before, the {7} line was an ability of its own they didn't see)",
+    set: { attachBuff: { p: 0, t: 0, kw: [] }, attachPer60: { p: 1, t: 1, what: 'land' }, equip: '{3}', equipLegend61: '{3}', equipAny61: '{7}' }, unread: 'clear',
   }],
   'three tree city': [{
-    since: 60, note: '{T}: Add {C} (before, any color); {2}, {T}: choose a color, add that much of it for each creature of the chosen type you control (before, merged into the first line, free)',
+    since: 60, until: 61, note: '{T}: Add {C} (before, any color); {2}, {T}: choose a color, add that much of it for each creature of the chosen type you control (before, merged into the first line, free)',
     set: { mana: { amount: 1, colors: ['C'], sac: false } },
     add: { abilities: [AB60('{2}', true, 'choose a color. add an amount of mana of that color equal to the number of creatures you control of the chosen type.', [M60('treeMana60')])] },
+  }, {
+    since: 61, note: "{T}: Add {C}; {2}, {T}: choose a color, add that much of it for each creature of the chosen type you control: a mana ability (605.1a): it doesn't use the stack and pays costs (mana.js treeUnits61, four or more creatures); before, it went on the stack",
+    set: { mana: { amount: 1, colors: ['C'], sac: false, tree61: true, filter57: { cost: 2, gross: 1 } } },
+    add: { abilities: [AB60('{2}', true, 'choose a color. add an amount of mana of that color equal to the number of creatures you control of the chosen type.', [M60('treeMana60')], { mana61: true })] },
+  }],
+  // ---------- rules 61 (studio Sprint 6): misreads the Sprint 5 sample found (tests/known-defects.json before). Warren
+  // Soultrader, Snakeskin Veil, Utopia Sprawl, Yavimaya, City of Brass and Rhythm of the Wild's "creature spells" are read
+  // or played right by the engine itself from rules 61 (sacOutlet.life61, pumpTrig after a target, zones.js enchantOk61,
+  // mana.js isA land types, loseSelf.dmg61, effects.js protWhat61)
+  'phyrexian tower': [{
+    since: 61, note: '{T}: Add {C} (before, one mana of {B} or {C}); the sacrifice line still adds {B}{B}',
+    set: { mana: { amount: 1, colors: ['C'], sac: false } },
+  }],
+  dispatch: [{
+    since: 61, note: 'metalcraft exiles that creature, the one it tapped (before, a second creature chosen as it resolved)',
+    set: { spell: [{ k: 'tap', what: 'creature', n: 1 }, { k: 'if', cond: { c: 'control', n: 3, what: 'artifact' }, effects: [{ k: 'exileThat61', since: 61 }] }] },
+  }],
+  'rhythm of the wild': [{
+    since: 61, note: 'riot is a choice as each nontoken creature enters under your control: a +1/+1 counter or haste (zones.js riot61; before, an anthem keyword that did nothing); only creature spells can\'t be countered (before, every spell)',
+    set: { anthem: null, teamRiot: true },
+  }],
+  'ashling, flame dancer': [{
+    since: 61, note: 'the second resolution each turn deals 2 damage to each opponent and each creature they control (before, the opponents only); the third adds {R}{R}{R}{R} (before, every resolution)',
+    set: { onCast: { what: 'instant or sorcery', copy60: true, effects: [{ k: 'discardSelf', n: 1 }, { k: 'draw', n: 1 }, { k: 'ashling61', since: 61 }] } },
+  }],
+  'charismatic conqueror': [{
+    since: 61, note: "triggers only for an artifact or creature an opponent controls that enters untapped; its controller may tap it, and only if they don't you create the Vampire (before, the words didn't match and it never triggered)",
+    set: { watch: [{ ev: 'enter', what: 'artifact or creature', nontoken: false, other: false, ctl: 'opp', untapped61: true, effects: [{ k: 'conqueror61', since: 61 }] }] },
+  }],
+  'galvanic iteration': [{
+    since: 61, note: 'a delayed trigger: when you next cast an instant or sorcery spell this turn, copy that spell (before, an immediate copy of nothing)',
+    set: { spell: [{ k: 'nextCopy61', since: 61 }] },
   }],
 };
 
@@ -378,4 +413,79 @@ registerEffect('selvala57', {
     if (yes) { g.draw(q, 1); g.log(`${g.pn(q)} draws a card (${g.cn(src)})`, { kind: 'minor' }); }
   },
   aiWorth: () => 0.5,
+});
+
+// ---------- rules 61 (studio Sprint 6): kinds the overrides above use
+// Ashling, Flame Dancer: "If this is the second time this ability has resolved this turn, Ashling deals 2 damage to each
+// opponent and each creature they control. If it's the third time, add {R}{R}{R}{R}." One count per resolution (the
+// last part of the ability); the damage is dealt at once, then state-based actions
+registerEffect('ashling61', {
+  since: 61,
+  describe: () => 'second time this turn: 2 damage to each opponent and each creature they control; third time: add {R}{R}{R}{R}',
+  async resolve(g, p, src, e, ctx) {
+    const r = src.ashling61?.turn === g.turn ? src.ashling61 : (src.ashling61 = { turn: g.turn, n: 0 });
+    r.n++;
+    if (r.n === 2) {
+      const opps = g.opponents(p), objs = opps.flatMap((/** @type {any} */ q) => q.battlefield).filter((/** @type {any} */ o) => o.fx.type.creature);
+      for (const q of opps) g.damagePlayer(q, 2, src, false);
+      for (const o of objs) g.damageObj(o, 2, src);
+      g.log(`${g.cn(src)} deals 2 damage to each opponent and each creature they control (the second time this turn)`, { kind: 'damage' });
+    } else if (r.n === 3) await g.doEffect(p, src, { k: 'addMana', syms: ['R', 'R', 'R', 'R'] }, ctx, 0);
+  },
+  aiWorth: (g, p, e, src) => {
+    const n = src?.ashling61?.turn === g.turn ? src.ashling61.n : 0;
+    return n === 1 ? 1 + g.opponents(p).length : n === 2 ? 2 : 0;
+  },
+});
+
+// Galvanic Iteration: "When you next cast an instant or sorcery spell this turn, copy that spell." A delayed trigger
+// (603.7): Game.castTriggers copies the next one (copyTrig) and the trigger is gone
+registerEffect('nextCopy61', {
+  since: 61,
+  describe: () => 'when you next cast an instant or sorcery spell this turn, copy that spell',
+  resolve(g, p, src) {
+    (p.nextCopy61 ||= []).push({ turn: g.turn, src });
+    g.log(`${g.cn(src)}: ${g.pn(p)}'s next instant or sorcery spell this turn will be copied`, { kind: 'minor', rule: '603.7' });
+  },
+  aiWorth: (g, p, e, src) => (p.hand.some((/** @type {any} */ o) => o !== src && (o.fx.type.instant || o.fx.type.sorcery)) ? 1 : -0.5),
+});
+
+// Dispatch: "Metalcraft — If you control three or more artifacts, exile that creature." The creature the spell tapped
+// (ctx.them27, the permanent the effect before this one targeted)
+registerEffect('exileThat61', {
+  since: 61,
+  describe: () => 'exile that creature',
+  resolve(g, p, src, e, ctx) {
+    for (const o of (ctx?.them27 || []).filter((/** @type {any} */ x) => x.zone === 'battlefield')) {
+      g.log(`${g.cn(src)} exiles ${g.cn(o)}`, { kind: 'removal' });
+      g.move(o, 'exile');
+    }
+  },
+  aiWorth: () => 3,
+});
+
+// Charismatic Conqueror: "they may tap that permanent. If they don't, you create a 1/1 white Vampire creature token with
+// lifelink." The permanent's controller decides (a person is asked; the AI keeps a mana source or, off its own turn, a
+// creature that may block untapped, and taps anything else)
+registerEffect('conqueror61', {
+  since: 61,
+  describe: () => "its controller may tap that permanent; if they don't, create a 1/1 white Vampire with lifelink",
+  async resolve(g, p, src, e, ctx) {
+    const o = ctx?.trig?.o;
+    const q = o ? g.players[o.controller] : null;
+    let tap = false;
+    if (o && q && o.zone === 'battlefield' && !o.tapped) {
+      // (the AI keeps untapped: mana sources, artifacts with a {T} ability (Birthing Pod), a creature off its own turn
+      // (a blocker) and a creature with haste before combat on its turn (an attacker) — ai-evaluator S6)
+      const early = g.active === q.idx && ['untap', 'upkeep', 'draw', 'main1'].includes(g.phase);
+      tap = !(o.fx.mana || g.abilitiesOf(o).some(ab => ab.tap) || (o.fx.type.creature && (g.active !== q.idx || (early && g.has(o, 'haste') && g.power(o) > 0))));
+      if (q.agent.human && q.agent.ui && !g.sim) {
+        const r = await q.agent.ui.ask(`${g.cn(src)}: tap ${g.cn(o)}? If you don't, ${g.pn(p)} creates a 1/1 Vampire with lifelink.`, { buttons: [{ label: 'Tap it', value: 'tap', primary: true }, { label: "Don't", value: 'no' }] });
+        tap = r?.button === 'tap';
+      }
+    }
+    if (tap && o) { o.tapped = true; g.fire('tapped', { o, p: o.controller }); g.log(`${g.pn(q)} taps ${g.cn(o)} (${g.cn(src)})`, { kind: 'minor' }); return; }
+    await g.doEffect(p, src, { k: 'token', n: 1, p: 1, t: 1, desc: 'white vampire', kw: ['lifelink'] }, ctx, 0);
+  },
+  aiWorth: () => 1,
 });

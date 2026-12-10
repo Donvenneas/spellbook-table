@@ -10,6 +10,7 @@ import { shuffle, esc, makeRng, yieldTick } from './util.js';
 import { loopWatch, loopEnded, backstop, preferredFirst } from './loops.js';
 import { stamp, targetOk56, legalPick57, stillLegal58 } from './stack.js';
 import { refreshLayers40 } from './layers.js';
+import { enchantOk61, riotAsk61 } from './zones.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
 
@@ -334,6 +335,34 @@ export function fits(g, o, what, w) {
   if ((m = w.match(/that are (\w+) and\/or tokens/))) return !!o.token || g.isA(o, m[1].replace(/s$/, ''));
   return true;
 }
+// (rules 61) Subtypes that aren't creature types: a changeling (or "all creature types") doesn't have them (702.73a, 205.3)
+const NON_CREATURE_SUB61 = new Set(['equipment', 'vehicle', 'food', 'treasure', 'clue', 'blood', 'gold', 'powerstone', 'fortification', 'contraption', 'attraction', 'incubator', 'map', 'spacecraft', 'aura', 'saga', 'class', 'room', 'shrine', 'curse', 'cartouche', 'rune', 'background', 'case', 'role', 'shard', 'forest', 'island', 'swamp', 'mountain', 'plains', 'desert', 'gate', 'lair', 'locus', 'cave', 'sphere', 'town', 'mine', 'tower', 'power-plant', "urza's"]);
+/** @param {import('./engine.js').Game} g @param {any} o @param {string} x */
+const subOk61 = (g, o, x) => (NON_CREATURE_SUB61.has(x) ? (/^(forest|island|swamp|mountain|plains)$/.test(x) ? !!o.fx.type.land && g.isA(o, x) : o.fx.subtypes.includes(x)) : g.isA(o, x));
+// (rules 61, Sprint 6) Does the permanent o that entered fit an "enter" watcher's words? The words are read apart: the
+// kinds ("artifact or creature", "angel or cleric", "artifact creature or vehicle", "black creature": each alternative's
+// words all hold), "you control" / "an opponent controls", "of the chosen type" (s.chosenType) and "with power N or
+// greater", "with mana value N or greater", "with flying". Before, every word had to be a type or subtype of o, so
+// compound words never matched (and a changeling matched them all).
+/** @param {import('./engine.js').Game} g @param {any} s @param {any} q @param {any} o @param {string} what */
+export function enterFits61(g, s, q, o, what) {
+  let w = String(what || 'creature').toLowerCase().trim(), m;
+  let withPart = null, chosen = false, ctl = null;
+  if ((m = w.match(/^(.*?) ((?:with|without) .+)$/))) { w = m[1]; withPart = m[2]; }
+  if ((m = w.match(/^(.*?) of the chosen (?:creature )?type$/))) { w = m[1]; chosen = true; }
+  if ((m = w.match(/^(.*?) (you control|an opponent controls|your opponents control|you don't control)$/))) { w = m[1]; ctl = m[2] === 'you control' ? 'you' : 'opp'; }
+  if (ctl === 'you' && o.controller !== q.idx) return false;
+  if (ctl === 'opp' && o.controller === q.idx) return false;
+  if (chosen && !(s.chosenType && g.isA(o, s.chosenType))) return false;
+  const COLOR = /** @type {Record<string, string>} */ ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' });
+  const word = (/** @type {string} */ x) => (x in COLOR ? g.colorsOf(o).includes(COLOR[x]) : x === 'colorless' ? !g.colorsOf(o).length
+    : x === 'multicolored' ? g.colorsOf(o).length > 1 : x.startsWith('non-') ? !g.isA(o, x.slice(4)) : x === 'commander' ? !!o.isCommander : subOk61(g, o, x === 'elve' || x === 'elves' ? 'elf' : x));
+  const alts = w.split(/,? or |, /).map(a => a.trim()).filter(Boolean);
+  if (!alts.some(a => a.split(/\s+/).every(word))) return false;
+  if (!withPart) return true;
+  if ((m = withPart.match(/^with mana value (\d+) or (greater|less)$/))) return m[2] === 'greater' ? (o.card.cmc || 0) >= +m[1] : (o.card.cmc || 0) <= +m[1];
+  return fits(g, o, null, withPart);
+}
 /** @param {import('./engine.js').Game} g */
 export function whoOk(g, w, q, i) { return w.who === 'you' ? i === q.idx : w.who === 'opp' ? i !== q.idx : true; }
 /** @param {import('./engine.js').Game} g */
@@ -414,6 +443,8 @@ export function watchMatches(g, w, s, q, info) {
       if (w.nontoken && o.token) return false;
       if (w.ctl === 'you' && o.controller !== q.idx) return false;
       if (w.ctl === 'opp' && o.controller === q.idx) return false;
+      // (rules 61, Sprint 6) the watcher's words read apart (enterFits61); Charismatic Conqueror: only one entering untapped
+      if (g.rules >= 61) return !(w.untapped61 && o.tapped) && enterFits61(g, s, q, o, w.what);
       return g.isA(o, w.what);
     }
     case 'upkeep': case 'endStep': case 'begCombat':
@@ -815,6 +846,13 @@ function sbaOnce(g) {
           if (o.bestowed) { g.unbestow(o); g._sbaFacts = sbaFacts(g); } else g.move(o, 'graveyard');
           again = true;
         }
+        // (rules 61, Sprint 6, 303.4c, 704.5m) an Aura attached to something its enchant words don't allow (Utopia Sprawl on
+        // a land that stopped being a Forest when Yavimaya left) is put into its owner's graveyard
+        else if (g.rules >= 61 && o.fx.type.aura && o.zone === 'battlefield' && o.attachedTo?.zone === 'battlefield' && !o.bestowed && enchantOk61(g, o, o.attachedTo) === false) {
+          g.log(`${g.cn(o)} is put into the graveyard: it can't enchant ${g.cn(o.attachedTo)}`, { rule: '704.5m', kind: 'minor' });
+          g.move(o, 'graveyard');
+          again = true;
+        }
         // Equipment on something that is no longer a creature (a Vehicle after the turn it was crewed, an animated
         // land or artifact) becomes unattached and stays on the battlefield (704.5n; found by the fuzz games)
         if (g.rules >= 5 && o.fx.type.equipment && o.zone === 'battlefield' && o.attachedTo?.zone === 'battlefield' && !o.attachedTo.fx.type.creature) {
@@ -836,6 +874,8 @@ function sbaOnce(g) {
 }
 /** @param {import('./engine.js').Game} g */
 export async function sba(g) {
+  // (rules 61) riot choices of people whose creatures entered without being cast (zones.js riot61), before anything else
+  if (g.rules >= 61 && g.riotLater61?.length) await riotAsk61(g);
   // (rules 40) abilities removed or restored by layer effects that started or stopped (layers.js)
   refreshLayers40(g);
   // (rules 43) living metal and storied (Game.refreshUB43)
