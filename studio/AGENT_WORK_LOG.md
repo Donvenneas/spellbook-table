@@ -69,6 +69,17 @@ failed and what needs someone else. Never log work that did not happen.
 - **Left open (small):** free mana abilities granted to filter lands (Chromatic Lantern) are lost — understates;
   revealed cards are counted, not named, in the log; ui.js mana display counts a Signet's units at face value.
 
+## 2026-12-10 — Sprint 8 (version 1.105.0, rules 63)
+
+Asked for: "Finish 7, then start sprint 8". Built by the main session and card-fixer; reviewed by rules-judge, coverage-auditor and ai-evaluator (none reviewed its own work).
+
+- **S8-1 (main session):** MISREAD checks in tests/coverage.mjs for the Sprint 7 shared misreads; they found Sisay, Parapet Thrasher and Glittering Stockpile (fixed). coverage-auditor's second unbiased sample: 11 of 20 (55%, 34-74%; 24 of 40 over both samples). Its ten families became checks (my "read as one mana" check had a bug it found; the tutor check was narrowed after Chord of Calling and Green Sun's Zenith turned out right): 49 cards moved from full to incorrect. Ertai Resurrected and Allosaurus Shepherd went to known-defects.
+- **S8-2 (main session):** HumanAgent.tapChoice63: a person picks the color of "X mana of any one color" and Ancient Tomb's own mana or Lantern's when tapping by hand. A per-call cache for landTypeColors62 (ai-evaluator: it saves nothing measurable; the cost was never there).
+- **S8-3 (card-fixer):** counting mana lines as separate hand-activated mana abilities (appended last, so recorded answers keep their numbers), warp on a later turn and only from hand, Rotating Fireplace, Glittering Stockpile, The Core, Blood Moon vs Prismatic Omen / Dryad by timestamp (613.7), Sisay, Parapet Thrasher.
+- **rules-judge:** H1 an ungated rules 62 change (Deathbloom Ritualist's one-color lock), H2 free stash counters through take-backs, M1 Zirda reducing mana abilities, five Lows: all fixed.
+- **ai-evaluator:** 500 pods, rules 62 replays exact, decision times unchanged; warp scored as dash and Blood Moon into own lands fixed (ai.mjs 70-72).
+- **Checks:** all 31 Node suites pass; Vanguard 27/27; fuzz 132 games (seeds 61000, 7000, 91000), 0 errors, 0 broken rules; golden 168, rules 4-62 identical, rules 63 baselines saved; browser self-test 19/19, interface test 21 pass / 0 fail / 1 not run, online test 7/7; shareable zip built, no personal details.
+
 ## 2026-12-10 — Sprint 7 (version 1.104.0, rules 62)
 
 Asked for: "Finish 6, then start sprint 7". Built by the main session and card-fixer; reviewed by rules-judge, coverage-auditor and ai-evaluator (none reviewed its own work).

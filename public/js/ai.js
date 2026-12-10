@@ -1239,7 +1239,13 @@ export class Agent {
       // Cards exiled "until end of turn" are lost if not played now
       if (o.zone === 'exile' && o.mayPlay?.until === g.turn) s += 2;
       // A dashed or blitzed creature only fights this turn
-      if (mode.alt === 'dash' || mode.alt === 'blitz') s = phase === 'main1' ? s * 0.6 + (mode.alt === 'blitz' ? 2 : 0) : 0;
+      // (rules 63, ai-evaluator S8) warp is not dash: no haste, exiled at this turn's end step: worth only its enter and
+      // leave triggers (Anticausal Vestige), and its attack when something else gives it haste
+      if (g.rules >= 63 && mode.alt === 'dash' && o.fx.warp62) {
+        const ltb = (o.fx.watch || []).filter((/** @type {any} */ w) => w.self && w.ev === 'ltb').flatMap((/** @type {any} */ w) => w.effects || []);
+        const trig = [...(o.fx.etb || []), ...ltb, ...(o.fx.dies || [])].reduce((a, e) => a + this.effectValue(g, p, o, e, false), 0);
+        s = phase === 'main1' ? trig + (g.has(o, 'haste') ? this.value(g, o) * 0.4 : 0) : 0;
+      } else if (mode.alt === 'dash' || mode.alt === 'blitz') s = phase === 'main1' ? s * 0.6 + (mode.alt === 'blitz' ? 2 : 0) : 0;
       if (s <= 0) continue;
       const cost = mode.alt && !['free', 'pitch'].includes(mode.alt) ? g.altCost(o, mode.alt) : mode.alt ? null : parseCost(o.card.manaCost);
       const mana = cost ? cost.generic + cost.pips.length : 0;
@@ -1402,6 +1408,13 @@ export class Agent {
   scoreCast(g, p, o, phase) {
     const f = o.fx, t = f.type;
     if (!t.permanent && isCounter(o)) return 0;
+    // (rules 63, ai-evaluator S8) Blood Moon hits our own nonbasic lands too (an older Prismatic Omen of ours no longer
+    // saves them: 613.7): not cast when it takes more of our lands than the opponents'
+    if (g.rules >= 63 && f.bloodMoon) {
+      const non = (/** @type {any} */ q) => q.battlefield.filter((/** @type {any} */ x) => x.fx.type.land && !x.fx.type.basic).length;
+      const theirs = Math.max(0, ...g.opponents(p).map(non)), mine = non(p);
+      if (mine > 0 && mine >= theirs) return 0;
+    }
     const round = g.round;
     let s = 0;
     if (t.creature) s += this.value(g, o);
@@ -1544,6 +1557,12 @@ export class Agent {
         // (Jeska's Will, Sacrifice: worth it when the mana unlocks something in hand)
         if (!e.n || typeof e.n !== 'object') return 0;
         const n = g.dynValue(p, e.n, { src });
+        // (rules 63, rules-judge S8 L5) a permanent's "X mana" ability (Glittering Stockpile's sacrifice line): only when the
+        // mana unlocks something to cast (its own {T} mana is given up for it)
+        if (g.rules >= 63 && e.line63) {
+          const avail = g.availableMana(p), after63 = avail - 1 + n;
+          return [...p.hand, ...p.command].some(o => o !== src && !o.fx.type.land && (o.card.cmc || 0) > avail && (o.card.cmc || 0) <= after63 && !!g.castMode(p, o)) ? 3 + n - 1 : 0;
+        }
         const after = g.availableMana(p) - (src.card.cmc || 0) + n;
         const unlocks = [...p.hand, ...p.command].some(o => o !== src && !o.fx.type.land && (o.card.cmc || 0) > g.availableMana(p) && (o.card.cmc || 0) <= after && (this.value(g, o) >= 3 || this.pieceWorth(g, p, o)));
         return unlocks ? 3 + n - (src.card.cmc || 0) : n >= 5 ? n - (src.card.cmc || 0) : 0;
@@ -1867,6 +1886,8 @@ export class Agent {
       for (const ab of g.abilitiesOf(o)) {
         // (counter abilities are only for answering a spell: counterResponse)
         if (ab.counterAb) continue;
+        // (rules 63) a counting mana line made activatable for a person: the payment planner already uses it (mana.js)
+        if (ab.byHand63) continue;
         const cost = parseCost(ab.cost);
         if (keep && avail - (cost.generic + cost.pips.length) < keep) continue;
         if (!g.canActivate(p, o, ab)) continue;
@@ -1941,7 +1962,8 @@ export class Agent {
   // permanent (it stays longer); others are left alone
   timeTravel42(g, p, objs) {
     const m = new Map();
-    for (const o of objs) m.set(o, o.zone === 'exile' || o.impending > 0 ? -1 : o.fx.kwN?.vanishing ? 1 : 0);
+    // (rules 63) one onto a permanent whose mana counts its time counters (Rotating Fireplace)
+    for (const o of objs) m.set(o, o.zone === 'exile' || o.impending > 0 ? -1 : o.fx.kwN?.vanishing || (g.rules >= 63 && o.fx.mana?.dyn62?.dyn === 'timeCounters63') ? 1 : 0);
     return m;
   }
   // (701.55) facing a villainous choice: the option that costs us less. What it gives its caster counts as its value to

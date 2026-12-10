@@ -1519,6 +1519,26 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       break;
     }
     case 'addManaN': {
+      // (rules 63, Sprint 8) a counting mana line activated by hand (engine.js lineAbility63): its count as it resolves;
+      // "X mana of any one color": one color chosen for all of it (a person is asked; the AI takes the color its hand
+      // needs most)
+      if (g.rules >= 63 && e.line63) {
+        const n0 = X(e.n), n = Math.max(0, Math.min(n0, 99));
+        if (n0 > 99) g.log(`${S}: ${n0} mana is counted; the table adds 99 at a time (activate it again for more)`, { kind: 'minor' });
+        const cols = e.line63.colors;
+        let col = cols.length === 1 ? cols[0] : null;
+        if (!col && e.line63.one && n) {
+          const want = C51.wantColor60(p);
+          col = cols.includes(want) ? want : cols[0];
+          if (p.agent.human && p.agent.ui && !g.sim) {
+            const r = await p.agent.ui.ask(`${g.cn(src)}: choose a color (${n} mana)`, { buttons: cols.map((/** @type {string} */ c) => ({ label: `{${c}}`, value: c })) });
+            if (cols.includes(r?.button)) col = r.button;
+          }
+        }
+        for (let k = 0; k < n; k++) p.pool.push({ colors: col ? [col] : [...cols] });
+        g.log(`${g.pn(p)} adds ${n ? (col ? `{${col}}`.repeat(Math.min(n, 20)) + (n > 20 ? ` (${n})` : '') : `${n} mana`) : 'no mana'} (${S})`, { kind: 'minor' });
+        break;
+      }
       // (rules 7) Food Chain: X counts the exiled creature's mana value (the "1 plus" is the {any} after it),
       // and the mana is for creature spells only
       const r7 = g.rules >= 7 && e.exiledMv;

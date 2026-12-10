@@ -1,6 +1,6 @@
 # Master project status (dashboard)
 
-Updated 2026-12-10 after Sprint 7. Version 1.104.0, rules 62, branch `mechanics-audit-batches-1-21`.
+Updated 2026-12-10 after Sprint 8. Version 1.105.0, rules 63, branch `mechanics-audit-batches-1-21`.
 Read this first; every number links to the document that measured it.
 
 ## Health at a glance
@@ -8,10 +8,10 @@ Read this first; every number links to the document that measured it.
 | | |
 |---|---|
 | Node suites | **31 / 31 pass**; browser self-test 19/19; interface test 21 pass, 0 fail ([REGRESSION_TEST_REPORT](REGRESSION_TEST_REPORT.md)) |
-| Golden games, replays | 162 games (rules 4-25, 58-62), 0 differences; replays exact |
+| Golden games, replays | 168 games (rules 4-25, 58-63), 0 differences; replays exact |
 | Online | two-browser game on localhost 7/7 (`tests/online.mjs`, not in CI) |
 | Rules tests | 46 pass, 0 known deviations |
-| Cards measured (3,500 most-played Commander) | 651 verified · 2,310 unverified (unbiased seeded sample 65%, 43-82%: see Next) · 397 partial · 142 incorrect · 4 blocked ([coverage](CARD_IMPLEMENTATION_COVERAGE.md)) |
+| Cards measured (3,500 most-played Commander) | 651 verified · 2,310 unverified (two unbiased samples: 24 of 40 play as printed, about 60%; ten misread families now flagged: see Next) · 397 partial · 142 incorrect · 4 blocked ([coverage](CARD_IMPLEMENTATION_COVERAGE.md)) |
 | Mechanics inventory | 332 mechanics, batches 1–21 done ([inventory](GAME_MECHANICS_INVENTORY.md)) |
 | P0 open | 0 |
 | P1 open | push for CI (owner) |
@@ -97,13 +97,16 @@ S6-1 the eleven Sprint 5 misreads and Blackblade Reforged (card-fixer) · S6-2 c
 
 S7-1 variable mana amounts and mana abilities with costs (card-fixer) · S7-2 the 27 family-check misreads, then the shared misreads of a fresh unbiased sample (65%: Fable of the Mirror-Breaker, Scavenging Ooze, warp, "each other opponent") · S7-3 ward instances paid separately, all or nothing · S7-4 AI with the new cards (ai-evaluator: no slowdown, six bad plays fixed). rules-judge: one High (Springleaf Drum paying twice) and seven Mediums fixed. Details: [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
 
+## Sprint 8 — done 2026-12-10 (1.105.0, rules 63)
+
+S8-1 MISREAD checks for the shared misreads (and ten new families from a second unbiased sample, 55%; 49 cards now counted incorrect) · S8-2 a person picks the color when tapping one-color mana by hand · S8-3 counting mana lines by hand, warp, Blood Moon against Prismatic Omen by timestamp, Sisay, Glittering Stockpile (card-fixer) · rules-judge: two Highs fixed (an ungated rules 62 change, free stash counters) · ai-evaluator: 500 pods, rules 62 replays exact, warp and Blood Moon choices fixed. Details: [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
+
 ## Next (proposed)
 
 | Task | Who |
 |---|---|
 | One real tunnel start on Windows (checks the Cloudflare signer pin), then the online test through the tunnel | owner, main session |
-| A MISREAD check in coverage.mjs for the shared paths the samples keep finding (a handler exists, so the card counts "full"): another unbiased sample after it | main session, coverage-auditor |
-| A person's own choices still made by heuristics: the color of "X mana of any one color" tapped by hand, Springleaf Drum's creature (tapForMana is synchronous) | main session |
-| Counting mana lines tapped by hand (Cabal Stronghold, Crypt of Agadeem); warp's "on a later turn"; Rotating Fireplace, Glittering Stockpile, Matzalantli | card-fixer |
-| Planner cost: landTypeColors62 walks every opponent's battlefield per Fellwar Stone / Exotic Orchard on each units() call (+6-10% planner time) | main session |
-| Prismatic Omen / Dryad under Blood Moon (layer 4 timestamps, 613.7) | rules-judge, card-fixer |
+| The ten misread families the second sample found (49 cards counted incorrect in tests/card-coverage.md): "+N/+N for each" on Auras/Equipment (attachPer60 exists), "draw a card for each", counters "on each <type>", "up to X basic lands" (zones.js), untap-on-other-turns limits, legendary sorceries (205.4e), "that aren't legendary", tapped Treasures, tutor mana value limits, spell mana "for each" | card-fixer, coverage-auditor |
+| Ertai Resurrected (who draws), Allosaurus Shepherd (Dinosaur type) | card-fixer |
+| Speed: engine.js attachments, has and hasNow are the hot spots (7.7%, 7.1%, 6.5% of CPU); the payment planner is ~10-14% of game time | main session |
+| A third unbiased sample after the families are fixed | coverage-auditor |

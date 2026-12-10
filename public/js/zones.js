@@ -435,6 +435,8 @@ export function entered(g, o) {
   if (o.fx.chargeKick) (o.named ||= {}).charge = o.kicked ? 1 : 0;
   if (o.fx.kwN?.vanishing) o.timeCounters = o.fx.kwN.vanishing;
   if (o.fx.kwN?.fading) o.timeCounters = o.fx.kwN.fading;
+  // (rules 63, Sprint 8) "enters tapped with a time counter on it" (Rotating Fireplace)
+  if (g.rules >= 63 && o.fx.entersTime63) o.timeCounters = (o.timeCounters || 0) + o.fx.entersTime63;
   if (o.fx.cumulative) o.age = 0;
   // Evolve (702.100): a bigger creature entering under your control grows the evolver
   if (o.fx.type.creature) for (const e of p.battlefield) {
@@ -452,6 +454,9 @@ export function entered(g, o) {
 /** @param {import('./engine.js').Game} g */
 export function leaveBattlefield(g, o) {
   // (rules 28, 400.7) counters of every kind stay behind: the object in its new zone is a new object
+  // (rules 63, Sprint 8) what its named counters were, for an ability that sacrificed it as a cost (Glittering Stockpile:
+  // "where X is the number of stash counters on this artifact", 608.2h)
+  if (g.rules >= 63) o.lastNamed63 = o.named ? { ...o.named } : null;
   if (g.rules >= 28) o.named = null;
   // A clone stops being a copy when it leaves (and a crewed vehicle stops being a creature)
   if (o.baseCard) { o.card = o.baseCard; o.fx = o.baseCard.fx; o.baseCard = null; }

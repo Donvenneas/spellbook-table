@@ -827,6 +827,46 @@ await test('69. Herd Heirloom: used before combat on the 4-power attacker, not a
     legal: ['Herd Heirloom on Dreadmaw before attacking (trample, draw on combat damage)', 'attack without it'], expected: 'before combat', actual: used ? 'before combat' : 'not used this turn',
     why: `The Dreadmaw connects for 6 and the Heirloom would have drawn a card (hand ${hand0} → ${P(g, 0).hand.length}). The AI doesn't activate it in main 1 and in random-deck seed 95142 (rules 62) it was activated at the end of an opponent's turn, where "until end of turn" trample and a combat-damage draw do nothing. heirloom62's aiWorth (1 with any untapped power-4 creature) should be 0 outside the controller's precombat main phase and beginning of combat.` });
 });
+await test('70. Warp: no warp cast of a creature that does nothing before it is exiled at the end step (rules 63, ai-evaluator S8)', async () => {
+  const run = async (lands, hand) => {
+    const g = await table([{ battlefield: lands, hand, filler: 20 }, { battlefield: ['Plains', 'Grizzly Bears'], filler: 20 }], { rules: 63, round: 5 });
+    ready(g, 0);
+    const best = play(g, 0);
+    return best?.why || 'passes';
+  };
+  decision({ state: 'main 1, 4 lands, no creatures of ours: (a) Starwinder (warp {2}{U}{U}; no haste, nothing on entering) and Hill Giant with Island, Island, Mountain, Mountain; (b) Exalted Sunborn (warp {1}{W}; doubles tokens, none coming) and Hill Giant with Plains, Plains, Mountain, Mountain',
+    legal: ['warp the big creature (exiled at the end step)', 'cast Hill Giant'], expected: ['casts Hill Giant', 'casts Hill Giant'],
+    actual: [await run(['Island', 'Island', 'Mountain', 'Mountain'], ['Starwinder', 'Hill Giant']), await run(['Plains', 'Plains', 'Mountain', 'Mountain'], ['Exalted Sunborn', 'Hill Giant'])],
+    why: "effects.js reads warp into fx.dash, so Agent.bestPlay scores the warp cast as a dash (s * 0.6 of the whole creature's value: Starwinder 11.3 against Hill Giant 7.4) though a warped creature has no haste and is exiled at the beginning of this turn's end step: it can't attack or block, and Starwinder's and Sunborn's abilities need other creatures or tokens this turn. Since rules 63 (702.185a) it can't be warped again from exile either; it waits there until its full cost is paid, so the turn's mana is simply gone. For o.fx.warp62 (rules >= 63), score only what happens this turn: enters/leaves triggers (Anticausal Vestige), statics that pay off with other plays in the same main phase, haste from elsewhere; otherwise 0." });
+});
+await test('71. Blood Moon: not cast over an own older Prismatic Omen when the hand needs the nonbasic lands\' colors (rules 63, ai-evaluator S8)', async () => {
+  const run = async rules => {
+    const g = await table([{ battlefield: ['Prismatic Omen', 'Volcanic Island', 'Underground Sea', 'Tropical Island', 'Watery Grave', 'Volcanic Island', 'Underground Sea'], hand: ['Blood Moon', 'Counterspell', 'Divination'], filler: 20 },
+      { battlefield: ['Underground Sea', 'Hill Giant'], filler: 20 }], { rules, round: 5 });
+    ready(g, 0);
+    await P(g, 0).agent.mainPhase(g, P(g, 0), 'main1');
+    await settle(g);
+    noErrors(g);
+    const p = P(g, 0);
+    for (const o of p.battlefield) o.tapped = false;
+    const cs = p.hand.find(o => nm(o) === 'Counterspell');
+    return find(g, 0, 'Blood Moon') ? (cs && g.castMode(p, cs) ? 'Blood Moon (harmless)' : 'Blood Moon (own blue gone)') : 'keeps Blood Moon';
+  };
+  decision({ state: 'P1: Prismatic Omen (older) and six nonbasic duals; hand Blood Moon, Counterspell, Divination; the opponent has one Underground Sea; rules 62 and 63',
+    legal: ['cast Blood Moon', 'hold it'], expected: ['Blood Moon (harmless)', 'keeps Blood Moon'], actual: [await run(62), await run(63)],
+    why: "At rules 63 (613.7, mana.js allTypesNow63) a Blood Moon newer than the Omen turns P1's own six duals into Mountains: Counterspell is dead in hand and only one opposing land is hit. At rules 62 the Omen always won, so the Moon cost nothing. Agent.scoreCast gives Blood Moon a flat 2.8 (any static enchantment) at both. Score fx.bloodMoon as (opponents' nonbasic lands) minus (own nonbasic lands that would lose a color the hand needs), counting an own Omen as protection only when g.rules < 63; an Omen or Dryad cast after the Moon (newer) protects again." });
+});
+await test('72. Blood Moon: not cast into an own mana base of nonbasic lands (ai-evaluator S8)', async () => {
+  const g = await table([{ battlefield: ['Volcanic Island', 'Underground Sea', 'Tropical Island', 'Watery Grave', 'Volcanic Island', 'Underground Sea'], hand: ['Blood Moon', 'Counterspell', 'Divination'], filler: 20 },
+    { battlefield: ['Underground Sea', 'Hill Giant'], filler: 20 }], { round: 5 });
+  ready(g, 0);
+  await P(g, 0).agent.mainPhase(g, P(g, 0), 'main1');
+  await settle(g);
+  noErrors(g);
+  decision({ state: 'P1: six nonbasic duals and no basics; hand Blood Moon, Counterspell, Divination; the opponent has one Underground Sea',
+    legal: ['cast Blood Moon', 'hold it'], expected: 'keeps Blood Moon', actual: find(g, 0, 'Blood Moon') ? 'casts Blood Moon' : 'keeps Blood Moon',
+    why: "Blood Moon makes all six of P1's lands Mountains (Counterspell uncastable from then on) to hit one opposing land. Not new in rules 63 (rules 62 plays the same), but the same scoreCast change as test 71 fixes it." });
+});
 await test('41. Look-ahead: none on a board of more than ' + BOARD_CAP58 + ' permanents (rules 58, AI-6)', async () => {
   const run = async rules => {
     const g = await table([{ battlefield: ['Forest', 'Forest', 'Mountain', 'Mountain', 'Grizzly Bears'], hand: ['Hill Giant', 'Lightning Bolt', 'Llanowar Elves'] }, { battlefield: ['Giant Spider', ...Array(BOARD_CAP58).fill('Forest')], hand: ['Giant Growth'] }], { rules });

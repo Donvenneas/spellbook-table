@@ -621,6 +621,26 @@ export class HumanAgent extends Agent {
   // ---------- helpers
   // Sources you tapped by hand this step whose mana is still unspent: click one to take the tap back
   takeBacks(g, p) { return p.battlefield.filter(o => g.canUntapForMana(p, o)); }
+  // (rules 63, Sprint 8, 106.1b; rules-judge S7) A person tapping by hand chooses: the color of "X mana of any one color"
+  // (Kami of Whispered Hopes, Sanctum Weaver, Baldur's Gate), or a land's own mana against the one of any color Chromatic
+  // Lantern grants (Ancient Tomb). Asked through ui.ask, so replays have the answer; before, the engine picked
+  async tapChoice63(g, p, o) {
+    if (g.rules < 63 || g.sim || !this.ui || o.tapped) return null;
+    const us = g.manaUnitsOf(p, o);
+    const NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+    const md = us.find(u => u.mode62);
+    if (md) {
+      const own = md.own62.map((/** @type {string} */ c) => `{${c}}`).join('') || '{C}';
+      const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: its own mana (${esc(own)} × ${us.length}), or one mana of any color?`, { buttons: [{ label: 'Its own mana', value: 'own', primary: true }, { label: 'One of any color', value: 'any' }] });
+      return { mode63: r?.button === 'any' ? 'any' : 'own' };
+    }
+    const one = us.find(u => u.one62);
+    if (one && one.colors.length > 1) {
+      const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: add ${us.length} mana of which color?`, { buttons: one.colors.map((/** @type {string} */ c, /** @type {number} */ i) => ({ label: NAMES[c] || c, value: c, ...(c === one.pref62 || (!one.colors.includes(one.pref62) && i === 0) ? { primary: true } : {}) })) });
+      return { ch63: one.colors.includes(r?.button) ? r.button : one.pref62 };
+    }
+    return null;
+  }
   // Permanents you could tap for mana right now (lands, mana creatures and rocks, Cryptolith Rite creatures)
   manaSources(g, p) { return p.battlefield.filter(o => !o.tapped && g.manaUnitsOf(p, o).length); }
   poolNote(g, p) { if (g.infinite(p)) return ` <b>Unbounded mana this turn</b> (727.1c)${g.rules >= 22 && p.infiniteColors ? `: ${p.infiniteColors.map(c => `{${c}}`).join('')} as much as needed; other colors come from your lands and other sources` : ': costs are paid from it'}.`; const t = g.poolText(p); return t ? ` <b>Mana pool: ${esc(t)}</b> (spent first; it empties at the end of this step${this.takeBacks(g, p).length ? '; click a source you tapped to take its mana back' : ''}).` : ''; }
@@ -934,7 +954,7 @@ export class HumanAgent extends Agent {
         // A mana creature or land with other abilities: ask which
         const other = abilities.includes(o) || vehicles.includes(o) || equips.includes(o) || outlets.includes(o);
         const c = other ? (await this.ui.ask(`<b>${esc(o.card.name)}</b>: tap it for mana, or use another ability?`, { buttons: [{ label: 'Tap for mana', value: 'mana', primary: true }, { label: 'Other ability', value: 'other' }, { label: 'Cancel', value: 'cancel' }] })).button : 'mana';
-        if (c === 'mana') { if (g.tapForMana(p, o)) this.acts.push({ k: 'mana', iid: o.iid }); continue; }
+        if (c === 'mana') { if (g.tapForMana(p, o, await this.tapChoice63(g, p, o))) this.acts.push({ k: 'mana', iid: o.iid }); continue; }
         if (c !== 'other') continue;
       }
       if (guides.includes(o)) {
@@ -1184,7 +1204,7 @@ export class HumanAgent extends Agent {
       if (!r.obj) return null;
       if (backs.includes(r.obj)) { g.untapForMana(q, r.obj); continue; }
       if (pingers.includes(r.obj) && !options.includes(r.obj)) { await this.usePing(g, q, r.obj); continue; }
-      if (!options.includes(r.obj)) { g.tapForMana(q, r.obj); continue; }
+      if (!options.includes(r.obj)) { g.tapForMana(q, r.obj, await this.tapChoice63(g, q, r.obj)); continue; }
       return { kind: 'human', card: r.obj, item };
     }
     return null;
@@ -1276,8 +1296,8 @@ export class HumanAgent extends Agent {
         const both = g.manaUnitsOf(q, r.obj).length && !r.obj.tapped;
         const c = both ? (await this.ui.ask(`<b>${esc(r.obj.card.name)}</b>: tap it for mana, or use its ability?`, { buttons: [{ label: 'Use ability', value: 'ab', primary: true }, { label: 'Tap for mana', value: 'mana' }, { label: 'Cancel', value: 'cancel' }] })).button : 'ab';
         if (c === 'ab') await this.useAbility(g, q, r.obj);
-        else if (c === 'mana') g.tapForMana(q, r.obj);
-      } else g.tapForMana(q, r.obj);
+        else if (c === 'mana') g.tapForMana(q, r.obj, await this.tapChoice63(g, q, r.obj));
+      } else g.tapForMana(q, r.obj, await this.tapChoice63(g, q, r.obj));
       r = null;
     }
     if (!r?.obj) return null;

@@ -176,8 +176,12 @@ export const OVERRIDES = {
     add: { watch: [{ ev: 'enter', what: 'land', ctl: 'you', m59: 'enteredTapped59', effects: [{ k: 'modal', n: 1, modes: [[M59('untapThat59')], [{ k: 'tap', what: 'nonland permanent', n: 1, tr: { ctl: 'opp' } }]] }] }] },
   }],
   'parapet thrasher': [{
-    since: 59, note: "Dragons dealing combat damage to an opponent, once for each opponent; a mode can't be chosen twice in a turn; the artifact is that opponent's; second mode: 4 damage to each other opponent (before, dropped)",
+    since: 59, until: 63, note: "Dragons dealing combat damage to an opponent, once for each opponent; a mode can't be chosen twice in a turn; the artifact is that opponent's; second mode: 4 damage to each other opponent (before, dropped)",
     set: { watch: [{ ev: 'allyCombat', what: 'dragon', m59: 'dragonsHitOpp59', effects: [{ k: 'modal', n: 1, modes: [[M59('destroyThatArt59', { tg: 'thatOppArtifact59', slot59: 0 })], [M59('dmgOtherOpps59', { tg: 'modeFree59', slot59: 1 })], [M59('impulse59', { tg: 'modeFree59', slot59: 2 })]] }] }] },
+  }, {
+    // (rules 63, Sprint 8) the same play; the second mode is marked "other" (other62) for the coverage MISREAD check only
+    since: 63, note: "Dragons dealing combat damage to an opponent, once for each opponent; a mode can't be chosen twice in a turn; the artifact is that opponent's; second mode: 4 damage to each other opponent (before, dropped)",
+    set: { watch: [{ ev: 'allyCombat', what: 'dragon', m59: 'dragonsHitOpp59', effects: [{ k: 'modal', n: 1, modes: [[M59('destroyThatArt59', { tg: 'thatOppArtifact59', slot59: 0 })], [M59('dmgOtherOpps59', { tg: 'modeFree59', slot59: 1, other62: true })], [M59('impulse59', { tg: 'modeFree59', slot59: 2 })]] }] }] },
   }],
   'charming scoundrel': [{
     since: 59, note: 'third mode: a Wicked Role token attached to target creature you control (before, dropped)',
@@ -285,6 +289,12 @@ export const OVERRIDES = {
   "jeska's will": [{
     since: 62, note: "first mode: {R} for each card in target opponent's hand: the opponent is a target (player hexproof is checked; before, the biggest hand, no target)",
     set: { modes: { n: 1, modes: [[{ k: 'jeska62', tg: true, since: 62 }], [{ k: 'impulse', n: 3, next: false }]], up: { cond: { c: 'commander' }, n: 2 } } },
+  }],
+  // ---------- rules 63 (studio Sprint 8)
+  'glittering stockpile': [{
+    since: 63, note: '{T}: Add {R} and put a stash counter on it (before, one mana of any color and no counter); {T}, Sacrifice it: X mana of any one color, X its stash counters (before, unread). The payment planner taps it for {R} only; the sacrifice line is an ability to activate',
+    set: { mana: { amount: 1, colors: ['R'], sac: false, stash63: true } },
+    add: { abilities: [((/** @type {any} */ ab) => ({ ...ab, sacSelf: true, costs: { ...ab.costs, sacSelf: true } }))(AB60('', true, 'add x mana of any one color, where x is the number of stash counters on ~.', [{ k: 'addManaN', n: { dyn: 'namedLki63', kind: 'stash' }, line63: { colors: ['W', 'U', 'B', 'R', 'G'], one: true } }]))] },
   }],
   "conqueror's flail": [{
     since: 62, note: 'equipped creature gets +1/+1 for each color among permanents you control (before, a flat +1/+1); the "opponents can\'t cast spells during your turn" line as before',

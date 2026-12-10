@@ -106,7 +106,7 @@ export function manaAmount(g, p, s) {
   else n = m.dyn ? g.countControlled(p, m.dyn) : m.amount;
   // (rules 62, Sprint 7) an amount that counts something (effects.js manaDyn62): Gyre Sage's +1/+1 counters, Marwyn's
   // power, Priest of Titania's Elves on the battlefield, Overgrown Battlement's creatures with defender
-  if (g.rules >= 62 && m.dyn62) n = Math.max(0, Math.min(g.dynValue(p, m.dyn62, { src: s }), 99));
+  if (g.rules >= 62 && m.dyn62 && !(m.dyn62.since > g.rules)) n = Math.max(0, Math.min(g.dynValue(p, m.dyn62, { src: s }), 99));
   // (Phase 2F-7, rules 27) "… add {C}{C}{C} instead" when its condition holds (effects.js cond27)
   const c27 = g.rules >= 27 ? m.cond27 : null;
   if (c27) {
@@ -167,7 +167,7 @@ function oneColor62(g, p, allowed) {
 /** @param {import('./engine.js').Game} g @param {any} p @param {any} s @param {number} base */
 function lineUnits62(g, p, s, base) {
   const l = s.fx.mana.line62;
-  if (g.payingFor?.all || (l.gate && !g.gateOk(s, l.gate))) return null;
+  if (g.payingFor?.all || (l.gate && !g.gateOk(s, l.gate)) || l.d?.since > g.rules) return null;
   const n = Math.max(0, Math.min(g.dynValue(p, l.d, { src: s }), 99));
   if (n - l.cost <= base) return null;
   return { n, colors: l.colors, one: !!l.one, cost: l.cost };
@@ -176,8 +176,20 @@ function lineUnits62(g, p, s, base) {
 // Orchard, Fellwar Stone: "any color that a land an opponent controls could produce" (106.7): the mana the other lands'
 // own abilities make (such sources don't count each other), the colors granted to all lands, Chromatic Lantern
 /** @param {import('./engine.js').Game} g @param {any} p @param {any} s @param {string[]} addCols */
-function landTypeColors62(g, p, s, addCols) {
+// (Sprint 8, ai-evaluator S7: the planner walked every opponent's battlefield for each such source on each units() call)
+// cache: one units() call's answers, by whose lands and {C}; the result doesn't depend on which source asks (sources of
+// this kind are skipped)
+/** @param {any} g @param {any} p @param {any} s @param {string[]} addCols @param {Map<string, string[]> | null} [cache] */
+function landTypeColors62(g, p, s, addCols, cache = null) {
   const lt = s.fx.mana.landTypes62;
+  const key = `${lt.who}|${lt.c ? 1 : 0}|${addCols.join('')}`;
+  const hit = cache?.get(key);
+  if (hit) return hit;
+  const res = landTypeColors62raw(g, p, s, addCols, lt);
+  cache?.set(key, res);
+  return res;
+}
+function landTypeColors62raw(g, p, s, addCols, lt) {
   const who = lt.who === 'you' ? [p] : g.opponents(p);
   const out = new Set();
   for (const q of who) {
@@ -195,6 +207,7 @@ function landTypeColors62(g, p, s, addCols) {
 }
 /** @param {import('./engine.js').Game} g */
 export function units(g, p, exclude) {
+  /** @type {Map<string, string[]>} */ const ltCache63 = new Map();
   const u = p.pool.filter(x => g.spendOk(x.only)).map(x => {
     // (Phase 2D-2, rules 25) mana tapped by hand from a restricted line: its restricted colors only for what fits
     if (x.spend25 && g.rules >= 25 && !g.payingFor?.all) {
@@ -242,11 +255,14 @@ export function units(g, p, exclude) {
     /** @type {any} */ let line62 = null, drum62 = null, mode62 = null;
     // (rules 62, 305.7, 613.1d/f) Blood Moon takes away a nonbasic land's own abilities, not the "{T}: Add one mana of any
     // color" Chromatic Lantern gives it (layer 6, after Blood Moon's layer 4): it taps for {R} or any color
-    if (g.rules >= 62 && moon && anyColor) colors = [...COLORS];
+    // (rules 63, Sprint 8) Prismatic Omen, Dryad: every basic land type only when newer than Blood Moon (allTypesNow63);
+    // Chromatic Lantern's granted ability always (layer 6)
+    if (g.rules >= 63 && moon) { if (allTypesNow63(g, s) || p.battlefield.some(o => o.fx.landsAnyColor && !o.fx.allTypes62 && (!o.fx.landsAnyColorN || lands >= o.fx.landsAnyColorN))) colors = [...COLORS]; }
+    else if (g.rules >= 62 && moon && anyColor) colors = [...COLORS];
     if (g.rules >= 62 && !moon && !mox) {
       const m62 = s.fx.mana;
       let own = m62.line62 ? m62.line62.base : m62.colors;
-      if (m62.landTypes62) own = landTypeColors62(g, p, s, addCols);
+      if (m62.landTypes62) own = landTypeColors62(g, p, s, addCols, ltCache63);
       if (s.fx.type.land && addCols.length) own = [...new Set([...own, ...addCols])];
       colors = anyColor && s.fx.type.land ? [...new Set([...own, ...COLORS])] : own;
       // (a land whose own line makes more than one, Ancient Tomb: its own mana or the granted one of any color, a choice
@@ -297,7 +313,8 @@ export function units(g, p, exclude) {
     // color": one unit of each of those colors (before, each unit any color)
     const each62 = g.rules >= 62 && s.fx.mana.dyn === 'colors' && !moon && JSON.stringify(colors) === colors0 ? [...new Set(p.battlefield.flatMap(o => o.card.colors || []))].filter(c => COLORS.includes(c)) : null;
     // (rules 62, Sprint 7) "X mana of any one color" (Kami of Whispered Hopes, Sanctum Weaver): all of one color
-    if (g.rules >= 62 && (line62 ? line62.one : s.fx.mana.one62) && n > 1 && colors.length > 1) one62 = { one62: s, pref62: oneColor62(g, p, colors) };
+    // (rules-judge S8 H1: a reading of a later rules version, dyn62.since, doesn't make an older game's mana one color)
+    if (g.rules >= 62 && (line62 ? line62.one : s.fx.mana.one62 && !(s.fx.mana.dyn62?.since > g.rules)) && n > 1 && colors.length > 1) one62 = { one62: s, pref62: oneColor62(g, p, colors) };
     // (rules 13) Cavern of Souls: any color (and can't-be-countered) for a creature spell of the chosen type, else {C}
     // (under Blood Moon it is a Mountain, which makes {R})
     const cav = g.rules >= 13 && s.fx.mana.cavern && !moon, cavOk = cav && cavernSpell(g, s);
@@ -351,7 +368,10 @@ export function manaUnitsOf(g, p, o) {
 }
 // Tapping a permanent for mana by hand: the mana goes into the pool, which empties at the end of the step
 /** @param {import('./engine.js').Game} g */
-export function tapForMana(g, p, o) {
+// (rules 63, Sprint 8, 106.1b) choice: a person's own answer when tapping by hand (HumanAgent.tapChoice63): ch63, the color
+// of "X mana of any one color"; mode63, a land's own mana or the one of any color Chromatic Lantern grants
+/** @param {any} [choice] */
+export function tapForMana(g, p, o, choice = null) {
   const us = g.manaUnitsOf(p, o);
   if (!us.length) return false;
   // (rules 57, S2-2) a filter's cost ("{1}, {T}: Add {B}{R}") is paid first, from the pool or other sources
@@ -367,11 +387,18 @@ export function tapForMana(g, p, o) {
   }
   const before = p.pool.length;
   const trig = g.queue.length;
-  g.commitPayment(p, { units: us, used: new Set(), srcs: [o] });
+  /** @type {any} */ const plan63 = { units: us, used: new Set(), srcs: [o] };
+  if (g.rules >= 63 && choice) {
+    const one = us.find(u => u.one62), md = us.find(u => u.mode62);
+    if (one && choice.ch63 && one.colors.includes(choice.ch63)) plan63.ch62 = new Map([[one.one62, choice.ch63]]);
+    if (md && (choice.mode63 === 'any' || choice.mode63 === 'own')) plan63.ch62 = new Map([[md.mode62, choice.mode63]]);
+  }
+  g.commitPayment(p, plan63);
   // Remember what it added, so the tap can be taken back while that mana is unspent (not a source that
   // left the battlefield or discarded a hand, nor one whose tapping set off a trigger)
   // (rules 57: nor a filter, whose cost was paid)
-  o.manualTap = !f57 && !(g.rules >= 62 && o.fx.mana?.tapCreature62) && o.zone === 'battlefield' && !o.fx.mana?.discardHand && g.queue.length === trig ? { turn: g.turn, phase: g.phase, units: p.pool.slice(before) } : null;
+  // (rules 63, rules-judge S8 H2: nor a source that put a counter on itself, Glittering Stockpile's stash counter)
+  o.manualTap = !f57 && !(g.rules >= 62 && o.fx.mana?.tapCreature62) && !(g.rules >= 63 && o.fx.mana?.stash63) && o.zone === 'battlefield' && !o.fx.mana?.discardHand && g.queue.length === trig ? { turn: g.turn, phase: g.phase, units: p.pool.slice(before) } : null;
   const txt = us.map(u => (u.colors.length > 1 ? '{any}' : `{${u.colors[0]}}`)).join('');
   g.log(`${g.pn(p)} taps ${g.cn(o)} for ${txt}${us.some(u => u.only) ? ` (only for creature ${us[0].only === 'creatureSpell' ? 'spells' : 'abilities'})` : ''}`, { kind: 'minor' });
   g.emit('update');
@@ -654,6 +681,12 @@ export function commitPayment(g, p, plan) {
     C50.manaTapped50(g, p, s);
     // (rules 51) Remote Farm: a depletion counter is removed, and it is sacrificed with the last
     C51.tappedForMana51(g, p, s);
+    // (rules 63, Sprint 8) Glittering Stockpile: "{T}: Add {R}. Put a stash counter on this artifact."
+    if (g.rules >= 63 && s.fx.mana?.stash63 && s.zone === 'battlefield' && plan.units.some((/** @type {any} */ u) => u.src === s && !u.convoke)) {
+      const k = g.moreCounters(s, 1, 'stash', 'effect', p.idx);
+      (s.named ||= {}).stash = (s.named.stash || 0) + k;
+      g.log(`${g.cn(s)} gets a stash counter (${s.named.stash})`, { kind: 'minor' });
+    }
     // (rules 50) "whenever a player taps a land / an artifact for mana" (Manabarbs, Treasure Nabber)
     if (g.rules >= 50 && plan.units.some((u) => u.src === s && !u.convoke)) g.fire('manaTap50', { o: s, p: p.idx });
     plan.units.forEach((u, i) => { if (u.src === s && !noDrum62 && !plan.used.has(i) && !u.convoke && !(u.mode62 && plan.ch62?.get(u.mode62) === 'any' && u.k62 > 0)) p.pool.push({ colors: poolColors62(plan, u), only: u.only, ...(u.cavernType ? { cavernType: u.cavernType } : {}), ...(u.spend25 ? { spend25: u.spend25, chosenType: u.chosenType } : {}) }); });
@@ -716,6 +749,21 @@ const COLOR_WORDS = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
 const LAND_TYPE61 = { forest: 'G', swamp: 'B', island: 'U', mountain: 'R', plains: 'W', plain: 'W' };
 /** (rules 61) Does a permanent make every land that basic land type too (fx.allLandsAdd)? @param {import('./engine.js').Game} g @param {string} col */
 const addedLandType61 = (g, col) => g.alive().some(q => q.battlefield.some(s => s.fx.allLandsAdd === col));
+/** (rules 63, Sprint 8, 613.7, 613.8, 305.7) Prismatic Omen and Dryad of the Ilysian Grove ("lands you control are every
+ * basic land type in addition to their other types") against Blood Moon and Magus of the Moon ("nonbasic lands are
+ * Mountains"): both apply in layer 4 and neither depends on the other, so they apply in timestamp order. A nonbasic land
+ * is every basic land type (and taps for each color, 305.6) only when an Omen is newer than the newest Blood Moon; an
+ * older Omen's types are replaced by Blood Moon's Mountain. (Urborg and Yavimaya, lands themselves, lose their ability
+ * to Blood Moon whatever the order, 613.8a: layers.js.) Before rules 63, any Omen applied.
+ * @param {import('./engine.js').Game} g @param {any} o */
+export function allTypesNow63(g, o) {
+  const omens = g.players[o.controller]?.battlefield.filter((/** @type {any} */ s) => s.fx.allTypes62) || [];
+  if (!omens.length) return false;
+  if (g.rules < 63 || o.fx.type.basic) return true;
+  let moon = -Infinity;
+  for (const q of g.players) for (const s of q.battlefield) { const f = s.fxFull40 || s.fx; if (f.bloodMoon && !(f.type.land && !f.type.basic)) moon = Math.max(moon, s.ts ?? 0); }
+  return omens.some((/** @type {any} */ s) => (s.ts ?? 0) > moon);
+}
 /** @param {import('./engine.js').Game} g */
 export function isA(g, o, what) {
   if (!what || what === 'permanent' || what === 'any') return true;
@@ -735,7 +783,8 @@ export function isA(g, o, what) {
     if (g.rules >= 61 && o.fx.type.land && o.zone === 'battlefield' && w.replace(/s$/, '') in LAND_TYPE61 && addedLandType61(g, LAND_TYPE61[w.replace(/s$/, '')])) return true;
     // (rules 62, Sprint 7, 305.7) Prismatic Omen, Dryad of the Ilysian Grove: "Lands you control are every basic land type
     // in addition to their other types" (Cabal Coffers, "Swamps you control"); before, only the mana
-    if (g.rules >= 62 && o.fx.type.land && o.zone === 'battlefield' && w.replace(/s$/, '') in LAND_TYPE61 && !!g.players[o.controller]?.battlefield.some(s => s.fx.allTypes62)) return true;
+    // (rules 63: against Blood Moon, in timestamp order: allTypesNow63)
+    if (g.rules >= 62 && o.fx.type.land && o.zone === 'battlefield' && w.replace(/s$/, '') in LAND_TYPE61 && allTypesNow63(g, o)) return true;
     return o.fx.subtypes.includes(w) || o.fx.subtypes.includes(w.replace(/s$/, '')) || (o.fx.type.creature && (o.fx.kw.has('changeling') || o.fx.allTypes || !!g.players[o.controller]?.battlefield.some(s => s.fx.allTypesTeam)));
   });
 }
@@ -800,6 +849,11 @@ export function dynValue(g, p, d, ctx = {}) {
   }
   if (d.dyn === 'selfCounters') return ctx.src ? Math.max(0, ctx.src.zone === 'battlefield' ? ctx.src.counters || 0 : ctx.src.lastCounters || 0) : 0;
   if (d.dyn === 'namedCounters') return ctx.src?.named?.[d.kind] || 0;
+  // (rules 63, Sprint 8) Rotating Fireplace: "the number of time counters on this artifact"
+  if (d.dyn === 'namedLki63') return g.rules >= 63 ? (ctx.src?.zone === 'battlefield' ? ctx.src.named?.[d.kind] : ctx.src?.lastNamed63?.[d.kind]) || 0 : 0;
+  if (d.dyn === 'timeCounters63') return g.rules >= 63 ? ctx.src?.timeCounters || 0 : 0;
+  // (rules 63) The Core: "the number of permanent cards in your graveyard"
+  if (d.dyn === 'gyPermanents63') return g.rules >= 63 ? p.graveyard.filter(o => o.fx.type.permanent).length : 0;
   if (d.dyn === 'attackers') return g.alive().flatMap(q => q.battlefield).filter(o => o.attacking != null && (!d.other || o !== ctx.src)).length;
   if (d.dyn === 'life') return Math.max(0, p.life);
   if (d.dyn === 'oppArtEnch') return g.opponents(p).reduce((n, q) => n + q.battlefield.filter(o => o.fx.type.artifact || o.fx.type.enchantment).length, 0);
@@ -952,6 +1006,8 @@ export function castModeRaw(g, p, o) {
     if (o.fx.foretell) return g.planPayment(p, parseCost(o.fx.foretell), 0) ? { alt: 'foretold' } : null;
     return g.active === p.idx && (g.phase === 'main1' || g.phase === 'main2') && !g.stack.length ? { alt: 'free' } : null;
   }
+  // (rules 63, Sprint 8, 702.185a) a card exiled by warp may be cast only on a later turn (not in the end step it left in)
+  if (g.rules >= 63 && o.zone === 'exile' && o.mayPlay?.warp62 != null && o.mayPlay.warp62 >= g.turn) return null;
   if (o.zone === 'exile' && !(o.mayPlay && o.mayPlay.p === p.idx && o.mayPlay.until >= g.turn) && !(o.fx.gyCastSelf?.exile && o.owner === p.idx) && !(g.rules >= 7 && o.fx.exileCast && o.owner === p.idx)) return null;
   // Urza, Lord High Artificer: the exiled card may be played without paying its mana cost
   if (o.zone === 'exile' && o.mayPlay?.free && o.mayPlay.p === p.idx) return { alt: 'free' };
@@ -997,7 +1053,8 @@ export function castModeRaw(g, p, o) {
   // Suspend (702.62): exiled with time counters for its suspend cost, cast free later (only on its owner's own turn, at sorcery timing)
   if (o.fx.suspend && o.zone === 'hand' && g.active === p.idx && (g.phase === 'main1' || g.phase === 'main2') && !g.stack.length && g.planPayment(p, parseCost(o.fx.suspend.cost), 0)) return { alt: 'suspend' };
   // Cheaper ways in when the full cost is out of reach: dash and blitz (haste, back at end of turn), spectacle
-  if (o.fx.dash && g.planPayment(p, parseCost(o.fx.dash), 0)) return { alt: 'dash' };
+  // (rules 63, Sprint 8, 702.185a) warp is cast from the hand only: from exile, a warped card costs its mana cost
+  if (o.fx.dash && !(g.rules >= 63 && o.fx.warp62 && o.zone !== 'hand') && g.planPayment(p, parseCost(o.fx.dash), 0)) return { alt: 'dash' };
   // (rules 46) prowl (a source with one of its creature types dealt combat damage to a player this turn), freerunning
   // (an Assassin or a commander did), web-slinging (a tapped creature you control returns to hand: Game.cast)
   if (g.rules >= 46 && o.zone === 'hand') {

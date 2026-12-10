@@ -173,9 +173,30 @@ export const PHASES = [
 // combo mana when it responds (AI-11). Replays at 4-60 play as before)
 // (rules 62, Sprint 7) variable mana amounts, given land types, the misreads of the Sprint 6 family check and each ward
 // as its own trigger. Replays at 4-61 play as before)
-export const RULES = 62;
+// (rules 63, Sprint 8) counting mana lines tapped by hand, warp on a later turn, a person's own mana choices, land types
+// under Blood Moon, and the misreads the new MISREAD checks find. Replays at 4-62 play as before)
+export const RULES = 63;
 
 
+
+// (rules 63, Sprint 8) the activatable ability made from a counting mana line (Game.abilitiesOf), one per reading of the
+// card, so its identity (and its place in the list) stays the same
+/** @type {WeakMap<object, any>} */
+const LINE_AB63 = new WeakMap();
+/** @param {any} o */
+function lineAbility63(o) {
+  const l = o.fx.mana.line62;
+  let ab = LINE_AB63.get(l);
+  if (ab) return ab;
+  // (the card's own words for the line: the {T} mana line that counts something, not the first one)
+  const lines = String(o.card.text || '').split('\n').filter(x => /\{T\}[^:]*:\s*Add /i.test(x));
+  const own = lines.slice(1).find(x => /for each|equal to|where X is/i.test(x));
+  const text = (own ? own.replace(/^.*?\{T\}[^:]*:\s*/i, '') : `add mana (${l.colors.map((/** @type {string} */ c) => `{${c}}`).join('/')})`).toLowerCase();
+  ab = { cost: l.cost ? `{${l.cost}}` : '', tap: true, text, byHand63: true, minRules: 63, ...(l.gate ? { gate: l.gate } : {}),
+    effects: [{ k: 'addManaN', n: l.d, ...(l.colors.length === 1 ? { color: l.colors[0] } : {}), line63: { colors: l.colors, one: !!l.one } }] };
+  LINE_AB63.set(l, ab);
+  return ab;
+}
 
 const basePT = v => { const n = parseInt(v, 10); return Number.isNaN(n) ? (String(v || '').includes('*') ? 2 : 0) : n; };
 
@@ -529,7 +550,11 @@ export class Game {
       const q = this.players[o.controller];
       const pool = eb.where === 'attached' ? this.attachments(o) : eb.where === 'on the battlefield' ? this.alive().flatMap(x => x.battlefield) : /graveyard/.test(eb.where) ? q.graveyard : q.battlefield;
       // (rules 62, Sprint 7) "for each color among permanents you control" (Faeburrow Elder): the colors, not a type
-      const k = this.rules >= 62 && eb.what === 'color among permanent' ? this.colorsAmong62(q) : pool.filter(x => (!eb.other || x !== o) && this.isA(x, eb.what)).length;
+      // (rules 63, Sprint 8) "for each color among other legendary permanents you control" (Sisay, Weatherlight Captain):
+      // the colors among the permanents that fit, the creature itself left out with "other"
+      const among63 = this.rules >= 63 ? /^color among (other) permanent$/.exec(eb.what) || /^color among (other )?([a-z ]+?) permanent$/.exec(eb.what) : null;
+      const k = among63 ? new Set(q.battlefield.filter((/** @type {any} */ x) => x !== o || !among63[1]).filter((/** @type {any} */ x) => !among63[2] || among63[2].split(' ').every((/** @type {string} */ w) => this.isA(x, w))).flatMap((/** @type {any} */ x) => this.colorsOf(x))).size
+        : this.rules >= 62 && eb.what === 'color among permanent' ? this.colorsAmong62(q) : pool.filter(x => (!eb.other || x !== o) && this.isA(x, eb.what)).length;
       p += eb.p * k; t += eb.t * k;
     }
     return { p, t };
@@ -660,6 +685,14 @@ export class Game {
   // Its own activated abilities, plus any it borrows (Marvin, Murderous Mimic; Necrotic Ooze)
   abilitiesOf(o) {
     if (this.abilitiesOff(o)) return [];
+    // (rules 63, Sprint 8, 605.1a) a later mana line that counts something (effects.js line62: Cabal Stronghold, Baldur's
+    // Gate, Crypt of Agadeem, Arbor Adherent, The Eternity Elevator's 20+ line) is also an ability a person can activate
+    // (its {N} paid from other mana, off the stack); the payment planner keeps using it by itself (mana.js lineUnits62).
+    // Added last, so the numbers of the other abilities (recorded answers) don't move.
+    if (this.rules >= 63 && o.fx.mana?.line62 && !(o.fx.mana.line62.d?.since > this.rules) && o.zone === 'battlefield') return [...this.abilitiesOf62(o), lineAbility63(o)];
+    return this.abilitiesOf62(o);
+  }
+  abilitiesOf62(o) {
     // (rules 7) abilities read in the combo audit (Isochron Scepter, Grand Architect, fx.abilities7) and ones an Aura
     // grants its creature (Splinter Twin). Kept apart so older games, and the AI's card values, see the old reading.
     if (this.rules >= 7) {
@@ -897,7 +930,8 @@ export class Game {
   // The mana one permanent would make if tapped now (restricted mana included; it keeps its restriction in the pool)
   manaUnitsOf(p, o) { return mana.manaUnitsOf(this, p, o); }
   // Tapping a permanent for mana by hand: the mana goes into the pool, which empties at the end of the step
-  tapForMana(p, o) { return mana.tapForMana(this, p, o); }
+  /** @param {any} [choice] */
+  tapForMana(p, o, choice = null) { return mana.tapForMana(this, p, o, choice); }
   // Taking a tap back: a source you tapped by hand this step, whose mana is all still in your pool,
   // that didn't sacrifice itself or set off a "becomes tapped" trigger
   canUntapForMana(p, o) { return mana.canUntapForMana(this, p, o); }
@@ -2478,7 +2512,9 @@ export class Game {
       c.generic = Math.max(0, c.generic - spare);
     }
     const before = c.generic + c.pips.length;
-    const manaAbility = (ab.effects || []).some(e => e.k === 'addMana');
+    // (rules 63, rules-judge S8 M1, 605.1a) "X mana" lines and the abilities read as mana abilities are mana abilities too
+    // (Zirda, the Dawnwaker doesn't reduce Cabal Stronghold's counting line)
+    const manaAbility = (ab.effects || []).some(e => e.k === 'addMana') || (this.rules >= 63 && (!!ab.byHand63 || !!ab.mana61 || ((ab.effects || []).length > 0 && ab.effects.every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN') && !o.fx.type.planeswalker)));
     for (const s of p.battlefield) {
       const r = s.fx.abilityReduce;
       if (r && (!r.nonMana || !manaAbility) && (r.what === 'any' || this.spellIs(o, r.what))) c.generic = Math.max(0, c.generic - r.n);

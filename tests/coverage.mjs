@@ -100,6 +100,24 @@ const MISREAD = [
   // creature (Austere Command, Elspeth, Sun's Champion)
   { why: 'a modal card with more "•" modes printed than read (a mode is dropped without being reported)', test: (t, fx, j, card) => { const bullets = ((card.text || '').match(/^\s*•/gm) || []).length; const read = modesRead(fx); return bullets > 0 && read > 0 && bullets > read; } },
   { why: '"destroy all creatures with …" is read without its condition (every creature is destroyed)', test: (t, fx, j) => /(?:destroy|exile) all [a-z -]*creatures with\b/.test(t) && /"k":"wipe","mode":"\w+","what":"(?:other )?creatures"/.test(j) },
+  // (studio S8-1) The shared misreads the Sprint 7 samples found, for the cards the Sprint 7 fixes don't reach: a handler
+  // exists, so without these checks the cards count as full
+  { why: '"each other opponent" is read as each opponent (the opponent already dealt damage is hit again)', test: (t, fx, j) => /each other opponent/.test(t) && !/"other62"/.test(j) },
+  { why: '"exile ~, then return it to the battlefield transformed" never returns it', test: (t, fx, j) => /exile (?:~|this [a-z]+|it)[^.]*,? then return (?:it|~|him|her|this [a-z]+) to the battlefield transformed/.test(t) && !/"returnXf62"/.test(j) },
+  { why: 'warp is played as dash (haste, back to hand) instead of exiled and cast later (702.185a)', test: (t, fx, j) => /(?:^|\n|\. )warp \{/.test(t) && !/"warp62"/.test(j) },
+  { why: '"+1/+1 for each color among … permanents" is not counted', test: (t, fx, j) => /gets? \+1\/\+1 for each color among/.test(t) && !/"attachColors62"|color among (?:other )?(?:[a-z ]+ )?permanent/.test(j) },
+  // (S8 coverage-auditor: spells have no "mana" field, and a plain addMana is the misread itself)
+  { why: '"add {C} for each …" / "an amount of mana equal to …" is read as one mana', test: (t, fx, j) => /(?:^|\n|: )add (?:\{[wubrgc]\} for each|an amount of \{[wubrgc]\} equal to|x mana)/.test(t) && !/"dyn62"|"dyn":|"manaAmt62"|"each62"|"line62"|addManaN/.test(j) },
+  // (studio S8, the second unbiased sample: families of the failures, each confirmed by play on several cards)
+  { why: '"enchanted/equipped creature gets +N/+N for each …" is read as a flat bonus (and the rest of the line is lost)', test: (t, fx, j) => /(?:^|\n)(?:enchanted|equipped) creature gets [+-]\d+\/[+-]\d+ for each\b/.test(t) && /"attachBuff":\{"p":-?[1-9]/.test(j) && !/"attachPer60"|"attachColors62"/.test(j) },
+  { why: '"draw a card for each …" draws one card', test: (t, fx, j) => /\bdraws? (?:a|one) card for each\b/.test(t) && /"k":"draw","n":1(?:\}|,(?!"nPer"))/.test(j) },
+  { why: '"a +1/+1 counter on each <type> you control" goes on each creature', test: (t, fx, j) => /\+1\/\+1 counter on each (?!creature\b|other creature\b|permanent\b|artifact\b)[a-z]+ you control/.test(t) && /"on":"each creature you control"/.test(j) },
+  { why: '"search for up to X basic lands" finds one', test: (t, fx, j) => /"k":"rampLand","n":"X"/.test(j) },
+  { why: '"untap all <type> you control during each other player\'s untap step" untaps every permanent', test: (t, fx, j) => /untap all (?:artifacts|creatures|lands|nonland permanents) you control during each other player's untap step/.test(t) && /"untapOthers":true/.test(j) && !/"untapOthersCond"/.test(j) },
+  { why: 'a legendary instant or sorcery can be cast without a legendary creature or planeswalker (205.4e)', test: (t, fx, j, card) => /\blegendary\b.*\b(?:instant|sorcery)\b/i.test(card.typeLine || card.type_line || '') && !/"legendarySpell63"/.test(j) },
+  { why: '"… that aren\'t legendary" / "nonlegendary" is dropped from a mass effect', test: (t, fx, j) => /(?:destroy|exile|return) all [a-z ]*(?:that aren't legendary|nonlegendary)/.test(t) && !/legend/i.test(j) },
+  { why: '"create a tapped Treasure": the Treasure enters untapped', test: (t, fx, j) => /create (?:a|one|two|three|x|that many) tapped treasure/.test(t) && /"k":"treasure"/.test(j) && !/"tapped":true/.test(j) },
+  { why: 'a tutor\'s mana value limit is dropped', test: (t, fx, j) => /search your library for [^.]*with mana value (?:less than (?!or equal to x)[a-z~]|\d+ or less)/.test(t) && /"k":"tutor"/.test(j) && !/"mv|maxMv|manaValue|"cmc|"fit51"/i.test(j) },
   { why: '"you may play/cast … this turn" is not read', test: (t, fx, j) => /you may (cast|play) (?!an additional land|up to (?:one|two|three) additional lands)[^.]* (this turn|until end of turn|until the end of your next turn)/.test(t) && !/mayPlay|impulse|until|play/i.test(j) && !/"(?:one25|n25|exileOne25|castFrom25)":|"k":"flashTurn"|"flash25":/.test(j) },
 ];
 // (Phase 2I) Cards named in a test file: their reading is checked by at least one game test. A full reading of a card

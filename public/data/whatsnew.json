@@ -1,5 +1,5 @@
 {
- "version": "1.104.0",
+ "version": "1.105.0",
  "round": "Round 9",
  "items": [
   {
@@ -379,6 +379,24 @@
    "section": "Studio Sprint 7 (asked for 2026-12-09: \"Finish 6, then start sprint 7\"; plan and reports in `studio/`)",
    "title": "The AI with the Sprint 7 cards (studio S7-4, ai-evaluator: 300 cEDH and 200 random-deck pods, no slowdown, replays at rules 61 identical).",
    "done": "1.104.0 (rules 62)."
+  },
+  {
+   "n": 801,
+   "section": "Studio Sprint 8 (asked for 2026-12-10: \"Finish 7, then start sprint 8\"; plan and reports in `studio/`)",
+   "title": "MISREAD checks for the shared misreads the coverage samples keep finding (studio S8-1).",
+   "done": "1.105.0."
+  },
+  {
+   "n": 802,
+   "section": "Studio Sprint 8 (asked for 2026-12-10: \"Finish 7, then start sprint 8\"; plan and reports in `studio/`)",
+   "title": "A person's own mana choices (studio S8-2, 106.1b; rules-judge's Sprint 7 note).",
+   "done": "1.105.0 (rules 63)."
+  },
+  {
+   "n": 803,
+   "section": "Studio Sprint 8 (asked for 2026-12-10: \"Finish 7, then start sprint 8\"; plan and reports in `studio/`)",
+   "title": "Mana and land-type leftovers (studio S8-3, card-fixer).",
+   "done": "1.105.0 (rules 63)."
   }
  ]
 }

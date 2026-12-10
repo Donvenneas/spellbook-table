@@ -81,8 +81,11 @@ const manaAmt62 = c => {
   if ((m = c.match(/^your devotion to (white|blue|black|red|green)$/))) return { dyn: 'devotion', color: COLOR62[m[1]] };
   if ((m = c.match(/^the number of other ([a-z]+?) you control$/))) return { dyn: 'countAny', whats: [singular(m[1])], other: true };
   if ((m = c.match(/^the number of ([a-z]+?) you control(?: with ([a-z ]+))?$/))) return { dyn: 'countWhere', what: singular(m[1]), where: 'you', ...(m[2] ? { kw: m[2] } : {}) };
-  // (charge counters only: time counters a card enters with aren't read yet, Rotating Fireplace)
   if ((m = c.match(/^the number of (charge) counters on ~$/))) return { dyn: 'namedCounters', kind: m[1] };
+  // (rules 63, Sprint 8) Rotating Fireplace: its time counters (o.timeCounters; mana.js manaAmount, dynValue)
+  if (c === 'the number of time counters on ~') return { dyn: 'timeCounters63', since: 63 };
+  // (rules 63, Sprint 8) The Core (Matzalantli's back face): "the number of permanent cards in your graveyard"
+  if ((m = c.match(/^the number of ([a-z]+) cards in your graveyard$/))) return m[1] === 'permanent' ? { dyn: 'gyPermanents63', since: 63 } : { dyn: 'countWhere', what: m[1], where: 'gy', since: 63 };
   if (c === 'the greatest toughness among other creatures you control') return { dyn: 'maxToughnessOther' };
   if (c === 'the greatest power among creatures you control') return { dyn: 'maxPower' };
   return null;
@@ -102,7 +105,7 @@ export function manaDyn62(clause) {
 }
 /** (rules 62) a dynValue spec in words, for the card reading @param {any} d @returns {string} */
 export const dynWords62 = d => (d.dyn === 'selfCounters' ? 'for each +1/+1 counter on it' : d.dyn === 'selfPower' ? 'equal to its power'
-  : d.dyn === 'devotion' ? `equal to your devotion to {${d.color}}` : d.dyn === 'namedCounters' ? `equal to its ${d.kind} counters`
+  : d.dyn === 'devotion' ? `equal to your devotion to {${d.color}}` : d.dyn === 'namedCounters' ? `equal to its ${d.kind} counters` : d.dyn === 'timeCounters63' ? 'equal to its time counters' : d.dyn === 'gyPermanents63' ? 'for each permanent card in your graveyard'
   : d.dyn === 'countAny' ? `for each other ${d.whats.join('/')} you control` : d.dyn === 'maxToughnessOther' ? 'equal to the greatest toughness among your other creatures'
   : d.dyn === 'maxPower' ? 'equal to the greatest power among your creatures'
   : d.dyn === 'countWhere' ? `for each ${d.what}${d.where === 'gy' ? ' card in your graveyard' : d.where === 'all' ? ' on the battlefield' : ' you control'}${d.kw ? ` with ${d.kw}` : ''}` : d.dyn);
@@ -3136,6 +3139,8 @@ export function analyzeCard(card) {
   applyOnce();
   applyGate();
   applyBg();
+  // (rules 63, Sprint 8: zones.js) "~ enters tapped with a time counter on it" (Rotating Fireplace)
+  { const tm = !fx.kwN?.vanishing && !fx.kwN?.fading ? t.match(/(?:^|\n)~ enters(?: the battlefield)?(?: tapped)? with (a|an|one|two|three|four|five) time counters? on it\.?(?:\n|$)/m) : null; if (tm) fx.entersTime63 = num(tm[1]); }
   // (Phase 2E-3, used from rules 26) Delay: "If the spell is countered this way, exile it with three time counters on it
   // instead … it gains suspend" (a sentence of its own, so the counter effect's own words don't include it)
   { const dm = t.match(/if the spell is countered this way, exile it with (two|three|four) time counters on it instead/); if (dm) for (const e of fx.spell) if (e.k === 'counter' && !e.dup) e.suspend26 = num(dm[1]); }
