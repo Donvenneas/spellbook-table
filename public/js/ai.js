@@ -6,7 +6,7 @@
 import { parseCost } from './basics.js';
 import { moodKnobs, styleKnobs } from './pilots.js';
 import { aiHint } from './aihints.js';
-import { aiWorthOf } from './registry.js';
+import { aiWorthOf, effectDef } from './registry.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
 import { targetLegal, spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits, modeLegal58, modeCount58, hexPlayer60 } from './resolve.js';
@@ -189,7 +189,8 @@ export class Agent {
     else if (t.land) v += 0.5;
     else v += 1 + (o.card.cmc || 0) * 0.5;
     if (f.anthem) v += 3;
-    if (f.mana && !t.land) v += 1.5;
+    // (rules 62, ai-evaluator S7) by the mana it makes: Priest of Titania with four Elves is worth more than one Elf
+    if (f.mana && !t.land) v += 1.5 * (g.rules >= 62 && o.zone === 'battlefield' ? Math.max(1, Math.min(6, g.manaAmount(g.players[o.controller], o) || 1)) : 1);
     if (f.upkeep.length || f.endstep.length || f.attack.length || f.abilities.length || f.watch?.length) v += 2;
     if (o.isCommander) v += 4;
     return v;
@@ -769,7 +770,9 @@ export class Agent {
           // (item 389, rules 24: what the effect's words and the targets already taken allow)
           if (g.rules >= 24 && this.fitNow && !this.fitNow(o)) continue;
           // (blink-on-ETB creatures like Restoration Angel aren't counted, or the valuation would recurse)
-          const v = o.fx.etb.filter(x => x.k !== 'blink').reduce((s, x) => s + this.effectValue(g, p, o, x, false), 0);
+          // (rules 62, ai-evaluator S7) nor a free spell cast from the graveyard (Torrential Gearhulk with Ephemerate in the
+          // graveyard valued the blink, which valued Gearhulk's enter trigger, and so on until the stack overflowed: seed 95162)
+          const v = o.fx.etb.filter(x => x.k !== 'blink' && !(g.rules >= 62 && x.k === 'gyFreeCast')).reduce((s, x) => s + this.effectValue(g, p, o, x, false), 0);
           if (v > bv) { bv = v; best = o; }
         }
         return best ? { obj: best, v: bv } : null;
@@ -828,7 +831,22 @@ export class Agent {
         }
         return best;
       }
-      default: return null;
+      default: {
+        // (rules 62, rules-judge S7) an effect kind from the registry with its own targets (Jeska's Will's jeska62, Herd
+        // Heirloom's heirloom62): an object of ours, the most valuable; an opponent, the one with the most cards in hand
+        const d = g.rules >= 62 ? effectDef(e.k, g.rules) : null;
+        const t = d?.targets?.(g, p);
+        if (!t) return null;
+        const objs = (t.objs || []).filter((/** @type {any} */ o) => g.validTarget({ obj: o }, p, src));
+        if (objs.length) {
+          const mine = objs.filter((/** @type {any} */ o) => o.controller === p.idx);
+          const pool = mine.length ? mine : objs;
+          return { obj: pool.sort((a, b) => this.value(g, b) - this.value(g, a))[0] };
+        }
+        const qs = (t.players || []).map((/** @type {number} */ i) => g.players[i]).filter((/** @type {any} */ q) => q && !q.lost && g.validTarget({ player: q.idx }, p, src));
+        const opp = qs.filter((/** @type {any} */ q) => q.idx !== p.idx).sort((a, b) => b.hand.length - a.hand.length)[0];
+        return opp ? { player: opp.idx } : qs[0] ? { player: qs[0].idx } : null;
+      }
     }
   }
   // Modal spells: score each mode on its own and take the best ones the card allows

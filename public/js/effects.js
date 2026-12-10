@@ -65,6 +65,48 @@ export function protQualities(s) {
   return out.length ? out : null;
 }
 
+// (rules 62, Sprint 7) A mana ability that counts something (mana.js manaAmount, units): the amount as a dynValue spec
+// (mana.js dynValue), and whether all of it is one color ("X mana of any one color"). Before, these made one mana.
+//   "{G} for each +1/+1 counter on ~" (Gyre Sage), "{G} for each Elf on the battlefield" (Priest of Titania), "{G} for
+//   each creature you control with defender" (Overgrown Battlement), "{B} for each basic Swamp you control" (Cabal
+//   Stronghold), "{B} for each black creature card in your graveyard" (Crypt of Agadeem), "an amount of {G} equal to ~'s
+//   power / your devotion to green" (Marwyn, Karametra's Acolyte), "X mana of any one color, where X is …" (Kami of
+//   Whispered Hopes, Sanctum Weaver, Arbor Adherent, Baldur's Gate, The Eternity Elevator), "X mana in any combination of
+//   colors, where X is …" (Axebane Guardian)
+/** @param {string} c @returns {any} */
+const manaAmt62 = c => {
+  let m;
+  /** @type {Record<string, string>} */ const COLOR62 = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
+  if (/^(?:~'s|this creature's) power$/.test(c)) return { dyn: 'selfPower' };
+  if ((m = c.match(/^your devotion to (white|blue|black|red|green)$/))) return { dyn: 'devotion', color: COLOR62[m[1]] };
+  if ((m = c.match(/^the number of other ([a-z]+?) you control$/))) return { dyn: 'countAny', whats: [singular(m[1])], other: true };
+  if ((m = c.match(/^the number of ([a-z]+?) you control(?: with ([a-z ]+))?$/))) return { dyn: 'countWhere', what: singular(m[1]), where: 'you', ...(m[2] ? { kw: m[2] } : {}) };
+  // (charge counters only: time counters a card enters with aren't read yet, Rotating Fireplace)
+  if ((m = c.match(/^the number of (charge) counters on ~$/))) return { dyn: 'namedCounters', kind: m[1] };
+  if (c === 'the greatest toughness among other creatures you control') return { dyn: 'maxToughnessOther' };
+  if (c === 'the greatest power among creatures you control') return { dyn: 'maxPower' };
+  return null;
+};
+/** @param {string} clause the words after "add" @returns {{ d: any, one?: boolean } | null} */
+export function manaDyn62(clause) {
+  let m;
+  const c = clause.replace(/\.$/, '').trim();
+  if (/^\{[wubrgc]\} for each \+1\/\+1 counter on ~$/.test(c)) return { d: { dyn: 'selfCounters' } };
+  if ((m = c.match(/^\{[wubrgc]\} for each ([a-z]+) on the battlefield$/))) return { d: { dyn: 'countWhere', what: singular(m[1]), where: 'all' } };
+  if ((m = c.match(/^\{[wubrgc]\} for each ([a-z]+) you control with ([a-z ]+)$/))) return { d: { dyn: 'countWhere', what: singular(m[1]), where: 'you', kw: m[2] } };
+  if ((m = c.match(/^\{[wubrgc]\} for each (basic [a-z]+|[a-z]+) you control$/))) return { d: { dyn: 'countWhere', what: m[1].split(' ').map(singular).join(' '), where: 'you' } };
+  if ((m = c.match(/^\{[wubrgc]\} for each (white|blue|black|red|green) creature card in your graveyard$/))) return { d: { dyn: 'countWhere', what: `${m[1]} creature`, where: 'gy' } };
+  if ((m = c.match(/^an amount of \{[wubrgc]\} equal to (.+)$/))) { const d = manaAmt62(m[1]); return d ? { d } : null; }
+  if ((m = c.match(/^x mana (of any one color|in any combination of colors), where x is (.+)$/))) { const d = manaAmt62(m[2]); return d ? { d, ...(m[1] === 'of any one color' ? { one: true } : {}) } : null; }
+  return null;
+}
+/** (rules 62) a dynValue spec in words, for the card reading @param {any} d @returns {string} */
+export const dynWords62 = d => (d.dyn === 'selfCounters' ? 'for each +1/+1 counter on it' : d.dyn === 'selfPower' ? 'equal to its power'
+  : d.dyn === 'devotion' ? `equal to your devotion to {${d.color}}` : d.dyn === 'namedCounters' ? `equal to its ${d.kind} counters`
+  : d.dyn === 'countAny' ? `for each other ${d.whats.join('/')} you control` : d.dyn === 'maxToughnessOther' ? 'equal to the greatest toughness among your other creatures'
+  : d.dyn === 'maxPower' ? 'equal to the greatest power among your creatures'
+  : d.dyn === 'countWhere' ? `for each ${d.what}${d.where === 'gy' ? ' card in your graveyard' : d.where === 'all' ? ' on the battlefield' : ' you control'}${d.kw ? ` with ${d.kw}` : ''}` : d.dyn);
+
 // (Phase 2E-2: noShort, used for the rules 26 reading of a card that isn't legendary: a short name is how legends are
 // called, so "Artifact Mutation" doesn't turn "destroy target artifact" into "destroy target ~", nor Urza's Tower its
 // "Urza's Mine", nor Eldrazi Temple its "colorless Eldrazi spells")
@@ -309,7 +351,9 @@ const PATTERNS = [
   [/(?:it|~) deals (\d+|x) damage to you(?:[.,]|$)/, m => ({ k: 'loseSelf', n: num(m[1]), dmg61: true })],
   [/\bthey (?:each )?lose (\d+|x) life/, m => ({ k: 'loseThat', n: num(m[1]) })],
   [/double the power and toughness of each creature you control/, () => ({ k: 'doublePT', all: true })],
-  [/double (?:the power(?: and toughness)? of )?target creature(?:'s power(?: and toughness)?)?/, () => ({ k: 'doublePT', all: false })],
+  // (rules 62, Sprint 7: resolve.js) "… and toughness" doubles its toughness too (pt62); "… and it gains first strike"
+  // (Legion Leadership) gives the keywords (kw62)
+  [/double (?:the power( and toughness)? of )?target creature(?:'s power( and toughness)?)?(?: and it gains ([a-z ,]+?)(?= until end of turn|[.,]|$))?/, m => ({ k: 'doublePT', all: false, ...(m[1] || m[2] ? { pt62: true } : {}), ...(m[3] && kwList(m[3]).length ? { kw62: kwList(m[3]) } : {}) })],
   [/target creature(?: you control)? with power (\d+) or less can't be blocked this turn/, () => ({ k: 'evade', self: false })],
   [/choose a color\. add an amount of mana of that color equal to your devotion to that color/, () => ({ k: 'addManaN', n: { dyn: 'devotionMax' } })],
   [/return (?:up to one )?target ([\w-]+) you control to its owner's hand/, m => (['creature', 'permanent', 'artifact', 'enchantment', 'land', 'nonland'].includes(m[1]) ? null : { k: 'bounceOwn', what: m[1] })],
@@ -332,7 +376,9 @@ const PATTERNS = [
   [/attach ~ to (?:it|that creature)/, () => ({ k: 'attachSelf', toTrig: true })],
   [/enchanted creature gains ([\w ,]+?) until end of turn/, m => (kwList(m[1]).length ? { k: 'pumpAttached', p: 0, t: 0, kw: kwList(m[1]) } : null)],
   [/(?:enchanted|equipped) creature gets \+(\d+|x)\/\+(\d+|x)(?: and gains ([\w, ]+))? until end of turn/, m => ({ k: 'pumpAttached', p: num(m[1]), t: num(m[2]), kw: kwList(m[3]) })],
-  [/the next (?:[\w ]+ )?spell you cast this turn can't be countered/, () => ({ k: 'uncounterNext' })],
+  // (rules 62, Sprint 7: resolve.js) "The next instant or sorcery spell you cast this turn can't be countered" (Overmaster):
+  // only a spell of that kind uses it up (what62)
+  [/the next (?:([\w ]+) )?spell you cast this turn can't be countered/, m => ({ k: 'uncounterNext', ...(m[1] && /^(?:instant or sorcery|creature|noncreature|instant|sorcery)$/.test(m[1]) ? { what62: m[1] } : {}) })],
   // Veil of Summer, Autumn's Veil: for the rest of the turn (item 106)
   [/spells you control can't be countered(?: by [\w ]+ spells)? this turn/, () => ({ k: 'shieldSpells' })],
   [/target (?:legendary|nonlegendary|attacking|blocking|artifact|tapped|untapped) creature(?: you control)? gains ((?:hexproof|indestructible|shroud)(?:(?:,|,? and) (?:hexproof|indestructible|shroud))*) until end of turn/, m => ({ k: 'protect', scope: 'one', kw: kwList(m[1]) })],
@@ -349,7 +395,8 @@ const PATTERNS = [
   [/transform ~/, () => ({ k: 'transform' })],
   [/return all attacking creatures to their owners?'s? hands?/, () => ({ k: 'bounceAll', what: 'attacking' })],
   [/return all (creatures|nonland permanents|artifacts|enchantments|other creatures) to their owners?'s? hands?/, m => ({ k: 'bounceAll', what: m[1] })],
-  [/(?:it|~) deals that much damage to each other opponent/, () => ({ k: 'damage', n: { dyn: 'trigN' }, to: 'each opponent' })],
+  // (rules 62, Sprint 7: resolve.js) "each other opponent": not the opponent it dealt the damage to (other62)
+  [/(?:it|~) deals that much damage to each other opponent/, () => ({ k: 'damage', n: { dyn: 'trigN' }, to: 'each opponent', other62: true })],
   [/(?:you may )?put a land card from among them into your hand/, () => ({ k: 'regrow', n: 1, types: ['land'] })],
   [/reveal cards from the top of your library until you reveal (?:a|an|x) (basic )?land cards?[^.]*\. put (?:that card|it|those cards|them) onto the battlefield( tapped)?/, m => ({ k: 'rampLand', n: 1, bf: true, tapped: !!m[2], basic: !!m[1] })],
   [/look at the top card of your library\. if it's an? ([\w ]+?) card( of the chosen type)?,? you may (?:reveal it and )?put it (onto the battlefield(?: tapped)?|into your hand)/, m => ({ k: 'dig', n: 1, take: 1, types: typeWords(m[1]), bf: m[3].startsWith('onto'), chosen: !!m[2] })],
@@ -540,7 +587,8 @@ const PATTERNS = [
   [/put a \+1\/\+1 counter and an? (flying|first strike|double strike|deathtouch|lifelink|trample|hexproof|indestructible|menace|reach|vigilance|haste) counter on (~|target creature)/, m => ({ k: 'kwCounter', kw: m[1], plus: 1, self: m[2] === '~', since: 37 })],
   [/put a \+1\/\+1 counter, a reach counter, and a deathtouch counter on target creature/, () => ({ k: 'kwCounter', kw: 'deathtouch', also: ['reach'], plus: 1, self: false })],
   [/double the number of \+1\/\+1 counters on enchanted creature/, () => ({ k: 'doubleCounters', on: 'enchanted creature' })],
-  [/another target creature you control gains haste and gets \+x\/\+x until end of turn, where x is that creature's power/, () => ({ k: 'doublePT', all: false, haste: true })],
+  // (rules 62, Sprint 7) Xenagos: "+X/+X, where X is that creature's power": its toughness gets X too (plusX62)
+  [/another target creature you control gains haste and gets \+x\/\+x until end of turn, where x is that creature's power/, () => ({ k: 'doublePT', all: false, haste: true, plusX62: true })],
   [/put any number of creature cards from your hand onto the battlefield/, () => ({ k: 'fromHand', what: 'creature', n: 99 })],
   [/\{t\}: tap enchanted creature|^tap enchanted creature/, () => ({ k: 'tapAttached' })],
   [/put (two|three|four) (\w+) counters on ~/, m => (m[2] === '+1/+1' ? null : { k: 'namedCounter', kind: m[2], n: num(m[1]) })],
@@ -1017,7 +1065,8 @@ const WATCHERS = [
   [/^whenever one or more (land )?cards are put into your graveyard from anywhere(?: for the first time each turn)?,? (.*)/, m => [{ ev: 'toGy', who: 'you', what: m[1] ? 'land' : null, once: true }]],
   [/^whenever (?:a|another) (?:nontoken )?(creature|artifact|land|card|creature card) is put into (your|an opponent's|a) graveyard from (?:anywhere|the battlefield),? (.*)/, m => [{ ev: 'toGy', who: m[2] === 'your' ? 'you' : m[2] === 'a' ? 'any' : 'opp', what: m[1] === 'card' ? null : m[1].replace(' card', ''), fromBf: /battlefield/.test(m[0]) }]],
   [/^when(?:ever)? ~ is put into (?:a|your) graveyard from (?:the battlefield|anywhere),? (.*)/, () => [{ ev: 'selfGy', self: true }]],
-  [/^when(?:ever)? enchanted (?:creature|permanent) dies(?: or is put into exile)?,? (.*)/, () => [{ ev: 'attachedDies' }]],
+  // (rules 62, Sprint 7: zones.js move) Kaya's Ghostform: "dies or is put into exile" triggers on exile too (exile62)
+  [/^when(?:ever)? enchanted (?:creature|permanent) dies( or is put into exile)?,? (.*)/, m => [{ ev: 'attachedDies', ...(m[1] ? { exile62: true } : {}) }]],
   [/^when you cycle ~(?: or discard it)?,? (.*)/, () => [{ ev: 'cycled', self: true }]],
   // Searching, land drops, tapping and untapping
   [/^whenever (an opponent|a player) searches (?:their|a) library,? (.*)/, m => [{ ev: 'search', who: whoOf(m[1]) }]],
@@ -1154,7 +1203,9 @@ function keywordLine(line, fx) {
       // Offspring: an optional extra cost for a 1/1 token copy as it enters
       if (m[1] === 'offspring') { fx.kicker = cost; fx.etb.push({ k: 'if', cond: { c: 'kicked' }, effects: [{ k: 'copyToken', what: 'creature', of: '~', small: true }] }); }
       // Warp: cast it cheaply; it leaves at the end of the turn (like dash)
-      if (m[1] === 'warp') fx.dash ||= cost;
+      // (rules 62, Sprint 7, 702.185a: engine.js cast, endSteps) no haste; at the next end step it is exiled, and it may be
+      // cast from exile later (warp62); before, read as dash
+      if (m[1] === 'warp') { fx.dash ||= cost; fx.warp62 = cost; }
       continue;
     }
     if (s === 'umbra armor' || s === 'totem armor') { fx.umbra = true; continue; }
@@ -1521,7 +1572,24 @@ function parseFlat(t) {
     const w = t.match(/where x is ([^.\n]+)/);
     if (w) { const d = whereX(w[1].trim()); for (const e of effects) if (['n', 'p', 't'].some(f => e[f] === 'X')) e.xw = d; }
   }
+  // (rules 62, Sprint 7) "Add {G} for each creature you control" on an ability or spell (Evendo, Waking Haven's and Uthros,
+  // Titanic Godcore's station lines): one for each; before, one mana
+  // (a spending restriction is carried with the mana: Karn, Legacy Reforged's "can't be spent to cast nonartifact spells";
+  // one the reader doesn't know leaves the older reading alone)
+  const nonX62 = t.match(/this mana can't be spent to cast non(artifact|creature) spells/);
+  const each62 = /spend this mana only/.test(t) || (/this mana can't be spent/.test(t) && !nonX62) ? null : t.match(/\badd \{([wubrgc])\} for each ([a-z]+) you control(?=[.,]|$)/);
+  const at62 = each62 ? effects.findIndex(e => e.k === 'addMana' && e.syms.length === 1 && !e.until) : -1;
   readRiders(t, found, effects);
+  // (rules 62, Sprint 7) "Exile ~ / this Saga, then return it to the battlefield transformed under your / its owner's control"
+  // (Fable of the Mirror-Breaker III, Vorinclex, Sheoldred): before, the card never came back (returnSelf only returns from
+  // the graveyard); now it is exiled and returns with its back face up (overrides.js returnXf62, 712.14)
+  const xf62 = t.match(/\bexile (?:~|this saga|this creature|this artifact|this enchantment|this permanent), then return (?:it|~) to the battlefield transformed under (your|its owner's) control/);
+  if (xf62) {
+    for (const e of effects) if ((e.k === 'returnSelf' || e.k === 'exileSelf') && !e.until && !e.since) e.until = 62;
+    effects.push({ k: 'exileSelf', since: 62 }, { k: 'returnXf62', owner: xf62[1] !== 'your', since: 62 });
+  }
+  // (after the riders: the older reading keeps "you don't lose this mana" (keep25), and so does the new one)
+  if (each62 && at62 >= 0) { const old = effects[at62]; old.until = 62; effects.splice(at62 + 1, 0, { k: 'addManaN', n: { dyn: 'countWhere', what: singular(each62[2]), where: 'you' }, color: each62[1].toUpperCase(), ...(old.keep25 ? { keep25: true } : {}), ...(nonX62 ? { spend62: { spells: [[nonX62[1]]], abilities: [[]] } } : {}), since: 62 }); }
   return effects;
 }
 
@@ -2045,6 +2113,8 @@ export function analyzeCard(card) {
   let gate = null, classLevel = 1, bgMark = null;
   // Mana that costs life (rules 6): painlands, Talismans, Ancient Tomb, Mana Confluence (see the mana lines below)
   let painN = 0, painless = false, painLife = false;
+  /** @type {string[] | null} (rules 62) the colors the first mana line itself makes (fx.mana.line62.base) */
+  let firstCols62 = null;
   /** @type {{ cols: string[], need: any }[]} (rules 16: each mana line's colors and its "activate only if you control" condition) */
   /** @type {any[]} */
   const manaLines = [];
@@ -2761,7 +2831,8 @@ export function analyzeCard(card) {
     if ((m = line.match(/^(other )?creature tokens you control get \+(\d+)\/\+(\d+)(?: and have ([\w ,]+))?\.?$/))) { fx.anthem = { other: !!m[1], tribe: 'token', p: +m[2], t: +m[3], kw: kwList(m[4]) }; continue; }
     if (/^creatures you control are every creature type/.test(line)) { fx.allTypesTeam = true; fx.allTypes = true; continue; }
     if (/^~ is every creature type|^~ is the chosen type in addition/.test(line)) { fx.allTypes = true; continue; }
-    if (/^lands you control are every basic land type in addition to their other types/.test(line)) { fx.landsAnyColor = true; continue; }
+    // (rules 62, Sprint 7, 305.7: mana.js isA) and they have every basic land type: Cabal Coffers counts them as Swamps
+    if (/^lands you control are every basic land type in addition to their other types/.test(line)) { fx.landsAnyColor = true; fx.allTypes62 = true; continue; }
     // Anger, Wonder, Brawn: from the graveyard, with a land of the right type
     if ((m = line.match(/^as long as ~ is in your graveyard and you control an? (plains|island|swamp|mountain|forest), creatures you control have ([\w ,]+?)\.?$/))) { fx.gyAnthem = { land: m[1], kw: kwList(m[2]) }; continue; }
     if (/^if an opponent would begin an extra turn, that player skips that turn instead/.test(line)) { fx.noExtraTurns = true; continue; }
@@ -2919,6 +2990,29 @@ export function analyzeCard(card) {
         // Gaea's Cradle, Elvish Archdruid: "Add {G} for each creature (elf) you control"
         const each = clause.match(/for each ([\w -]+?) you control/);
         if (each) fx.mana.dyn = each[1].replace(/s$/, '');
+        // (rules 62, Sprint 7, mana.js manaAmount) an amount that counts something the words above don't read
+        const d62 = manaDyn62(clause);
+        if (d62 && !(each && d62.d.dyn === 'countWhere' && d62.d.where === 'you' && !d62.d.kw && d62.d.what === fx.mana.dyn)) { fx.mana.dyn62 = d62.d; if (d62.one) fx.mana.one62 = true; }
+        // (rules 62) Springleaf Drum: "{T}, Tap an untapped creature you control: Add …" (mana.js units, commitPayment)
+        if (m[2]?.includes('tap an untapped creature')) fx.mana.tapCreature62 = true;
+        // (rules 62) Horizon of Progress, Reflecting Pool: "one mana of any type that a land you control could produce";
+        // Exotic Orchard, Fellwar Stone: "one mana of any color that a land an opponent controls could produce"
+        const lt62 = clause.match(/^one mana of any (type|color) that a land (you control|an opponent controls) could produce$/);
+        if (lt62) fx.mana.landTypes62 = { who: lt62[2] === 'you control' ? 'you' : 'opp', c: lt62[1] === 'type' };
+        // (Incubation Druid: "add three mana of that type instead": all three of one type)
+        if (lt62 && /add (?:two|three|four) mana of that type instead/.test(line)) fx.mana.one62 = true;
+        firstCols62 = /any (?:one )?color|any combination of colors/.test(clause) ? ['W', 'U', 'B', 'R', 'G'] : [...new Set(syms.map(x => x[1].toUpperCase()))];
+      } else if (!m[2]?.includes('sacrifice') && !fx.mana.line62 && !fx.mana.alt50) {
+        // (rules 62, Sprint 7, mana.js lineUnits62) a later mana line that counts something: Baldur's Gate's "{2}, {T}: Add
+        // X mana of any one color, where X is the number of other Gates you control", Cabal Stronghold, Crypt of Agadeem,
+        // Arbor Adherent, The Eternity Elevator's "20+ |" line. Used in place of the first line when it makes more (its
+        // cost paid from other mana, as a filter); the first line keeps its own colors (firstCols62)
+        const d62 = manaDyn62(m[3]);
+        const each50 = !m[1] && /^\{[wubrgc]\} for each ([\w' -]+?) you control$/.test(m[3]);
+        if (d62 && !each50) {
+          const cols62 = /any (?:one )?color|any combination of colors/.test(m[3]) ? ['W', 'U', 'B', 'R', 'G'] : [...new Set((m[3].match(/\{[wubrgc]\}/g) || []).map(x => x[1].toUpperCase()))];
+          fx.mana.line62 = { cost: +(m[1] || 0), d: d62.d, colors: cols62, ...(d62.one ? { one: true } : {}), base: firstCols62?.length ? firstCols62 : fx.mana.colors, ...(gate ? { gate: { kind: /** @type {any} */ (gate).kind, n: /** @type {any} */ (gate).n } } : {}) };
+        }
       }
       // (rules 13, Phase 2E: mana.js) Temple of the False God: "Activate only if you control five or more lands";
       // Cavern of Souls: its colored mana only for a creature spell of the chosen type, which then can't be countered
@@ -3623,6 +3717,10 @@ export function describeFx(fx) {
   if (fx.condBuff) out.push(`while ${condText(fx.condBuff.cond)}: ${fx.condBuff.p || fx.condBuff.t ? `+${fx.condBuff.p}/+${fx.condBuff.t}` : ''}${fx.condBuff.kw.length ? ' ' + fx.condBuff.kw.join(', ') : ''}`);
   if (fx.seeTop) out.push(fx.playTop ? `play ${fx.playTop === 'all' ? 'cards' : fx.playTop === 'land' ? 'lands' : fx.playTop + ' spells'} from the top of your library` : 'look at the top card of your library');
   if (fx.mana?.dyn) out.push(`mana for each ${fx.mana.dyn} you control`);
+  if (fx.mana?.dyn62) out.push(`(rules 62) mana ${dynWords62(fx.mana.dyn62)}${fx.mana.one62 ? ', all of one color' : ''}`);
+  if (fx.mana?.line62) { const l = fx.mana.line62; out.push(`(rules 62) or ${l.cost ? `{${l.cost}}, ` : ''}{T}: {${l.colors.join('/')}} ${dynWords62(l.d)}${l.one ? ', all of one color' : ''}${l.gate ? ` (${l.gate.kind} ${l.gate.n}+)` : ''}; else {${l.base.join('/')}}`); }
+  if (fx.mana?.tapCreature62) out.push('(rules 62) its mana costs tapping an untapped creature you control');
+  if (fx.mana?.landTypes62) out.push(`(rules 62) one mana of any ${fx.mana.landTypes62.c ? 'type' : 'color'} a land ${fx.mana.landTypes62.who === 'you' ? 'you control' : 'an opponent controls'} could produce`);
   const cost = (k, label) => fx[k] && out.push(`${label} ${typeof fx[k] === 'string' ? fx[k] : ''}`.trim());
   cost('kicker', 'kicker'); cost('buyback', 'buyback'); cost('unearth', 'unearth'); cost('embalm', 'embalm'); cost('eternalize', 'eternalize');
   cost('dash', 'dash'); cost('blitz', 'blitz'); cost('spectacle', 'spectacle'); cost('echo', 'echo'); cost('ninjutsu', 'ninjutsu');
@@ -3647,6 +3745,7 @@ export function describeFx(fx) {
   if (fx.auraMana) out.push('enchanted land makes one more mana');
   if (fx.chooses) out.push(`chooses ${fx.chooses} as it enters`);
   if (fx.landsAnyColor) out.push('your lands tap for any color');
+  if (fx.allTypes62) out.push('(rules 62) your lands are every basic land type');
   if (fx.oppEnterTapped) out.push(`opponents' ${fx.oppEnterTapped} enter tapped`);
   if (fx.selfReduce) out.push(fx.selfReduce.cond ? `costs {${fx.selfReduce.n}} less if ${condText(fx.selfReduce.cond)}` : `costs {${fx.selfReduce.n}} less per ${fx.selfReduce.each}`);
   if (fx.eachBuff) out.push(`+${fx.eachBuff.p}/+${fx.eachBuff.t} for each ${fx.eachBuff.what}`);

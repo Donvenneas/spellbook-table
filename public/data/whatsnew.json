@@ -1,5 +1,5 @@
 {
- "version": "1.103.0",
+ "version": "1.104.0",
  "round": "Round 9",
  "items": [
   {
@@ -355,6 +355,30 @@
    "section": "Studio Sprint 6 (asked for 2026-12-09: \"Start Sprint 6\"; plan and reports in `studio/`)",
    "title": "The AI's responses, counter wars and new choices (studio S6-3, AI-11, AI-12; measured by ai-evaluator).",
    "done": "1.103.0 (rules 61)."
+  },
+  {
+   "n": 797,
+   "section": "Studio Sprint 7 (asked for 2026-12-09: \"Finish 6, then start sprint 7\"; plan and reports in `studio/`)",
+   "title": "Variable mana amounts and mana abilities with costs or unusual output (studio S7-1, card-fixer; reviewed by rules-judge, checked by coverage-auditor).",
+   "done": "1.104.0 (rules 62)."
+  },
+  {
+   "n": 798,
+   "section": "Studio Sprint 7 (asked for 2026-12-09: \"Finish 6, then start sprint 7\"; plan and reports in `studio/`)",
+   "title": "The other misreads of the Sprint 6 family check (studio S7-2, card-fixer).",
+   "done": "1.104.0 (rules 62)."
+  },
+  {
+   "n": 799,
+   "section": "Studio Sprint 7 (asked for 2026-12-09: \"Finish 6, then start sprint 7\"; plan and reports in `studio/`)",
+   "title": "Each instance of ward is its own trigger (studio S7-3, 702.21b; rules-judge's Sprint 6 note).",
+   "done": "1.104.0 (rules 62)."
+  },
+  {
+   "n": 800,
+   "section": "Studio Sprint 7 (asked for 2026-12-09: \"Finish 6, then start sprint 7\"; plan and reports in `studio/`)",
+   "title": "The AI with the Sprint 7 cards (studio S7-4, ai-evaluator: 300 cEDH and 200 random-deck pods, no slowdown, replays at rules 61 identical).",
+   "done": "1.104.0 (rules 62)."
   }
  ]
 }

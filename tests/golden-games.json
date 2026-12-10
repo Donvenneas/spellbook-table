@@ -1246,5 +1246,53 @@
   "lines": 307,
   "errors": 0,
   "log": "55606bc29f883dbb"
+ },
+ "rules 62 · seed 50000": {
+  "winner": "P2",
+  "round": 10,
+  "steps": 338,
+  "lines": 396,
+  "errors": 0,
+  "log": "053950fb7a35bd37"
+ },
+ "rules 62 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 180,
+  "lines": 171,
+  "errors": 0,
+  "log": "0c2cee4015db1a50"
+ },
+ "rules 62 · seed 50002": {
+  "winner": "P3",
+  "round": 14,
+  "steps": 595,
+  "lines": 922,
+  "errors": 0,
+  "log": "75b52a7c2700502e"
+ },
+ "rules 62 · seed 50003": {
+  "winner": "P3",
+  "round": 6,
+  "steps": 202,
+  "lines": 238,
+  "errors": 0,
+  "log": "d0f6600a487a2969"
+ },
+ "rules 62 · seed 50004": {
+  "winner": "P3",
+  "round": 14,
+  "steps": 507,
+  "lines": 681,
+  "errors": 0,
+  "log": "393e623276350c60"
+ },
+ "rules 62 · seed 50005": {
+  "winner": "P3",
+  "round": 9,
+  "steps": 292,
+  "lines": 345,
+  "errors": 0,
+  "log": "4b1eeb4a48bbdd7c"
  }
 }

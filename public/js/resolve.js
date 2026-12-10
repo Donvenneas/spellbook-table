@@ -274,6 +274,8 @@ function wordsFit(g, p, r, o, src) {
   if (r.ctl === 'opp' && o.controller === p.idx) return false;
   // (rules 51) "target permanent you own" (Staff of Compleation)
   if (r.own51 && o.owner !== p.idx) return false;
+  // (rules 62, Sprint 7) "with a counter on it" (Hidden Hideout): any kind of counter, loyalty included
+  if (r.counter62 && !((o.counters || 0) !== 0 || Object.values(o.named || {}).some(v => Number(v) > 0) || (o.fx.type.planeswalker && (o.loyalty || 0) > 0))) return false;
   return true;
 }
 /** (items 200 and 209, rules 17) Is t a legal target for the effect e: for a permanent, one of the effect kind's
@@ -765,8 +767,10 @@ export async function doEffect(g, p, src, e, ctx, i) {
         const q = g.thatPlayer(p, ctx);
         if (q) { g.damagePlayer(q, n, src, false); g.log(`${S} deals ${n} damage to ${g.pn(q)}`); }
       } else if (e.to === 'each opponent' || e.to === 'each player') {
-        for (const q of e.to === 'each player' ? g.alive() : g.opponents(p)) g.damagePlayer(q, n, src, false);
-        g.log(`${S} deals ${n} damage to ${e.to}`);
+        // (rules 62, Sprint 7) Super State, Kediss: "each other opponent" leaves out the one the combat damage hit
+        const not62 = g.rules >= 62 && e.other62 ? ctx.trig?.target ?? ctx.trig?.p2 ?? null : null;
+        for (const q of e.to === 'each player' ? g.alive() : g.opponents(p)) if (q.idx !== not62) g.damagePlayer(q, n, src, false);
+        g.log(`${S} deals ${n} damage to ${not62 != null ? 'each other opponent' : e.to}`);
       } else if (e.divided > 1 && n > 1 && g.rules >= 5) {
         // "Divided as you choose among any number of targets" (601.2d): the caster splits it (the AI kills what it
         // can and sends the rest to the chosen target; people are asked). Chosen as it resolves here.
@@ -1519,7 +1523,8 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       // and the mana is for creature spells only
       const r7 = g.rules >= 7 && e.exiledMv;
       const n = r7 ? p.lastExiledMv || 0 : Math.min(X(e.n), 30);
-      for (let k = 0; k < n; k++) p.pool.push({ colors: e.color ? [e.color] : [...COLORS], ...(r7 && e.only ? { only: e.only } : {}), ...(g.rules >= 25 && e.keep25 ? { keepTurn: g.turn } : {}) });
+      // (rules 62) a spending restriction travels with the mana (Karn, Legacy Reforged: artifact spells and abilities only)
+      for (let k = 0; k < n; k++) p.pool.push({ colors: e.color ? [e.color] : [...COLORS], ...(r7 && e.only ? { only: e.only } : {}), ...(g.rules >= 25 && e.keep25 ? { keepTurn: g.turn } : {}), ...(g.rules >= 62 && e.spend62 ? { spend25: [{ colors: e.color ? [e.color] : [...COLORS], only: e.spend62 }] } : {}) });
       if (n) g.log(`${g.pn(p)} adds ${n} mana (${S})`, { kind: 'minor' });
       break;
     }
@@ -2455,7 +2460,12 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     case 'doublePT': {
       // (Thrakkus: each Dragon's power; Two-Handed Axe: the attacking creature; Tifa: itself)
       const objs = e.all ? p.battlefield.filter(o => o.fx.type.creature && (!e.what || g.isA(o, e.what))) : e.trig ? [ctx.trig?.o].filter(o => o?.zone === 'battlefield') : e.self ? [src].filter(o => o.zone === 'battlefield') : tgt?.obj ? [tgt.obj] : [];
-      for (const o of objs) { const pw = Math.max(0, g.power(o)), tg = Math.max(0, g.toughness(o)); o.tempP += pw; if (e.all && !e.powerOnly) o.tempT += tg; if (e.haste) o.tempKw = new Set([...(o.tempKw || []), 'haste']); }
+      for (const o of objs) {
+        const pw = Math.max(0, g.power(o)), tg = Math.max(0, g.toughness(o)); o.tempP += pw; if (e.all && !e.powerOnly) o.tempT += tg; if (e.haste) o.tempKw = new Set([...(o.tempKw || []), 'haste']);
+        // (rules 62, Sprint 7) Xenagos's "+X/+X, where X is that creature's power"; "double its power and toughness"; Legion
+        // Leadership's "and it gains first strike"
+        if (g.rules >= 62 && !e.all) { if (e.plusX62) o.tempT += pw; else if (e.pt62) o.tempT += tg; if (e.kw62?.length) o.tempKw = new Set([...(o.tempKw || []), ...e.kw62]); }
+      }
       if (objs.length) g.log(`${S} doubles the power${e.all ? ' and toughness' : ''} of ${objs.length === 1 ? g.cn(objs[0]) : `${objs.length} creatures`}`, { kind: 'minor' });
       break;
     }
@@ -2535,13 +2545,14 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       break;
     }
     case 'shieldSpells': if (g.rules >= 5) { p.shieldTurn = g.turn; g.log(`${g.pn(p)}'s spells can't be countered this turn`, { kind: 'minor' }); } break;
-    case 'uncounterNext': p.uncounterTurn = g.turn; g.log(`${g.pn(p)}'s next spell this turn can't be countered`, { kind: 'minor' }); break;
+    case 'uncounterNext': p.uncounterTurn = g.turn; p.uncounterWhat62 = g.rules >= 62 ? e.what62 || null : null; g.log(`${g.pn(p)}'s next spell this turn can't be countered`, { kind: 'minor' }); break;
     case 'bottomSelf':
       if (src.zone === 'graveyard' || src.zone === 'battlefield') { g.move(src, 'library', { bottom: true }); g.log(`${S} goes to the bottom of its owner's library`, { kind: 'minor' }); }
       break;
     case 'returnTrig': {
       const o = ctx.trig?.o;
-      if (o && o.zone === 'graveyard') {
+      // (rules 62, Sprint 7) Kaya's Ghostform: "dies or is put into exile" (zones.js: trig.exile62)
+      if (o && (o.zone === 'graveyard' || (g.rules >= 62 && ctx.trig?.exile62 && o.zone === 'exile'))) {
         g.move(o, 'battlefield', { under: e.kw ? o.owner : p.idx });
         // Luminous Broodmoth: it comes back with a flying counter
         if (e.kw) o.permKw = new Set([...(o.permKw || []), e.kw]);

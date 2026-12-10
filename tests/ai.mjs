@@ -15,7 +15,7 @@ import { targetLegal } from '../public/js/resolve.js';
 const args = process.argv.slice(2);
 const reportAt = args.indexOf('--report');
 const reportFile = reportAt >= 0 ? args[reportAt + 1] : null;
-const only = args.find((a, i) => !a.startsWith('--') && i !== reportAt + 1);
+const only = args.find((a, i) => !a.startsWith('--') && (reportAt < 0 || i !== reportAt + 1));
 const results = [];
 const decisions = [];
 let current = '';
@@ -738,6 +738,94 @@ await test('62. Combos: no Rhystic Study tax paid with the mana the next combo p
   decision({ state: "an opponent's Rhystic Study; the pilot goes for Thassa's Oracle + Demonic Consultation with (a) Island, Island, Swamp, Bayou (seeds 90059, 90138, 90215), (b) three Islands, Swamp, Bayou",
     legal: ['pay {1} for each spell', 'let the opponent draw'], expected: ['wins', 'wins'], actual: [await run(['Island', 'Island', 'Swamp', 'Bayou']), await run(['Island', 'Island', 'Island', 'Swamp', 'Bayou'])],
     why: "A card drawn by an opponent doesn't matter to a pilot about to win; paying {1} for Rhystic Study on Consultation with an Island left Thassa's Oracle {U}{U} unpayable. The tax is now paid only when the rest of the combo stays payable, and its payment keeps the combo's colors back." });
+});
+await test('63. Targets: Jeska\'s Will aims at the biggest hand; Herd Heirloom at a creature of ours with power 4 or greater (rules 62, rules-judge S7)', async () => {
+  const g = await table([{ battlefield: ['Herd Heirloom', 'Grizzly Bears', 'Colossal Dreadmaw'], hand: ["Jeska's Will"] }, { hand: ['Island'] }, { hand: ['Island', 'Island', 'Island', 'Island', 'Island'] }, { battlefield: ['Leyline of Sanctity'], hand: Array(7).fill('Island') }]);
+  const p = P(g, 0);
+  const jw = find(g, 0, "Jeska's Will", 'hand'), hh = find(g, 0, 'Herd Heirloom');
+  const a = p.agent.chooseTarget(g, p, { k: 'jeska62', tg: true, since: 62 }, jw);
+  const b = p.agent.chooseTarget(g, p, { k: 'heirloom62', tg: true, since: 62 }, hh);
+  decision({ state: "Jeska's Will's mana mode with opponents holding 1, 5 and 7 cards (the 7-card one has Leyline of Sanctity); Herd Heirloom with Colossal Dreadmaw and Grizzly Bears (power 2)",
+    legal: ['P2', 'P3', 'Colossal Dreadmaw'], expected: ['P3', 'Colossal Dreadmaw'], actual: [a?.player != null ? `P${a.player + 1}` : null, nm(b?.obj)],
+    why: "At rules 62 these effects come from the registry, and the AI had no target for them, so it never used Jeska's Will's mana mode or Herd Heirloom. The player with hexproof can't be chosen; the most cards in hand give the most mana." });
+});
+await test('64. Etali, Primal Storm: no free Pact it can\'t pay for, no free wrath of its own board (rules 62, ai-evaluator S7)', async () => {
+  const run = async (top, mine, opp) => {
+    const g = await table([{ battlefield: mine, filler: 20 }, { battlefield: opp, library: [top], filler: 20 }], { rules: 62, round: 6 });
+    // (the named card on top of the opponent's library: Etali exiles it face up, so nothing hidden is read to choose)
+    const L = P(g, 1).library; L.push(...L.splice(L.findIndex(o => o.card.name === top), 1));
+    const et = find(g, 0, 'Etali, Primal Storm');
+    await g.runEffects(P(g, 0), et, et.fx.attack, { targets: [] });
+    await settle(g);
+    noErrors(g);
+    return (P(g, 0).pacts || []).length ? 'owes the Pact' : find(g, 0, 'Etali, Primal Storm') ? 'keeps its board' : 'wiped its own board';
+  };
+  decision({ state: "Etali, Primal Storm's attack trigger exiles (a) Summoner's Pact (the pilot has four Mountains: {2}{G}{G} due next upkeep), (b) Damnation (the pilot has Etali and Grizzly Bears, the opponent no creatures)",
+    legal: ['cast it free', 'leave it in exile'], expected: ['keeps its board', 'keeps its board'],
+    actual: [await run("Summoner's Pact", ['Mountain', 'Mountain', 'Mountain', 'Mountain', 'Etali, Primal Storm'], ['Forest', 'Forest']),
+      await run('Damnation', ['Mountain', 'Mountain', 'Etali, Primal Storm', 'Grizzly Bears'], ['Plains'])],
+    why: "overrides.js etali62 now asks scoreCast (Damnation scores 0 there, which fixed (b) during this sprint), but scoreCast gives Summoner's Pact 1.6: effectValue 'pact' is 0 and the debt isn't counted. Summoner's Pact finds nothing and leaves {2}{G}{G} a mono-red board can't pay: the pilot loses at its next upkeep. For a card with a 'pact' effect, also require mana.js pactPayable59(g, p, [...owed, cost])." });
+});
+await test('65. Kazuul, Tyrant of the Cliffs: the {3} is not paid with the mana a held counterspell or the combo needs (rules 62, ai-evaluator S7)', async () => {
+  const run = async (hand, lands) => {
+    const g = await table([{ battlefield: ['Mountain', 'Kazuul, Tyrant of the Cliffs'], filler: 20 },
+      { battlefield: [...lands, 'Hill Giant'], hand, filler: 40, style: 'cedh' }], { round: 6 });
+    g.turn = 10;
+    P(g, 0).agent.declareBlockers = () => [];
+    await combat(g, 1, ['Hill Giant'], 0);
+    noErrors(g);
+    return lines(g).some(l => /pays \{3\}/.test(l)) ? 'pays {3}' : 'gives the Ogre';
+  };
+  decision({ state: "seat 2 attacks Kazuul's controller with Hill Giant holding (a) Counterspell with three Islands, (b) Thassa's Oracle + Demonic Consultation with Island, Island, Swamp, (c) nothing with three Islands",
+    legal: ['pay {3}', 'let Kazuul create a 3/3 Ogre'], expected: ['gives the Ogre', 'gives the Ogre', 'pays {3}'],
+    actual: [await run(['Counterspell'], ['Island', 'Island', 'Island']), await run(["Thassa's Oracle", 'Demonic Consultation'], ['Island', 'Island', 'Swamp']), await run([], ['Island', 'Island', 'Island'])],
+    why: "overrides.js kazuul62 pays whenever planPayment finds {3}: it taps out the Counterspell mana, and the mana for a winning Thassa's Oracle + Demonic Consultation in main 2, to stop a vanilla 3/3. Agent.payTax already weighs a tax against held spells and ready combos (comboRest61, readyCombos); route Kazuul's {3} through it with the Ogre as the gift. (Rare in play: 9 Ogres and 0 payments in 200 random-deck pods, seeds 95000-95199.)" });
+});
+await test('66. Springleaf Drum: the creature it taps is not the attacker that has lethal (rules 62, ai-evaluator S7)', async () => {
+  const g = await table([{ battlefield: ['Swamp', 'Springleaf Drum', 'Hill Giant'], hand: ['Sign in Blood'], filler: 20 }, { battlefield: ['Plains'], filler: 20 }], { rules: 62, round: 5 });
+  ready(g, 0);
+  P(g, 1).life = 3;
+  await P(g, 0).agent.mainPhase(g, P(g, 0), 'main1');
+  await settle(g);
+  noErrors(g);
+  decision({ state: 'main 1: Swamp, Springleaf Drum and an untapped Hill Giant (3/3); Sign in Blood {B}{B} in hand; the opponent at 3 life with no creatures',
+    legal: ['Sign in Blood with Swamp + Drum (tapping Hill Giant)', 'attack for lethal first'], expected: 'attacks with Hill Giant',
+    actual: find(g, 0, 'Hill Giant').tapped ? 'taps Hill Giant for Drum' : attacks(g, 0).length ? 'attacks with Hill Giant' : 'keeps Hill Giant home',
+    why: "mana.js units reserves the lowest-power untapped creature for Drum's cost (sick ones first, mana creatures last) with no thought for combat, and availableMana counts that unit: in main 1 the only attacker is tapped and the lethal attack is gone (at rules 61 Drum tapped nothing). A creature that can attack this turn, or is a needed blocker on an opponent's turn, should be tapped for Drum only when the spell matters more (Agent.lethalKey already sees this attack is lethal)." });
+});
+await test('67. Blocks: the chump blocker is a 1-mana elf, not Priest of Titania making 4 (rules 62, ai-evaluator S7)', async () => {
+  const g = await table([{ battlefield: ['Forest', 'Priest of Titania', 'Llanowar Elves', 'Fyndhorn Elves', 'Elvish Mystic'], filler: 20 }, { battlefield: ['Mountain', 'Hill Giant'], filler: 20 }], { rules: 62, active: 1, round: 6 });
+  ready(g, 0); ready(g, 1);
+  P(g, 0).life = 3;
+  const b = blocksOf(g, 0, attacking(g, 1, ['Hill Giant'], 0));
+  decision({ state: 'P1 at 3 life; Hill Giant (3/3) attacks; blockers Priest of Titania ({G} for each Elf: 4 here), Llanowar Elves, Fyndhorn Elves, Elvish Mystic ({G} each)',
+    legal: ['chump with any one elf'], expected: 'a 1-mana elf', actual: b.length !== 1 ? `${b.length} blockers` : nm(b[0].b) === 'Priest of Titania' ? 'Priest of Titania' : 'a 1-mana elf',
+    why: "combatai.js manaLoss60 costs every mana creature a flat 1.5 and Agent.value adds a flat 1.5 for fx.mana, so Priest of Titania (4 mana at rules 62) ties with Llanowar Elves; bestBlocks moves one blocker at a time and never swaps a chump, so the first in the list dies (also with Elvish Visionary as the other choice). Scale both by g.manaAmount(q, o): Priest, Gyre Sage, Marwyn, Karametra's Acolyte, Kami of Whispered Hopes now make more than one." });
+});
+await test('68. Reliability: Torrential Gearhulk with a blink instant in the graveyard is valued without endless recursion (rules 62, ai-evaluator S7, seed 95162)', async () => {
+  const actual = [];
+  for (const rules of [61, 62]) {
+    const g = await table([{ battlefield: ['Island', 'Island', 'Island', 'Island', 'Plains', 'Plains', 'Torrential Gearhulk'], graveyard: ['Ephemerate'], filler: 20 }, { battlefield: ['Plains'], filler: 20 }], { rules, round: 6 });
+    const gh = find(g, 0, 'Torrential Gearhulk');
+    let threw = null;
+    try { await g.runEffects(P(g, 0), gh, gh.fx.etb, { targets: [] }); await settle(g); } catch (e) { threw = String(e).slice(0, 60); }
+    actual.push(threw ? (/call stack/.test(threw) ? 'stack overflow' : threw) : (errors(g).length ? 'simulator error' : 'resolves'));
+  }
+  decision({ state: 'Torrential Gearhulk enters (gyFreeCast: an instant from the graveyard) with Ephemerate in the graveyard; rules 61 and 62',
+    legal: ['cast Ephemerate on Gearhulk', 'cast nothing'], expected: ['stack overflow', 'resolves'], actual,
+    why: "Agent.effectValue 'gyFreeCast' values Ephemerate; its blink goes to chooseTarget0, whose blink case values each own creature's enters effects (skipping only 'blink'), which includes Gearhulk's gyFreeCast, which values Ephemerate again: Maximum call stack size exceeded. Random-deck seed 95162 at rules 62 ended on turn 35 with a Simulator error and no winner (pre-existing: rules 61 crashes on this board too; that seed just reached it at 62). Fixed at rules 62: the blink case skips gyFreeCast. Rules 61 replays keep the old valuation (and its overflow on this board) so they stay exact." });
+});
+await test('69. Herd Heirloom: used before combat on the 4-power attacker, not after it (rules 62, ai-evaluator S7)', async () => {
+  const g = await table([{ battlefield: ['Forest', 'Forest', 'Herd Heirloom', 'Colossal Dreadmaw'], filler: 20, style: 'aggressive' }, { battlefield: ['Plains'], filler: 20 }], { rules: 62, round: 5 });
+  ready(g, 0);
+  g.turn = 9;
+  const hand0 = P(g, 0).hand.length;
+  await g.takeTurn(P(g, 0));
+  noErrors(g);
+  const used = lines(g).some(l => /activates Herd Heirloom/.test(l));
+  decision({ state: 'own turn: Herd Heirloom untapped, Colossal Dreadmaw (6/6) can attack an opponent with no creatures',
+    legal: ['Herd Heirloom on Dreadmaw before attacking (trample, draw on combat damage)', 'attack without it'], expected: 'before combat', actual: used ? 'before combat' : 'not used this turn',
+    why: `The Dreadmaw connects for 6 and the Heirloom would have drawn a card (hand ${hand0} → ${P(g, 0).hand.length}). The AI doesn't activate it in main 1 and in random-deck seed 95142 (rules 62) it was activated at the end of an opponent's turn, where "until end of turn" trample and a combat-damage draw do nothing. heirloom62's aiWorth (1 with any untapped power-4 creature) should be 0 outside the controller's precombat main phase and beginning of combat.` });
 });
 await test('41. Look-ahead: none on a board of more than ' + BOARD_CAP58 + ' permanents (rules 58, AI-6)', async () => {
   const run = async rules => {

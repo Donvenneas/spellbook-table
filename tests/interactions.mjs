@@ -5925,6 +5925,19 @@ await test('S6 Winged Boots: an opponent\'s Swords to Plowshares is countered un
   };
   eq([await run(undefined), await run(60)], ['battlefield', 'exile'], 'rules 61: one Plains, the ward cost is not paid and the spell is countered; rules 60: exiled, as before');
 });
+await test('S7 ward: each instance is paid on its own, all or nothing (Winged Boots {4} and Lavaspur Boots {1} on one creature; rules 62, 702.21a, 113.2c)', async () => {
+  const run = async (rules, plains = 5) => {
+    const g = await scenario([{ battlefield: ['Grizzly Bears', 'Winged Boots', 'Lavaspur Boots'] }, { hand: ['Swords to Plowshares'], battlefield: Array(plains).fill('Plains') }], { rules });
+    const b = find(g, 0, 'Grizzly Bears'); find(g, 0, 'Winged Boots').attachedTo = b; find(g, 0, 'Lavaspur Boots').attachedTo = b;
+    g.active = 1; g.phase = 'main1';
+    eq(g.rules >= 62 ? g.wardsOf62(b).map(w => w.n).sort() : [], g.rules >= 62 ? [1, 4] : [], 'two ward instances');
+    ok(await g.cast(P(g, 1), find(g, 1, 'Swords to Plowshares', 'hand'), { targets: [tgtObj(b)] }), 'cast'); await settle(g);
+    noErrors(g);
+    return `${b.zone}, ${P(g, 1).battlefield.filter(o => !o.tapped).length} untapped`;
+  };
+  eq([await run(undefined), await run(undefined, 6), await run(61)], ['battlefield, 4 untapped', 'exile, 0 untapped', 'exile, 0 untapped'],
+    'rules 62: five Plains pay {W} but not {4} and {1}: countered, and nothing of the ward is paid; six pay both; rules 61: only the larger ward');
+});
 await test('S6 enchantOk61: Daybreak Coronet needs another Aura on the creature; Lion Umbra a modified creature (rules 61)', async () => {
   const { enchantOk61 } = await import('../public/js/zones.js');
   const g = await scenario([{ battlefield: ['Grizzly Bears', 'Llanowar Elves'], hand: ['Daybreak Coronet', 'Lion Umbra', 'Utopia Sprawl'] }, {}]);
@@ -6001,6 +6014,539 @@ await test('S6 Ashling, Flame Dancer: leaving and returning starts the count ove
   await once();
   eq(P(g, 1).life, 40, 'the new Ashling resolved once: no damage yet');
   noErrors(g);
+});
+
+// ---------- Studio Sprint 7 (rules 62): the Sprint 6 family check's misreads
+// (an Aura is put on the battlefield by casting it: the puzzle board drops unattached Auras)
+const aura62 = async (g, i, name, onto) => { const prev = [g.active, g.phase]; mana(g, i); g.phase = 'main1'; ok(await cast(g, i, name, { auraTarget: onto }), `${name} cast`); P(g, i).infiniteMana = 0; [g.active, g.phase] = prev; ok(find(g, i, name)?.attachedTo === onto, `${name} attached`); return find(g, i, name); };
+const units62 = (g, i, name) => g.manaUnitsOf(P(g, i), find(g, i, name)).map(u => u.colors.join(''));
+await test('S7 variable mana amounts: counters, power, Elves on the battlefield, defenders, enchantments, devotion (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Gyre Sage', 'Marwyn, the Nurturer', 'Kami of Whispered Hopes', 'Sanctum Weaver', 'Priest of Titania', 'Axebane Guardian', 'Overgrown Battlement', "Karametra's Acolyte", 'Grizzly Bears', 'Prismatic Omen'] }, { battlefield: ['Llanowar Elves'] }], { rules });
+    for (const o of P(g, 0).battlefield) o.sick = false;
+    find(g, 0, 'Gyre Sage').counters = 2; find(g, 0, 'Marwyn, the Nurturer').counters = 2; find(g, 0, 'Kami of Whispered Hopes').counters = 2;
+    noErrors(g);
+    // (tapped by hand: what the pool gets)
+    const pool = n => { const q = P(g, 0); q.pool = []; g.tapForMana(q, find(g, 0, n)); const r = q.pool.map(x => x.colors.join('')); q.pool = []; return r; };
+    const counts = ['Gyre Sage', 'Marwyn, the Nurturer', 'Kami of Whispered Hopes', 'Sanctum Weaver', 'Priest of Titania', 'Axebane Guardian', 'Overgrown Battlement'].map(n => units62(g, 0, n).length);
+    return counts.concat([new Set(pool('Kami of Whispered Hopes')).size, new Set(pool('Sanctum Weaver')).size, pool('Axebane Guardian')[0].length]);
+  };
+  // (Gyre Sage: two counters; Marwyn 1/1 with two counters; Kami 1/1 with two; Weaver + Omen; Elves: Gyre Sage, Marwyn,
+  // Priest and the opponent's Llanowar Elves; defenders: Axebane Guardian and Overgrown Battlement, not the Bears)
+  eq(await run(undefined), [2, 3, 3, 2, 4, 2, 2, 1, 1, 5], 'rules 62: one for each; "any one color" is one color, "any combination" any');
+  eq(await run(61), [1, 1, 1, 1, 1, 1, 9, 1, 1, 5], 'rules 61: one mana each, and every creature for the Battlement, as before');
+});
+await test("S7 Karametra's Acolyte: an amount of {G} equal to your devotion to green (rules 62)", async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ["Karametra's Acolyte", 'Llanowar Elves'] }, {}], { rules });
+    for (const o of P(g, 0).battlefield) o.sick = false;
+    return units62(g, 0, "Karametra's Acolyte").length;
+  };
+  eq(await run(undefined), 2, 'rules 62: {3}{G} and {G}: two');
+  eq(await run(61), 1, 'rules 61: one, as before');
+});
+await test('S7 variable mana amounts: the payment planner and the AI count them; "any one color" pays one color only (rules 62)', async () => {
+  const run = async (rules, cost) => {
+    const g = await scenario([{ battlefield: ['Kami of Whispered Hopes', 'Gyre Sage'] }, {}], { rules });
+    for (const o of P(g, 0).battlefield) o.sick = false;
+    find(g, 0, 'Kami of Whispered Hopes').counters = 2; find(g, 0, 'Gyre Sage').counters = 3;
+    const avail = g.availableMana(P(g, 0));
+    const plan = g.planPayment(P(g, 0), parseCost61(cost), 0);
+    return [avail, !!plan];
+  };
+  eq(await run(undefined, '{G}{G}{G}{W}{W}{W}'), [6, true], 'rules 62: Gyre Sage {G}{G}{G}, Kami {W}{W}{W}');
+  eq(await run(undefined, '{G}{G}{G}{W}{U}'), [6, false], "rules 62: Kami's three are one color: not {W} and {U}");
+  eq(await run(61, '{G}{G}{G}'), [2, false], 'rules 61: one mana each, as before');
+});
+await test('S7 variable mana amounts: tapped by hand, the pool gets the whole amount (rules 62)', async () => {
+  const g = await scenario([{ battlefield: ['Gyre Sage', 'Sanctum Weaver', 'Prismatic Omen', 'Phyrexian Arena'] }, {}]);
+  for (const o of P(g, 0).battlefield) o.sick = false;
+  find(g, 0, 'Gyre Sage').counters = 2;
+  ok(g.tapForMana(P(g, 0), find(g, 0, 'Gyre Sage')), 'Gyre Sage tapped');
+  ok(g.tapForMana(P(g, 0), find(g, 0, 'Sanctum Weaver')), 'Sanctum Weaver tapped');
+  eq(P(g, 0).pool.length, 5, 'two {G} and three of one color');
+  eq(new Set(P(g, 0).pool.slice(2).map(x => x.colors.join(''))).size, 1, "the Weaver's mana is all one color");
+  noErrors(g);
+});
+await test("S7 later mana lines that count: Cabal Stronghold, Baldur's Gate, Crypt of Agadeem, Arbor Adherent (rules 62)", async () => {
+  const run = async (rules, bf, cost) => {
+    const g = await scenario([{ battlefield: bf, graveyard: ['Grizzly Bears', 'Hill Giant'] }, {}], { rules });
+    for (const o of P(g, 0).battlefield) o.sick = false;
+    const plan = g.planPayment(P(g, 0), parseCost61(cost), 0);
+    if (plan) g.commitPayment(P(g, 0), plan);
+    noErrors(g);
+    return [g.availableMana(P(g, 0)), !!plan];
+  };
+  // (five basic Swamps pay {3} of the Stronghold's line: five {B} from it, two Swamps left: seven {B})
+  eq(await run(undefined, ['Cabal Stronghold', 'Swamp', 'Swamp', 'Swamp', 'Swamp', 'Swamp'], '{B}{B}{B}{B}{B}{B}{B}'), [0, true], 'rules 62: Cabal Stronghold, seven {B}');
+  eq(await run(61, ['Cabal Stronghold', 'Swamp', 'Swamp', 'Swamp', 'Swamp', 'Swamp'], '{B}{B}{B}{B}{B}{B}{B}'), [6, false], 'rules 61: one mana from it, as before');
+  eq((await run(undefined, ['Cabal Stronghold', 'Wastes'], '{B}{B}'))[1], false, "rules 62: no Swamps: the Stronghold's first line is {C} only");
+  eq((await run(61, ['Cabal Stronghold', 'Wastes'], '{B}{C}'))[1], true, 'rules 61: {B} from it for nothing, as before');
+  eq((await run(undefined, ["Baldur's Gate", 'Wastes'], '{U}'))[1], false, "rules 62: Baldur's Gate alone: {C}, not any color");
+  eq((await run(undefined, ["Baldur's Gate", 'Azorius Guildgate', 'Azorius Guildgate', 'Azorius Guildgate', 'Azorius Guildgate', 'Wastes', 'Wastes'], '{R}{R}{R}{R}{W}'))[1], true, "rules 62: four other Gates: four {R} for {2}");
+  // (Crypt of Agadeem: two black creature cards? Grizzly Bears and Hill Giant aren't black: its {2} line makes nothing)
+  eq((await run(undefined, ['Crypt of Agadeem', 'Swamp', 'Swamp'], '{B}{B}{B}'))[1], true, 'rules 62: Crypt of Agadeem and two Swamps: three {B} from its first line');
+  eq(await run(undefined, ['Arbor Adherent', 'Wall of Roots'], '{U}{U}{U}{U}{U}'), [0, true], 'rules 62: Arbor Adherent: X = the Wall of Roots\'s toughness (5), all {U}');
+});
+await test('S7 Crypt of Agadeem: {B} for each black creature card in your graveyard (rules 62)', async () => {
+  const g = await scenario([{ battlefield: ['Crypt of Agadeem', 'Wastes', 'Wastes'], graveyard: ['Gravecrawler', 'Gravecrawler', 'Gravecrawler', 'Gravecrawler'] }, {}]);
+  eq(g.availableMana(P(g, 0)), 4, 'two Wastes pay {2}: four {B}');
+  ok(g.planPayment(P(g, 0), parseCost61('{B}{B}{B}{B}'), 0), 'four {B} payable');
+});
+await test('S7 The Eternity Elevator: {C}{C}{C}; at 20 charge counters, X mana of one color (rules 62)', async () => {
+  const run = async (rules, charge) => {
+    const g = await scenario([{ battlefield: ['The Eternity Elevator'] }, {}], { rules });
+    find(g, 0, 'The Eternity Elevator').named = { charge };
+    return [g.availableMana(P(g, 0)), !!g.planPayment(P(g, 0), parseCost61('{U}'), 0)];
+  };
+  eq(await run(undefined, 5), [3, false], 'rules 62: below 20, {C}{C}{C}');
+  eq(await run(undefined, 22), [22, true], 'rules 62: 22 counters: 22 mana of one color');
+  eq(await run(61, 22), [3, true], 'rules 61: three of any color, as before');
+});
+await test('S7 Evendo, Waking Haven: its 12+ line adds {G} for each creature you control, as a mana ability (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Evendo, Waking Haven', 'Forest', 'Grizzly Bears', 'Llanowar Elves', 'Hill Giant'] }, {}], { rules });
+    g.active = 0; g.phase = 'main1';
+    const e = find(g, 0, 'Evendo, Waking Haven'); e.named = { charge: 12 };
+    const ab = g.abilitiesOf(e).find(a => /for each creature/.test(a.text || ''));
+    ok(ab, 'the 12+ line');
+    const ev = record(g);
+    ok(await g.activate(P(g, 0), e, ab), 'activated'); await settle(g);
+    noErrors(g);
+    return [P(g, 0).pool.length, ev.filter(x => x.t === 'push').length];
+  };
+  eq(await run(undefined), [3, 0], 'rules 62: three {G} ({G} paid by the Forest), off the stack');
+  eq(await run(61), [1, 1], 'rules 61: one {G} through the stack, as before');
+});
+await test('S7 Springleaf Drum: needs an untapped creature, and taps it (rules 62)', async () => {
+  const run = async (rules, bf) => {
+    const g = await scenario([{ battlefield: ['Springleaf Drum', ...bf] }, {}], { rules });
+    const drum = find(g, 0, 'Springleaf Drum');
+    const n = units62(g, 0, 'Springleaf Drum').length;
+    const tapped = g.tapForMana(P(g, 0), drum);
+    noErrors(g);
+    return [n, tapped, P(g, 0).battlefield.filter(o => o.fx.type.creature && o.tapped).length];
+  };
+  eq(await run(undefined, ['Forest']), [0, false, 0], 'rules 62: no creature, no mana');
+  eq(await run(undefined, ['Grizzly Bears']), [1, true, 1], 'rules 62: the Bears are tapped for it');
+  eq(await run(61, ['Forest']), [1, true, 0], 'rules 61: taps alone, as before');
+  // (a creature that just came in can be tapped for the cost: it isn't its own {T} ability, 302.6)
+  const g = await scenario([{ battlefield: ['Springleaf Drum', 'Grizzly Bears'] }, {}]);
+  find(g, 0, 'Grizzly Bears').sick = true;
+  ok(g.planPayment(P(g, 0), parseCost61('{R}'), 0), 'paid with a summoning-sick creature');
+});
+await test('S7 Horizon of Progress, Reflecting Pool: any type a land you control could produce; Exotic Orchard: an opponent\'s lands (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Horizon of Progress', 'Reflecting Pool', 'Exotic Orchard', 'Island', 'Wastes'] }, { battlefield: ['Forest'] }], { rules });
+    return [units62(g, 0, 'Horizon of Progress'), units62(g, 0, 'Reflecting Pool'), units62(g, 0, 'Exotic Orchard')].map(x => x.join('|'));
+  };
+  eq(await run(undefined), ['UC', 'UC', 'G'], 'rules 62: {U} or {C}; the Orchard copies the Forest');
+  eq(await run(61), ['BGRUW', 'BGRUW', 'BGRUW'], 'rules 61: any color, as before');
+});
+await test('S7 Chromatic Lantern: lands keep their own mana ability and gain any color (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Chromatic Lantern', 'Wastes', 'Ancient Tomb'] }, {}], { rules });
+    return [units62(g, 0, 'Wastes').join(''), units62(g, 0, 'Ancient Tomb').join('|')];
+  };
+  eq(await run(undefined), ['CWUBRG', 'CWUBRG|C'], 'rules 62: Wastes still makes {C}; Ancient Tomb: {C}{C}, or one of any color');
+  eq(await run(61), ['WUBRG', 'WUBRG|WUBRG'], 'rules 61: any color only, as before');
+});
+await test('S7 The World Tree: {G} alone; any color with six or more lands (rules 62)', async () => {
+  const run = async (rules, n) => {
+    const g = await scenario([{ battlefield: ['The World Tree', ...Array(n).fill('Wastes')] }, {}], { rules });
+    return [units62(g, 0, 'The World Tree').join(''), units62(g, 0, 'Wastes').join('')];
+  };
+  eq(await run(undefined, 2), ['G', 'C'], 'rules 62: three lands: {G}, {C}');
+  eq(await run(undefined, 5), ['GWUBR', 'CWUBRG'], 'rules 62: six lands: any color, the Wastes keep {C}');
+  eq((await run(61, 2))[0], 'BGRUW', 'rules 61: any color, as before');
+});
+await test('S7 Prismatic Omen, Dryad of the Ilysian Grove: lands you control are every basic land type (Cabal Coffers counts them; rules 62)', async () => {
+  const run = async (rules, card) => {
+    const g = await scenario([{ battlefield: [card, 'Cabal Coffers', 'Island', 'Wastes', 'Forest'] }, { battlefield: ['Wastes'] }], { rules });
+    return [g.isA(find(g, 0, 'Island'), 'swamp'), g.isA(find(g, 1, 'Wastes'), 'swamp'), g.manaAmount(P(g, 0), find(g, 0, 'Cabal Coffers'))];
+  };
+  eq(await run(undefined, 'Prismatic Omen'), [true, false, 4], "rules 62: your lands are Swamps (not the opponent's); Coffers makes four");
+  eq(await run(undefined, 'Dryad of the Ilysian Grove'), [true, false, 4], 'rules 62: the Dryad too');
+  eq(await run(61, 'Prismatic Omen'), [false, false, 0], 'rules 61: only the mana, as before');
+});
+await test('S7 Twinferno: the first mode copies the next instant or sorcery you cast this turn (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Twinferno', 'Lightning Bolt'] }, {}], { rules });
+    mana(g, 0); g.phase = 'main1';
+    const tw = find(g, 0, 'Twinferno', 'hand');
+    ok(await g.cast(P(g, 0), tw, { modes: [0] }), 'Twinferno'); await settle(g);
+    ok(await cast(g, 0, 'Lightning Bolt', { targets: [tgtPlayer(1)] }), 'Bolt');
+    noErrors(g);
+    return P(g, 1).life;
+  };
+  eq(await run(undefined), 34, 'rules 62: the Bolt and its copy');
+  eq(await run(61), 37, 'rules 61: no copy, as before');
+});
+await test("S7 Overmaster: only the next instant or sorcery can't be countered (rules 62)", async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Overmaster', 'Grizzly Bears', 'Lightning Bolt'] }, {}], { rules });
+    mana(g, 0); g.phase = 'main1';
+    ok(await cast(g, 0, 'Overmaster'), 'Overmaster');
+    ok(await cast(g, 0, 'Grizzly Bears'), 'Bears');
+    const kept = P(g, 0).uncounterTurn === g.turn;
+    ok(await cast(g, 0, 'Lightning Bolt', { targets: [tgtPlayer(1)] }), 'Bolt');
+    noErrors(g);
+    return [kept, P(g, 0).uncounterTurn === g.turn];
+  };
+  eq(await run(undefined), [true, false], 'rules 62: the Bears leave it; the Bolt uses it');
+  eq(await run(61), [false, false], 'rules 61: the Bears used it, as before');
+});
+
+await test('S7 Herd Heirloom: target creature with power 4 or greater gains trample and draws on combat damage; no draw at once (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Herd Heirloom', 'Craterhoof Behemoth', 'Grizzly Bears'] }, {}], { rules });
+    g.active = 0; g.phase = 'main1';
+    const h = find(g, 0, 'Herd Heirloom'), cr = find(g, 0, 'Craterhoof Behemoth');
+    const ab = g.abilitiesOf(h).find(a => !a.effects.every(e => e.k === 'addMana'));
+    const hand0 = P(g, 0).hand.length;
+    ok(await g.activate(P(g, 0), h, ab, { targets: [tgtObj(find(g, 0, 'Grizzly Bears'))] }) === false || rules === 61, 'the Bears (power 2) are refused');
+    h.tapped = false;
+    ok(await g.activate(P(g, 0), h, ab, { targets: [tgtObj(cr)] }), 'activated on Craterhoof'); await settle(g);
+    const drawnNow = P(g, 0).hand.length - hand0;
+    cr.sick = false;
+    await fight(g, cr, []);
+    noErrors(g);
+    return [drawnNow, g.has(cr, 'trample'), P(g, 0).hand.length - hand0];
+  };
+  eq(await run(undefined), [0, true, 1], 'rules 62: trample, and a card when it hits');
+  eq((await run(61))[0], 2, 'rules 61: a card at once (each activation, the Bears too), as before');
+});
+await test("S7 Xenagos, God of Revels: +X/+X, toughness too (rules 62)", async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Xenagos, God of Revels', 'Grizzly Bears'] }, {}], { rules });
+    const x = find(g, 0, 'Xenagos, God of Revels'), b = find(g, 0, 'Grizzly Bears');
+    const w = x.fx.watch.find(w => w.ev === 'begCombat');
+    await resolveEffects(g, 0, x, w.effects, [tgtObj(b)]);
+    noErrors(g);
+    return [g.power(b), g.toughness(b), g.has(b, 'haste')];
+  };
+  eq(await run(undefined), [4, 4, true], 'rules 62: 4/4 with haste');
+  eq(await run(61), [4, 2, true], 'rules 61: power only, as before');
+});
+await test('S7 Legion Leadership: double power and first strike; "power and toughness" doubles both (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Legion Leadership'] }, { battlefield: ['Grizzly Bears'] }], { rules });
+    const b = find(g, 1, 'Grizzly Bears');
+    await spell(g, 0, 'Legion Leadership', [tgtObj(b)]);
+    noErrors(g);
+    return [g.power(b), g.toughness(b), g.has(b, 'first strike')];
+  };
+  eq(await run(undefined), [4, 2, true], 'rules 62: first strike too');
+  eq(await run(61), [4, 2, false], 'rules 61: power only, as before');
+});
+await test('S7 Hidden Hideout: only a creature with a counter on it can be the target (rules 62)', async () => {
+  const run = async (rules, counters) => {
+    const g = await scenario([{ battlefield: ['Hidden Hideout', 'Grizzly Bears', 'Wastes', 'Wastes'] }, {}], { rules });
+    g.active = 0; g.phase = 'main1';
+    const h = find(g, 0, 'Hidden Hideout'), b = find(g, 0, 'Grizzly Bears');
+    h.sick = false; h.tapped = false; b.counters = counters;
+    const ab = g.abilitiesOf(h).find(a => a.cost === '{2}');
+    const done = await g.activate(P(g, 0), h, ab, { targets: [tgtObj(b)] }); await settle(g);
+    noErrors(g);
+    return [done, g.has(b, 'lifelink')];
+  };
+  eq(await run(undefined, 0), [false, false], 'rules 62: no counter: not a legal target');
+  eq(await run(undefined, 1), [true, true], 'rules 62: a +1/+1 counter: lifelink');
+  eq(await run(61, 0), [true, true], 'rules 61: any creature you control, as before');
+});
+await test("S7 Kazuul, Tyrant of the Cliffs: no Ogre when the attacker's controller pays {3} (rules 62, 118.12)", async () => {
+  const run = async (rules, lands) => {
+    const g = await scenario([{ battlefield: ['Kazuul, Tyrant of the Cliffs'] }, { battlefield: ['Grizzly Bears', ...Array(lands).fill('Wastes')] }], { rules });
+    g.active = 1; g.phase = 'combat';
+    const a = find(g, 1, 'Grizzly Bears'); a.attacking = 0;
+    g.fire('allyAttacks', { o: a, p: 1 }); await settle(g);
+    noErrors(g);
+    return [P(g, 0).battlefield.filter(o => o.token).length, P(g, 1).battlefield.filter(o => o.card.name === 'Wastes' && o.tapped).length];
+  };
+  eq(await run(undefined, 3), [0, 3], 'rules 62: the AI pays {3}: no Ogre');
+  eq(await run(undefined, 2), [1, 0], 'rules 62: it can\'t pay: an Ogre');
+  eq(await run(61, 3), [1, 0], 'rules 61: always an Ogre, as before');
+});
+await test('S7 Gift of Immortality: the creature returns at once, the Aura at the next end step attached to it (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Grizzly Bears'], hand: ['Gift of Immortality'] }, {}], { rules });
+    const b = find(g, 0, 'Grizzly Bears'), gift = await aura62(g, 0, 'Gift of Immortality', b);
+    g.move(b, 'graveyard'); await settle(g);
+    const now = [b.zone, gift.zone];
+    await g.endSteps(P(g, 0)); await settle(g);
+    noErrors(g);
+    return [...now, gift.zone, gift.attachedTo === b];
+  };
+  eq(await run(undefined), ['battlefield', 'graveyard', 'battlefield', true], 'rules 62: back at the end step, on the Bears');
+  eq((await run(61)).slice(0, 2), ['battlefield', 'graveyard'], 'rules 61: the Bears return; the Aura goes to the graveyard, as before');
+});
+await test('S7 Super State: base 9/9 with flying, first strike, trample and haste (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Grizzly Bears'], hand: ['Super State'] }, {}], { rules });
+    const b = find(g, 0, 'Grizzly Bears'); await aura62(g, 0, 'Super State', b); b.counters = 1;
+    noErrors(g);
+    return [g.power(b), g.toughness(b), ['flying', 'first strike', 'trample', 'haste'].filter(k => g.has(b, k)).length];
+  };
+  eq(await run(undefined), [10, 10, 4], 'rules 62: 9/9 base, the counter on top, four keywords');
+  eq(await run(61), [3, 3, 0], 'rules 61: nothing, as before');
+});
+await test('S7 Mechanized Production: a token copy each upkeep; eight with the same name win (rules 62)', async () => {
+  const run = async (rules, n) => {
+    const g = await scenario([{ battlefield: [...Array(n).fill('Sol Ring'), 'Ornithopter'], hand: ['Mechanized Production'] }, {}], { rules });
+    const mp = await aura62(g, 0, 'Mechanized Production', find(g, 0, 'Sol Ring'));
+    await resolveEffects(g, 0, mp, mp.fx.upkeep);
+    noErrors(g);
+    return [P(g, 0).battlefield.filter(o => o.card.name === 'Sol Ring').length, P(g, 1).lost];
+  };
+  eq(await run(undefined, 6), [7, false], 'rules 62: a seventh Sol Ring; no win with nine artifacts of two names');
+  eq(await run(undefined, 7), [8, true], 'rules 62: the eighth Sol Ring wins');
+  eq(await run(61, 7), [7, true], 'rules 61: no token, and any eight artifacts won, as before');
+});
+await test("S7 Kaya's Ghostform: returns the creature when it is exiled too (rules 62)", async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Grizzly Bears'], hand: ["Kaya's Ghostform"] }, { hand: ['Swords to Plowshares'] }], { rules });
+    const b = find(g, 0, 'Grizzly Bears'); await aura62(g, 0, "Kaya's Ghostform", b);
+    await spell(g, 1, 'Swords to Plowshares', [tgtObj(b)]);
+    noErrors(g);
+    return b.zone;
+  };
+  eq(await run(undefined), 'battlefield', 'rules 62: back from exile');
+  eq(await run(61), 'exile', 'rules 61: stays exiled, as before');
+});
+await test("S7 Etali, Primal Storm: each player's top card, cast without paying (rules 62)", async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Etali, Primal Storm'], filler: 0, library: ['Divination', 'Wastes', 'Wastes'] }, { filler: 0, library: ['Phyrexian Arena'] }], { rules });
+    g.active = 0; g.phase = 'combat';
+    // (Divination on top of the library: the last card)
+    const lib = P(g, 0).library, dv = lib.find(o => o.card.name === 'Divination'); lib.splice(lib.indexOf(dv), 1); lib.push(dv);
+    const e = find(g, 0, 'Etali, Primal Storm');
+    await resolveEffects(g, 0, e, e.fx.attack);
+    noErrors(g);
+    return [find(g, 0, 'Phyrexian Arena') ? 'arena' : null, P(g, 0).hand.length, P(g, 0).pool.length];
+  };
+  eq(await run(undefined), ['arena', 2, 0], "rules 62: the opponent's Arena is ours, Divination drew two");
+  eq((await run(61))[0], null, 'rules 61: only our own card, as before');
+});
+await test("S7 Jeska's Will: target opponent's hand; player hexproof is checked (rules 62)", async () => {
+  const run = async (rules, hex, who = 2) => {
+    const g = await scenario([{ hand: ["Jeska's Will"] }, { hand: ['Island', 'Island', 'Island'], battlefield: hex ? ['Leyline of Sanctity'] : [] }, { hand: ['Island'] }], { rules });
+    const o = find(g, 0, "Jeska's Will", 'hand');
+    await resolveEffects(g, 0, o, o.fx.modes.modes[0], [tgtPlayer(who)]);
+    noErrors(g);
+    return P(g, 0).pool.length;
+  };
+  eq(await run(undefined, false), 1, "rules 62: the opponent chosen (one card)");
+  eq(await run(undefined, false, 1), 3, 'rules 62: the other opponent (three cards)');
+  eq(await run(undefined, true, 1), 0, 'rules 62: an opponent with hexproof (Leyline of Sanctity): nothing');
+  {
+    const g = await scenario([{ hand: ["Jeska's Will"] }, { hand: ['Island'], battlefield: ['Leyline of Sanctity'] }], {});
+    const o = find(g, 0, "Jeska's Will", 'hand');
+    ok(o.fx.modes.modes[0].every(e => e.k === 'jeska62' && e.tg), 'rules 62: the mode has a target');
+  }
+  eq(await run(61, false), 3, 'rules 61: the biggest hand, no target, as before');
+});
+await test('S7 Thran Power Suit: +1/+1 for each Aura and Equipment attached (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Grizzly Bears', 'Thran Power Suit', 'Bonesplitter'], hand: ['Rancor'] }, {}], { rules });
+    const b = find(g, 0, 'Grizzly Bears');
+    for (const n of ['Thran Power Suit', 'Bonesplitter']) find(g, 0, n).attachedTo = b;
+    await aura62(g, 0, 'Rancor', b);
+    noErrors(g);
+    return [g.power(b), g.toughness(b)];
+  };
+  // (Bears 2/2, Bonesplitter +2/+0, Rancor +2/+0, the Suit +3/+3 for three attachments)
+  eq(await run(undefined), [9, 5], 'rules 62: +3/+3');
+  eq(await run(61), [7, 3], 'rules 61: +1/+1, as before');
+});
+
+// ---------- Sprint 7 follow-up (coverage-auditor and rules-judge review)
+await test('S7 Springleaf Drum: a creature that pays its cost can\'t also tap for its own mana; convoke can\'t use it twice (rules 62, 118.3)', async () => {
+  const run = async (rules, order) => {
+    const g = await scenario([{ battlefield: order, hand: ['Grizzly Bears'] }, {}], { rules });
+    for (const o of P(g, 0).battlefield) o.sick = false;
+    g.active = 0; g.phase = 'main1';
+    const avail = g.availableMana(P(g, 0)), r = !!g.planPayment(P(g, 0), parseCost61('{G}{R}'), 0), one = !!g.planPayment(P(g, 0), parseCost61('{R}'), 0);
+    const cast = await g.cast(P(g, 0), find(g, 0, 'Grizzly Bears', 'hand')); await settle(g);
+    noErrors(g);
+    return [avail, r, one, cast];
+  };
+  eq(await run(undefined, ['Springleaf Drum', 'Llanowar Elves']), [1, false, true, false], 'rules 62: one mana for the two; Bears refused');
+  eq(await run(undefined, ['Llanowar Elves', 'Springleaf Drum']), [1, false, true, false], 'rules 62: the same in the other order');
+  eq((await run(61, ['Springleaf Drum', 'Llanowar Elves']))[0], 2, 'rules 61: two, as before');
+  const g = await scenario([{ battlefield: ['Springleaf Drum', 'Grizzly Bears'], hand: ['Chord of Calling'], library: ['Llanowar Elves'] }, {}]);
+  g.active = 0; g.phase = 'main1';
+  const help = g.helpUnits(P(g, 0), find(g, 0, 'Chord of Calling', 'hand'));
+  ok(!g.planPayment(P(g, 0), parseCost61('{G}{G}'), 0, null, null, help), 'rules 62: {G}{G} from the Drum and convoking the same Bears is refused');
+});
+await test('S7 "X mana of any one color": the payment doesn\'t depend on the order of the battlefield or the cost (rules 62)', async () => {
+  const run = async (bf, cost) => {
+    const g = await scenario([{ battlefield: bf }, {}]);
+    for (const o of P(g, 0).battlefield) o.sick = false;
+    return !!g.planPayment(P(g, 0), parseCost61(cost), 0);
+  };
+  for (const bf of [['Sanctum Weaver', 'Prismatic Omen', 'Phyrexian Arena', 'Birds of Paradise'], ['Birds of Paradise', 'Phyrexian Arena', 'Prismatic Omen', 'Sanctum Weaver']]) {
+    eq([await run(bf, '{1}{W}{W}{U}'), await run(bf, '{U}{W}{W}{1}'), await run(bf, '{W}{U}{G}{1}')], [true, true, false], 'Weaver + Birds, either order');
+  }
+  for (const bf of [['Sanctum Weaver', 'Prismatic Omen', 'Phyrexian Arena', 'Forest'], ['Forest', 'Phyrexian Arena', 'Prismatic Omen', 'Sanctum Weaver']]) {
+    eq([await run(bf, '{U}{U}{G}'), await run(bf, '{G}{U}{U}'), await run(bf, '{W}{U}{G}')], [true, true, false], 'Weaver + Forest under the Omen, either order');
+  }
+});
+await test('S7 Incubation Druid: three mana of one type with a counter on it (rules 62)', async () => {
+  const g = await scenario([{ battlefield: ['Incubation Druid', 'Forest', 'Island'] }, {}]);
+  const d = find(g, 0, 'Incubation Druid'); d.sick = false; d.counters = 1;
+  find(g, 0, 'Forest').tapped = true; find(g, 0, 'Island').tapped = true;
+  eq([!!g.planPayment(P(g, 0), parseCost61('{G}{G}{G}'), 0), !!g.planPayment(P(g, 0), parseCost61('{G}{U}'), 0)], [true, false], 'three {G}, not {G} and {U}');
+});
+await test('S7 Chromatic Lantern: Ancient Tomb pays {R} with the granted ability (no damage); Battlefield Forge too; under Blood Moon (rules 62)', async () => {
+  const run = async (rules, bf, cost) => {
+    const g = await scenario([{ battlefield: ['Chromatic Lantern', ...bf] }, {}], { rules });
+    find(g, 0, 'Chromatic Lantern').tapped = true;
+    const plan = g.planPayment(P(g, 0), parseCost61(cost), 0);
+    if (plan) g.commitPayment(P(g, 0), plan);
+    noErrors(g);
+    return [!!plan, P(g, 0).life];
+  };
+  eq(await run(undefined, ['Ancient Tomb'], '{R}'), [true, 40], 'rules 62: Ancient Tomb, {R}, no damage');
+  eq(await run(undefined, ['Ancient Tomb'], '{2}'), [true, 38], 'rules 62: Ancient Tomb, {C}{C}, 2 damage');
+  eq(await run(undefined, ['Battlefield Forge'], '{W}'), [true, 40], "rules 62: Battlefield Forge's {W} from the Lantern's ability, no damage");
+  eq(await run(61, ['Battlefield Forge'], '{W}'), [true, 39], 'rules 61: 1 damage, as before');
+  eq(await run(undefined, ['Ancient Tomb', 'Blood Moon'], '{U}'), [true, 40], 'rules 62: under Blood Moon the land still taps for any color (305.7, layer 6)');
+});
+await test('S7 "each other opponent": Super State doesn\'t hit the damaged opponent twice (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Grizzly Bears'], hand: ['Super State'] }, {}, {}], { rules });
+    const b = find(g, 0, 'Grizzly Bears');
+    if (rules === 61) { b.sick = false; await fight(g, b, [], 1); return [P(g, 1).life, P(g, 2).life]; }
+    await aura62(g, 0, 'Super State', b); b.sick = false;
+    await fight(g, b, [], 1);
+    noErrors(g);
+    return [P(g, 1).life, P(g, 2).life];
+  };
+  eq(await run(undefined), [31, 31], 'rules 62: 9 to each');
+});
+await test('S7 Kediss, Emberclaw Familiar: "each other opponent" (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ commander: 'Kediss, Emberclaw Familiar' }, {}, {}], { rules });
+    const k = find(g, 0, 'Kediss, Emberclaw Familiar'); k.sick = false;
+    await fight(g, k, [], 1);
+    noErrors(g);
+    return [P(g, 1).life, P(g, 2).life];
+  };
+  eq(await run(undefined), [39, 39], 'rules 62: 1 combat damage, 1 to the other opponent');
+  eq(await run(61), [38, 39], 'rules 61: the damaged opponent hit again, as before');
+});
+await test('S7 exile, then return transformed: Fable of the Mirror-Breaker III, Vorinclex (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Fable of the Mirror-Breaker', 'Vorinclex // The Grand Evolution'] }, {}], { rules });
+    const f = find(g, 0, 'Fable of the Mirror-Breaker'), v = find(g, 0, 'Vorinclex');
+    await resolveEffects(g, 0, f, f.fx.saga[2]);
+    const ab = v.fx.abilities.find(a => a.effects.some(e => e.k === 'exileSelf'));
+    await resolveEffects(g, 0, v, ab.effects);
+    noErrors(g);
+    return [f.zone, f.card.name, v.zone, v.card.name];
+  };
+  eq(await run(undefined), ['battlefield', 'Reflection of Kiki-Jiki', 'battlefield', 'The Grand Evolution'], 'rules 62: back faces up');
+  const old = await run(61);
+  eq([old[2]], ['exile'], 'rules 61: Vorinclex stays exiled, as before');
+});
+await test('S7 "if it was a creature card": Scavenging Ooze and General\'s Enforcer (rules 62)', async () => {
+  const run = async (rules, gy) => {
+    const g = await scenario([{ battlefield: ['Scavenging Ooze', "General's Enforcer"] }, { graveyard: [gy, gy] }], { rules });
+    const o = find(g, 0, 'Scavenging Ooze'), e = find(g, 0, "General's Enforcer");
+    await resolveEffects(g, 0, o, o.fx.abilities[0].effects);
+    await resolveEffects(g, 0, e, e.fx.abilities.find(a => a.effects.some(x => x.k === 'exileGy')).effects);
+    noErrors(g);
+    return [o.counters, P(g, 0).life, P(g, 0).battlefield.filter(x => x.token).length];
+  };
+  eq(await run(undefined, 'Grizzly Bears'), [1, 41, 1], 'rules 62: a creature card: counter, life, token');
+  eq(await run(undefined, 'Lightning Bolt'), [0, 40, 0], 'rules 62: an instant: nothing');
+  eq(await run(61, 'Grizzly Bears'), [0, 40, 0], 'rules 61: never, as before');
+});
+await test("S7 +1/+1 for each color among permanents you control: Faeburrow Elder, Conqueror's Flail (rules 62)", async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Faeburrow Elder', 'Grizzly Bears', "Conqueror's Flail", 'Serra Angel'] }, {}], { rules });
+    const f = find(g, 0, 'Faeburrow Elder'), b = find(g, 0, 'Grizzly Bears');
+    if (!f) return ['gone'];
+    find(g, 0, "Conqueror's Flail").attachedTo = b; f.sick = false;
+    await settle(g);
+    noErrors(g);
+    return [f.zone, g.power(f), g.power(b), f.zone === 'battlefield' ? units62(g, 0, 'Faeburrow Elder').sort().join('|') : ''];
+  };
+  eq(await run(undefined), ['battlefield', 2, 4, 'G|W'], 'rules 62: green and white: 2/2, the Bears +2/+2, {G} and {W}');
+  eq((await run(61))[0], 'gone', 'rules 61: the Elder died as a 0/0, as before');
+});
+await test('S7 warp: no haste; exiled at the next end step and castable from exile later (rules 62, 702.185a)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Starfield Vocalist'] }, {}], { rules });
+    mana(g, 0); g.phase = 'main1';
+    const o = find(g, 0, 'Starfield Vocalist', 'hand');
+    ok(await g.cast(P(g, 0), o, { mode: { alt: 'dash' } }), 'cast for its warp cost'); await settle(g);
+    const haste = g.has(o, 'haste');
+    await g.endSteps(P(g, 0)); await settle(g);
+    noErrors(g);
+    return [haste, o.zone, !!o.mayPlay];
+  };
+  eq(await run(undefined), [false, 'exile', true], 'rules 62: exiled, may be cast later');
+  eq(await run(61), [true, 'hand', false], 'rules 61: as dash, as before');
+});
+await test('S7 Ingenious Artillerist: "that much" is how many artifacts entered (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Ingenious Artillerist'] }, {}], { rules });
+    await resolveEffects(g, 0, find(g, 0, 'Ingenious Artillerist'), [{ k: 'treasure', n: 3 }]);
+    noErrors(g);
+    return P(g, 1).life;
+  };
+  eq(await run(undefined), 37, 'rules 62: three Treasures, 3 damage');
+  eq(await run(61), 39, 'rules 61: 1, as before');
+});
+await test("S7 Maze's End: ten Gates with different names (rules 62)", async () => {
+  const gates = ['Azorius Guildgate', 'Dimir Guildgate', 'Rakdos Guildgate', 'Gruul Guildgate', 'Selesnya Guildgate', 'Orzhov Guildgate', 'Izzet Guildgate', 'Golgari Guildgate', 'Boros Guildgate'];
+  const run = async (rules, bf) => {
+    const g = await scenario([{ battlefield: ["Maze's End", ...bf], filler: 0, library: ['Simic Guildgate', 'Wastes'] }, {}], { rules });
+    const m = find(g, 0, "Maze's End");
+    await resolveEffects(g, 0, m, m.fx.abilities.find(a => a.effects.some(e => e.k === 'tutor')).effects);
+    noErrors(g);
+    return P(g, 1).lost;
+  };
+  eq(await run(undefined, gates), true, 'rules 62: ten different names win');
+  eq(await run(undefined, [...gates.slice(0, 8), 'Azorius Guildgate']), false, 'rules 62: nine names (two Azorius): no win');
+  eq(await run(61, gates), false, 'rules 61: "with different names" never met, as before');
+});
+await test('S7 Heaped Harvest: the land search happens when you sacrifice it too (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Heaped Harvest', 'Wastes', 'Wastes'], library: ['Forest'] }, {}], { rules });
+    const h = find(g, 0, 'Heaped Harvest');
+    const before = P(g, 0).battlefield.filter(o => o.fx.type.land).length;
+    g.sacrifice(P(g, 0), h); await settle(g);
+    noErrors(g);
+    return P(g, 0).battlefield.filter(o => o.fx.type.land).length - before;
+  };
+  eq(await run(undefined), 1, 'rules 62: a basic land');
+  eq(await run(61), 0, 'rules 61: nothing, as before');
+});
+await test('S7 Karn, Legacy Reforged: {C} for each artifact, only for artifact spells and abilities (rules 62)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Karn, Legacy Reforged', 'Sol Ring', 'Ornithopter'] }, {}], { rules });
+    const k = find(g, 0, 'Karn, Legacy Reforged');
+    await resolveEffects(g, 0, k, k.fx.upkeep);
+    g.payingFor = { o: find(g, 0, 'Sol Ring'), ability: false };
+    const art = !!g.planPayment(P(g, 0), parseCost61('{3}'), 0, find(g, 0, 'Sol Ring'));
+    g.payingFor = { o: find(g, 0, 'Karn, Legacy Reforged'), ability: false };
+    const ok2 = !!g.planPayment(P(g, 0), parseCost61('{1}'), 0, find(g, 0, 'Sol Ring'));
+    g.payingFor = null;
+    return [P(g, 0).pool.length, art, ok2];
+  };
+  eq(await run(undefined), [3, true, true], 'rules 62: three {C} (Karn is an artifact too)');
+  eq((await run(61))[0], 1, 'rules 61: one, as before');
+});
+await test("S7 Etali, Primal Storm: the AI doesn't cast an opponent's board wipe that hurts it (rules 62)", async () => {
+  const g = await scenario([{ battlefield: ['Etali, Primal Storm', 'Grizzly Bears', 'Serra Angel'], filler: 0, library: ['Wastes', 'Wastes'] }, { filler: 0, library: ['Wastes', 'Wrath of God'] }]);
+  g.active = 0; g.phase = 'combat';
+  const lib = P(g, 1).library, w = lib.find(o => o.card.name === 'Wrath of God'); lib.splice(lib.indexOf(w), 1); lib.push(w);
+  const e = find(g, 0, 'Etali, Primal Storm');
+  await resolveEffects(g, 0, e, e.fx.attack);
+  noErrors(g);
+  eq([e.zone, find(g, 1, 'Wrath of God', 'exile')?.zone], ['battlefield', 'exile'], 'Wrath of God stays exiled');
 });
 
 const failed = results.filter(([, e]) => e);

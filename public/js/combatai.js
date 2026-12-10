@@ -109,7 +109,8 @@ const cmdCost = total => (total >= 21 ? 1000 : total >= 14 ? (total - 13) * 3 : 
 /** @param {any} g @param {any} q @param {any} o */
 function manaLoss60(g, q, o) {
   if (!o.fx.mana) return 0;
-  let v = 1.5;
+  // (rules 62, ai-evaluator S7) by the mana it makes (Priest of Titania, Gyre Sage, Marwyn)
+  let v = 1.5 * (g.rules >= 62 ? Math.max(1, Math.min(6, g.manaAmount(q, o) || 1)) : 1);
   if (q.pacts?.length) {
     const costs = q.pacts.map((/** @type {any} */ x) => x.cost);
     if (pactPayable59(g, q, costs)) {
@@ -165,6 +166,13 @@ export function bestBlocks(g, q, attackers, agent, { quick = false } = {}) {
     for (const b of blockers) for (const a of [null, ...attackers]) {
       if (assign.get(b) === a || (a && !g.canBlock(b, a))) continue;
       if (tryIt([[b, a]])) improved = true;
+    }
+    // (rules 62, ai-evaluator S7) Swap a blocker for a free one on the same attacker: the cheaper chump blocker (a one-mana
+    // Elf, not Priest of Titania), which moving one blocker at a time never finds
+    if (g.rules >= 62) for (const b of blockers) {
+      const a = assign.get(b);
+      if (!a) continue;
+      for (const c of blockers) if (!assign.get(c) && g.canBlock(c, a) && tryIt([[b, null], [c, a]])) { improved = true; break; }
     }
     // Gang blocks: two free blockers onto one attacker (also how menace attackers get blocked)
     if (!quick || attackers.some(a => has(g, a, 'menace'))) {

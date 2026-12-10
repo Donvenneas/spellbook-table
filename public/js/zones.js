@@ -114,6 +114,8 @@ export function move(g, o, to, opts = {}) {
     // (Phase 2E-4, rules 26) a "when this dies" trigger it gained this turn (Not Dead After All)
     if (died && g.rules >= 26 && o.tempDies26?.turn === g.turn) { g.queue.push({ o, effects: [{ k: 'returnSelf', counters: o.tempDies26.counters || 0, tapped26: o.tempDies26.tapped }], label: 'dies (gained this turn)', p: ctl }); o.tempDies26 = null; }
     if (died) for (const a of g.attachments(o)) for (const w of a.fx.watch || []) if (w.ev === 'attachedDies') g.queue.push({ o: a, effects: w.effects, label: `${o.card.name} died`, p: g.players[a.controller], trig: { o, p: o.controller } });
+    // (rules 62, Sprint 7) Kaya's Ghostform: "When enchanted permanent dies or is put into exile" (effects.js exile62)
+    if (!died && to === 'exile' && g.rules >= 62) for (const a of g.attachments(o)) for (const w of a.fx.watch || []) if (w.ev === 'attachedDies' && w.exile62) g.queue.push({ o: a, effects: w.effects, label: `${o.card.name} was exiled`, p: g.players[a.controller], trig: { o, p: o.controller, exile62: true } });
     g.fire('leaveBf', { o, p: o.controller, ctl: o.controller, to });
     o.lastCounters = o.counters;
     g.leaveBattlefield(o);
@@ -456,7 +458,7 @@ export function leaveBattlefield(g, o) {
   if (o.crewed) { o.fx = o.card.fx; o.crewed = false; }
   // (Phase 2F-7: a land's chosen color is forgotten as it leaves)
   if (o.colorFx27) { o.fx = o.card.fx; o.colorFx27 = false; }
-  Object.assign(o, { tapped: false, damage: 0, deathtouched: false, counters: 0, tempP: 0, tempT: 0, tempKw: null, tempProt: null, attachedTo: null, attacking: null, blocking: null, blockedBy: [], blocked: false, stolenBy: null, stolenFrom: null, hadMinus: false, regen: 0, suspected: false, chosenType: null, permKw: null, animPT: null, goaded: null, dashed: false, blitzed: false, echoDue: false, kicked: false, chosenColor: null, level: null, exerted: false });
+  Object.assign(o, { tapped: false, damage: 0, deathtouched: false, counters: 0, tempP: 0, tempT: 0, tempKw: null, tempProt: null, attachedTo: null, attacking: null, blocking: null, blockedBy: [], blocked: false, stolenBy: null, stolenFrom: null, hadMinus: false, regen: 0, suspected: false, chosenType: null, permKw: null, animPT: null, goaded: null, dashed: false, blitzed: false, warped62: false, echoDue: false, kicked: false, chosenColor: null, level: null, exerted: false });
   // (rules 47, 613.7) control effects that lasted while this permanent stayed end; the newest one still in force decides
   if (g.rules >= 47) for (const q of g.players) for (const s of [...q.battlefield]) {
     if (!s.ctl47?.some((/** @type {any} */ e) => e.kind === 'src' && e.src === o.iid)) continue;
@@ -671,6 +673,9 @@ export function sacrifice(g, p, o, why = '') {
   g.log(`${g.pn(p)} sacrifices ${g.cn(o)}${why}`, { kind: 'removal' });
   g.move(o, 'graveyard');
   g.fire('sac', { o, p: p.idx });
+  // (rules 62, Sprint 7) "when you sacrifice it" (Heaped Harvest, overrides.js selfSac62): a leaves-the-battlefield
+  // trigger of its own, looking back at it
+  if (g.rules >= 62 && o.fx.selfSac62?.length) g.queue.push({ o, effects: o.fx.selfSac62, label: 'sacrificed', p });
 }
 // Discarding (701.8): "whenever you discard" watchers and madness-style payoffs see it
 /** @param {import('./engine.js').Game} g @param {any} p @param {any[]} cards @param {string | null} [why] */

@@ -291,7 +291,10 @@ export function fire(g, ev, info = {}) {
       // "Whenever one or more …" triggers once for a batch of events still waiting to resolve
       // (Phase 2D-3, rules 25: combat damage from the whole batch to that player adds up: "the amount of damage those
       // creatures dealt to that player", Quartzwood Crasher)
-      if (w.once || (w.once52 && g.rules >= 52)) { const it = g.queue.find(x => x.w === w && x.o === s); if (it) { if (g.rules >= 25 && ev === 'allyCombat' && it.trig && it.trig.target === info.target && it.trig !== info) it.trig = { ...it.trig, n: (it.trig.n || 0) + (info.n || 0) }; continue; } }
+      if (w.once || (w.once52 && g.rules >= 52)) { const it = g.queue.find(x => x.w === w && x.o === s); if (it) { if (g.rules >= 25 && ev === 'allyCombat' && it.trig && it.trig.target === info.target && it.trig !== info) it.trig = { ...it.trig, n: (it.trig.n || 0) + (info.n || 0) };
+        // (rules 62, Sprint 7) "Whenever one or more artifacts you control enter, … deals that much damage" (Ingenious
+        // Artillerist): "that much" is how many entered together
+        if (g.rules >= 62 && ev === 'enter' && it.trig && it.trig !== info && it.trig.o !== info.o) it.trig = { ...it.trig, n: (it.trig.n ?? 1) + 1 }; continue; } }
       // (rules 9) "This ability triggers only once each turn"
       if (w.turnOnce9 && !g.onceOk(s, `w${ws.indexOf(w)}`)) continue;
       // (rules 7: no fixed cap on legitimate loops; flushTriggers tells an endless mandatory loop from a long chain)
@@ -544,7 +547,12 @@ export function evalCond(g, p, src, c, ctx = {}) {
     case 'teamwork': return g.rules >= 43 ? !!src?.teamwork43 : g.rules < 17 ? true : g.rules >= 25 ? false : !ctx.resolving;
     // (rules 42, 701.64b) harnessed
     case 'harnessed': return g.rules >= 42 && !!src?.harnessed42;
-    case 'control': return bf.filter(o => (!c.other || o !== src) && g.isA(o, c.what)).length >= (c.n === 'X' ? 1 : c.n);
+    case 'control': {
+      // (rules 62, Sprint 7) Maze's End: "ten or more Gates with different names": the names are counted
+      const dn62 = g.rules >= 62 && typeof c.what === 'string' ? c.what.match(/^([a-z]+?)s? with different names?$/) : null;
+      if (dn62) return new Set(bf.filter(o => (!c.other || o !== src) && g.isA(o, dn62[1])).map(o => o.card.name)).size >= (c.n === 'X' ? 1 : c.n);
+      return bf.filter(o => (!c.other || o !== src) && g.isA(o, c.what)).length >= (c.n === 'X' ? 1 : c.n);
+    }
     // (item 206, rules 17) A condition read since the audit is checked through its reading (c.r). One that still can't
     // be read is not met when a conditional effect resolves (ctx.resolving: the effect is reported, never assumed);
     // elsewhere, and in games at rules 16 and earlier, it counts as met as before.
@@ -563,7 +571,12 @@ export function evalCond(g, p, src, c, ctx = {}) {
     case 'coin': return ctx.resolving ? (g.rand() < 0.5) === !!c.win : !!c.win;
     // (Phase 2F-5, rules 27) "When ~ dies, if it was a creature" (the Enduring cycle): "it" is the source as it last existed
     // on the battlefield (src.lki, 608.2h) when no other object triggered the ability; before, this was never met
-    case 'trigIs':
+    case 'trigIs': {
+      // (rules 62, Sprint 7) "Exile target card from a graveyard. If it was a creature card, …" (Scavenging Ooze, General's
+      // Enforcer): "it" is the card this ability just exiled (ctx.trail); before, never met
+      const ex62 = !ctx.trig?.o && g.rules >= 62 ? (ctx.trail || []).filter((/** @type {any} */ m) => m.from === 'graveyard' && m.to === 'exile').slice(-1)[0] : null;
+      if (ex62) return c.types.some((/** @type {string} */ t) => ex62.o.fx.type[t]);
+    }
       if (!ctx.trig?.o && g.rules >= 27 && src && src.zone !== 'battlefield' && src.lki?.types) return c.types.some((/** @type {string} */ t) => src.lki.types[t]);
       return !!ctx.trig?.o && c.types.some(t => ctx.trig.o.fx.type[t]);
     case 'wasCast': return !!src?.wasCast;

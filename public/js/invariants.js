@@ -44,11 +44,11 @@ export function checkInvariants(g, afterSba = false) {
   // Layers (613): continuous effects mustn't depend on the order permanents happen to sit on the battlefield.
   // Each creature's power, toughness and keywords are worked out again with every battlefield reversed.
   if (afterSba) for (const x of layerOrderIssues(g)) bad('layers', x);
-  // Legend rule: two legendary permanents with the same name under one player
+  // Legend rule: two legendary permanents with the same name under one player (not with Mirror Box or Mirror Gallery: noLegendRule)
   if (afterSba) for (const p of g.players) {
     const names = new Map();
     for (const o of p.battlefield) if (o.fx.type.legendary && !o.token) names.set(o.card.name, (names.get(o.card.name) || 0) + 1);
-    for (const [n, k] of names) if (k > 1 && !p.battlefield.some(o => o.fx.legendOff)) bad('legend', `${p.name} controls ${k} copies of the legendary ${n}`);
+    for (const [n, k] of names) if (k > 1 && !p.battlefield.some(o => o.fx.legendOff || o.fx.noLegendRule)) bad('legend', `${p.name} controls ${k} copies of the legendary ${n}`);
   }
   return out;
 }

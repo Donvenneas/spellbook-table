@@ -14,6 +14,7 @@
 import { registerEffect } from './registry.js';
 import { analyzeCard } from './effects.js';
 import { wipeWhere57, wipeWorth57 } from './cards51.js';
+import { pactPayable59 } from './mana.js';
 
 /** (rules 58) a cards51.js effect of the rules 58 overrides below @param {string} id @param {Record<string, any>} [extra] */
 const M58 = (id, extra = {}) => ({ k: 'c51', id, since: 58, ...extra });
@@ -239,6 +240,63 @@ export const OVERRIDES = {
   'galvanic iteration': [{
     since: 61, note: 'a delayed trigger: when you next cast an instant or sorcery spell this turn, copy that spell (before, an immediate copy of nothing)',
     set: { spell: [{ k: 'nextCopy61', since: 61 }] },
+  }],
+  // ---------- rules 62 (studio Sprint 7): misreads the Sprint 6 family check found (tests/known-defects.json before).
+  // Variable mana amounts, Springleaf Drum, Horizon of Progress, Chromatic Lantern, Prismatic Omen, Overmaster, Xenagos,
+  // Legion Leadership and Kaya's Ghostform are read or played right by the reader and the engine themselves from rules 62
+  // (effects.js manaDyn62, line62, tapCreature62, landTypes62, allTypes62, uncounterNext what62, doublePT plusX62 / kw62,
+  // attachedDies exile62; mana.js units)
+  'the world tree': [{
+    since: 62, note: '{T}: Add {G} (before, any color); with six or more lands, lands you control (this one too) also tap for any color',
+    set: { mana: { amount: 1, colors: ['G'], sac: false } },
+  }],
+  twinferno: [{
+    since: 62, note: 'first mode: a delayed trigger, when you next cast an instant or sorcery spell this turn, copy that spell (before, a copy of nothing)',
+    set: { modes: { n: 1, modes: [[{ k: 'nextCopy61', since: 61 }], [{ k: 'pump', p: 0, t: 0, kw: ['double strike'], tr: { ctl: 'you' } }]] } },
+  }],
+  'herd heirloom': [{
+    since: 62, note: '{T}: until end of turn, target creature you control with power 4 or greater gains trample and "Whenever this creature deals combat damage to a player, draw a card" (before, it drew a card at once)',
+    set: { abilities: [AB60('', true, 'until end of turn, target creature you control with power 4 or greater gains trample and "whenever ~ deals combat damage to a player, draw a card."', [{ k: 'heirloom62', tg: true, since: 62 }])] },
+  }],
+  'hidden hideout': [{
+    since: 62, note: "{2}, {T}: only a creature you control with a counter on it can be the target (before, any creature you control)",
+    set: { abilities: [AB60('{2}', true, 'target creature you control with a counter on it gains lifelink until end of turn.', [{ k: 'pump', p: 0, t: 0, kw: ['lifelink'], tr: { ctl: 'you', counter62: true } }])] },
+  }],
+  'kazuul, tyrant of the cliffs': [{
+    since: 62, note: "the Ogre comes only if the attacking creature's controller doesn't pay {3} (118.12; before, it always came)",
+    set: { watch: [{ ev: 'allyAttacks', who: 'opp', atMe: true, effects: [{ k: 'kazuul62', since: 62 }] }] },
+  }],
+  'gift of immortality': [{
+    since: 62, note: "the creature returns under its owner's control; the Aura returns attached to it at the beginning of the next end step (before, at once, unattached, and straight to the graveyard)",
+    set: { watch: [{ ev: 'attachedDies', effects: [{ k: 'gift62', since: 62 }] }] },
+  }],
+  'super state': [{
+    since: 62, note: 'enchanted creature has base power and toughness 9/9 (layer 7b) and flying, first strike, trample and haste (before, nothing)',
+    set: { attachSet: { p: 9, t: 9 }, attachBuff: { p: 0, t: 0, kw: ['flying', 'first strike', 'trample', 'haste'] } },
+  }],
+  'mechanized production': [{
+    since: 62, note: 'each upkeep, a token copy of the enchanted artifact; then you win with eight or more artifacts that share a name (before, no token, and any eight artifacts won)',
+    set: { upkeep: [{ k: 'mechProd62', since: 62 }] },
+  }],
+  'etali, primal storm': [{
+    since: 62, note: "exiles the top card of each player's library, then you may cast any number of spells from among them without paying their mana costs (before, only your own top card, cast by paying)",
+    set: { attack: [{ k: 'etali62', since: 62 }] },
+  }],
+  "jeska's will": [{
+    since: 62, note: "first mode: {R} for each card in target opponent's hand: the opponent is a target (player hexproof is checked; before, the biggest hand, no target)",
+    set: { modes: { n: 1, modes: [[{ k: 'jeska62', tg: true, since: 62 }], [{ k: 'impulse', n: 3, next: false }]], up: { cond: { c: 'commander' }, n: 2 } } },
+  }],
+  "conqueror's flail": [{
+    since: 62, note: 'equipped creature gets +1/+1 for each color among permanents you control (before, a flat +1/+1); the "opponents can\'t cast spells during your turn" line as before',
+    set: { attachBuff: { p: 0, t: 0, kw: [] }, attachColors62: true },
+  }],
+  'heaped harvest': [{
+    since: 62, note: '"and when you sacrifice it": the basic land search happens when it is sacrificed too (before, only as it entered)',
+    set: { selfSac62: [{ k: 'rampLand', n: 1, bf: true, tapped: true, split: false, basic: true, subs: null }] },
+  }],
+  'thran power suit': [{
+    since: 62, note: 'equipped creature gets +1/+1 for each Aura and Equipment attached to it (before, a flat +1/+1); ward {2} as before',
+    set: { attachBuff: { p: 0, t: 0, kw: [] }, attachEach62: true },
   }],
 };
 
@@ -488,4 +546,158 @@ registerEffect('conqueror61', {
     await g.doEffect(p, src, { k: 'token', n: 1, p: 1, t: 1, desc: 'white vampire', kw: ['lifelink'] }, ctx, 0);
   },
   aiWorth: () => 1,
+});
+
+// ---------- rules 62 (studio Sprint 7): kinds the overrides above use
+// Herd Heirloom: "Until end of turn, target creature you control with power 4 or greater gains trample and 'Whenever this
+// creature deals combat damage to a player, draw a card.'" One target for both parts (resolve.js pump, grantWatch)
+registerEffect('heirloom62', {
+  since: 62,
+  describe: () => 'target creature you control with power 4 or greater gains trample and "whenever it deals combat damage to a player, draw a card" until end of turn',
+  targets: (g, p) => ({ objs: p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && g.power(o) >= 4 && g.canTarget(p, o)) }),
+  async resolve(g, p, src, e, ctx, tgt) {
+    const o = tgt?.obj;
+    if (!o || o.zone !== 'battlefield' || o.controller !== p.idx || !o.fx.type.creature || g.power(o) < 4) { g.log(`${g.cn(src)}: the target is no longer legal`, { kind: 'minor', rule: '608.2b' }); return; }
+    await g.doEffect(p, src, { k: 'pump', p: 0, t: 0, kw: ['trample'] }, { ...ctx, targets: [{ obj: o }] }, 0);
+    await g.doEffect(p, src, { k: 'grantWatch', ev: 'selfCombat', effects: [{ k: 'draw', n: 1 }] }, { ...ctx, targets: [{ obj: o }] }, 0);
+  },
+  // (ai-evaluator S7) worth using only on its controller's turn before combat damage, on a creature that can attack
+  aiWorth: (g, p) => (g.active === p.idx && ['upkeep', 'draw', 'main1', 'combat'].includes(g.phase) && p.battlefield.some((/** @type {any} */ o) => o.fx.type.creature && g.power(o) >= 4 && !o.tapped && !o.sick) ? 3 : -1),
+});
+
+// Kazuul, Tyrant of the Cliffs: "create a 3/3 red Ogre creature token unless that creature's controller pays {3}" (118.12):
+// the attacking creature's controller decides (a person is asked; the AI pays when it can)
+registerEffect('kazuul62', {
+  since: 62,
+  describe: () => "create a 3/3 red Ogre unless that creature's controller pays {3}",
+  async resolve(g, p, src, e, ctx) {
+    const o = ctx?.trig?.o;
+    const q = o ? g.players[o.zone === 'battlefield' ? o.controller : o.owner] : null;
+    const plan = q && !q.lost && q !== p ? g.planPayment(q, { generic: 3, pips: [], x: 0 }, 0) : null;
+    // (the AI weighs the {3} like a punisher tax, the Ogre being what the opponent gets: Agent.payTax keeps the mana for a
+    // held counterspell or a combo — ai-evaluator S7)
+    let pay = !!plan && (!q?.agent.payTax || q.agent.human || q.agent.payTax(g, q, src, { tax: 3, effects: [{ k: 'token' }] }));
+    if (plan && q.agent.human && q.agent.ui && !g.sim) {
+      const r = await q.agent.ui.ask(`${g.cn(src)}: pay {3}? If you don't, ${g.pn(p)} creates a 3/3 Ogre.`, { buttons: [{ label: 'Pay {3}', value: 'pay', primary: true }, { label: "Don't", value: 'no' }] });
+      pay = r?.button === 'pay';
+    }
+    if (pay && plan && q) {
+      // (the plan was made before the question: made again, as the board can't have changed but the pool may be read anew)
+      const now = g.planPayment(q, { generic: 3, pips: [], x: 0 }, 0);
+      if (now) { g.commitPayment(q, now); g.log(`${g.pn(q)} pays {3} (${g.cn(src)}): no Ogre`, { kind: 'minor', rule: '118.12' }); return; }
+    }
+    await g.doEffect(p, src, { k: 'token', n: 1, p: 3, t: 3, desc: 'red ogre', kw: [] }, ctx, 0);
+  },
+  aiWorth: () => 1,
+});
+
+// Gift of Immortality: "When enchanted creature dies, return that card to the battlefield under its owner's control. Return
+// this card to the battlefield attached to that creature at the beginning of the next end step." (603.7: a delayed
+// trigger, engine.js endSteps endGift62; the Aura comes back only from the graveyard, and only onto the same creature)
+registerEffect('gift62', {
+  since: 62,
+  describe: () => "return that card to the battlefield under its owner's control; return this Aura attached to it at the beginning of the next end step",
+  resolve(g, p, src, e, ctx) {
+    const o = ctx?.trig?.o;
+    if (!o || o.zone !== 'graveyard') return;
+    g.move(o, 'battlefield', { under: o.owner });
+    if (o.zone !== 'battlefield') return;
+    g.log(`${g.cn(src)} returns ${g.cn(o)} to the battlefield`, { kind: 'minor' });
+    g.trigger(o, 'etb');
+    (g.endGift62 ||= []).push({ aura: src, o, ts: o.ts, turn: g.turn, phase: g.phase, p: p.idx });
+    g.log(`${g.cn(src)} will return attached to ${g.cn(o)} at the beginning of the next end step`, { kind: 'minor', rule: '603.7' });
+  },
+  aiWorth: () => 3,
+});
+
+// Mechanized Production: "At the beginning of your upkeep, create a token that's a copy of enchanted artifact. Then if you
+// control eight or more artifacts with the same name as one another, you win the game."
+registerEffect('mechProd62', {
+  since: 62,
+  describe: () => 'create a token copy of the enchanted artifact; then win with eight or more artifacts that share a name',
+  async resolve(g, p, src, e, ctx) {
+    const a = src.attachedTo;
+    if (a?.zone === 'battlefield') await g.doEffect(p, src, { k: 'copyToken', what: 'artifact', of: 'enchanted creature' }, ctx, 0);
+    /** @type {Record<string, number>} */ const by = {};
+    for (const o of p.battlefield) if (g.isA(o, 'artifact')) by[o.card.name] = (by[o.card.name] || 0) + 1;
+    const top = Math.max(0, ...Object.values(by));
+    if (top >= 8) await g.doEffect(p, src, { k: 'win' }, ctx, 0);
+  },
+  aiWorth: () => 3,
+});
+
+// Etali, Primal Storm: "exile the top card of each player's library, then you may cast any number of spells from among
+// those cards without paying their mana costs" (a person is asked card by card; the AI casts each spell it can)
+registerEffect('etali62', {
+  since: 62,
+  describe: () => "exile the top card of each player's library; you may cast any of those spells without paying their mana costs",
+  async resolve(g, p, src) {
+    const order = [p, ...g.opponents(p)].filter((/** @type {any} */ q) => !q.lost);
+    /** @type {any[]} */ const got = [];
+    for (const q of order) { const c = q.library[q.library.length - 1]; if (c) { g.move(c, 'exile'); got.push(c); } }
+    if (got.length) g.log(`${g.cn(src)} exiles ${got.map((/** @type {any} */ c) => g.cn(c)).join(', ')}`, { kind: 'minor' });
+    for (const c of got.filter((/** @type {any} */ c) => !c.fx.type.land)) {
+      if (c.zone !== 'exile' || p.lost || g.over) continue;
+      // (the AI casts a spell only when it scores it above nothing for itself: not an opponent's board wipe that hurts it
+      // more, nor a card like Ad Nauseam or Doomsday it doesn't want: ai.js scoreCast)
+      let yes = true;
+      if (!p.agent.human || !p.agent.ui || g.sim) { try { yes = (p.agent.scoreCast?.(g, p, c, g.phase) ?? 1) > 0; } catch { yes = false; } }
+      // (ai-evaluator S7) never a Pact whose debt it can't pay at its next upkeep
+      const pact62 = (c.fx.spell || []).find((/** @type {any} */ x) => x.k === 'pact');
+      if (yes && pact62 && (!p.agent.human || g.sim) && !pactPayable59(g, p, [...(p.pacts || []).map((/** @type {any} */ x) => x.cost), pact62.cost || c.fx.pact?.cost || '{9}'])) yes = false;
+      if (p.agent.human && p.agent.ui && !g.sim) {
+        const r = await p.agent.ui.ask(`${g.cn(src)}: cast ${g.cn(c)} without paying its mana cost?`, { buttons: [{ label: 'Cast', value: 'yes', primary: true }, { label: 'No', value: 'no' }] });
+        yes = r?.button === 'yes';
+      }
+      if (yes) await g.cast(p, c, { mode: { alt: 'free' } });
+    }
+  },
+  aiWorth: (g, p) => g.alive().length,
+});
+
+// Jeska's Will: "Add {R} for each card in target opponent's hand." The opponent is a target (resolve.js checks player
+// hexproof as the effect resolves)
+registerEffect('jeska62', {
+  since: 62,
+  describe: () => "add {R} for each card in target opponent's hand",
+  targets: (g, p) => ({ players: g.opponents(p).map((/** @type {any} */ q) => q.idx) }),
+  async resolve(g, p, src, e, ctx, tgt) {
+    const q = tgt?.player != null ? g.players[tgt.player] : null;
+    if (!q || q.lost) return;
+    await g.doEffect(p, src, { k: 'addManaN', n: q.hand.length, color: 'R' }, ctx, 0);
+  },
+  aiWorth: (g, p) => Math.max(0, ...g.opponents(p).map((/** @type {any} */ q) => q.hand.length)) / 2,
+});
+
+// "… then return it to the battlefield transformed under your / its owner's control" (712.14): the card exiled by the
+// effect before this one comes back with its back face up (it enters as that face: no Saga lore counter, the back face's
+// "enters" abilities); it turns back to its front as it leaves (zones.js leaveBattlefield, baseCard)
+registerEffect('returnXf62', {
+  since: 62,
+  describe: () => 'return it to the battlefield transformed',
+  resolve(g, p, src, e) {
+    const back = (src.baseCard || src.card).backCard;
+    if (src.zone !== 'exile' || !back) return;
+    g.useFace(src, back);
+    g.move(src, 'battlefield', { under: e.owner ? src.owner : p.idx });
+    if (src.zone !== 'battlefield') { if (src.baseCard) { src.card = src.baseCard; src.fx = src.baseCard.fx; src.baseCard = null; } return; }
+    g.log(`${g.cn(src)} returns to the battlefield transformed`, { kind: 'minor', rule: '712.14' });
+    g.trigger(src, 'etb');
+  },
+  aiWorth: () => 3,
+});
+
+// Gift of Immortality's delayed trigger (engine.js endSteps): "Return this card to the battlefield attached to that
+// creature": only from the graveyard, and only onto the same creature (same object, still a creature); else it stays
+registerEffect('giftBack62', {
+  since: 62,
+  describe: () => 'return this card to the battlefield attached to that creature',
+  resolve(g, p, src, e, ctx) {
+    const o = ctx?.trig?.o;
+    if (src.zone !== 'graveyard') return;
+    if (!o || o.zone !== 'battlefield' || o.ts !== ctx.trig.ts || !o.fx.type.creature) { g.log(`${g.cn(src)} stays in the graveyard: the creature is gone`, { kind: 'minor', rule: '303.4g' }); return; }
+    g.move(src, 'battlefield', { under: src.owner });
+    if (src.zone === 'battlefield') { src.attachedTo = o; g.log(`${g.cn(src)} returns to the battlefield attached to ${g.cn(o)}`, { kind: 'minor', rule: '603.7' }); }
+  },
+  aiWorth: () => 2,
 });

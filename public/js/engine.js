@@ -171,7 +171,9 @@ export const PHASES = [
 // misreads of the Sprint 4 coverage sample. Replays at 4-59 play as before)
 // (rules 61, Sprint 6) the card misreads of the Sprint 5 sample, Blackblade's equip-cost changers and the AI keeping
 // combo mana when it responds (AI-11). Replays at 4-60 play as before)
-export const RULES = 61;
+// (rules 62, Sprint 7) variable mana amounts, given land types, the misreads of the Sprint 6 family check and each ward
+// as its own trigger. Replays at 4-61 play as before)
+export const RULES = 62;
 
 
 
@@ -200,6 +202,7 @@ export class Game {
     /** @type {any[] | undefined} (rules 61: riot choices people make at the next state-based check, zones.js riot61) */ this.riotLater61 = undefined;
     /** @type {{ o: any, ts: any, act: string, mine: number | null }[] | undefined} (Phase 2F-1: "… at the beginning of the next end step") */ this.endLater27 = undefined;
     /** @type {any[] | undefined} (Phase 2D-5: cards exiled "until the next end step" back to their graveyards) */ this.endReturn25 = undefined;
+    /** @type {any[] | undefined} (rules 62: Gift of Immortality's Auras that return at the next end step, overrides.js gift62) */ this.endGift62 = undefined;
     /** @type {any[] | undefined} (Phase 2E-4: tokens exiled at end of combat) */ this.endCombat26 = undefined;
     /** @type {any[] | null | undefined} (Phase 2D-1: zone changes while a spell or ability resolves or its costs are paid) */ this.trail = undefined;
     /** @type {any[] | undefined} */ this.chat = undefined;
@@ -511,6 +514,10 @@ export class Game {
       // (rules 29, 122.1j) each hone counter on an Equipment: +1/+0 to the creature it's attached to
       if (this.rules >= 29 && a.named?.hone > 0 && a.fx.type.equipment) p += a.named.hone;
       if (a.fx.attachBuff2 && this.isA(o, a.fx.attachBuff2.needs)) { p += a.fx.attachBuff2.p; t += a.fx.attachBuff2.t; }
+      // (rules 62, Sprint 7) Thran Power Suit: +1/+1 for each Aura and Equipment attached to the creature (itself too)
+      // (rules 62, Sprint 7) Conqueror's Flail: +1/+1 for each color among permanents its controller controls
+      if (this.rules >= 62 && a.fx.attachColors62) { const k = this.colorsAmong62(this.players[a.controller]); p += k; t += k; }
+      if (this.rules >= 62 && a.fx.attachEach62) { const k = this.attachments(o).filter(x => x.fx.type.aura || x.fx.type.equipment).length; p += k; t += k; }
     }
     const cb = this.condBuff(o);
     if (cb) { p += cb.p; t += cb.t; }
@@ -521,7 +528,8 @@ export class Game {
     if (eb) {
       const q = this.players[o.controller];
       const pool = eb.where === 'attached' ? this.attachments(o) : eb.where === 'on the battlefield' ? this.alive().flatMap(x => x.battlefield) : /graveyard/.test(eb.where) ? q.graveyard : q.battlefield;
-      const k = pool.filter(x => (!eb.other || x !== o) && this.isA(x, eb.what)).length;
+      // (rules 62, Sprint 7) "for each color among permanents you control" (Faeburrow Elder): the colors, not a type
+      const k = this.rules >= 62 && eb.what === 'color among permanent' ? this.colorsAmong62(q) : pool.filter(x => (!eb.other || x !== o) && this.isA(x, eb.what)).length;
       p += eb.p * k; t += eb.t * k;
     }
     return { p, t };
@@ -533,6 +541,8 @@ export class Game {
     this.inCond = true;
     try { return this.evalCond(this.players[o.controller], o, cb.cond, {}) ? cb : null; } finally { this.inCond = false; }
   }
+  /** (rules 62) how many colors there are among the permanents p controls @param {any} p */
+  colorsAmong62(p) { return new Set(p.battlefield.flatMap((/** @type {any} */ x) => this.colorsOf(x))).size; }
   basePower(card) { return basePT(card.power); }
   baseToughness(card) { return basePT(card.toughness); }
   // Auras like Kenrith's Transformation set the creature's base power and toughness
@@ -1003,6 +1013,7 @@ export class Game {
   spellCapped(p, o) { return mana.spellCapped(this, p, o); }
   // Ward on a permanent, its own or granted (Bronze Guardian, Innkeeper's Talent): { n: mana, life }
   wardOf(o) { return mana.wardOf(this, o); }
+  wardsOf62(o) { return mana.wardsOf62(this, o); }
   // "Damage can't be prevented" (Questing Beast, Sunspine Lynx)
   noPrevent() { return mana.noPrevent(this); }
 
@@ -1592,7 +1603,8 @@ export class Game {
     if (this.rules >= 8 && o.card.frontHalf && mode.alt !== 'fuse') this.useFace(o, o.card.frontHalf);
     const item = S.stamp(this, { o, p, x, targets, effects, auraTarget, countered: false, combo: !!choice.combo, response: choice.response || null }, 'spell', { mana: spent, life: o.fx.lifeCost || 0, x, alt: mode.alt || null });
     // "The next spell you cast this turn can't be countered"
-    if (p.uncounterTurn === this.turn) { item.uncounterable = true; p.uncounterTurn = 0; }
+    // (rules 62, Sprint 7) Overmaster: "the next instant or sorcery spell" (resolve.js uncounterWhat62): another spell doesn't use it up
+    if (p.uncounterTurn === this.turn && !(this.rules >= 62 && p.uncounterWhat62 && !this.spellIs(o, p.uncounterWhat62))) { item.uncounterable = true; p.uncounterTurn = 0; }
     if (cavernPaid) { item.uncounterable = true; this.log(`${this.cn(o)} can't be countered: Cavern of Souls's mana paid for it`, { kind: 'minor' }); }
     // Boromir, Lavinia, Vexing Bauble: a spell cast without spending mana is countered
     if (!spent && !item.uncounterable && !o.fx.uncounterable) {
@@ -1778,7 +1790,8 @@ export class Game {
       this.trigger(o, 'etb');
       if (mode.alt === 'evoke' || mode.alt === 'evokePitch') this.queue.push({ o, effects: [{ k: 'sacSelf' }], label: 'evoked, so it is sacrificed', p });
       // Dash and blitz: haste now, and back to hand (dash) or sacrificed (blitz) at the end step
-      if (mode.alt === 'dash' || mode.alt === 'blitz') { o.tempKw = new Set([...(o.tempKw || []), 'haste']); o.hasteUntil = this.turn; o[mode.alt === 'dash' ? 'dashed' : 'blitzed'] = true; }
+      if (this.rules >= 62 && mode.alt === 'dash' && o.fx.warp62) o.warped62 = true;
+      else if (mode.alt === 'dash' || mode.alt === 'blitz') { o.tempKw = new Set([...(o.tempKw || []), 'haste']); o.hasteUntil = this.turn; o[mode.alt === 'dash' ? 'dashed' : 'blitzed'] = true; }
       if (o.fx.saga) { o.lore = 1; this.chapter(o); }
       await this.beat(0.5);
     } else {
@@ -2985,7 +2998,9 @@ export class Game {
     this.commitPayment(p, plan);
     if (ab.tap) { o.tapped = true; this.fire('tapped', { o, p: p.idx }); }
     // (rules 50) "whenever an opponent activates an ability … that isn't a mana ability" (Runic Armasaur, Harsh Mentor)
-    const mana61 = this.rules >= 61 && !!ab.mana61;
+    // (rules 62, Sprint 7, 605.1a) an ability that only adds mana, has no target and isn't a loyalty ability is a mana
+    // ability too: Evendo, Waking Haven's and Uthros, Titanic Godcore's station lines (before, they used the stack)
+    const mana61 = (this.rules >= 61 && !!ab.mana61) || (this.rules >= 62 && !o.fx.type.planeswalker && effs0.length > 0 && effs0.every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN') && !(pre || []).some(Boolean));
     if (this.rules >= 50 && !mana61 && !(ab.effects || []).every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN')) this.fire('activated50', { o, p: p.idx });
     o.usedAbility = this.turn;
     this.log(`${this.pn(p)} activates ${this.cn(o)}${hasX ? ` with X = ${x}` : ''}${ab.text ? `: ${esc(ab.text.replace(/\.$/, '').slice(0, 80))}` : ''}`, { kind: 'minor' });
@@ -3026,17 +3041,29 @@ export class Game {
       const o = t?.obj;
       if (!o || o.controller === p.idx || o.zone !== 'battlefield') continue;
       // (its own ward or one granted by a permanent; Gisa, the Hellraiser asks for mana and life)
-      const w = this.wardOf(o);
-      if (!w.n && !w.life) continue;
-      const plan = w.n ? this.planPayment(p, { generic: w.n, pips: [], x: 0 }) : true;
-      if (plan && (!w.life || p.life > w.life + 5)) {
-        if (w.n) this.commitPayment(p, plan);
-        if (w.life) { p.life -= w.life; this.emit('life', { p: p.idx, d: -w.life }); }
-        this.log(`${this.pn(p)} pays ${[w.n && `{${w.n}}`, w.life && `${w.life} life`].filter(Boolean).join(' and ')} for ${this.cn(o)}'s ward`, { kind: 'minor', rule: '702.21a' });
-        continue;
+      // (rules 62; 702.21a, 113.2c) each instance of ward is its own trigger, paid on its own: ward {2} wearing Winged Boots
+      // asks {2} and {4}. Nothing is paid when the whole lot can't be (rules-judge S7: paying the first and losing to the
+      // second wastes the mana)
+      const ws = this.rules >= 62 ? this.wardsOf62(o) : [this.wardOf(o)];
+      if (this.rules >= 62 && ws.length > 1) {
+        const gen = ws.reduce((s, w) => s + w.n, 0), life = ws.reduce((s, w) => s + w.life, 0);
+        if ((gen && !this.planPayment(p, { generic: gen, pips: [], x: 0 })) || (life && p.life <= life + 5)) {
+          this.log(`${this.cn(src)} is countered by ${this.cn(o)}'s ward`, { kind: 'removal', rule: '702.21a' });
+          return false;
+        }
       }
-      this.log(`${this.cn(src)} is countered by ${this.cn(o)}'s ward`, { kind: 'removal', rule: '702.21a' });
-      return false;
+      for (const w of ws) {
+        if (!w.n && !w.life) continue;
+        const plan = w.n ? this.planPayment(p, { generic: w.n, pips: [], x: 0 }) : true;
+        if (plan && (!w.life || p.life > w.life + 5)) {
+          if (w.n) this.commitPayment(p, plan);
+          if (w.life) { p.life -= w.life; this.emit('life', { p: p.idx, d: -w.life }); }
+          this.log(`${this.pn(p)} pays ${[w.n && `{${w.n}}`, w.life && `${w.life} life`].filter(Boolean).join(' and ')} for ${this.cn(o)}'s ward`, { kind: 'minor', rule: '702.21a' });
+          continue;
+        }
+        this.log(`${this.cn(src)} is countered by ${this.cn(o)}'s ward`, { kind: 'removal', rule: '702.21a' });
+        return false;
+      }
     }
     return true;
   }
@@ -4068,6 +4095,14 @@ export class Game {
         else { this.move(o, d.act === 'hand' ? 'hand' : 'exile'); this.log(`${this.cn(o)} ${d.act === 'hand' ? "returns to its owner's hand" : 'is exiled'} at the beginning of the end step`, { kind: 'minor', rule: '603.7' }); }
       }
     }
+    // (rules 62, Sprint 7, 603.7) Gift of Immortality (overrides.js gift62): the Aura returns from the graveyard attached to
+    // the creature it brought back, if that creature is still on the battlefield (one made during this end step waits)
+    if (this.rules >= 62 && this.endGift62?.length) {
+      const due = this.endGift62.filter((/** @type {any} */ d) => !(d.turn === this.turn && d.phase === 'end'));
+      this.endGift62 = this.endGift62.filter((/** @type {any} */ d) => !due.includes(d));
+      // (a delayed triggered ability: it goes on the stack like the others, overrides.js giftBack62)
+      for (const d of due) this.queue.push({ o: d.aura, effects: [{ k: 'giftBack62', since: 62 }], label: 'returns attached at the end step', p: this.players[d.p ?? d.aura.owner], trig: { o: d.o, ts: d.ts } });
+    }
     // (Phase 2D-5, rules 25) "At the beginning of the next end step, if any of those cards remain exiled, return them to
     // their owners' graveyards" (Mnemonic Betrayal)
     for (const o of (this.endReturn25 || []).splice(0)) if (o.zone === 'exile') { o.mayPlay = null; this.move(o, 'graveyard'); }
@@ -4095,7 +4130,9 @@ export class Game {
     }
     // Dash returns to hand, blitz is sacrificed, unearth is exiled
     for (const o of [...p.battlefield]) {
-      if (o.dashed) { this.move(o, 'hand'); this.log(`${this.cn(o)} returns to ${this.pn(p)}'s hand (dash)`, { kind: 'minor', rule: '702.109a' }); }
+      // (rules 62, Sprint 7, 702.185a) warp: exiled at the beginning of the next end step; its owner may cast it from exile later
+      if (o.warped62) { o.warped62 = false; this.move(o, 'exile'); if (o.zone === 'exile') { o.mayPlay = { p: o.owner, until: Infinity, castOnly: true, warp62: this.turn }; this.log(`${this.cn(o)} is exiled (warp); it may be cast from exile later`, { kind: 'minor', rule: '702.185a' }); } }
+      else if (o.dashed) { this.move(o, 'hand'); this.log(`${this.cn(o)} returns to ${this.pn(p)}'s hand (dash)`, { kind: 'minor', rule: '702.109a' }); }
       else if (o.blitzed) this.sacrifice(p, o, ' (blitz)');
       else if (o.unearthed) this.move(o, 'exile');
       // Impending: a time counter comes off at its controller's end step; with the last one it's a creature

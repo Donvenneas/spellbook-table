@@ -69,6 +69,17 @@ failed and what needs someone else. Never log work that did not happen.
 - **Left open (small):** free mana abilities granted to filter lands (Chromatic Lantern) are lost — understates;
   revealed cards are counted, not named, in the log; ui.js mana display counts a Signet's units at face value.
 
+## 2026-12-10 — Sprint 7 (version 1.104.0, rules 62)
+
+Asked for: "Finish 6, then start sprint 7". Built by the main session and card-fixer; reviewed by rules-judge, coverage-auditor and ai-evaluator (none reviewed its own work).
+
+- **S7-1/S7-2 card fixes (card-fixer):** variable mana amounts (one reader: "for each", "equal to", "X mana of any one color"), counting mana lines used when paying, Springleaf Drum, "any type a land could produce", Chromatic Lantern / The World Tree / Prismatic Omen adding colors, given basic land types, mana abilities off the stack; the 27 Sprint 6 family misreads (Twinferno, Overmaster, Kazuul, Gift of Immortality, Etali, Jeska's Will and others).
+- **coverage-auditor:** 4 of the fixes incomplete (Drum, one-color lock, Lantern on Ancient Tomb, "each other opponent"), all fixed. Fresh unbiased sample of 20 untested "full" cards from the whole list: 13 play as printed (65%, 43-82%); Sprint 6's 90% was staple-biased. Shared misreads it found, fixed: exile-then-return-transformed (Fable of the Mirror-Breaker), "if it was a creature card" (Scavenging Ooze), "+1/+1 for each color" (Faeburrow Elder), warp read as dash, Ingenious Artillerist, Maze's End, Heaped Harvest.
+- **rules-judge:** H1 Springleaf Drum used one creature twice (its own mana, convoke), fixed. Mediums fixed: ward paid all or nothing (main session), AI targets for registry effects (main session), Incubation Druid, Karn's spend restriction, Etali's AI, "each other opponent", Gift's delayed trigger. Left: a person's color choice for one-color mana tapped by hand (heuristic), Prismatic Omen under Blood Moon timestamps.
+- **ai-evaluator:** 300 cEDH and 200 random-deck pods at rules 62 vs 61: decision times unchanged (planner +6-10% per call), rules 61 logs identical, win shares within noise. Six bad plays, all fixed (ai.mjs 64-69), including an old Torrential Gearhulk stack overflow (seed 95162, fixed at 62).
+- **Fuzz:** seed 91013 reported two Hydaelyns under one player: Mirror Box turns the legend rule off, so the rules watcher (invariants.js) was wrong; it now knows noLegendRule.
+- **Checks:** all 31 Node suites pass; Vanguard 27/27; fuzz 132 games (seeds 61000, 7000, 91000), 0 errors, 0 broken rules; golden 162, rules 4-61 identical, rules 62 baselines saved; browser self-test 19/19, interface test 21 pass / 0 fail / 1 not run, online test 7/7; shareable zip built, no personal details.
+
 ## 2026-12-09 — Sprint 6 (version 1.103.0, rules 61)
 
 Asked for: "Start Sprint 6". Built by the main session and card-fixer; reviewed by coverage-auditor, rules-judge and ai-evaluator (none reviewed its own work).
