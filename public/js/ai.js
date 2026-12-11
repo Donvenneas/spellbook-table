@@ -177,6 +177,13 @@ export class Agent {
 
   // ---------- evaluation
   value(g, o) {
+    // (Sprint 9, speed) a creature on the battlefield is asked about some thirty keywords: the board facts those checks
+    // share are worked out once (withEvalCache: value only reads the board), and kept while a decision is planned
+    const ev = g._ev;
+    if (ev) { const m = ev.val ||= new Map(); let r = m.get(o); if (r === undefined) { r = this.value0(g, o); m.set(o, r); } return r; }
+    return o.zone === 'battlefield' && o.fx.type.creature ? g.withEvalCache(() => this.value(g, o)) : this.value0(g, o);
+  }
+  value0(g, o) {
     const f = o.fx, t = f.type;
     const onBf = o.zone === 'battlefield';
     let v = 0;
@@ -1478,7 +1485,9 @@ export class Agent {
     // Life thresholds below were set for Commander's 40; L scales them to the format (0.5 at 20 life)
     const L = (g.startLife || 40) / 40;
     switch (e.k) {
-      case 'draw': return 2 * N(e.n) * (p.hand.length <= 2 ? 1.5 : 1);
+      // (rules 64, Sprint 9) "its controller draws" (Ertai Resurrected) is a card for the opponent; "draw a card for
+      // each …" is worth the count it reads now (at least one: "this way" counts are known only on resolution)
+      case 'draw': if (g.rules >= 64 && e.itsCtl64) return -1; return 2 * (g.rules >= 64 && e.nPer64 ? Math.max(1, N(e.nPer64)) : N(e.n)) * (p.hand.length <= 2 ? 1.5 : 1);
       case 'gain': return N(e.n) * (p.life < 20 * L ? 0.3 : 0.12) / L;
       case 'drain': return N(e.n) * 0.5 * opps.length;
       case 'loseLife': return N(e.n) * 0.5;

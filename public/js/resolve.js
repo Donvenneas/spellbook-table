@@ -304,6 +304,9 @@ export function tutorFits(g, e, o) {
   if (e.types?.length && !e.types.some((/** @type {string} */ t) => o.fx.type[t])) return false;
   // (rules 51) the search words the old reading dropped (cards51.js: mana value, mana cost, a mana ability)
   if (e.fit51 && g.rules >= 51 && !C51.fits51(e, o)) return false;
+  // (rules 64, Sprint 9) the mana value limit and different names (worked out in the tutor case from e.mv64)
+  if (e.mvMax64 != null && g.rules >= 64 && (o.card.cmc || 0) > e.mvMax64) return false;
+  if (e.notNames64 && g.rules >= 64 && e.notNames64.includes(o.card.name)) return false;
   if (g.rules < 26 || !e.subs26) return true;
   const COL = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
   /** @param {string} w @returns {boolean} */
@@ -364,6 +367,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
   if (e.nPer && g.rules >= 17) e = { ...e, n: e.nPer };
   // (rules 29) "… for each experience counter you have" (Otharri): counted now
   if (e.nPer29 && g.rules >= 29) e = { ...e, n: e.nPer29 };
+  // (rules 64, Sprint 9) "draw a card for each …", Smuggler's Share's Treasures: counted now (effects.js each64)
+  if (e.nPer64 && g.rules >= 64) e = { ...e, n: e.nPer64 };
   // (rules 6: a second reading of the same words does nothing; see readRiders in effects.js)
   if (e.dup && g.rules >= 6) return;
   // (an effect read from rules 16 on: older games and their replays play without it)
@@ -740,7 +745,22 @@ export async function doEffect(g, p, src, e, ctx, i) {
     }
     // An X draw never decks its own caster (matters with infinite mana)
     // (rules 7) "you may draw a card" (Curiosity): nobody draws from an empty library on purpose without Laboratory Maniac
-    case 'draw': if (g.rules >= 7 && e.may && !p.library.length && !p.battlefield.some(o => o.fx.labMan)) break; g.draw(p, e.n === 'X' ? Math.min(X(e.n), Math.max(0, p.library.length - 1)) : X(e.n)); break;
+    // (rules 64, Sprint 9) Cut a Deal: "each opponent draws a card, then you draw a card for each opponent who drew a
+    // card this way" (an opponent with an empty library draws nothing: 121.3)
+    case 'oppsDraw64': {
+      p.oppsDrew64 = 0;
+      for (const q of g.opponents(p)) { if (q.library.length) p.oppsDrew64++; g.draw(q, X(e.n)); }
+      break;
+    }
+    case 'draw': if (e.itsCtl64 && g.rules >= 64) {
+      // (rules 64, Sprint 9) "Its controller draws a card": the controller of the spell or ability countered, or of the
+      // permanent destroyed (as it last existed: ctx.trail)
+      const t0 = (ctx.targets || []).find((/** @type {any} */ x) => x?.spell || x?.obj);
+      const who = t0?.spell ? t0.spell.p : t0?.obj ? g.players[(ctx.trail || []).find((/** @type {any} */ m) => m.o === t0.obj && m.from === 'battlefield')?.ctl ?? t0.obj.controller] : null;
+      if (who && !who.lost) g.draw(who, X(e.n));
+      break;
+    }
+    if (g.rules >= 7 && e.may && !p.library.length && !p.battlefield.some(o => o.fx.labMan)) break; g.draw(p, e.n === 'X' ? Math.min(X(e.n), Math.max(0, p.library.length - 1)) : X(e.n)); break;
     case 'gain': { const n = g.lifeGain(p, X(e.n)); p.life += n; g.emit('life', { p: p.idx, d: n }); g.log(`${g.pn(p)} gains ${n} life (${S})`, { kind: 'minor' }); break; }
     case 'drain': {
       const n = X(e.n) * (e.times || 1);
@@ -836,6 +856,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
         const theirs = q.idx !== p.idx;
         // (Wakening Sun's Avatar: all non-Dinosaur creatures)
         if (e.notTribe && g.isA(o, e.notTribe)) continue;
+        // (rules 64, Sprint 9) "that aren't legendary", "nonlegendary"
+        if (e.nonLegend64 && g.rules >= 64 && t.legendary) continue;
         // (Phase 2F-7, rules 27: Kindred Dominance, "creatures that aren't of the chosen type")
         if (e.notChosen27 && g.rules >= 27 && src.chosenType && g.isA(o, src.chosenType)) continue;
         const hit = { creatures: t.creature, 'other creatures': t.creature && o !== src, 'nonland permanents': !t.land, artifacts: t.artifact, enchantments: t.enchantment, 'artifacts and enchantments': t.artifact || t.enchantment,
@@ -883,11 +905,18 @@ export async function doEffect(g, p, src, e, ctx, i) {
       if (made) g.extraTokens(p, 'creature', src);
       break;
     }
-    case 'treasure': { if (g.rules >= 14) { await tokens14(g, p, [{ kind: 'treasure', n: X(e.n) }], src); break; } const n = g.tokenCount(p, X(e.n)); for (let k = 0; k < n; k++) g.createTreasure(p, src); g.log(`${g.pn(p)} creates ${n} Treasure`, { kind: 'minor' }); if (n > 0) g.extraTokens(p, 'treasure', src); break; }
-    case 'rampLand': await g.fetchLands(p, e, src); break;
+    case 'treasure': { if (g.rules >= 14) { await tokens14(g, p, [{ kind: 'treasure', n: X(e.n), ...(e.tapped && g.rules >= 64 ? { tapped64: true } : {}) }], src); break; } const n = g.tokenCount(p, X(e.n)); for (let k = 0; k < n; k++) g.createTreasure(p, src); g.log(`${g.pn(p)} creates ${n} Treasure`, { kind: 'minor' }); if (n > 0) g.extraTokens(p, 'treasure', src); break; }
+    // (rules 64, Sprint 9) "search for up to X basic land cards, where X is …" (Harvest Season): X of them, not one
+    case 'rampLand': await g.fetchLands(p, g.rules >= 64 && e.n === 'X' ? { ...e, n: X(e.n) } : e, src); break;
     case 'tutor': {
       // (rules 7) Demonic Consultation and Tainted Pact exile from the top instead of searching (combo audit)
       if (g.rules >= 7 && (e.consult || e.pact)) { await exileUntil(g, p, src, e); break; }
+      // (rules 64, Sprint 9) the search's mana value limit, worked out now (effects.js mv64): a number, the lands you
+      // control, less than its power, that Aura's mana value; and "a different name than each Aura you control"
+      if (e.mv64 && g.rules >= 64) {
+        const lim = e.mv64.max ?? X(e.mv64.d);
+        e = { ...e, mvMax64: e.mv64.lt ? lim - 1 : lim, ...(e.mv64.diffName ? { notNames64: p.battlefield.filter((/** @type {any} */ o) => g.isA(o, e.mv64.diffName)).map((/** @type {any} */ o) => o.card.name) } : {}) };
+      }
       g.fire('search', { p: p.idx });
       // Transmute: a card with the same mana value
       let c = e.sameMv ? (await g.pickCards(p, p.library.filter(x => (x.card.cmc || 0) === (src.card.cmc || 0) && (!e.transfig37 || x.fx.type.creature)), 1, `${S}: choose a card with mana value ${src.card.cmc || 0}`))[0]
@@ -930,6 +959,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
       // "each green creature that entered this turn", "each artifact creature and/or vehicle you control"
       else if (e.on === 'each') objs = p.battlefield.filter(o => (o.fx.type.creature || /vehicle|artifact/.test(e.what)) && (!e.other || o !== src) && (!e.recent || o.enteredTurn === g.turn) && g.spellIs(o, e.what || 'creature'));
       else objs = p.battlefield.filter(o => o.fx.type.creature && (e.on.includes('other') ? o !== src : true));
+      // (rules 64, Sprint 9) "on each Vampire you control": only that type (Cordial Vampire, Edgar Markov, Nazgûl)
+      if (e.each64 && g.rules >= 64 && e.on.startsWith('each')) objs = objs.filter(o => g.isA(o, e.each64));
       for (const o of objs) { const k = g.moreCounters(o, n); o.counters += k; g.fire('counterPut', { o, p: o.controller, by: p.idx, n: k }); touch27(g, o); }
       if (objs.length) g.log(`${S} puts ${n} +1/+1 counter${n === 1 ? '' : 's'} on ${objs.length === 1 ? g.cn(objs[0]) : objs.length + ' creatures'}`, { kind: 'minor' });
       // (Phase 2D-7, rules 25) "It can't be blocked this turn" (Kappa Cannoneer)
@@ -1103,7 +1134,8 @@ async function tokens14(g, p, groups, src) {
     let last = null;
     for (let k = 0; k < n; k++) {
       if (x.kind === 'creature') made.push(last = g.createToken(p, x.spec, src));
-      else if (x.kind === 'treasure') g.createTreasure(p, src);
+      // (rules 64, Sprint 9) "create a tapped Treasure token" (Magda, Gala Greeters, Alchemist's Talent)
+      else if (x.kind === 'treasure') { const tr = g.createTreasure(p, src); if (x.tapped64 && tr) tr.tapped = true; }
       else if (x.kind === 'squirrel') last = g.createToken(p, { p: 1, t: 1, desc: 'green squirrel', kw: [] }, src);
       else if (x.kind === 'thopter') last = g.createToken(p, x.spec, src);
       else g.createArtifactToken(p, x.kind, src);
@@ -2701,6 +2733,8 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       const P = X(e.p), T = X(e.t);
       const objs = p.battlefield.filter(o => o.fx.type.creature && (!e.what || g.isA(o, e.what)));
       for (const o of objs) o.animPT = { p: P, t: T, turn: g.turn, ts: ++g.tsN };
+      // (rules 64, Sprint 9) "… and becomes a Dinosaur in addition to its other creature types" (mana.js isA subTurn64)
+      if (e.becomes64 && g.rules >= 64) for (const o of objs) o.subTurn64 = { turn: g.turn, subs: [...(o.subTurn64?.turn === g.turn ? o.subTurn64.subs : []), e.becomes64] };
       if (objs.length) g.log(`${S}: ${objs.length} creature${objs.length === 1 ? '' : 's'} have base power and toughness ${P}/${T} until end of turn`, { kind: 'minor' });
       break;
     }

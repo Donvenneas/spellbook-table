@@ -25,6 +25,29 @@ const kwList2 = s => (s ? KW2.filter(k => new RegExp(`\\b${k}\\b`).test(s)) : []
 const RULE_WORDS = new Set(['mana', 'sacrifice', 'flashback', 'fog', 'time', 'life', 'death', 'fire', 'blood', 'soul', 'mind', 'dark']);
 // "goblins" → "goblin", "elves" → "elf", "nonlegendary" → "non-legendary"
 const singular = w => ({ elves: 'elf', dwarves: 'dwarf', mercenaries: 'mercenary', allies: 'ally', faeries: 'faerie', commanders: 'commander' }[w] || (w.endsWith('ss') ? w : w.replace(/s$/, ''))).replace(/^non(?!-)(?=\w)/, 'non-');
+/** (rules 64, Sprint 9) "a +1/+1 counter on each Vampire you control": the type (resolve.js counters), {} for creatures
+ * @param {string} on @returns {any} */
+function each64type(on) {
+  const m = /^each (?:other )?([\w-]+) you control$/.exec(on);
+  return m && !['creature', 'permanent'].includes(m[1]) ? { each64: singular(m[1]) } : {};
+}
+/** (rules 64, Sprint 9) What "… for each <what>" counts, as a mana.js dynValue amount, or null when not known
+ * @param {string} what @returns {any} */
+function each64(what) {
+  let m;
+  if (what === 'opponent who drew a card this way') return { dyn: 'oppsDrewWay64' };
+  if (what === 'card discarded this way') return { dyn: 'wayCount', from: 'hand', what: 'card' };
+  if (what === 'card type among cards discarded this way') return { dyn: 'wayTypes64' };
+  if ((m = /^(creature|permanent|artifact|land) (?:destroyed|exiled|sacrificed) this way$/.exec(what))) return { dyn: 'wayCount', from: 'battlefield', what: m[1] };
+  if (what === 'color among permanents you control') return { dyn: 'colorsAmong64' };
+  if ((m = /^opponent who drew (two|three) or more cards this turn$/.exec(what))) return { dyn: 'oppsDrew64', n: m[1] === 'two' ? 2 : 3 };
+  if ((m = /^opponent who had (two|three) or more lands enter the battlefield under their control this turn$/.exec(what))) return { dyn: 'oppsLands64', n: m[1] === 'two' ? 2 : 3 };
+  if ((m = /^(\w+) counter on (?:it|~|this [a-z]+)$/.exec(what)) && !/^[+-]1\/[+-]1$/.test(m[1])) return { dyn: 'namedCounters', kind: m[1] };
+  if (what === "aura you control that's attached to a creature") return { dyn: 'aurasOnCreatures64' };
+  if ((m = /^other ([a-z]+) you control$/.exec(what))) return { dyn: 'countAny', whats: [singular(m[1])], other: true };
+  if ((m = /^((?:white|blue|black|red|green) )?([a-z]+) you control$/.exec(what))) return { dyn: 'countWhere', what: (m[1] || '') + singular(m[2]), where: 'you' };
+  return null;
+}
 // Keyword abilities the engine models (from the card's keyword list or its text), besides KEYWORDS
 export const MORE_KEYWORDS = ['fear', 'shadow', 'exalted', 'battle cry', 'bushido', 'flanking', 'rampage', 'annihilator',
   'toxic', 'afflict', 'melee', 'dethrone', 'training', 'mentor', 'evolve', 'riot', 'modular', 'fabricate', 'outlast',
@@ -182,14 +205,15 @@ const PATTERNS = [
   [/each opponent loses (\d+|x) life/, m => ({ k: 'drain', n: num(m[1]) })],
   [/target (?:player|opponent) loses (\d+|x) life/, m => ({ k: 'loseLife', n: num(m[1]) })],
   [new RegExp(`create ${N} (?:tapped )?(\\d+|x)\\/(\\d+|x) ([\\w -]*?) ?creature tokens?(?: with ([\\w, ]+))?`), m => ({ k: 'token', n: num(m[1]), p: num(m[2]), t: num(m[3]), desc: m[4], kw: kwList(m[5]) })],
-  [new RegExp(`create ${N} (?:tapped )?treasure tokens?`), m => ({ k: 'treasure', n: num(m[1]) })],
+  // (rules 64, Sprint 9: "tapped" kept, resolve.js treasure)
+  [new RegExp(`create ${N} (tapped )?treasure tokens?`), m => ({ k: 'treasure', n: num(m[1]), ...(m[2] ? { tapped: true } : {}) })],
   [/create a (?:food|clue|blood) token or a treasure token/, () => ({ k: 'treasure', n: 1 })],
   [/creatures you control get \+(\d+|x)\/\+(\d+|x)(?: and gain ([\w, ]+))? until end of turn/, m => ({ k: 'teamPump', p: num(m[1]), t: num(m[2]), kw: kwList(m[3]) })],
   // "Until end of turn, creatures you control gain trample and get +X/+X", "creatures you control gain flying until end of turn"
   [/(?:until end of turn, )?creatures you control gain ([\w, ]+?)(?: and get \+(\d+|x)\/\+(\d+|x))?(?: until end of turn|[.,]|$)/, m => (kwList(m[1]).length ? { k: 'teamPump', p: m[2] ? num(m[2]) : 0, t: m[3] ? num(m[3]) : 0, kw: kwList(m[1]) } : null)],
   [/target creature (?:you control )?gets \+(\d+|x)\/\+(\d+|x)(?: and gains ([\w, ]+))? until end of turn/, m => ({ k: 'pump', p: num(m[1]), t: num(m[2]), kw: kwList(m[3]) })],
   [new RegExp(`put ${N} \\+1\\/\\+1 counters? on each of up to (\\w+) target creatures`), m => ({ k: 'counters', n: num(m[1]), on: 'up to', count: num(m[2]) })],
-  [new RegExp(`put ${N} \\+1\\/\\+1 counters? on (target (?:artifact or )?creature(?: you control)?|(?:up to one )?(?:other )?target creature(?: you control)?|each (?:other )?(?:[\\w-]+ )?creature you control|each (?:other )?[\\w-]+ you control|~|it|that creature)`), m => ({ k: 'counters', n: num(m[1]), on: /^(?:up to one )?(?:other )?target/.test(m[2]) ? 'target creature' : m[2] === 'it' || m[2] === 'that creature' ? '~' : m[2].startsWith('each') ? (m[2].includes('other') ? 'each other creature you control' : 'each creature you control') : m[2] })],
+  [new RegExp(`put ${N} \\+1\\/\\+1 counters? on (target (?:artifact or )?creature(?: you control)?|(?:up to one )?(?:other )?target creature(?: you control)?|each (?:other )?(?:[\\w-]+ )?creature you control|each (?:other )?[\\w-]+ you control|~|it|that creature)`), m => ({ k: 'counters', n: num(m[1]), on: /^(?:up to one )?(?:other )?target/.test(m[2]) ? 'target creature' : m[2] === 'it' || m[2] === 'that creature' ? '~' : m[2].startsWith('each') ? (m[2].includes('other') ? 'each other creature you control' : 'each creature you control') : m[2], ...each64type(m[2]) })],
   [/double the number of \+1\/\+1 counters on (each creature you control|~|target creature)/, m => ({ k: 'doubleCounters', on: m[1] })],
   [/(?:return|put) (?:up to one )?(?:another )?target ([\w ]*?)cards? from (a|your|an opponent's) graveyard (?:to|onto) the battlefield/, m => ({ k: 'reanimate', any: m[2] !== 'your', types: typeWords(m[1]) })],
   [/gain control of (?:up to one )?target (?:[\w-]+ )*?(creature|artifact or creature|nonland permanent|permanent|artifact)(?: an opponent controls| you don't control)?( until end of turn)?( for as long as (?:~|you control ~)[^.]*)?/, m => ({ k: 'steal', what: m[1], temp: !!m[2], whileSrc: !!m[3] })],
@@ -639,6 +663,8 @@ const PATTERNS = [
   [/create (two|three) tapped tokens that are copies of ~/, m => ({ k: 'copyToken', what: 'artifact', of: '~', n: num(m[1]), tapped: true })],
   [/there is an additional combat phase after this phase followed by an additional main phase/, () => ({ k: 'extraCombat', untap: false })],
   [/(destroy|exile) all non-([\w]+) creatures/, m => ({ k: 'wipe', mode: m[1], what: 'creatures', notTribe: m[2] })],
+  // (rules 64, Sprint 9) "destroy all nonlegendary creatures" (The One Ring to Rule Them All's chapter II)
+  [/(destroy|exile) all nonlegendary (creatures|permanents)/, m => ({ k: 'wipe', mode: m[1], what: m[2] === 'permanents' ? 'nonland permanents' : 'creatures', nonLegend64: true, since: 64 })],
   [/put an? (deathtouch|flying|lifelink|trample|indestructible|first strike|hexproof|menace|reach|vigilance) counter on each creature you control/, m => ({ k: 'kwCounter', kw: m[1], all: true })],
   [/sacrifice it unless it escaped/, () => ({ k: 'sacUnlessEscaped' })],
   [/you may cast target instant card from your graveyard without paying its mana cost/, () => ({ k: 'gyFreeCast', types: ['instant'] })],
@@ -666,8 +692,9 @@ const PATTERNS = [
   [/(?:it|that spell) gains rebound/, () => ({ k: 'grantRebound' })],
   [/return that card to its owner's hand at the beginning of the next end step/, () => ({ k: 'returnTrigHand', later: true })],
   [/return it to your hand unless target opponent pays (\d+) life/, m => ({ k: 'returnTrigHand', unlessLife: +m[1] })],
-  [/until end of turn, (?:creatures you control|each ([a-z]+) creature you control) ha(?:ve|s) base power and toughness (x|\d+)\/(x|\d+)/, m => ({ k: 'teamBase', p: num(m[2]), t: num(m[3]), what: m[1] || null })],
-  [/(?:creatures you control|each ([a-z]+) creature you control) ha(?:ve|s) base power and toughness (x|\d+)\/(x|\d+)[^.]*? until end of turn/, m => ({ k: 'teamBase', p: num(m[2]), t: num(m[3]), what: m[1] || null })],
+  // (rules 64, Sprint 9: "and becomes a Dinosaur in addition to its other creature types", Allosaurus Shepherd: becomes64)
+  [/until end of turn, (?:creatures you control|each ([a-z]+) creature you control) ha(?:ve|s) base power and toughness (x|\d+)\/(x|\d+)(?: and becomes an? ([a-z]+) in addition to its other creature types)?/, m => ({ k: 'teamBase', p: num(m[2]), t: num(m[3]), what: m[1] || null, ...(m[4] ? { becomes64: m[4] } : {}) })],
+  [/(?:creatures you control|each ([a-z]+) creature you control) ha(?:ve|s) base power and toughness (x|\d+)\/(x|\d+)(?: and becomes an? ([a-z]+) in addition to its other creature types)?[^.]*? until end of turn/, m => ({ k: 'teamBase', p: num(m[2]), t: num(m[3]), what: m[1] || null, ...(m[4] ? { becomes64: m[4] } : {}) })],
   [/each noncreature artifact you control becomes a (\d+)\/(\d+) artifact creature until end of turn/, m => ({ k: 'animateAll', p: +m[1], t: +m[2] })],
   [/(?:it|~) deals damage to defending player equal to the number of (\w+)s they control/, m => ({ k: 'damage', n: { dyn: 'defCount', what: m[1] }, to: 'defender' })],
   [/~ deals damage equal to that spell's mana value to (target opponent|each opponent)/, m => ({ k: 'damage', n: { dyn: 'trigMV' }, to: m[1] })],
@@ -687,6 +714,8 @@ const PATTERNS = [
 /** @param {RegExpMatchArray} m @param {any} e */
 function wipeWith57(m, e) {
   const rest = (m.input || '').slice((m.index || 0) + m[0].length);
+  // (rules 64, Sprint 9) "exile all nonland permanents that aren't legendary" (Urza's Ruinous Blast)
+  if (/^ that aren't legendary/.test(rest)) return { ...e, nonLegend64: true };
   if (!/^ with /.test(rest)) return e;
   const w = rest.match(/^ with (?:(mana value|power|toughness) (\d+) or (less|greater)|(no counters on them))(?=[.,;]|$| and\b| then\b)/);
   if (!w) return e;
@@ -1591,6 +1620,12 @@ function parseFlat(t) {
     for (const e of effects) if ((e.k === 'returnSelf' || e.k === 'exileSelf') && !e.until && !e.since) e.until = 62;
     effects.push({ k: 'exileSelf', since: 62 }, { k: 'returnXf62', owner: xf62[1] !== 'your', since: 62 });
   }
+  // (rules 64, Sprint 9) the same for the counts rules 62 left out (Mana Geyser, Brightstone Ritual, Songs of the Damned)
+  const each64m = !each62 && !/spend this mana only|this mana can't be spent/.test(t) ? t.match(/\badd \{([wubrgc])\} for each ([a-z ]+?)(?=[.,]|$)/) : null;
+  const d64 = each64m && ({ 'tapped land your opponents control': { dyn: 'oppTapped64', what: 'land' }, 'creature card in your graveyard': { dyn: 'countWhere', what: 'creature', where: 'gy' } }[each64m[2]]
+    || (/^([a-z]+) on the battlefield$/.test(each64m[2]) ? { dyn: 'countWhere', what: singular(each64m[2].split(' ')[0]), where: 'all' } : null));
+  const at64 = d64 ? effects.findIndex(e => e.k === 'addMana' && e.syms.length === 1 && !e.until) : -1;
+  if (d64 && at64 >= 0) { const old = effects[at64]; old.until = 64; effects.splice(at64 + 1, 0, { k: 'addManaN', n: d64, color: (each64m?.[1] || 'c').toUpperCase(), ...(old.keep25 ? { keep25: true } : {}), since: 64 }); }
   // (after the riders: the older reading keeps "you don't lose this mana" (keep25), and so does the new one)
   if (each62 && at62 >= 0) { const old = effects[at62]; old.until = 62; effects.splice(at62 + 1, 0, { k: 'addManaN', n: { dyn: 'countWhere', what: singular(each62[2]), where: 'you' }, color: each62[1].toUpperCase(), ...(old.keep25 ? { keep25: true } : {}), ...(nonX62 ? { spend62: { spells: [[nonX62[1]]], abilities: [[]] } } : {}), since: 62 }); }
   return effects;
@@ -1932,6 +1967,33 @@ function readRiders(t, found, effects) {
     if (x.e.n !== 1 || x.e.dup || !['draw', 'gain', 'loseLife', 'drain', 'token', 'treasure', 'mill'].includes(x.e.k)) continue;
     const per = t.slice(x.i).split(/[.\n]|, then /)[0].match(/ for each (experience|energy|rad|poison) counter you have$/);
     if (per) x.e.nPer29 = { dyn: 'playerCounter', kind: per[1] };
+  }
+  // (rules 64, Sprint 9) "Its controller draws a card" after a counter or a destroy (Ertai Resurrected): the target's
+  // controller draws, not the ability's (resolve.js draw)
+  for (const x of found) if (x.e.k === 'draw' && !x.e.dup && /(?:^|[.,] )its controller $/.test(t.slice(Math.max(0, x.i - 18), x.i))) x.e.itsCtl64 = true;
+  // (rules 64, Sprint 9) a search's mana value limit (Spellseeker, Trinket Mage, Beseech the Queen, Sisay): mv64, worked
+  // out on resolution (resolve.js tutor) and checked by tutorFits
+  for (const x of found) {
+    if (x.e.k !== 'tutor' || x.e.dup || x.e.fit51 || x.e.sameMv) continue;
+    const cl = t.slice(x.i).split(/[.\n]/)[0];
+    let mv;
+    if ((mv = / with mana value (\d+) or less/.exec(cl))) x.e.mv64 = { max: +mv[1] };
+    else if (/ with mana value less than or equal to the number of lands you control/.test(cl)) x.e.mv64 = { d: { dyn: 'count', what: 'land' } };
+    else if (/ with mana value less than (?:~'s|its) power/.test(cl)) x.e.mv64 = { d: { dyn: 'selfPower' }, lt: true };
+    else if (/ with mana value less than or equal to that (?:aura|card|creature|permanent|artifact|enchantment)/.test(cl)) x.e.mv64 = { d: { dyn: 'trigMV' } };
+    if (x.e.mv64 && / and with a different name than each ([a-z]+) you control/.test(cl)) x.e.mv64.diffName = / and with a different name than each ([a-z]+) you control/.exec(cl)?.[1];
+  }
+  // (rules 64, Sprint 9) "draw a card for each …" (Decree of Pain, Chromatic Orrery, Earthshaker Dreadmaw) and Smuggler's
+  // Share's Treasures: counted on resolution (nPer64); older games keep the plain 1. Cut a Deal's opponents draw first.
+  for (const x of found) {
+    if (x.e.n !== 1 || x.e.dup || x.e.nPer || x.e.nPer29 || !['draw', 'treasure'].includes(x.e.k)) continue;
+    const per = t.slice(x.i).split(/[.\n]|, then /)[0].match(x.e.k === 'draw' ? /^draws? a card for each (.+)$/ : /^create a (?:tapped )?treasure token for each (.+)$/);
+    // (Blood Money: "for each nontoken creature destroyed this way, you create a tapped Treasure token")
+    const before = x.e.k === 'treasure' && !per ? /for each (nontoken creature|creature) destroyed this way, you $/.exec(t.slice(Math.max(0, x.i - 70), x.i)) : null;
+    const d = per ? each64(per[1]) : before ? { dyn: 'wayCount', from: 'battlefield', what: 'creature', ...(before[1].startsWith('nontoken') ? { nontoken: true } : {}) } : null;
+    if (!d) continue;
+    x.e.nPer64 = d;
+    if (d.dyn === 'oppsDrewWay64') { const at = effects.indexOf(x.e); if (at >= 0) effects.splice(at, 0, { k: 'oppsDraw64', n: 1, since: 64 }); }
   }
   // (item 210, used from rules 17) "exile target … until ~ leaves the battlefield" (Banishing Light, Grasp of Fate;
   // Hostage Taker: 'cast' when its controller may cast the exiled card)
@@ -2792,7 +2854,8 @@ export function analyzeCard(card) {
     if (/^lands you control enter untapped/.test(line)) { fx.landsUntapped = true; continue; }
     if (/^each player may play an additional land on each of their turns/.test(line)) { fx.extraLandsAll = 1; continue; }
     if (/^~ doesn't untap during your untap step/.test(line)) { fx.noUntap = true; continue; }
-    if (/^untap all (?:artifacts|creatures|lands|permanents|nonland permanents) you control during each other player's untap step/.test(line)) { fx.untapOthers = true; continue; }
+    // (rules 64, Sprint 9) only the type it names (Unwinding Clock: artifacts; Drumbellower: creatures): untapWhat64
+    if ((m = line.match(/^untap all (artifacts|creatures|lands|permanents|nonland permanents) you control during each other player's untap step/))) { fx.untapOthers = true; if (m[1] !== 'permanents') fx.untapWhat64 = m[1] === 'nonland permanents' ? 'nonland' : m[1].replace(/s$/, ''); continue; }
     if ((m = line.match(/^each other creature you control (?:of the chosen type |that's a [\w ]+ )?enters with an additional \+1\/\+1 counter on it/))) { fx.teamCounter = /chosen type/.test(line) ? 'chosen' : 'any'; continue; }
     if (/^no more than one creature can attack each combat/.test(line)) { fx.attackCap = 1; continue; }
     if (/^players can't cast spells from graveyards or libraries/.test(line)) { fx.handOnly = true; continue; }
@@ -2954,6 +3017,24 @@ export function analyzeCard(card) {
     if (type.permanent && (m = line.match(/^other ([a-z]+)s you control get \+(\d+)\/\+(\d+)(?: and have ([\w ,]+))?\.?$/))) {
       fx.anthem = { other: true, tribe: m[1], p: +m[2], t: +m[3], kw: kwList(m[4]) };
       continue;
+    }
+    // (rules 64, Sprint 9) "enchanted/equipped creature gets +N/+N for each …": the count (attachPer64, engine.js
+    // attachCount64) and the keywords after it. attachBuff stays the old flat reading for replays at 63 and before.
+    if ((m = line.match(/^(?:enchanted|equipped) creature gets \+(\d+)\/\+(\d+) for each (other )?(.+?)(?: and has ([\w ,]+?))?\.?$/))) {
+      const what = m[4];
+      /** @type {any} */
+      let per = null, m2;
+      if (/^\+1\/\+1 counter on (?:this [a-z]+|~)$/.test(what)) per = { where: 'counters' };
+      else if ((m2 = /^(.+?) attached to it$/.exec(what))) per = { where: 'attached', what: m2[1] };
+      else if (/^color among/.test(what)) per = null;
+      else if ((m2 = /^(.+?) you control(?: that's attached to (?:a|an) creature)?$/.exec(what))) per = { where: 'you', what: m2[1], onCreature: /attached to a creature/.test(what) };
+      else if ((m2 = /^(.+?) on the battlefield$/.exec(what))) per = { where: 'all', what: m2[1] };
+      if (per) {
+        if (per.what) per.what = per.what.split(/ and\/or | and | or /).map((/** @type {string} */ w) => w.replace(/s$/, ''));
+        fx.attachBuff = { p: +m[1], t: +m[2], kw: [] };
+        fx.attachPer64 = { p: +m[1], t: +m[2], other: !!m[3], kw: kwList(m[5]), ...per };
+        continue;
+      }
     }
     if ((m = line.match(/^(?:enchanted|equipped) creature gets ([+-]\d+)\/([+-]\d+)(?: and has ([\w ,]+))?/))) {
       fx.attachBuff = { p: +m[1], t: +m[2], kw: kwList(m[3]) };
@@ -3315,7 +3396,12 @@ function comboReadings(t, fx) {
 }
 
 // How a counted amount reads: 3, X, "your devotion to B", "# creatures you control"
-export const amount = n => (n && typeof n === 'object' ? ({ devotion: `devotion to {${n.color}}`, hand: 'cards in hand', maxPower: 'greatest power', maxToughness: 'greatest toughness', sacPower: "the sacrificed creature's power", gy: 'cards in graveyard', trigN: 'that many', trigP: "its power", trigT: "its toughness", trigMV: 'its mana value' }[n.dyn] || `# ${n.what}s you control`) : n);
+export const amount = n => (n && typeof n === 'object' ? ({ devotion: `devotion to {${n.color}}`, hand: 'cards in hand', maxPower: 'greatest power', maxToughness: 'greatest toughness', sacPower: "the sacrificed creature's power", gy: 'cards in graveyard', trigN: 'that many', trigP: "its power", trigT: "its toughness", trigMV: 'its mana value',
+  // (rules 64, Sprint 9) the counts each64 reads
+  colorsAmong64: 'colors among your permanents', oppsDrewWay64: 'opponents who drew', oppsDrew64: `opponents who drew ${n.n}+ this turn`, oppsLands64: `opponents with ${n.n}+ lands entered this turn`,
+  aurasOnCreatures64: 'your Auras on creatures', wayTypes64: 'card types discarded', oppTapped64: `tapped ${n.what}s opponents control`, namedCounters: `${n.kind} counters on it`,
+  wayCount: `${n.nontoken ? 'nontoken ' : ''}${n.what}s ${n.from === 'hand' ? 'discarded' : 'gone'} this way`,
+  countWhere: n.where === 'gy' ? `${n.what} cards in your graveyard` : n.where === 'all' ? `${n.what}s on the battlefield` : `${n.what}s you control`, countAny: `${n.other ? 'other ' : ''}${(n.whats || []).join(' or ')}s you control` }[n.dyn] || (n.what ? `# ${n.what}s you control` : `# (${n.dyn})`)) : n);
 
 // What a removal spell's or counterspell's target controller gets back (rules 6: readRiders)
 const compText = e => (!e.comp ? '' : ', its controller ' + [e.comp.gain === 'power' ? 'gains life equal to its power' : e.comp.gain ? `gains ${e.comp.gain} life` : '', e.comp.land ? `may get a basic land${e.comp.land.tapped ? ' (tapped)' : ''}` : '', e.comp.land27 ? 'may get a land with a basic land type' : '', e.comp.token ? `gets ${e.comp.token.n} ${e.comp.token.p}/${e.comp.token.t} token${e.comp.token.n > 1 ? 's' : ''}` : '', e.comp.treasure ? `gets ${e.comp.treasure} Treasure` : ''].filter(Boolean).join(' and '));
@@ -3344,19 +3430,19 @@ const EFFECT_TEXT = {
   manifest: e => (e.dread ? 'manifest dread' : `${e.cloak ? 'cloak' : 'manifest'} the top ${e.n > 1 ? e.n + ' cards' : 'card'} of your library`),
   adNauseam: () => 'reveal cards into your hand, paying life',
   copyToken: e => `token copy of target ${e.what}${e.notLegend ? ' (not legendary)' : ''}${e.haste ? ' with haste' : ''}${e.temp ? `, ${e.temp === 'exile' ? 'exiled' : 'sacrificed'} at the next end step` : ''}`,
-  wipe: e => `${e.mode} all ${e.what}`,
+  wipe: e => `${e.mode} all ${e.nonLegend64 ? 'nonlegendary ' : ''}${e.what}`,
   sweep: e => `${e.n} damage to each creature`,
   counter: e => `counter target ${e.what === 'any' ? '' : e.what + ' '}spell${e.exile27 ? ' (exiled)' : e.top27 ? ' (put on top of its library)' : ''}${compText(e)}`,
   remove: e => (e.gyCard ? `exile target ${e.what} card from a graveyard` : `${e.mode} target ${e.nonbasic ? 'nonbasic ' : ''}${e.what}${compText(e)}${e.loseMv ? ', you lose life equal to its mana value' : ''}`),
   gyExile: e => `exile target ${e.types.join(' or ')} card from a graveyard`,
   bounce: e => `bounce target ${e.what}`,
   damage: e => `${e.n} damage to ${e.to}`,
-  draw: e => `draw ${amount(e.n)}`,
+  draw: e => `draw ${amount(e.nPer64 || e.n)}${e.itsCtl64 ? ' (its controller)' : ''}`,
   gain: e => `gain ${amount(e.n)} life`,
   drain: e => `each opponent loses ${amount(e.n)}${e.gainLost ? ', you gain the life lost' : ''}`,
   loseLife: e => `target player loses ${amount(e.n)}`,
   token: e => `create ${e.n} ${e.p}/${e.t} token${e.n === 1 ? '' : 's'}`,
-  treasure: e => `create ${e.n} Treasure`,
+  treasure: e => `create ${amount(e.nPer64 || e.n)} ${e.tapped ? 'tapped ' : ''}Treasure`,
   teamPump: e => `team +${e.p}/+${e.t}`,
   pump: e => `target creature +${e.p}/+${e.t}`,
   counters: e => `${e.n} +1/+1 counter(s)`,
@@ -3408,7 +3494,8 @@ const EFFECT_TEXT = {
   loseSelf: e => (e.dmg61 ? `it deals ${amount(e.n)} damage to you` : `you lose ${amount(e.n)} life`),
   pumpSelf: e => `this gets ${e.p || e.t ? `+${e.p}/+${e.t}` : ''}${e.kw.length ? ` ${e.kw.join(', ')}` : ''} until end of turn`.replace('gets  ', 'gains '),
   bounceOwn: e => `return a ${e.what} you control to hand`,
-  addManaN: e => `add ${amount(e.n)} mana of any colors`,
+  addManaN: e => (e.color ? `add {${e.color}} for each of ${amount(e.n)}` : `add ${amount(e.n)} mana of any colors`),
+  oppsDraw64: e => `each opponent draws ${e.n}`,
   drawThat: e => `that player draws ${e.n} more`,
   freeCast: e => `cast a ${e.types.join('/') || ''} spell with mana value ${e.maxMv} or less free`.replace('a  spell', 'a spell'),
   namedCounter: e => `${e.kind} counter on this`,

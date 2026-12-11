@@ -785,6 +785,8 @@ export function isA(g, o, what) {
     // in addition to their other types" (Cabal Coffers, "Swamps you control"); before, only the mana
     // (rules 63: against Blood Moon, in timestamp order: allTypesNow63)
     if (g.rules >= 62 && o.fx.type.land && o.zone === 'battlefield' && w.replace(/s$/, '') in LAND_TYPE61 && allTypesNow63(g, o)) return true;
+    // (rules 64, Sprint 9) a creature type it gained until end of turn (Allosaurus Shepherd: Dinosaur)
+    if (g.rules >= 64 && o.subTurn64?.turn === g.turn && o.zone === 'battlefield' && (o.subTurn64.subs.includes(w) || o.subTurn64.subs.includes(w.replace(/s$/, '')))) return true;
     return o.fx.subtypes.includes(w) || o.fx.subtypes.includes(w.replace(/s$/, '')) || (o.fx.type.creature && (o.fx.kw.has('changeling') || o.fx.allTypes || !!g.players[o.controller]?.battlefield.some(s => s.fx.allTypesTeam)));
   });
 }
@@ -854,6 +856,18 @@ export function dynValue(g, p, d, ctx = {}) {
   if (d.dyn === 'timeCounters63') return g.rules >= 63 ? ctx.src?.timeCounters || 0 : 0;
   // (rules 63) The Core: "the number of permanent cards in your graveyard"
   if (d.dyn === 'gyPermanents63') return g.rules >= 63 ? p.graveyard.filter(o => o.fx.type.permanent).length : 0;
+  // (rules 64, Sprint 9) amounts of "draw a card for each …" (effects.js each64; used through nPer64 at 64 only)
+  if (d.dyn === 'colorsAmong64') return g.colorsAmong62(p);
+  if (d.dyn === 'oppTapped64') return g.opponents(p).reduce((n, q) => n + q.battlefield.filter(o => o.tapped && g.isA(o, d.what)).length, 0);
+  if (d.dyn === 'oppsDrewWay64') return p.oppsDrew64 || 0;
+  if (d.dyn === 'oppsDrew64') return g.opponents(p).filter(q => q.drawsThisTurn?.turn === g.turn && q.drawsThisTurn.n >= d.n).length;
+  if (d.dyn === 'oppsLands64') return g.opponents(p).filter(q => q.landsIn64?.turn === g.turn && q.landsIn64.n >= d.n).length;
+  if (d.dyn === 'aurasOnCreatures64') return p.battlefield.filter(o => o.fx.subtypes.includes('aura') && o.attachedTo?.zone === 'battlefield' && o.attachedTo.fx.type.creature).length;
+  if (d.dyn === 'wayTypes64') {
+    const T = ['artifact', 'battle', 'creature', 'enchantment', 'instant', 'kindred', 'land', 'planeswalker', 'sorcery'];
+    const ms = (ctx.trail || []).filter((/** @type {any} */ m) => m.from === 'hand' && m.to !== 'hand');
+    return T.filter(t => ms.some((/** @type {any} */ m) => (m.lki?.types || m.o.fx.type)[t] || (t === 'kindred' && /\b(?:kindred|tribal)\b/i.test(m.o.card.typeLine || '')))).length;
+  }
   if (d.dyn === 'attackers') return g.alive().flatMap(q => q.battlefield).filter(o => o.attacking != null && (!d.other || o !== ctx.src)).length;
   if (d.dyn === 'life') return Math.max(0, p.life);
   if (d.dyn === 'oppArtEnch') return g.opponents(p).reduce((n, q) => n + q.battlefield.filter(o => o.fx.type.artifact || o.fx.type.enchantment).length, 0);
@@ -862,7 +876,8 @@ export function dynValue(g, p, d, ctx = {}) {
   // (Phase 2D-3, rules 25) amounts read since; 0 in older games
   if (d.dyn === 'r25') return g.rules >= 25 ? dynValue(g, p, d.d, ctx) : 0;
   if (d.dyn === 'converge') return ctx.copy ? 0 : ctx.src?.convergeN || 0;
-  if (d.dyn === 'wayCount') return (ctx.trail || []).filter((/** @type {any} */ m) => (!d.from || m.from === d.from) && (!d.to || (Array.isArray(d.to) ? d.to.includes(m.to) : m.to === d.to)) && lkiIs(m, d.what)).length;
+  // (rules 64, Sprint 9: d.nontoken, Blood Money)
+  if (d.dyn === 'wayCount') return (ctx.trail || []).filter((/** @type {any} */ m) => (!d.from || m.from === d.from) && (!d.to || (Array.isArray(d.to) ? d.to.includes(m.to) : m.to === d.to)) && lkiIs(m, d.what) && (!d.nontoken || !m.o.token)).length;
   // (Phase 2E-1: the total mana value of the cards this ability moved, e.g. milled: a punisher's damage)
   if (d.dyn === 'wayMv') return (ctx.trail || []).filter((/** @type {any} */ m) => (!d.from || m.from === d.from) && (!d.to || m.to === d.to)).reduce((s, m) => s + (m.o.card.cmc || 0), 0);
   if (d.dyn === 'roll') return ctx.roll || 0;
@@ -899,6 +914,9 @@ export function dynValue(g, p, d, ctx = {}) {
 export function castMode(g, p, o) {
   // (rules 52, FORGE-STUDY F3) "can't cast" rules in one place (forbids.js)
   if (forbids(g, 'cast', { o, p })) return null;
+  // (rules 64, Sprint 9, 205.4e) a legendary instant or sorcery is cast only while its caster controls a legendary
+  // creature or planeswalker (Urza's Ruinous Blast, Jaya's Immolating Inferno)
+  if (g.rules >= 64 && o.fx.type.legendary && (o.fx.type.instant || o.fx.type.sorcery) && !p.battlefield.some((/** @type {any} */ x) => x.fx.type.legendary && (x.fx.type.creature || x.fx.type.planeswalker))) return null;
   const prev = g.payingFor;
   g.payingFor = { o, ability: false };
   try { return g.castModeRaw(p, o); } finally { g.payingFor = prev; }

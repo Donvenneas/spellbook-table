@@ -1,6 +1,6 @@
 # Master project status (dashboard)
 
-Updated 2026-12-10 after Sprint 8. Version 1.105.0, rules 63, branch `mechanics-audit-batches-1-21`.
+Updated 2026-12-11 after Sprint 9. Version 1.106.0, rules 64, branch `mechanics-audit-batches-1-21`.
 Read this first; every number links to the document that measured it.
 
 ## Health at a glance
@@ -8,10 +8,10 @@ Read this first; every number links to the document that measured it.
 | | |
 |---|---|
 | Node suites | **31 / 31 pass**; browser self-test 19/19; interface test 21 pass, 0 fail ([REGRESSION_TEST_REPORT](REGRESSION_TEST_REPORT.md)) |
-| Golden games, replays | 168 games (rules 4-25, 58-63), 0 differences; replays exact |
+| Golden games, replays | 174 games (rules 4-25, 58-64), 0 differences; replays exact |
 | Online | two-browser game on localhost 7/7 (`tests/online.mjs`, not in CI) |
 | Rules tests | 46 pass, 0 known deviations |
-| Cards measured (3,500 most-played Commander) | 651 verified · 2,310 unverified (two unbiased samples: 24 of 40 play as printed, about 60%; ten misread families now flagged: see Next) · 397 partial · 142 incorrect · 4 blocked ([coverage](CARD_IMPLEMENTATION_COVERAGE.md)) |
+| Cards measured (3,500 most-played Commander) | 745 verified · 2,244 unverified (two unbiased samples: 24 of 40 play as printed, about 60%, before the Sprint 9 family fixes; a third sample is next) · 397 partial · 114 incorrect (64 by the MISREAD checks, was 115) · 4 blocked ([coverage](CARD_IMPLEMENTATION_COVERAGE.md)) |
 | Mechanics inventory | 332 mechanics, batches 1–21 done ([inventory](GAME_MECHANICS_INVENTORY.md)) |
 | P0 open | 0 |
 | P1 open | push for CI (owner) |
@@ -101,12 +101,16 @@ S7-1 variable mana amounts and mana abilities with costs (card-fixer) · S7-2 th
 
 S8-1 MISREAD checks for the shared misreads (and ten new families from a second unbiased sample, 55%; 49 cards now counted incorrect) · S8-2 a person picks the color when tapping one-color mana by hand · S8-3 counting mana lines by hand, warp, Blood Moon against Prismatic Omen by timestamp, Sisay, Glittering Stockpile (card-fixer) · rules-judge: two Highs fixed (an ungated rules 62 change, free stash counters) · ai-evaluator: 500 pods, rules 62 replays exact, warp and Blood Moon choices fixed. Details: [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
 
+## Sprint 9 — done 2026-12-11 (1.106.0, rules 64)
+
+S9-1 the ten misread families ("+N/+N for each" on Auras and Equipment, "draw a card for each", counters on each <type>, up to X basic lands, untap limits, legendary sorceries, "nonlegendary" wipes, tapped Treasures, tutor mana value limits, spell mana "for each"): MISREAD count 115 → 64 · S9-2 Ertai Resurrected, Allosaurus Shepherd · S9-3 speed: the AI's card values reuse the board facts (about 14% less CPU per golden game) · **built and checked by the main session alone**: the Agent tool is switched off in auto mode, so no reviewer (rules-judge, coverage-auditor, ai-evaluator) saw this sprint. Details: [AGENT_WORK_LOG](AGENT_WORK_LOG.md).
+
 ## Next (proposed)
 
 | Task | Who |
 |---|---|
 | One real tunnel start on Windows (checks the Cloudflare signer pin), then the online test through the tunnel | owner, main session |
-| The ten misread families the second sample found (49 cards counted incorrect in tests/card-coverage.md): "+N/+N for each" on Auras/Equipment (attachPer60 exists), "draw a card for each", counters "on each <type>", "up to X basic lands" (zones.js), untap-on-other-turns limits, legendary sorceries (205.4e), "that aren't legendary", tapped Treasures, tutor mana value limits, spell mana "for each" | card-fixer, coverage-auditor |
-| Ertai Resurrected (who draws), Allosaurus Shepherd (Dinosaur type) | card-fixer |
-| Speed: engine.js attachments, has and hasNow are the hot spots (7.7%, 7.1%, 6.5% of CPU); the payment planner is ~10-14% of game time | main session |
-| A third unbiased sample after the families are fixed | coverage-auditor |
+| Independent review of Sprint 9 (rules 64 gating, the new readings, the AI's draw values): built without reviewers | rules-judge, ai-evaluator |
+| A third unbiased sample, now that the families are fixed | coverage-auditor |
+| The 64 cards still counted incorrect, by family: "if" clauses the reader can't read, "target … you control", "up to N target", "target attacking/blocking creature"; One Ring to Rule Them All chapters I and III | card-fixer |
+| Speed: the payment planner (units, planPayment, ~7% of game time) and lookahead copies (~6%) | main session |

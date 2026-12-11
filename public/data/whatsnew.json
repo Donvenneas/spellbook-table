@@ -1,5 +1,5 @@
 {
- "version": "1.105.0",
+ "version": "1.106.0",
  "round": "Round 9",
  "items": [
   {
@@ -397,6 +397,24 @@
    "section": "Studio Sprint 8 (asked for 2026-12-10: \"Finish 7, then start sprint 8\"; plan and reports in `studio/`)",
    "title": "Mana and land-type leftovers (studio S8-3, card-fixer).",
    "done": "1.105.0 (rules 63)."
+  },
+  {
+   "n": 804,
+   "section": "Studio Sprint 9 (asked for 2026-12-11: \"Start sprint 9; use only necessary agents to complete the task\"; plan and reports in `studio/`)",
+   "title": "The ten misread families of the second unbiased sample (studio S9-1; done inline: the Agent tool was switched off in auto mode).",
+   "done": "1.106.0 (rules 64)."
+  },
+  {
+   "n": 805,
+   "section": "Studio Sprint 9 (asked for 2026-12-11: \"Start sprint 9; use only necessary agents to complete the task\"; plan and reports in `studio/`)",
+   "title": "Ertai Resurrected and Allosaurus Shepherd (studio S9-2).",
+   "done": "1.106.0 (rules 64)."
+  },
+  {
+   "n": 806,
+   "section": "Studio Sprint 9 (asked for 2026-12-11: \"Start sprint 9; use only necessary agents to complete the task\"; plan and reports in `studio/`)",
+   "title": "Speed: the AI's card values and keyword checks (studio S9-3).",
+   "done": "1.106.0."
   }
  ]
 }

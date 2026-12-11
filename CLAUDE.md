@@ -36,6 +36,7 @@ Studio view (2026-12-06): `studio/MASTER_PROJECT_STATUS.md` is the dashboard (ro
 
 - `.claude/settings.json` runs `.claude/hooks/guard.mjs` before every tool call: it blocks reading or editing `data/` and any command that launches Microsoft Edge.
 - Subagents in `.claude/agents/`: `rules-judge` (read-only review of engine changes against `cache/MagicCompRules.txt` and replay gating), `card-fixer` (the card-fix workflow, a test per card), `release-guard` (the "After each finished change" checklist; doesn't commit), `fuzz-triager` (extra fuzz games, shrinks failures into `known` tests and AUDIT-ROADMAP items), `design-worker` (one DESIGN-ROADMAP item, checked with uitest, guards and screen sizes), `ai-evaluator` (read-only: seeded AI games, bad plays proposed as `tests/ai.mjs` cases), `coverage-auditor` (read-only: checks that cards counted "full" really play as printed), `security-auditor` (read-only: servers, online seats, untrusted data).
+- **Subagents only on request:** do not start any subagent (the ones above or built-in ones) unless the user asks for one by name in this session. Do the work inline instead. `.claude/settings.local.json` may also deny the `Agent` tool outright; that is the user's on/off switch, so never edit it.
 
 ## Testing
 

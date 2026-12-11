@@ -254,6 +254,8 @@ export function move(g, o, to, opts = {}) {
   if (to === 'library' && opts.shuffle) shuffle(p.library, g.rand);
   if (to === 'battlefield' && o.fx.type.land) {
     const q = g.players[o.controller];
+    // (rules 64, Sprint 9) lands that entered under each player's control this turn (Smuggler's Share; mana.js landsIn64)
+    q.landsIn64 = { turn: g.turn, n: (q.landsIn64?.turn === g.turn ? q.landsIn64.n : 0) + 1 };
     for (const s of q.battlefield) {
       const effects = s.fx.landfallModes ? q.agent.chooseModes(g, q, s, s.fx.landfallModes) : s.fx.landfall;
       if (effects?.length) g.queue.push({ o: s, effects, label: `landfall (${o.card.name})`, p: q });
@@ -792,7 +794,7 @@ export async function fetchLands(g, p, e, src) {
   const score = o => Math.max(0, ...(o.fx.mana?.colors || []).map(c => (identity.has(c) ? 10 - have(c) : 0)));
   cands.sort((a, b) => score(b) - score(a));
   let got = cands.slice(0, n);
-  if (p.agent.chooseCardsAsync && cands.length) {
+  if (p.agent.chooseCardsAsync && cands.length && n > 0) {
     const what = `${e.basic ? 'basic ' : ''}${subs ? subs.join(' or ') : 'land'}`;
     const where = e.split && n > 1 ? ' (the first one you pick goes onto the battlefield, the rest to your hand)' : e.bf ? ` (onto the battlefield${e.tapped ? ' tapped' : ''})` : ' (to your hand)';
     const picked = await p.agent.chooseCardsAsync(g, p, cands, n, `<b>${src ? g.cn(src) : 'Search'}</b>: search your library for ${n > 1 ? `up to ${n} ${what} cards` : `a ${what} card`}${where}`);

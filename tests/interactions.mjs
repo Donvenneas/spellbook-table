@@ -6773,6 +6773,202 @@ await test('S8 warp from exile: only for its mana cost, not its warp cost, and n
   eq((await run(62))[1], 'dash', 'rules 62: its warp cost from exile, as before');
 });
 
+// ---------- Studio Sprint 9 (rules 64): the ten misread families of the second unbiased sample, Ertai, Allosaurus Shepherd
+await test('S9 "+N/+N for each" on Auras and Equipment is counted: Ethereal Armor, Cranial Plating, Strong Back, Blanchwood Armor (rules 64; 63 flat)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Grizzly Bears', 'Cranial Plating', 'Sol Ring', 'Mind Stone', 'Forest', 'Forest', 'Forest'], hand: ['Ethereal Armor', 'Strong Back', 'Blanchwood Armor'] }, {}], { rules });
+    const b = find(g, 0, 'Grizzly Bears');
+    for (const n of ['Ethereal Armor', 'Strong Back', 'Blanchwood Armor']) { const a = find(g, 0, n, 'hand'); g.move(a, 'battlefield'); a.attachedTo = b; }
+    find(g, 0, 'Cranial Plating').attachedTo = b;
+    return [g.power(b), g.toughness(b), g.has(b, 'first strike')];
+  };
+  // enchantments 3 (+3/+3), artifacts 3 (+3/+0), Auras and Equipment attached 4 (+8/+8), Forests 3 (+3/+3)
+  eq(await run(undefined), [2 + 3 + 3 + 8 + 3, 2 + 3 + 8 + 3, true], 'rules 64: counted, and Ethereal Armor gives first strike');
+  eq(await run(63), [2 + 1 + 1 + 2 + 1, 2 + 1 + 2 + 1, false], 'rules 63: the old flat bonus');
+});
+await test('S9 Lion Sash: +1/+1 for each +1/+1 counter on the Equipment (rules 64)', async () => {
+  const g = await scenario([{ battlefield: ['Grizzly Bears', 'Lion Sash'] }, {}]);
+  const b = find(g, 0, 'Grizzly Bears'), s = find(g, 0, 'Lion Sash');
+  s.attachedTo = b; s.counters = 3;
+  eq([g.power(b), g.toughness(b)], [5, 5], 'three counters: +3/+3');
+});
+await test('S9 "draw a card for each …": Decree of Pain, Chromatic Orrery, Insight Engine, Earthshaker Dreadmaw (rules 64; 63 draws one)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Decree of Pain'], battlefield: ['Grizzly Bears', 'Thalia, Guardian of Thraben', 'Chromatic Orrery', 'Insight Engine', 'Earthshaker Dreadmaw', 'Ghalta, Primal Hunger', "Gishath, Sun's Avatar"], filler: 30 }, { battlefield: ['Llanowar Elves'] }], { rules });
+    g.active = 0;
+    const p = P(g, 0), out = [];
+    const h = () => p.hand.length;
+    let n = h();
+    const dm = find(g, 0, 'Earthshaker Dreadmaw');
+    await resolveEffects(g, 0, dm, dm.fx.etb); out.push(h() - n); n = h();
+    const orr = find(g, 0, 'Chromatic Orrery');
+    await resolveEffects(g, 0, orr, g.abilitiesOf(orr).find(a => a.effects.some(e => e.k === 'draw')).effects); out.push(h() - n); n = h();
+    const ie = find(g, 0, 'Insight Engine'); ie.named = { charge: 1 };
+    await resolveEffects(g, 0, ie, g.abilitiesOf(ie)[0].effects); out.push(h() - n); n = h();
+    const d = find(g, 0, 'Decree of Pain', 'hand');
+    await resolveEffects(g, 0, d, d.fx.spell); out.push(h() - n);
+    noErrors(g);
+    return out;
+  };
+  // Dreadmaw: Ghalta, Gishath (2); Orrery: green, white, red (Gishath: RGW), blue (Insight Engine) = 4; Engine: 2 charge counters;
+  // Decree: Bears, Thalia, Dreadmaw, Ghalta, Gishath, Elves = 6
+  eq(await run(undefined), [2, 4, 2, 6], 'rules 64: counted');
+  eq(await run(63), [1, 1, 1, 1], 'rules 63: one each, as before');
+});
+await test('S9 Cut a Deal, Syphon Mind, Kefka and Smuggler\'s Share count players and cards (rules 64)', async () => {
+  const g = await scenario([{ hand: ['Cut a Deal', 'Syphon Mind'], battlefield: ["Smuggler's Share", 'Kefka, Court Mage'] }, { hand: ['Grizzly Bears'] }, { hand: ['Sol Ring'] }, {}]);
+  g.active = 0;
+  const p = P(g, 0);
+  let n = p.hand.length;
+  const others = () => [1, 2, 3].map(i => P(g, i).hand.length);
+  const before = others();
+  const cd = find(g, 0, 'Cut a Deal', 'hand');
+  await resolveEffects(g, 0, cd, cd.fx.spell);
+  eq([p.hand.length - n, others()], [3, before.map(x => x + 1)], 'Cut a Deal: three opponents drew, so three cards');
+  n = p.hand.length;
+  P(g, 3).hand = [];
+  const sm = find(g, 0, 'Syphon Mind', 'hand');
+  await resolveEffects(g, 0, sm, sm.fx.spell);
+  eq(p.hand.length - n, 2, 'Syphon Mind: two players had a card to discard');
+  P(g, 1).hand = [find(g, 1, 'Grizzly Bears', 'graveyard') || P(g, 1).graveyard[0]].filter(Boolean);
+  for (const [i, nm] of [[0, 'Lightning Bolt'], [1, 'Grizzly Bears'], [2, 'Sol Ring']]) { const c = P(g, i).graveyard.find(o => o.card.name === nm) || P(g, i).library.find(o => o.card.name === nm); if (c) g.move(c, 'hand'); }
+  p.hand = p.hand.filter(o => o.card.name === 'Lightning Bolt');
+  const k = find(g, 0, 'Kefka, Court Mage');
+  const types = new Set([0, 1, 2, 3].flatMap(i => P(g, i).hand.slice(0, 1).flatMap(o => ['artifact', 'creature', 'instant', 'sorcery', 'land', 'enchantment'].filter(t => o.fx.type[t]))));
+  await resolveEffects(g, 0, k, k.fx.etb);
+  eq(p.hand.length, types.size, 'Kefka: one card for each card type among the cards discarded');
+  P(g, 1).drawsThisTurn = { turn: g.turn, n: 2 }; P(g, 2).drawsThisTurn = { turn: g.turn, n: 1 };
+  P(g, 3).landsIn64 = { turn: g.turn, n: 2 };
+  n = p.hand.length;
+  const tr = () => p.battlefield.filter(o => o.card.name === 'Treasure').length;
+  const t0 = tr();
+  const ss = find(g, 0, "Smuggler's Share");
+  await resolveEffects(g, 0, ss, ss.fx.watch[0].effects);
+  eq([p.hand.length - n, tr() - t0], [1, 1], "Smuggler's Share: one opponent drew two, one had two lands enter");
+  noErrors(g);
+});
+await test('S9 "+1/+1 counter on each Vampire you control" (Edgar Markov, Cordial Vampire): only Vampires (rules 64; 63 every creature)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Edgar Markov', 'Cordial Vampire', 'Grizzly Bears'] }, {}], { rules });
+    const e = find(g, 0, 'Edgar Markov');
+    await resolveEffects(g, 0, e, e.fx.attack);
+    return ['Edgar Markov', 'Cordial Vampire', 'Grizzly Bears'].map(n => find(g, 0, n).counters);
+  };
+  eq(await run(undefined), [1, 1, 0], 'rules 64: the Bears get none');
+  eq(await run(63), [1, 1, 1], 'rules 63: every creature, as before');
+});
+await test('S9 Harvest Season finds X basic lands, X the tapped creatures (rules 64; 63 one)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Harvest Season'], battlefield: ['Grizzly Bears', 'Llanowar Elves', 'Thalia, Guardian of Thraben'], library: ['Forest', 'Forest', 'Forest'] }, {}], { rules });
+    g.active = 0;
+    find(g, 0, 'Grizzly Bears').tapped = true; find(g, 0, 'Llanowar Elves').tapped = true;
+    const lands = () => P(g, 0).battlefield.filter(o => o.fx.type.land).length;
+    const n = lands();
+    const h = find(g, 0, 'Harvest Season', 'hand');
+    await resolveEffects(g, 0, h, h.fx.spell);
+    noErrors(g);
+    return lands() - n;
+  };
+  eq([await run(undefined), await run(63)], [2, 1], 'two tapped creatures: two lands; rules 63: one');
+});
+await test('S9 Unwinding Clock untaps only artifacts, Drumbellower only creatures, on other turns (rules 64; 63 everything)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Unwinding Clock', 'Sol Ring', 'Forest', 'Grizzly Bears'] }, { battlefield: ['Drumbellower', 'Llanowar Elves', 'Mind Stone', 'Forest'] }], { rules });
+    for (const q of g.players) for (const o of q.battlefield) o.tapped = true;
+    g.untapForOthers(P(g, 1));
+    g.untapForOthers(P(g, 0));
+    return [P(g, 0), P(g, 1)].map(q => q.battlefield.filter(o => !o.tapped).map(o => o.card.name).sort().join(','));
+  };
+  eq(await run(undefined), ['Sol Ring,Unwinding Clock', 'Drumbellower,Llanowar Elves'], 'rules 64: only the named type');
+  eq(await run(63), ['Forest,Grizzly Bears,Sol Ring,Unwinding Clock', 'Drumbellower,Forest,Llanowar Elves,Mind Stone'], 'rules 63: everything, as before');
+});
+await test('S9 Urza\'s Ruinous Blast: cast only with a legendary creature or planeswalker (205.4e); legendary permanents stay (rules 64)', async () => {
+  const run = async (rules, legend) => {
+    const g = await scenario([{ hand: ["Urza's Ruinous Blast"], battlefield: ['Grizzly Bears', 'Sol Ring', ...(legend ? ['Thalia, Guardian of Thraben'] : [])] }, { battlefield: ['Llanowar Elves'] }], { rules });
+    mana(g, 0);
+    const u = find(g, 0, "Urza's Ruinous Blast", 'hand');
+    const can = !!g.castMode(P(g, 0), u);
+    if (legend) await resolveEffects(g, 0, u, u.fx.spell);
+    return [can, P(g, 0).battlefield.map(o => o.card.name).filter(n => n !== 'Wastes').sort().join(','), P(g, 1).battlefield.length];
+  };
+  eq((await run(undefined, false))[0], false, 'rules 64: no legend, no cast');
+  eq(await run(undefined, true), [true, 'Thalia, Guardian of Thraben', 0], 'rules 64: with Thalia; only Thalia stays');
+  eq((await run(63, false))[0], true, 'rules 63: cast without a legend, as before');
+});
+await test('S9 tapped Treasures: Alchemist\'s Talent, Blood Money (one per nontoken creature destroyed) (rules 64; 63 untapped)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Blood Money'], battlefield: ["Alchemist's Talent", 'Grizzly Bears'] }, { battlefield: ['Llanowar Elves', 'Thalia, Guardian of Thraben'] }], { rules });
+    g.active = 0;
+    const tr = () => P(g, 0).battlefield.filter(o => o.card.name === 'Treasure');
+    const a = find(g, 0, "Alchemist's Talent");
+    await resolveEffects(g, 0, a, a.fx.etb);
+    const first = tr().map(o => o.tapped);
+    g.createToken(P(g, 1), { p: 1, t: 1, desc: 'green saproling', kw: [] }, find(g, 1, 'Llanowar Elves'));
+    const b = find(g, 0, 'Blood Money', 'hand');
+    await resolveEffects(g, 0, b, b.fx.spell);
+    noErrors(g);
+    return [first, tr().length - first.length, tr().every(o => o.tapped)];
+  };
+  eq(await run(undefined), [[true, true], 3, true], 'rules 64: tapped; three nontoken creatures (the Saproling left out)');
+  eq(await run(63), [[false, false], 1, false], 'rules 63: untapped, one Treasure');
+});
+await test('S9 a search\'s mana value limit: Trinket Mage, Spellseeker, Beseech the Queen (rules 64; 63 any)', async () => {
+  const run = async (rules, name, lib, lands = 0) => {
+    const g = await scenario([{ battlefield: [name, ...Array(lands).fill('Forest')], library: lib, filler: 0 }, {}], { rules });
+    g.active = 0;
+    const o = find(g, 0, name);
+    const p = P(g, 0), before = p.hand.length;
+    await resolveEffects(g, 0, o, o.fx.etb.length ? o.fx.etb : o.fx.spell);
+    noErrors(g);
+    return p.hand.slice(before).map(c => c.card.name).join(',');
+  };
+  eq(await run(undefined, 'Trinket Mage', ['Mind Stone']), '', 'rules 64: Mind Stone (mana value 2) can\'t be found');
+  eq(await run(63, 'Trinket Mage', ['Mind Stone']), 'Mind Stone', 'rules 63: found, as before');
+  eq(await run(undefined, 'Spellseeker', ['Divination', 'Lightning Bolt']), 'Lightning Bolt', 'rules 64: Divination (3) is out');
+});
+await test('S9 spell mana "for each": Mana Geyser, Brightstone Ritual, Songs of the Damned (rules 64; 63 one)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ hand: ['Mana Geyser', 'Brightstone Ritual', 'Songs of the Damned'], battlefield: ['Goblin Guide'], graveyard: ['Grizzly Bears', 'Llanowar Elves', 'Sol Ring'] }, { battlefield: ['Forest', 'Forest', 'Forest', 'Goblin Guide'] }], { rules });
+    g.active = 0;
+    for (const o of P(g, 1).battlefield) if (o.card.name === 'Forest') o.tapped = true;
+    const out = [];
+    for (const n of ['Mana Geyser', 'Brightstone Ritual', 'Songs of the Damned']) {
+      P(g, 0).pool = [];
+      const s = find(g, 0, n, 'hand');
+      await resolveEffects(g, 0, s, s.fx.spell);
+      out.push(P(g, 0).pool.length);
+    }
+    noErrors(g);
+    return out;
+  };
+  eq(await run(undefined), [3, 2, 2], 'rules 64: tapped Forests 3, Goblins 2, creature cards 2');
+  eq(await run(63), [1, 1, 1], 'rules 63: one each');
+});
+await test('S9 Ertai Resurrected: the destroyed creature\'s controller draws (rules 64; 63 Ertai\'s controller)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Ertai Resurrected'] }, { battlefield: ['Grizzly Bears'] }], { rules });
+    const e = find(g, 0, 'Ertai Resurrected');
+    const h = [P(g, 0).hand.length, P(g, 1).hand.length];
+    await resolveEffects(g, 0, e, e.fx.etbModes.modes[1], [tgtObj(find(g, 1, 'Grizzly Bears'))]);
+    noErrors(g);
+    return [P(g, 0).hand.length - h[0], P(g, 1).hand.length - h[1], !find(g, 1, 'Grizzly Bears')];
+  };
+  eq(await run(undefined), [0, 1, true], 'rules 64: the Bears\' controller draws');
+  eq(await run(63), [1, 0, true], 'rules 63: Ertai\'s controller, as before');
+});
+await test('S9 Allosaurus Shepherd: the Elves become 5/5 Dinosaurs until end of turn (rules 64; 63 not Dinosaurs)', async () => {
+  const run = async rules => {
+    const g = await scenario([{ battlefield: ['Allosaurus Shepherd', 'Llanowar Elves'] }, {}], { rules });
+    const a = find(g, 0, 'Allosaurus Shepherd'), el = find(g, 0, 'Llanowar Elves');
+    await resolveEffects(g, 0, a, g.abilitiesOf(a)[0].effects);
+    const now = [g.power(el), g.isA(el, 'dinosaur')];
+    g.turn += 1;
+    return [...now, g.isA(el, 'dinosaur')];
+  };
+  eq(await run(undefined), [5, true, false], 'rules 64: a Dinosaur this turn only');
+  eq(await run(63), [5, false, false], 'rules 63: 5/5, not a Dinosaur');
+});
+
 const failed = results.filter(([, e]) => e);
 for (const [n, e] of failed) console.log(`FAIL ${n}\n     ${e.message.split('\n')[0]}`);
 console.log(`Interactions: ${results.length} tests, ${results.length - failed.length} passed, ${failed.length} failed.`);

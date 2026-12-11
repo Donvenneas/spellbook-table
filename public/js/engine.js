@@ -175,7 +175,10 @@ export const PHASES = [
 // as its own trigger. Replays at 4-61 play as before)
 // (rules 63, Sprint 8) counting mana lines tapped by hand, warp on a later turn, a person's own mana choices, land types
 // under Blood Moon, and the misreads the new MISREAD checks find. Replays at 4-62 play as before)
-export const RULES = 63;
+// (rules 64, Sprint 9) the ten misread families of the second unbiased sample ("+N/+N for each" on Auras and Equipment,
+// "draw a card for each", counters on each <type>, up to X basic lands, untap limits, legendary sorceries, tapped Treasures,
+// tutor mana value limits, spell mana "for each"), Ertai Resurrected and Allosaurus Shepherd. Replays at 4-63 play as before)
+export const RULES = 64;
 
 
 
@@ -531,7 +534,9 @@ export class Game {
     // (rules 54, Vanguard) the avatar's anthem, from the command zone (902.7)
     if (this.vg54) { const s = this.players[o.controller].vanguard54; if (s?.fx.anthem && this.anthemApplies(s, o)) { p += s.fx.anthem.p; t += s.fx.anthem.t; } }
     for (const a of this.attachments(o)) {
-      if (a.fx.attachBuff) { p += a.fx.attachBuff.p; t += a.fx.attachBuff.t; }
+      // (rules 64, Sprint 9) "+N/+N for each …" (Ethereal Armor, Cranial Plating, Lion Sash): counted, not flat
+      if (this.rules >= 64 && a.fx.attachPer64 && !a.fx.attachPer60 && !a.fx.attachColors62) { const k = this.attachCount64(a, o); p += a.fx.attachPer64.p * k; t += a.fx.attachPer64.t * k; }
+      else if (a.fx.attachBuff) { p += a.fx.attachBuff.p; t += a.fx.attachBuff.t; }
       // (rules 29, 122.1j) each hone counter on an Equipment: +1/+0 to the creature it's attached to
       if (this.rules >= 29 && a.named?.hone > 0 && a.fx.type.equipment) p += a.named.hone;
       if (a.fx.attachBuff2 && this.isA(o, a.fx.attachBuff2.needs)) { p += a.fx.attachBuff2.p; t += a.fx.attachBuff2.t; }
@@ -667,7 +672,9 @@ export class Game {
     if (o.zone === 'battlefield') {
       // Concordant Crossroads: all creatures have haste
       if (kw === 'haste' && o.fx.type.creature && this.alive().some(q => q.battlefield.some(s => s.fx.hasteAll))) return true;
-      for (const s of this.players[o.controller].battlefield) if (s.fx.permAnthem?.kw.includes(kw) && (!s.fx.permAnthem.other || s !== o) && (!s.fx.permAnthem.what || this.spellIs(o, s.fx.permAnthem.what))) return true;      for (const a of this.attachments(o)) if (a.fx.attachBuff2?.kw.includes(kw) && this.isA(o, a.fx.attachBuff2.needs)) return true;
+      for (const s of this.players[o.controller].battlefield) if (s.fx.permAnthem?.kw.includes(kw) && (!s.fx.permAnthem.other || s !== o) && (!s.fx.permAnthem.what || this.spellIs(o, s.fx.permAnthem.what))) return true;
+      // (Sprint 9, speed: one pass over what is attached; every check here can only answer yes)
+      for (const a of this.attachments(o)) if ((a.fx.attachBuff2?.kw.includes(kw) && this.isA(o, a.fx.attachBuff2.needs)) || a.fx.attachBuff?.kw.includes(kw) || (this.rules >= 64 && a.fx.attachPer64?.kw.includes(kw))) return true;
     }
     // Anger, Wonder, Brawn: in the graveyard, with the right land on the battlefield
     if (o.zone === 'battlefield' && o.fx.type.creature) {
@@ -675,11 +682,31 @@ export class Game {
       if (q.graveyard.some(g => g.fx.gyAnthem?.kw.includes(kw) && q.battlefield.some(l => l.fx.type.land && l.fx.subtypes.includes(g.fx.gyAnthem.land)))) return true;
     }
     if (o.zone !== 'battlefield') return false;
-    for (const a of this.attachments(o)) if (a.fx.attachBuff?.kw.includes(kw)) return true;
     for (const s of this.players[o.controller].battlefield) if (s.fx.anthem?.kw.includes(kw) && this.anthemApplies(s, o)) return true;
     // (rules 54, Vanguard) keywords the avatar gives your creatures from the command zone (902.7)
     if (this.vg54) { const s = this.players[o.controller].vanguard54; if (s?.fx.anthem?.kw.includes(kw) && this.anthemApplies(s, o)) return true; }
     return !!o.fx.condBuff?.kw.includes(kw) && !!this.condBuff(o);
+  }
+  /** (rules 64, Sprint 9) How many things an Aura or Equipment's "+N/+N for each …" counts (effects.js attachPer64):
+   * its own +1/+1 counters, the Auras and Equipment attached to the creature, or permanents of the named types its
+   * controller (or anyone) controls @param {any} a the Aura or Equipment @param {any} o the creature */
+  attachCount64(a, o) {
+    const per = a.fx.attachPer64;
+    if (per.where === 'counters') return Math.max(0, a.counters || 0);
+    const fits = (/** @type {any} */ x) => per.what.some((/** @type {string} */ w) => this.isA(x, w)) && (!per.other || x !== a);
+    if (per.where === 'attached') return this.attachments(o).filter(fits).length;
+    const pool = per.where === 'all' ? this.alive().flatMap(q => q.battlefield) : this.players[a.controller]?.battlefield || [];
+    return pool.filter(x => fits(x) && (!per.onCreature || (x.attachedTo && x.attachedTo.zone === 'battlefield' && x.attachedTo.fx.type.creature))).length;
+  }
+  /** Seedborn Muse, Unwinding Clock, Drumbellower: during p's untap step, other players untap too @param {any} p */
+  untapForOthers(p) {
+    for (const q of this.opponents(p)) {
+      // (Quest for Renewal: creatures only, once it has its counters)
+      const us = q.battlefield.filter(o => o.fx.untapOthers && (!o.fx.untapOthersCond || this.evalCond(q, o, o.fx.untapOthersCond, {})));
+      // (rules 64, Sprint 9) a source that names a type untaps only that type (fx.untapWhat64)
+      if (us.length && this.rules >= 64) { for (const o of q.battlefield) if (us.some(s => (s.fx.untapOthersCond ? o.fx.type.creature : !s.fx.untapWhat64 || this.isA(o, s.fx.untapWhat64)))) this.untapObj(o); }
+      else if (us.length) for (const o of q.battlefield) if (us.some(s => !s.fx.untapOthersCond) || o.fx.type.creature) this.untapObj(o);
+    }
   }
   pacified(o) { return this.attachments(o).some(a => a.fx.pacify); }
   // Its own activated abilities, plus any it borrows (Marvin, Murderous Mimic; Necrotic Ooze)
@@ -3949,11 +3976,7 @@ export class Game {
     // Speed (start your engines!) starts at 1; it rises at the end of a turn of yours in which an opponent lost life
     if (!p.speed && p.battlefield.some(o => o.fx.speed)) p.speed = 1;
     // Seedborn Muse: its controller untaps on everyone else's turn too
-    for (const q of this.opponents(p)) {
-      // (Quest for Renewal: creatures only, once it has its counters)
-      const us = q.battlefield.filter(o => o.fx.untapOthers && (!o.fx.untapOthersCond || this.evalCond(q, o, o.fx.untapOthersCond, {})));
-      if (us.length) for (const o of q.battlefield) if (us.some(s => !s.fx.untapOthersCond) || o.fx.type.creature) this.untapObj(o);
-    }
+    this.untapForOthers(p);
     // Bender's Waterskin: untaps during each other player's untap step
     for (const q of this.opponents(p)) for (const o of q.battlefield) if (o.fx.untapSelfOthers) this.untapObj(o);
     p.landsPlayed = 0;

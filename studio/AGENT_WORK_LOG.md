@@ -69,6 +69,18 @@ failed and what needs someone else. Never log work that did not happen.
 - **Left open (small):** free mana abilities granted to filter lands (Chromatic Lantern) are lost — understates;
   revealed cards are counted, not named, in the log; ui.js mana display counts a Signet's units at face value.
 
+## 2026-12-11 — Sprint 9 (version 1.106.0, rules 64)
+
+Asked for: "Start sprint 9; use only necessary agents to complete the task". **Who:** the main session alone. The Agent tool is denied while auto mode is on, so no subagent was started: card-fixer's work was done inline, and **no independent review happened** (rules-judge, coverage-auditor, ai-evaluator). That review is the first item in the Next table.
+
+- **S9-1 misread families (main session):** `effects.js` reads "+N/+N for each …" on Auras and Equipment (attachPer64, `engine.js` attachCount64) with the keywords after it; "draw a card for each …" and Smuggler's Share's Treasures count on resolution (each64 → nPer64, new `mana.js` dynValue amounts; Cut a Deal's opponents draw first, oppsDraw64); "+1/+1 counter on each <type>" keeps its type (each64); Harvest Season's X lands; Unwinding Clock and Drumbellower untap their type only (untapWhat64; the untap block is now `Game.untapForOthers`); legendary instants and sorceries need a legendary creature or planeswalker (`mana.js` castMode, 205.4e); "that aren't legendary" / "nonlegendary" wipes (nonLegend64; One Ring chapter II); tapped Treasures (Blood Money counts nontoken creatures destroyed); tutors keep their mana value limit (mv64, `resolve.js` tutorFits); Mana Geyser, Brightstone Ritual, Songs of the Damned. Everything gated at rules 64. MISREAD count 115 → 64.
+- **S9-2 (main session):** Ertai Resurrected's draw goes to the target's controller (itsCtl64); Allosaurus Shepherd's Elves become Dinosaurs this turn (becomes64, `mana.js` isA subTurn64). Both left tests/known-defects.json; One Ring to Rule Them All went in (chapters I and III).
+- **S9-3 speed (main session):** `ai.js` value() runs inside withEvalCache and is kept per decision; `hasNow` reads attachments in one pass. Pure reads only: golden games identical at rules 4-63.
+- **Found while testing:** Blackblade Reforged counted lands twice (its rules 60 override plus the new reading): the new count now steps aside for attachPer60 and attachColors62.
+- **Tests:** 13 new interaction tests ("S9 …"), each with the rules 63 behaviour where it changed; card readings accepted (33 intended changes).
+- **Checks:** all 31 Node suites pass (interactions 757/757, ai 71/71, hidden 8,951 decisions unchanged, typecheck 0); Vanguard 27/27; fuzz 132 games (seeds 61000, 7000, 91000), 0 errors, 0 broken rules; golden 174, rules 4-63 identical, rules 64 baselines saved; headless Chrome self-test 19/19, interface test 21 pass / 0 fail / 1 not run; online test 7/7; CPU profile of the golden run: 1.18 → 1.01 s per game (attachments 12.0% → 4.9% of CPU, hasNow 10.1% → 6.6%).
+- **Open:** independent review of this sprint; a third unbiased sample; the 64 cards still incorrect; One Ring chapters I and III; the real tunnel start (owner).
+
 ## 2026-12-10 — Sprint 8 (version 1.105.0, rules 63)
 
 Asked for: "Finish 7, then start sprint 8". Built by the main session and card-fixer; reviewed by rules-judge, coverage-auditor and ai-evaluator (none reviewed its own work).
