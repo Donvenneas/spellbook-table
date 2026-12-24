@@ -8,6 +8,7 @@ Open work list for the look, interface and accessibility: `DESIGN-ROADMAP.md` (i
 Mechanics audit (2026-11-24): `COMPLETE_MECHANICS_AUDIT.md` (every mechanic with its status; rebuild the table with `node tools/mechanics-inventory.mjs`), `MECHANIC_IMPLEMENTATION_ROADMAP.md` (batches by rules version; the next task is at its end), `MECHANIC_TEST_MATRIX.md`, `UNSUPPORTED_MECHANICS.md`, `CHANGELOG_MECHANICS.md`; update all five after each batch.
 Improvement hunt (Round 10): `IMPROVE-ROADMAP.md` plans hunts H0 to H10 with the project agents and plugins; its findings are numbered from 500.
 Polish round (Round 11, 2026-12-06): `POLISH-ROADMAP.md` lists 1,006 items (1001 to 2006) for sound, music, card effects, art, zone viewers, menus, AI pilots and offline mode, in four phases; read its "Rules for every session" first.
+Online-table study (Round 12, 2026-12-24): `MANAFOLD-STUDY.md` lists items 2104 to 2203 (ideas only, nothing copied; items marked R change outcomes and must be saved in replays).
 Studio view (2026-12-06): `studio/MASTER_PROJECT_STATUS.md` is the dashboard (roles, reviewers, P0–P3 ranking, sprint plan); `studio/` indexes the lists above rather than copying them. Log each cycle in `studio/AGENT_WORK_LOG.md`.
 
 ## Layout

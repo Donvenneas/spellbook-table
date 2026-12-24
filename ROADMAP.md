@@ -1960,10 +1960,7 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   - Done: 1.107.0. **Table rules** on the setup screen: resource denial, two-card combos, milling opponents, extra turns, chaos, theft, punishing draws and spells (`tablerules.js`, read from rules text with reminder text left out). Random decks (Commander and the variants) are built without those cards, and a commander that breaks them is drawn again; any seat whose deck uses them says which cards. Saved in the preferences; the decks are saved with the game as before, so replays stay exact. Checked against the 3,500-card snapshot.
 - [x] 2103. Take back the last decision from the results screen.
   - Done: 1.107.0. When you lose or draw a game you played (not ranked, not a match game, an expedition fight or a game with friends), **Take back my last decision** undoes it and plays on, like Undo.
-- [ ] 2104. Opening deals the table agrees on (an honest shuffle, or a hand with three lands guaranteed, or three in your colors, or two lands and a mana rock). Changes outcomes, so the choice must be saved in the setup and the replay.
-- [ ] 2105. Hand filter (all, creatures, lands, other) for long hands and small screens.
-- [ ] 2106. A deck summary for online friends before the game (bracket, Game Changers, colors, combos by what they do, never the cards), with "fits this table" against the host's bracket and table rules.
- (asked for 2026-11-14: "the next 100+ improvements to the design, UI, functionality and accessibility")
+- [ ] 2104 to 2203. A second, longer study (Commander Draft, a 4-player game, every settings sheet, sound modes, effects) lists 100 more improvements in `MANAFOLD-STUDY.md`, grouped as table setup, choosing a deck, the opening hand, table layout and graphics, cards, effects, sound, priority and turn flow, combat, menus, Commander Draft, and progress. Tick them there.
 
 The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any
 item; its "Rules for every session" and "Suggested order" come first). Tick the items there. When the first one is
