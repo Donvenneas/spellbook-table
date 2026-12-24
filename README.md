@@ -344,7 +344,7 @@ To swap two seats, drag one seat's ⠿ grip onto another seat.
 
 In a seat's style menu, choose **You play this seat**. Your hand is shown face up, and an action bar at the bottom asks for each decision:
 
-- whether to keep your opening hand, and which cards to put back after a mulligan
+- whether to keep your opening hand, and which cards to put back after a mulligan. Under the question, a **hand read** (from version 1.107.0) counts the lands, ramp and plays you can make by turn three, the average mana value and the colors your lands make, guesses about which turn your commander comes down, and gives a verdict (strong, solid, risky or mulligan this) with its reason. It's advice only: the choice is yours, and the game never reads it
 - in your main phases, what to play: click a highlighted card to play a land, cast a spell (including from your graveyard with flashback), activate a planeswalker or ability, equip, or sacrifice
 - **Phyrexian mana** ({B/P}, also hybrid ones like {G/W/P}; from version 1.27.0): each symbol is paid with its color or 2 life, in costs to cast and costs to activate (Birthing Pod). When there's more than one way to pay, you're asked: **Pay with mana**, **Pay 2 life and the rest with mana** or **Pay 4 life**. Only complete payments are offered. Paying life is a payment, not damage, and counts as losing life. A payment never takes you below 1 life. The AI pays with life while it stays at half its starting life or more.
 - **Hybrid and two-brid mana:** {W/U} is paid with either color, and {2/W} with one white mana or two of any kind (Spectral Procession for six Swamps, Reaper King with any mix). The game picks which, using mana you've already tapped first; tap the sources yourself to choose. A cost is only paid when all of it can be: nothing is tapped or lost for a spell you can't finish paying for. Replays saved before 1.27.0 keep the old reading, where {B/P} needed black mana and {2/W} needed white.
@@ -499,6 +499,10 @@ Every loaded deck shows its **estimated bracket** next to its name. Hover it to 
 
 How the estimate reads the current bracket rules: up to three Game Changers is bracket 3, more is 4; a two-card combo is at least bracket 3, and an early one (its two pieces cost 6 mana or less together) is 4; two or more extra-turn cards count as able to chain (3), three or more as 4; mass land destruction is 4. Tutors no longer limit a bracket but are counted and listed. When the two estimates differ, hovering the Spellbook chip (or the **Bracket** section of the deck viewer) explains why: different Game Changer or combo counts, late-game combos, extra turns or land destruction that Spellbook doesn't weigh, or bracket 1 being about intent.
 Next to it, a dashed chip shows **Commander Spellbook's own estimate** (Exhibition, Core, Oddball, Powerful, Spicy or Ruthless; hover for its count of Game Changers and two-card combos). If Spellbook finds a card that's banned in Commander, the seat says which.
+
+**Table rules** (from version 1.107.0): tick the strategies you'd rather not play against: resource denial (stax, land destruction, taxes), two-card combos, milling opponents, extra turns, chaos (coins, dice, random effects), theft, and punishing draws and spells. Random decks are built without those cards, and any seat whose deck uses them says which cards (a deck you chose is never changed). The choice is remembered on this PC.
+
+**Take back my last decision** (results screen, from version 1.107.0): after a game you lost or drew, undo your last decision and play on, as Undo does. Not in ranked games, match games, expedition fights or games with friends.
 
 **Deal a matched table** replaces all four decks with random decks of the table's bracket (bracket 3 if none is chosen) and loads them.
 

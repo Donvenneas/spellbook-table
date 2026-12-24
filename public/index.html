@@ -251,6 +251,7 @@
           <button class="btn ghost" id="btnCedh" title="Kinnan, Kess, Thrasios + Tymna and Heliod: fast mana, tutors, free counterspells and compact combos">Seat a cEDH table</button>
           <label class="table-bracket">Bracket for every seat <select id="tableBracket" class="sbracket"></select></label>
           <label class="table-bracket" title="What random decks may use (by rarity and the Reserved List; no prices)">Random decks <select id="budgetMode" class="sbracket"><option value="any">Any cards</option><option value="noRL">No Reserved List</option><option value="pauper">Commons and uncommons</option></select></label>
+          <details class="table-rules" id="tableRules"><summary class="btn ghost" title="Strategies to keep off the table: random decks are built without them, and seats whose deck uses them are pointed out">Table rules <b id="tableRulesN"></b></summary><div class="tr-list" id="tableRulesList" role="group" aria-label="Keep these off the table"></div></details>
           <button class="btn ghost" id="btnBracketTable" title="Replace every seat's deck with a random deck of the chosen bracket (bracket 3 if none is chosen) and shuffle up">Deal a matched table</button>
           <button class="btn ghost" id="btnLibrary" title="Decks you saved in this game folder">Deck library…</button>
           <button class="btn ghost" id="btnBuilder" title="Build a deck from every card on Scryfall, with search, filters and a live mana curve">Deck builder</button>
@@ -323,6 +324,7 @@
         <button class="btn ghost" id="btnChangeDecks" title="Back to the setup screen: change seats, decks, pilots or format">Change decks</button>
         <button class="btn" id="btnWatchReplay" title="Watch this game again from the start">Watch replay</button>
         <button class="btn" id="btnRotateDecks" title="Play again with the same shuffle, each deck moved one seat along (the players and pilots stay put)">Rotate decks, same seed</button>
+        <button class="btn" id="btnTakeBack" hidden title="Undo your last decision and play on from there (not in ranked games)">Take back my last decision</button>
         <button class="btn" id="btnSameSeed" title="Change seats, decks or pilots on the setup screen; the next game uses this game's seed">Same seed, change setup…</button>
         <button class="btn primary big" id="btnNextGame" hidden>Next game</button>
         <button class="btn primary big" id="btnRematch">Rematch</button>

@@ -33,6 +33,7 @@ import { recordGame, learnedSummary, learnedStyle, forgetDeck, learnAs, mastery,
 import { ladder, recordRanked, newSeason, rankOf, aiRating, PLACEMENT, challenges, recordChallenges, checkBadges, badges, BADGE_LIST } from './progress.js';
 import { CEDH_PRESETS } from './presets.js';
 import { BRACKETS, BRACKET_NOISE, estimateBracket, bracketDifferences } from './brackets.js';
+import { TABLE_RULES, RULE_KEYS, cleanRules, deckBreaks, breaksText } from './tablerules.js';
 // One choice for how well the AI seats play (setup screen): mistakes on purpose (noise) and look-ahead together.
 // 'auto' keeps the bracket's noise and the look-ahead switch. Ladder ratings go by strength when one is chosen.
 const STRENGTH = {
@@ -252,6 +253,8 @@ function deckSummary(d, i) {
   const est = estimateBracket(d);
   const want = cmdFormat ? seats[i]?.bracket : null;
   const over = want && est.bracket > want;
+  // (item 2102) the table rules this deck breaks, with the cards that do it
+  const against = breaksText(deckBreaks(d, cleanRules(prefs.tableRules), cs => combosIn(cs, d.spellbook)));
   const side = (d.sideboard || []).reduce((a, c) => a + c.qty, 0);
   const m = mastery(learnAs(d));
   const lv = `<span class="mastery-chip" title="Deck mastery: ${m.games} games, ${m.wins} wins${m.next ? ` · ${m.span - m.into} points to level ${m.level + 1}` : ' · top level'}">Lv ${m.level}</span>`;
@@ -259,7 +262,7 @@ function deckSummary(d, i) {
     <span><b>${esc(d.deckName)}</b> · ${n} cards${side ? ` + ${side} sideboard` : ''} · plays ${esc(STYLES[guessStyle(d)])} · <span class="${cov.pct < 70 ? 'warn' : ''}" title="Share of non-basic cards the simulator understands at least part of">${cov.pct}% understood</span>
     ${cmdFormat ? `· <span class="bracket-chip b${est.bracket}" title="${esc(est.reasons.join(' · ') || 'No Game Changers, two-card combos, extra turns or mass land destruction')}">Bracket ${est.bracket}: ${BRACKETS[est.bracket].name}</span>` : ''}${cmdFormat && d.sbBracket ? `
     <span class="bracket-chip sb ${d.sbBracket.about ? `b${d.sbBracket.about}` : 'b5'}" title="Commander Spellbook's estimate: ${esc(d.sbBracket.name)}${d.sbBracket.about ? `, roughly bracket ${d.sbBracket.about}` : ''} (${d.sbBracket.gameChangers} Game Changers, ${d.sbBracket.twoCard} two-card combos by its count)${esc(bracketDifferences(est, d.sbBracket).map(s => `\n• ${s}`).join(''))}">Spellbook: ${esc(d.sbBracket.name)}</span>${d.sbBracket.banned?.length ? ` <span class="warn">Banned in Commander: ${d.sbBracket.banned.map(esc).join(', ')}</span>` : ''}` : ''}
-    <button class="btn small sview" data-i="${i}">View deck</button> <button class="btn small sedit" data-i="${i}">Edit</button> <button class="btn small sbuild" data-i="${i}" title="Open this deck in the full-screen deck builder">Builder</button>${over ? `<br><span class="warn">This deck plays at bracket ${est.bracket}, above the seat's bracket ${want}: ${esc(est.reasons[0] || '')}</span>` : ''}${combos.length ? `<br><span class="combos">${combos.length} combo${combos.length === 1 ? '' : 's'}: ${combos.slice(0, 5).map(c => esc(c.label)).join(', ')}${combos.length > 5 ? `, and ${combos.length - 5} more` : ''}</span>` : ''}${d.warnings.length ? `<br><span class="warn">${d.warnings.slice(0, 3).map(esc).join('<br>')}</span>` : ''}</span>`;
+    <button class="btn small sview" data-i="${i}">View deck</button> <button class="btn small sedit" data-i="${i}">Edit</button> <button class="btn small sbuild" data-i="${i}" title="Open this deck in the full-screen deck builder">Builder</button>${against ? `<br><span class="warn">${esc(against)}</span>` : ''}${over ? `<br><span class="warn">This deck plays at bracket ${est.bracket}, above the seat's bracket ${want}: ${esc(est.reasons[0] || '')}</span>` : ''}${combos.length ? `<br><span class="combos">${combos.length} combo${combos.length === 1 ? '' : 's'}: ${combos.slice(0, 5).map(c => esc(c.label)).join(', ')}${combos.length > 5 ? `, and ${combos.length - 5} more` : ''}</span>` : ''}${d.warnings.length ? `<br><span class="warn">${d.warnings.slice(0, 3).map(esc).join('<br>')}</span>` : ''}</span>`;
 }
 
 // A deck's picture: its commander, else its most-played nonland card
@@ -282,7 +285,7 @@ function seatStatus(i, html, cls = '') {
 // Load a seat's deck, then ask Commander Spellbook for every combo in it
 // (a replay from format 7 on brings the Spellbook combos it was played with: savedSpellbook, and nothing is asked)
 async function loadSeatDeck(s, status, savedSpellbook = null) {
-  s.deck = await loadDeck(s.source, status, { bracket: s.bracket, budget: prefs.budget || 'any', format: formatKey });
+  s.deck = await loadDeck(s.source, status, { bracket: s.bracket, budget: prefs.budget || 'any', format: formatKey, avoid: cleanRules(prefs.tableRules) });
   s.deck.format = formatKey;
   if (savedSpellbook) { s.deck.spellbook = JSON.parse(JSON.stringify(savedSpellbook)); s.deck.sbBracket = null; return s.deck; }
   status('Checking Commander Spellbook for combos…');
@@ -1093,6 +1096,9 @@ function showResults() {
   $('btnNextGame').hidden = !more;
   $('btnRematch').hidden = !!more;
   $('btnRotateDecks').hidden = $('btnSameSeed').hidden = !!setup.puzzle || !!setup.customSeats || !!more;
+  // (item 2103) lost or drew in a game played here: take back the last decision and play on, as Undo does
+  const you = setup.human >= 0 ? game.players[setup.human] : null;
+  $('btnTakeBack').hidden = !(you && game.winner !== you && !game.winners?.includes(you) && setup.decisions?.length && !setup.remote?.length && !(setup.ranked && !setup.progressed) && !setup.matchGame && !setup.after);
   $('btnRematch').textContent = setup.matchGame && match ? 'New match' : setup.puzzle ? 'Try again' : 'Rematch';
   // Lessons, story chapters and expedition fights add their own next step
   $('resultsAfter').innerHTML = '';
@@ -1357,6 +1363,25 @@ $('budgetMode').value = prefs.budget || 'any';
 $('budgetMode').addEventListener('change', e => {
   prefs.budget = e.target.value;
   store('ct.prefs', prefs);
+  seats.forEach(s => { if (/^(random)?$/i.test(s.source.trim())) s.deck = null; });
+  if (!$('setup').hidden) renderSeats();
+});
+
+// Table rules (item 2102): strategies kept off the table. Random decks are built without them (empty seats and
+// "random" are dealt again); a seat whose deck uses them says so. The decks are saved with the game as usual.
+function renderTableRules() {
+  const on = cleanRules(prefs.tableRules);
+  $('tableRulesN').textContent = on.length ? `· ${on.length}` : '';
+  $('tableRulesList').innerHTML = '<p class="muted">Keep these off the table:</p>' + RULE_KEYS.map(k => `<label class="tr-item" title="${esc(TABLE_RULES[k].blurb)}"><input type="checkbox" data-tr="${k}" ${on.includes(k) ? 'checked' : ''}> <span><b>${esc(TABLE_RULES[k].label)}</b><small class="muted">${esc(TABLE_RULES[k].blurb)}</small></span></label>`).join('')
+    + '<p class="muted tr-note">Random decks are built without these. Chosen decks are only pointed out.</p>';
+}
+renderTableRules();
+$('tableRulesList').addEventListener('change', e => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (!t.dataset?.tr) return;
+  prefs.tableRules = [...$('tableRulesList').querySelectorAll('[data-tr]:checked')].map(x => /** @type {HTMLElement} */ (x).dataset.tr);
+  store('ct.prefs', prefs);
+  renderTableRules();
   seats.forEach(s => { if (/^(random)?$/i.test(s.source.trim())) s.deck = null; });
   if (!$('setup').hidden) renderSeats();
 });
@@ -3543,6 +3568,7 @@ function friendUndo(seat) {
   game?.log(`${esc(setup.seats[seat].name)}'s last decision is taken back`, { kind: 'minor' });
 }
 $('tlUndo').addEventListener('click', undo);
+$('btnTakeBack').addEventListener('click', undo);
 // Concede (104.3a): your seat leaves the game; with several people at this PC, the seat being asked right now
 $('tlConcede').addEventListener('click', async () => {
   if (!game || game.over) return;

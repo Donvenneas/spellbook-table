@@ -4,6 +4,7 @@ import { analyzeCard, shortNameMisread, needsFix51 } from './effects.js';
 import { getCards, putCards } from './cardcache.js';
 import { check, safeImageUrl } from './carddata.js';
 import { bulkAnswer, bulkCard, loadBulk } from './bulk.js';
+import { cardBreaks, cleanRules } from './tablerules.js';
 
 const API = 'https://api.scryfall.com';
 let nextSlot = 0;
@@ -408,14 +409,21 @@ export const BUDGET = {
 /**
  * @param {any} onStatus
  * @param {number | null} [bracket]
- * @param {{ combosIn?: Function, budget?: string }} [opts]
+ * @param {{ combosIn?: Function, budget?: string, avoid?: string[] }} [opts] avoid: table rules (tablerules.js) the deck keeps clear of
  */
-export async function randomDeck(onStatus, bracket = null, { combosIn, budget = 'any' } = {}) {
+export async function randomDeck(onStatus, bracket = null, { combosIn, budget = 'any', avoid = [] } = {}) {
+  const rules = cleanRules(avoid);
+  const breaks = c => rules.length && cardBreaks(c).some(k => rules.includes(k));
   const b = BUDGET[budget] || BUDGET.any;
   onStatus?.('Picking a random commander…');
   // (Pauper-style commanders are uncommon creatures, which don't need to be legendary)
   const cmdQuery = budget === 'pauper' ? `t:creature legal:commander game:paper -is:digital ${b.cmd} (t:legendary or is:commander or r:uncommon)` : `is:commander legal:commander game:paper t:creature -is:digital ${b.cmd}`;
-  const cmd = await sf('/cards/random?q=' + encodeURIComponent(`${cmdQuery}${bracket && bracket <= 2 ? ' -is:gamechanger' : ''}`));
+  // (a commander that breaks the table rules is drawn again, a few times at most)
+  let cmd;
+  for (let tries = 0; tries < 4; tries++) {
+    cmd = await sf('/cards/random?q=' + encodeURIComponent(`${cmdQuery}${bracket && bracket <= 2 ? ' -is:gamechanger' : ''}`));
+    if (!breaks(cmd)) break;
+  }
   const ci = cmd.color_identity.join('').toLowerCase() || 'c';
   onStatus?.(`Building around ${cmd.name}${bracket ? ` for bracket ${bracket}` : ''}${budget !== 'any' ? ` (${b.label.toLowerCase()})` : ''}…`);
   const spells = await sf('/cards/search?order=edhrec&q=' + encodeURIComponent(`legal:commander game:paper id<=${ci} -t:land -is:digital ${BRACKET_FILTER[bracket] || ''} ${b.cards}`));
@@ -425,8 +433,9 @@ export async function randomDeck(onStatus, bracket = null, { combosIn, budget = 
   for (const c of pool) {
     if (picks.length >= 62) break;
     if (bracket === 3 && c.game_changer && changers >= 3) continue;
-    // Below bracket 4, don't hand the deck a two-card combo
-    if (bracket && bracket <= 3 && combosIn) {
+    if (breaks(c)) continue;
+    // Below bracket 4 (or with two-card combos kept off the table), don't hand the deck a two-card combo
+    if (((bracket && bracket <= 3) || rules.includes('combos')) && combosIn) {
       const names = [cmd, ...picks, c].map(x => ({ name: x.name }));
       if (combosIn(names).some(k => k.pieces.length === 2)) continue;
     }
@@ -460,9 +469,10 @@ export async function randomDeck(onStatus, bracket = null, { combosIn, budget = 
 /**
  * @param {any} onStatus
  * @param {string} key
- * @param {{ combosIn?: Function }} [opts]
+ * @param {{ combosIn?: Function, avoid?: string[] }} [opts]
  */
-export async function randomVariant(onStatus, key, { combosIn } = {}) {
+export async function randomVariant(onStatus, key, { combosIn, avoid = [] } = {}) {
+  const rules = cleanRules(avoid);
   const f = { brawl: { legal: 'brawl', deck: 60, lands: 24 }, paupercommander: { legal: 'paupercommander', deck: 100, lands: 37 }, oathbreaker: { legal: 'oathbreaker', deck: 60, lands: 20 }, duel: { legal: 'duel', deck: 100, lands: 37 }, tinyleaders: { legal: 'commander', deck: 50, lands: 18 } }[key];
   // (FORGE-STUDY F25) Tiny Leaders: every card mana value 3 or less
   const mvCap = key === 'tinyleaders' ? ' mv<=3' : '';
@@ -492,6 +502,7 @@ export async function randomVariant(onStatus, key, { combosIn } = {}) {
   const picks = [];
   for (const c of spells) {
     if (picks.length >= spellN) break;
+    if (rules.length && cardBreaks(c).some(k => rules.includes(k))) continue;
     // Random variant decks stay casual: no two-card combos
     if (combosIn && combosIn([...commanders, ...picks, c].map(x => ({ name: x.name }))).some(k => k.pieces.length === 2)) continue;
     picks.push(c); used.add(c.name);

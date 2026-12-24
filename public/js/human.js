@@ -9,7 +9,8 @@ import { parseCost } from './basics.js';
 import { loopColors } from './mana.js';
 import { enchantOk61 } from './zones.js';
 import { needsTarget, needsTargetIn, costText } from './effects.js';
-import { esc, makeRng } from './util.js';
+import { esc, makeRng, symbolize } from './util.js';
+import { readHand, handReadHtml } from './handread.js';
 import { targetFits, legalTargets, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
 import { canAnnounce, announceLabel, announceHuman } from './kingdomsPlay.js';
 import { attackPlanner, declToRecord, recordToDecl } from './attackplan.js';
@@ -1336,7 +1337,13 @@ export class HumanAgent extends Agent {
 
   // ---------- other decisions
   async keepHand(g, p) {
-    const r = await this.ui.ask(`<b>Opening hand</b> (${p.hand.length} cards, ${p.hand.filter(o => o.fx.type.land).length} lands${p.mulligans ? `, mulligan ${p.mulligans}` : ''}). Keep it?`, {
+    // (item 2101) a read of the hand with a suggestion; advice only, the game never reads it
+    // (the buttons stay as they were: a seat nobody answers for takes the main one, and that must not change)
+    let read = '';
+    try {
+      read = handReadHtml(readHand({ hand: p.hand.map(o => o.card), library: p.library.map(o => o.card), commanders: p.commanders || [], mulligans: p.mulligans || 0, freeMull: !!g.format?.freeMull }), esc, symbolize);
+    } catch { read = ''; }
+    const r = await this.ui.ask(`<b>Opening hand</b> (${p.hand.length} cards, ${p.hand.filter(o => o.fx.type.land).length} lands${p.mulligans ? `, mulligan ${p.mulligans}` : ''}). Keep it?${read}`, {
       buttons: [{ label: 'Keep', value: true, primary: true }, { label: 'Mulligan', value: false }],
     });
     return r.button !== false;

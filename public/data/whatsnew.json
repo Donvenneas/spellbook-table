@@ -1,5 +1,5 @@
 {
- "version": "1.106.0",
+ "version": "1.107.0",
  "round": "Round 9",
  "items": [
   {
@@ -413,8 +413,26 @@
   {
    "n": 806,
    "section": "Studio Sprint 9 (asked for 2026-12-11: \"Start sprint 9; use only necessary agents to complete the task\"; plan and reports in `studio/`)",
-   "title": "Speed: the AI's card values and keyword checks (studio S9-3).",
+   "title": "Speed: the AI's card values and keyword checks (studio S9-3). Studied by playing: its lobby and table setup (bracket and level, budget ceiling, \"don't make me play against…\" strategies, bots that give up their seat), the deck chooser (curve, Game Changers, interaction against healthy ranges, whether a deck fits the table), the opening-hand screen (lands, ramp, plays by turn three, average mana value, colors, a verdict, the commander's likely turn), the table itself (phase strip, hand filters, undo and redo, keyboard keys, turn timer) and the loss screen (\"rewind time\"). Ideas only, in our own words and code; nothing copied. Spellbook Table already had brackets, deck health, undo, rewinds and keyboard keys.",
    "done": "1.106.0."
+  },
+  {
+   "n": 2101,
+   "section": "Round 12: ideas from studying an online Commander table (asked for 2026-12-24: \"Study this site and gameplay fully, and then incorporate what you can into the game\", playmanafold.com)",
+   "title": "Opening-hand read at the keep / mulligan question.",
+   "done": "1.107.0."
+  },
+  {
+   "n": 2102,
+   "section": "Round 12: ideas from studying an online Commander table (asked for 2026-12-24: \"Study this site and gameplay fully, and then incorporate what you can into the game\", playmanafold.com)",
+   "title": "Table rules: strategies kept off the table.",
+   "done": "1.107.0."
+  },
+  {
+   "n": 2103,
+   "section": "Round 12: ideas from studying an online Commander table (asked for 2026-12-24: \"Study this site and gameplay fully, and then incorporate what you can into the game\", playmanafold.com)",
+   "title": "Take back the last decision from the results screen.",
+   "done": "1.107.0."
   }
  ]
 }

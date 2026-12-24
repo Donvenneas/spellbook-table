@@ -1952,7 +1952,18 @@ FORGE-STUDY.md studies the open-source Forge engine (GPL: ideas only, nothing co
 - [x] 806. Speed: the AI's card values and keyword checks (studio S9-3).
   - Done: 1.106.0. The AI's value of a creature asks about some thirty keywords; the board facts those checks share are now worked out once (and kept while a decision is planned), and hasNow looks at what is attached in one pass: about 14% less CPU per golden game (attachments 12.0% → 4.9% of CPU, hasNow 10.1% → 6.6%). Games and replays play the same (golden games unchanged at rules 4-63).
 
-## Next: the design work list (asked for 2026-11-14: "the next 100+ improvements to the design, UI, functionality and accessibility")
+### Round 12: ideas from studying an online Commander table (asked for 2026-12-24: "Study this site and gameplay fully, and then incorporate what you can into the game", playmanafold.com)
+Studied by playing: its lobby and table setup (bracket and level, budget ceiling, "don't make me play against…" strategies, bots that give up their seat), the deck chooser (curve, Game Changers, interaction against healthy ranges, whether a deck fits the table), the opening-hand screen (lands, ramp, plays by turn three, average mana value, colors, a verdict, the commander's likely turn), the table itself (phase strip, hand filters, undo and redo, keyboard keys, turn timer) and the loss screen ("rewind time"). Ideas only, in our own words and code; nothing copied. Spellbook Table already had brackets, deck health, undo, rewinds and keyboard keys.
+- [x] 2101. Opening-hand read at the keep / mulligan question.
+  - Done: 1.107.0. `handread.js` reads the hand a person is deciding on: lands, ramp (rocks, dorks, land fetchers), plays by turn three that the hand's lands can pay for, average mana value, the colors the lands make, about which turn the commander can be cast (from the lands left in the library), and a verdict (strong, solid, risky, mulligan this) with its reason; after two mulligans it is lenient. Advice only: the buttons are unchanged (an absent online seat still takes Keep) and the game never reads it. Tests: `tests/tablehelp.mjs`.
+- [x] 2102. Table rules: strategies kept off the table.
+  - Done: 1.107.0. **Table rules** on the setup screen: resource denial, two-card combos, milling opponents, extra turns, chaos, theft, punishing draws and spells (`tablerules.js`, read from rules text with reminder text left out). Random decks (Commander and the variants) are built without those cards, and a commander that breaks them is drawn again; any seat whose deck uses them says which cards. Saved in the preferences; the decks are saved with the game as before, so replays stay exact. Checked against the 3,500-card snapshot.
+- [x] 2103. Take back the last decision from the results screen.
+  - Done: 1.107.0. When you lose or draw a game you played (not ranked, not a match game, an expedition fight or a game with friends), **Take back my last decision** undoes it and plays on, like Undo.
+- [ ] 2104. Opening deals the table agrees on (an honest shuffle, or a hand with three lands guaranteed, or three in your colors, or two lands and a mana rock). Changes outcomes, so the choice must be saved in the setup and the replay.
+- [ ] 2105. Hand filter (all, creatures, lands, other) for long hands and small screens.
+- [ ] 2106. A deck summary for online friends before the game (bracket, Game Changers, colors, combos by what they do, never the cards), with "fits this table" against the host's bracket and table rules.
+ (asked for 2026-11-14: "the next 100+ improvements to the design, UI, functionality and accessibility")
 
 The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any
 item; its "Rules for every session" and "Suggested order" come first). Tick the items there. When the first one is

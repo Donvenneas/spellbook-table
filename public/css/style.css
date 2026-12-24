@@ -2172,3 +2172,25 @@ body.calm.choosing .board .card:not(.pickable) { transition: none; }
   .ab-panel { max-height: 52vh; }
 }
 @media (prefers-reduced-motion: reduce) { .loop-bar i { transition: none; } }
+
+/* Opening-hand read (item 2101, handread.js): tiles and a verdict under the keep / mulligan question */
+.hand-read { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line-2); border-left: 4px solid var(--hr-tone, var(--line-2)); border-radius: 8px; background: var(--panel-2); text-align: left; }
+.hand-read.hr-strong, .hand-read.hr-solid { --hr-tone: var(--good); }
+.hand-read.hr-risky { --hr-tone: var(--warn); }
+.hand-read.hr-mulligan { --hr-tone: var(--bad); }
+.hr-tiles { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.hr-tile { display: inline-flex; flex-direction: column; align-items: center; min-width: 58px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.hr-tile b { font-size: 1.15em; line-height: 1.2; }
+.hr-tile small { color: var(--muted); font-size: 0.75em; }
+.hr-verdict b { color: var(--hr-tone); }
+.hr-note { font-size: 0.8em; margin-top: 2px; }
+
+/* Table rules (item 2102, tablerules.js): a fold-out list of strategies to keep off the table */
+.table-rules { position: relative; }
+.table-rules > summary { list-style: none; }
+.table-rules > summary::-webkit-details-marker { display: none; }
+.table-rules .tr-list { position: absolute; z-index: var(--z-menu); top: calc(100% + 4px); right: 0; width: min(340px, calc(100vw - 24px)); padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel); box-shadow: var(--shadow-2); }
+.tr-item { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+.tr-item span { display: flex; flex-direction: column; }
+.tr-item small { font-size: 11px; }
+.tr-note { font-size: 11px; margin: 6px 0 0; }

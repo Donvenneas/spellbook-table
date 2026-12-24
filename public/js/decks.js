@@ -254,23 +254,24 @@ async function resolve(parsed, onStatus, format = 'commander') {
 
 // bracket (1–5) only shapes generated decks: an empty seat or "random". Bracket 5 means a real
 // tournament list from EDHTop16; 1–4 build from Scryfall's EDHREC rankings within that bracket's limits.
-export async function loadDeck(source, onStatus, { bracket = null, budget = 'any', format = 'commander' } = {}) {
+// avoid: table rules (tablerules.js) random decks keep clear of
+export async function loadDeck(source, onStatus, { bracket = null, budget = 'any', format = 'commander', avoid = [] } = {}) {
   const f = formatOf(format);
   const s = source.trim();
   // A manual table takes any deck: a Commander list if it has a commander, otherwise as a 60-card list
   if (f.anyDeck) {
-    if (!s || /^random$/i.test(s)) return { ...(await randomDeck(onStatus, null, { combosIn })), format };
-    try { return await loadDeck(s, onStatus, { bracket, budget, format: 'commander' }).then(d => ({ ...d, format, warnings: [] })); }
+    if (!s || /^random$/i.test(s)) return { ...(await randomDeck(onStatus, null, { combosIn, avoid })), format };
+    try { return await loadDeck(s, onStatus, { bracket, budget, format: 'commander', avoid }).then(d => ({ ...d, format, warnings: [] })); }
     catch (e) { if (!/commander/i.test(e.message)) throw e; return loadConstructed(s, onStatus, 'limited').then(d => ({ ...d, format, warnings: [] })); }
   }
   if (!f.commander) return loadConstructed(s, onStatus, format);
   // Brawl, Pauper Commander, Oathbreaker: random decks for the variant (no brackets or EDHTop16 lists).
   // (Kingdoms decks are plain Commander decks.)
   if (format !== 'commander' && format !== 'commander1v1' && !f.roles && !f.planar) {
-    if (!s || s.toLowerCase() === 'random') return { ...(await randomVariant(onStatus, format, { combosIn })), format };
+    if (!s || s.toLowerCase() === 'random') return { ...(await randomVariant(onStatus, format, { combosIn, avoid })), format };
     if (/^(edhtop16|cedh)$|^edhtop16:|edhtop16\.com|topdeck\.gg/i.test(s)) throw new Error(`EDHTop16 decks are Commander decks. Switch the format to Commander to use them.`);
   }
-  if (!s || s.toLowerCase() === 'random') return bracket === 5 ? fromEdhtop16(null, onStatus) : randomDeck(onStatus, bracket, { combosIn, budget });
+  if (!s || s.toLowerCase() === 'random') return bracket === 5 ? fromEdhtop16(null, onStatus) : randomDeck(onStatus, bracket, { combosIn, budget, avoid });
   let m;
   // cEDH: "edhtop16" or "cedh" (a random meta deck), "edhtop16:Commander Name", or an EDHTop16 / TopDeck.gg decklist link
   if (/^(edhtop16|cedh)$/i.test(s)) return fromEdhtop16(null, onStatus);
