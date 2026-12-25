@@ -14,6 +14,7 @@ import { bigEntrance } from './look12.js';
 import { handKind, suggestedOrder, prioStates } from './tableview12.js';
 import { Sfx, SOUNDS } from './sound3.js';
 import { table3d } from './table3d.js';
+import { inspect3 } from './inspect3.js';
 
 const HIDPI = window.devicePixelRatio > 1.4;
 const ICON = {
@@ -974,7 +975,7 @@ export function installDetails(getObject, getView) {
       <div class="cd-cols">${c.imgNormal ? `<img decoding="async" src="${esc(c.imgNormal)}" alt="${esc(c.name)}">` : ''}
       <div class="cd-text"><h3>${esc(c.name)}</h3><div class="muted">${esc(c.typeLine || '')} ${c.manaCost ? symbolize(c.manaCost) : ''}</div>
       ${c.set ? `<div class="muted cd-set">${esc(c.setName || String(c.set).toUpperCase())}${c.rarity ? ` · ${esc(c.rarity)}` : ''}${c.cn ? ` · #${esc(c.cn)}` : ''}${c.artist ? ` · art by ${esc(c.artist)}` : ''}</div>` : ''}
-      <h4>Oracle text</h4>${lines.map(l => `<p>${Rules.glossify(symbolize(esc(l).replace(/\(([^)]*)\)/g, '<span class="rem">($1)</span>')))}</p>`).join('') || '<p class="muted">(no text)</p>'}
+      <h4>Oracle text</h4>${lines.map(l => `<p>${Rules.glossify(symbolize(l).replace(/\(([^)]*)\)/g, '<span class="rem">($1)</span>'))}</p>`).join('') || '<p class="muted">(no text)</p>'}
       <h4>How the simulator reads it</h4>${reads.length ? `<ul>${reads.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : '<p class="muted">Nothing beyond its type, power and toughness.</p>'}
       ${o.fx.ov52 ? `<p class="muted">Corrected reading (card override): ${esc(o.fx.ov52)}</p>` : ''}
       ${unread.size ? `<p class="cd-unread">⚠ Not simulated: ${[...unread].map(esc).join(' / ')}</p>` : ''}
@@ -990,9 +991,10 @@ export function installDetails(getObject, getView) {
       t.className = 'btn small cd-lang';
       t.textContent = 'Show in English';
       t.addEventListener('click', () => { const toEn = img.src !== en; img.src = toEn ? en : x.img; t.textContent = toEn ? 'Show the printed translation' : 'Show in English'; });
-      img.after(t);
+      (img.closest('.card3d') || img).after(t);
     }).catch(() => {});
     box.hidden = false;
+    inspect3.attach(/** @type {HTMLImageElement | null} */ (box.querySelector('.cd-cols img')), c);
     rulingsFor(c).then(list => {
       const el = box.querySelector('.cd-rulings');
       if (!el) return;

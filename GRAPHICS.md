@@ -153,8 +153,6 @@ After 3,000 more busy frames: no memory growth, and no particles, marks, lights 
 
 ## 15. Next
 
-1. Measure on integrated graphics and tune Auto's steps.
-2. Transitions between the start menu's scene and the table.
-3. Depth for card art: lift the figure off its background where Scryfall has a borderless picture.
-4. A 3D card in the deck builder's inspector.
-5. WebGPU once every supported browser has it.
+1. Measure on a real integrated graphics chip (the program's phase 1 measured other drivers, 4K and no graphics card, not that).
+2. Depth for card art: lift the figure off its background where Scryfall has a borderless picture.
+3. WebGPU once every supported browser has it.

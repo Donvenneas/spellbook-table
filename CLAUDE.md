@@ -11,6 +11,7 @@ Polish round (Round 11, 2026-12-06): `POLISH-ROADMAP.md` lists 1,006 items (1001
 Online-table study (Round 12, 2026-12-24): `MANAFOLD-STUDY.md` lists items 2101 to 2403, all built in 1.107.0-1.110.0 (ideas only, nothing copied). Modules: handread.js, tablerules.js, opening12.js (deals and the d20 roll, saved as `start12`), dice12.js, table12.js, deckpick.js, look12.js, records12.js, cmddraft.js, tableview12.js; third study (1.109.0): wizard13.js, tune13.js, deckread13.js, deckwiz13.js (Deck Wizard and deck page), lobby13.js, tables13.js (Find a table), share13.js; fourth study (1.110.0): touch14.js, host14.js, hostsheet14.js, shelves14.js, looks14.js, play14.js, help14.js, extras14.js; tests in `tests/tablehelp.mjs`. A friend taking over an AI seat mid-game is saved as `joins`.
 3D table (Round 13, 1.111.0): `table3d.js` (the scene, bound to each TableView; the page stays the layout, click and screen-reader layer, and `#table` gets the same camera as a `matrix3d`), `gl3.js` (matrices, meshes, textures, targets), `shaders3.js`, `fx3.js` (particles and effect recipes, no WebGL), `sound3.js` (all sounds, made by code; `Sound` in ui.js hands over to it), `dice3.js` (solid dice). `HALLS` in table3d.js holds each skin's materials. A new table animation goes in table3d.js as well as in the flat table (ui.js, fx.js). Styles that apply only in 3D start with `body.three`.
 Graphics overhaul (Round 14, 1.112.0): `GRAPHICS.md` holds the audit, design, benchmark and limits. `stage3.js` (cues from game events and state; read-only, never awaited), `director3.js` (chooses picture, sound and camera), `cardlook3.js` (school and kind of a card), `spells3.js`, `creatures3.js` (recipes), `arenas3.js` (battlefields, with their GLSL), `menu3.js` (start menu scene). New effects go there, never into the engine.
+11-phase program (Round 15, from 2026-12-24): `PROGRAM-LOG.md` is the central log (read "Where it stands" to resume), one report per phase in `program/`. `inspect3.js` is the 3D card inspector.
 Studio view (2026-12-06): `studio/MASTER_PROJECT_STATUS.md` is the dashboard (roles, reviewers, P0–P3 ranking, sprint plan); `studio/` indexes the lists above rather than copying them. Log each cycle in `studio/AGENT_WORK_LOG.md`.
 
 ## Layout
@@ -42,6 +43,8 @@ Studio view (2026-12-06): `studio/MASTER_PROJECT_STATUS.md` is the dashboard (ro
 - **Subagents only on request:** do not start any subagent (the ones above or built-in ones) unless the user asks for one by name in this session. Do the work inline instead. `.claude/settings.local.json` may also deny the `Agent` tool outright; that is the user's on/off switch, so never edit it.
 
 ## Testing
+
+Every CI Node suite at once: `node tests/all.mjs [name filter]` (about a minute; the list comes from the workflow file). The browser pages in Chrome and Firefox at once: `node tests/pages.mjs` (needs a running server).
 
 Use the `test-spellbook-table` project skill (`.claude/skills/test-spellbook-table/SKILL.md`). In short: run
 `Spellbook Table.exe --no-window`, open http://localhost:8777/selftest.html?run in the browser pane, make sure every check

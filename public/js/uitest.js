@@ -654,6 +654,26 @@ async function suite() {
     return `${out.join(', ')} at 6 sizes; Grimoire restored`;
   });
 
+  // (program phase 1) card details: the picture is a card to turn in 3D where there is a graphics card, and the text's mana
+  // symbols stay the size of the text (the picture's own width used to reach them)
+  await check('Card details: readable text, and the card turns in 3D', async () => {
+    const o = g().players.flatMap(p => [...p.command, ...p.battlefield]).find(x => view().cards.get(x.iid)?.isConnected && /\{/.test(x.card.manaCost || '') && x.card.imgNormal), el = view().cards.get(o.iid), box = D.getElementById('cardDetails');
+    el.dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    try {
+      expect(!box.hidden && box.textContent.includes(o.card.name), 'the details did not open');
+      expect(!/&#39;|<span/.test(box.textContent), 'the rules text shows page code');
+      const sym = box.querySelector('.cd-text img.sym'), big = sym ? sym.getBoundingClientRect().width : 0; expect(sym && big < 40, `a mana symbol is ${Math.round(big)} px wide`);
+      const host = box.querySelector('.card3d');
+      if (!host) { expect(box.querySelector('.cd-cols > img'), 'there is no picture at all'); return `${o.card.name}: plain picture (no graphics card here)`; }
+      await waitFor(() => host.classList.contains('on'), 'the 3D card', 8000);
+      const inspect3 = T.inspect3;
+      host.dispatchEvent(new W.MouseEvent('dblclick', { bubbles: true })); expect(inspect3.hold.side === 1, 'a double click does not turn it over');
+      host.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Home', bubbles: true })); expect(inspect3.hold.side === 0, 'Home does not put it back');
+      expect(inspect3.gl.getError() === 0, 'the graphics card reported an error');
+      return `${o.card.name}: symbols ${Math.round(big)} px, turned over and back`;
+    } finally { box.hidden = true; }
+  });
+
   // (1.111.0) the 3D table: every card the page shows is in the scene and still takes the click where it is drawn; Off puts
   // the flat table back exactly as it was
   await check('3D table: switched on and off, each card drawn where it is clicked', async () => {

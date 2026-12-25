@@ -113,7 +113,7 @@ export function watchFrames(body = document.body) {
 export function installTilt(doc = document) {
   doc.addEventListener('pointermove', e => {
     const mode = doc.body.dataset.closeup;
-    const t = e.target instanceof Element ? /** @type {HTMLElement | null} */ (e.target.closest('.cd-cols img, .hr-card')) : null;
+    const t = e.target instanceof Element ? /** @type {HTMLElement | null} */ (e.target.closest('.cd-cols > img, .hr-card')) : null;
     if (!t) return;
     if (mode === 'flat' || doc.body.dataset.motion === 'still' || doc.body.classList.contains('calm')) { t.style.removeProperty('--rx'); t.style.removeProperty('--ry'); return; }
     const r = t.getBoundingClientRect();
@@ -124,7 +124,7 @@ export function installTilt(doc = document) {
     t.style.setProperty('--gy', `${Math.round((y + 0.5) * 100)}%`);
   });
   doc.addEventListener('pointerout', e => {
-    const t = e.target instanceof Element ? /** @type {HTMLElement | null} */ (e.target.closest('.cd-cols img, .hr-card')) : null;
+    const t = e.target instanceof Element ? /** @type {HTMLElement | null} */ (e.target.closest('.cd-cols > img, .hr-card')) : null;
     if (t && !(e.relatedTarget instanceof Node && t.contains(e.relatedTarget))) { t.style.removeProperty('--rx'); t.style.removeProperty('--ry'); }
   });
 }

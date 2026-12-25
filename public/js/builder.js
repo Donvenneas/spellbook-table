@@ -12,6 +12,7 @@ import { sampleHands } from './goldfish.js';
 import { formatOf } from './formats.js';
 import { Rules } from './rules.js';
 import { rulingsFor } from './ui.js';
+import { inspect3 } from './inspect3.js';
 import { esc, symbolize, store, whenText, dayText, numText, cardFace, ptOf } from './util.js';
 import { notice } from './dialogs.js';
 import { owned, hasCollection } from './collection.js';
@@ -163,6 +164,7 @@ export function openBuilder(opts) {
       ${coll ? `<div class="muted">You own ${owned(c.name)}.</div>` : ''}
       <div class="insp-acts"><button class="btn small primary" data-insp="add">Add to deck</button>${c.backNormal ? '<button class="btn small" data-insp="flip" title="Show the other face">Flip</button>' : ''}${c.id ? '<button class="btn small ghost" data-insp="rulings" title="Scryfall\'s rulings for this card">Rulings</button>' : ''}${n ? `<button class="btn small" data-insp="cut">Take one out</button><span class="muted">${n} in the deck</span>` : ''}</div>
       <div class="insp-rulings" hidden></div>`;
+    inspect3.attach(/** @type {HTMLImageElement | null} */ (box.querySelector('.insp-img > img')), c);
     root.querySelectorAll('.ctile.sel, .bld-row.sel').forEach(x => x.classList.remove('sel'));
     root.querySelectorAll(`.ctile[data-name="${CSS.escape(c.name)}"], .bld-row[data-name="${CSS.escape(c.name)}"]`).forEach(x => x.classList.add('sel'));
   }
@@ -173,7 +175,8 @@ export function openBuilder(opts) {
     if (b.dataset.insp === 'close' || !c) { $('bldInspect').classList.remove('open'); return; }
     // (item 304) the other face of a double-faced card
     if (b.dataset.insp === 'flip') {
-      const im = /** @type {HTMLImageElement | null} */ ($('bldInspect').querySelector('.insp-img > img'));
+      const im = /** @type {HTMLImageElement | null} */ ($('bldInspect').querySelector('.insp-img img'));
+      if (im?.closest('.card3d.on')) { inspect3.flip(); return; }
       if (im) { const back = im.dataset.back !== '1'; im.dataset.back = back ? '1' : ''; im.classList.add('flipping'); setTimeout(() => { im.src = back ? c.backNormal : c.imgNormal; im.classList.remove('flipping'); }, 160); }
       return;
     }

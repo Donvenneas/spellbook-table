@@ -83,7 +83,7 @@ export class Table3D {
     this.time = 0; this.last = 0; this.laid = 0; this.dirty = true; this.hoverId = 0; this.W = 0; this.H = 0; this.day = 0;
     /** @type {any[]} */ this.boards = [];
     /** @type {any} */ this.M = null; /** @type {any} */ this.inv = null;
-    this.slow = 0; this.fast = 0; this.frames = 0; this.first = true; this.css = '';
+    this.slow = 0; this.fast = 0; this.frames = 0; this.crawl = 0; this.tooSlow = false; /** 1 down to 0 while a new game's camera comes down to the table */ this.opening = 0; this.first = true; this.css = '';
     this.user = { s: 1, x: 0, y: 0 }; /** @type {any} */ this.eyeOn = null; this.skips = 0; this.fade = 1;
     this.director = new Director(this);
     this.raf = 0;
@@ -125,6 +125,7 @@ export class Table3D {
   wanted() {
     const b = document.body, skin = document.documentElement.dataset.skin;
     if (this.mode === 'off' || this.broken || !this.view || innerWidth <= 1150 || b.classList.contains('contrast')) return false;
+    if (this.mode === 'auto' && this.tooSlow) return false;
     if (this.mode === 'auto' && (b.classList.contains('perf') || skin === 'plain')) return false;
     return this.mode === 'on' || hardware3d();
   }
@@ -140,6 +141,7 @@ export class Table3D {
     if (this.mode === 'off') return 'Off: the flat table is shown.';
     if (innerWidth <= 1150) return 'Off while the window is narrow.';
     if (document.body.classList.contains('contrast')) return 'Off while High contrast is on.';
+    if (this.mode === 'auto' && this.tooSlow) return 'Off: this computer draws it too slowly. Choose On to use it anyway.';
     if (this.mode === 'auto' && !hardware3d()) return "Off: this browser isn't using a graphics card. Choose On to try it anyway.";
     if (this.mode === 'auto') return 'Off with Performance mode or the Plain skin. Choose On to use it with them.';
     return this.view ? '' : 'Starts with the next game.';
@@ -172,7 +174,7 @@ export class Table3D {
     this.eyes ||= new MutationObserver(() => { this.dirty = true; });
     this.eyes.disconnect(); this.eyes.observe(view.els.table, { subtree: true, attributes: true, attributeFilter: ['class'] });
     this.actors.clear(); this.loose = []; this.origins.clear(); this.fx.clear(); this.boards = []; this.first = true; this.dirty = true; this.eyeOn = null; this.user = { s: 1, x: 0, y: 0 };
-    const g = view.g;
+    const g = view.g; this.opening = (g.turn || 0) <= 1 ? 1 : 0; this.crawl = 0;
     g.on('update', () => { this.dirty = true; });
     this.director.bind(g, () => this.on && this.view === view && !g.clock.ff && g.clock.speed !== 4 && !motionOff());
     this.place();
@@ -483,6 +485,9 @@ export class Table3D {
   }
   /** Auto graphics: a lighter picture when frames come slowly for a while. */
   adapt(raw, lively) {
+    // (nearly half a second a frame, again and again: a computer that can't draw this at any level gets the flat table)
+    this.crawl = raw > 0.4 && raw < 6 ? this.crawl + 1 : 0;
+    if (this.quality === 'auto' && this.crawl >= 4) { this.crawl = 0; if (this.level !== 'low') { this.level = 'low'; this.tune(); } else if (this.mode === 'auto') { this.tooSlow = true; this.check(); } return; }
     if (this.quality !== 'auto' || !lively || raw > 0.4 || (this.limit && this.limit < 60)) return;
     if (raw > 0.027) { this.slow++; this.fast = 0; } else if (++this.fast > 200) { this.slow = 0; this.fast = 0; }
     if (this.slow > 70 && this.level !== 'low') { this.level = LEVELS[LEVELS.indexOf(this.level) + 1]; this.slow = 0; this.tune(); }
@@ -495,6 +500,9 @@ export class Table3D {
     const sway = quiet ? 0 : 1;
     c.px = damp(c.px, sway * this.mouse.x * 0.011, 3, dt); c.py = damp(c.py, sway * this.mouse.y * -0.009, 3, dt);
     c.push = damp(c.push || 0, 0, 1.1, dt);
+    // a new game: the camera comes down to the table out of the far view (the page moves with it, so clicks stay true)
+    if (this.opening && this.W) { this.opening = quiet || this.camMode === 'off' ? 0 : Math.max(0, this.opening - dt / 1.5); this.moving = true; }
+    const down = smooth(this.opening);
     // (a resized window: the camera fits it in this very frame)
     const box = this.wrap(); if (box.clientWidth !== this.W || box.clientHeight !== this.H) this.fit(box.clientWidth, box.clientHeight);
     const W = this.W || 1, H = this.H || 1, sh = still ? 0 : this.fx.shake, t = this.time;
@@ -508,7 +516,7 @@ export class Table3D {
     const zs = c.us * c.cs, bx = c.ux * c.cs + (c.fx ?? W / 2) * (1 - c.cs), by = c.uy * c.cs + (c.fy ?? H / 2) * (1 - c.cs);
     const near1 = { x: (bx - lens.ox) / zs + lens.ox, y: (by - lens.oy) / zs + lens.oy, z: lens.p * (1 - 1 / zs) };
     if (zs > 1.001) this.moving = true;
-    this.M = mul(mul(mul(move(W / 2 + near1.x + Math.sin(t * 71) * sh, H + near1.y + Math.cos(t * 83) * sh * 0.7, near1.z + (c.push || 0) * sway * 16), rotX(tilt)), rotY(yaw)), move(-W / 2, -H, 0));
+    this.M = mul(mul(mul(move(W / 2 + near1.x + Math.sin(t * 71) * sh, H + near1.y + Math.cos(t * 83) * sh * 0.7, near1.z + (c.push || 0) * sway * 16 - down * H * 0.55), rotX(tilt + down * 0.3)), rotY(yaw)), move(-W / 2, -H, 0));
     this.inv = invertRigid(this.M);
     if (this.dirty || this.time - this.laid > 0.4) this.layout();
     if (!this.W) return;

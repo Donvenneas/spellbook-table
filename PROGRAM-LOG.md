@@ -1,0 +1,38 @@
+# Development log: the 11-phase program
+
+Started 2026-12-24 on branch `mechanics-audit-batches-1-21`, from version 1.112.0. This is the central log for the program:
+what each phase found, changed, tested and left. **To resume, read "Where it stands" and start at the first phase not done.**
+
+Rules for the program: phases go in order; each is audited, built, tested, documented and committed before the next one
+starts; nothing is called working unless it was tested; old replays stay exact (outcome changes go behind a new rules
+version); `CLAUDE.md`'s hard rules win over everything here (free only, no Microsoft Edge, no personal data, nothing
+copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, then the self-test and interface pages.
+
+## Where it stands
+
+| Phase | State | Version | Commit | Report |
+|---|---|---|---|---|
+| 1. 3D graphics and effects | done 2026-12-24 | 1.113.0 | "Phase 1" | `program/PHASE-01-GRAPHICS.md` |
+| 2. Animation and gameplay | in progress | | | |
+| 3. Audio | not started | | | |
+| 4. Interface | not started | | | |
+| 5. AI | not started | | | |
+| 6. Multiplayer | not started | | | |
+| 7. Rules and cards | not started | | | |
+| 8. Game modes | not started | | | |
+| 9. Progression and collection | not started | | | |
+| 10. QA, performance, security | not started | | | |
+| 11. Release | not started | | | |
+
+## Baseline (2026-12-24, 1.112.0)
+
+`node tests/all.mjs`: 33 suites, 44 of 44 runs passed in 67 s. 3,014 of the 3,500 most-played Commander cards are read in full
+(86.1%); reading a card in full is not proof that it plays as printed (sampled at about 60% before later fixes).
+
+## Phase 1 (2026-12-24, 1.113.0)
+
+- Found: Round 14 had already built most of it. Missing: premium card inspection, a way into the table, giving up on 3D when a
+  computer can't keep up, measurements on other setups. A layout bug made card details hard to read.
+- New systems: `inspect3.js` (3D card inspector), the opening camera, `tests/all.mjs`, `tests/pages.mjs`.
+- Tests: 44 of 44 Node runs (33 suites); self-test 19 of 19 and interface test 23 passed, 0 failed, 1 not run, in Chrome and Firefox.
+- Left: no modelled creatures; integrated graphics and phones not measured.

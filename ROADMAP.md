@@ -1997,6 +1997,10 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
 - [x] 2614. Tests, benchmark, documentation.
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
+### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 2701. Phase 1: 3D graphics and effects.
+  Done: 1.113.0. The card inspector in 3D (`inspect3.js`), the camera coming down to a new game's table, the flat table for computers that can't keep up, readable mana symbols in card details, benchmarks on more setups (`program/PHASE-01-GRAPHICS.md`).
+
 ### Round 13: the table in 3D (asked for 2026-12-24: "Make Spelltable a 3d version with its graphics like many triple a games and use 3d effects for all animations with high-quality sounds")
 - [x] 2501. The table as a real 3D scene.
   - Done: 1.111.0. `table3d.js` (with gl3.js, shaders3.js, fx3.js) draws the table in WebGL 2 behind the page: cards with thickness that bend as they fly, playmats in metal frames, piles as tall as their cards, soft shadows, lamps, reflections, glow and a hall per skin. The page keeps its layout, clicks, keyboard and screen-reader text under the same camera, so a card is clicked exactly where it is drawn. Display → 3D table (Auto, On, Off) and 3D quality; Auto falls back to the flat table without a graphics card, in a narrow window, in Performance mode, with High contrast and with the Plain skin, and lowers the quality when frames slow down. Presentation only: games and replays are unchanged.

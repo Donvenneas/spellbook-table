@@ -14,6 +14,7 @@ import { gather, hurl, sweep, doom, unmake, unfold, grave, pulse } from '../publ
 import { WAYS, MARKS, idle, strikePose, strikeTrail, strikeLands, summon, fall, marks, CONTACT } from '../public/js/creatures3.js';
 import { ARENAS, ARENA_CHOICES, arenaFor, propsFor, GROUND, VISTA } from '../public/js/arenas3.js';
 import { LOOK } from '../public/js/look12.js';
+import { Hold, FACE } from '../public/js/inspect3.js';
 
 const filter = process.argv[2]?.toLowerCase();
 let passed = 0, failed = 0;
@@ -170,6 +171,15 @@ test('dice: the throw ends still, on the table, with the rolled number facing yo
   }
   for (let k = 0; k <= 1; k += 0.01) ok(thrown(k).y >= 0, `under the table at ${k}`);
   ok(scale(1, 1, 1).length === 16, 'matrix');
+});
+
+test('inspector: turns with the drag, settles on a side, flips, zooms within limits, and its shader ends on the screen', () => {
+  const h = new Hold(), rest = () => { for (let i = 0; i < 400; i++) h.step(1 / 60); };
+  h.drag(40, 0, 240); rest(); ok(h.y > 0.4 && h.y < 0.7, `a short drag turns it a little (${h.y})`); h.release(); rest(); near(h.y, 0, 0.01, 'it settles facing you');
+  h.flip(); rest(); near(h.y, Math.PI, 0.01, 'turned over'); ok(h.turned, 'it knows'); h.flip(); rest(); near(h.y, 2 * Math.PI, 0.01, 'and on round'); ok(!h.turned, 'facing you again');
+  h.drag(0, -9999, 240); ok(Math.abs(h.pitch) <= 1.1, 'not over the top'); for (let i = 0; i < 50; i++) h.near(1.3); ok(h.zoom === 2.2, 'nearest'); for (let i = 0; i < 50; i++) h.near(0.7); ok(h.zoom === 1, 'furthest');
+  h.reset(); ok(!h.step(1 / 60), 'at rest it asks for no more frames');
+  ok(FACE !== SHADERS.card[1] && !FACE.includes('uAlpha,uAlpha'), 'the table shader changed: inspect3.js no longer finds its last line');
 });
 
 console.log(`3D table: ${passed} passed, ${failed} failed.`);

@@ -9,11 +9,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const [kind, exe, base = 'http://localhost:8777'] = process.argv.slice(2);
+// A fourth word, selftest or uitest, runs one page only, so the pages and browsers can run side by side.
+const [kind, exe, base = 'http://localhost:8777', only = ''] = process.argv.slice(2);
 if (!['chrome', 'firefox'].includes(kind) || !exe || /msedge/i.test(exe)) { console.log('usage: node tests/browsers.mjs chrome|firefox <path to the browser>'); process.exit(2); }
 const sleep = t => new Promise(r => setTimeout(r, t));
 const profile = mkdtempSync(join(tmpdir(), `ct-${kind}-`));
-const port = kind === 'chrome' ? 9341 : 9342;
+const port = (kind === 'chrome' ? 9341 : 9342) + (only === 'uitest' ? 2 : 0);
 const args = kind === 'chrome'
   ? ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1500,1000', 'about:blank']
   : ['-headless', '-no-remote', '-profile', profile, '--remote-debugging-port', String(port), '-width', '1500', '-height', '1000', 'about:blank'];
@@ -54,7 +55,7 @@ try {
   }
   console.log(`${version} (headless, throwaway profile)`);
   let failed = 0;
-  for (const [page, minutes] of [['selftest.html', 4], ['uitest.html', 6]]) {
+  for (const [page, minutes] of /** @type {[string, number][]} */ ([['selftest.html', 4], ['uitest.html', 6]]).filter(([p]) => p.startsWith(only))) {
     await go(`${base}/${page}?run`);
     const t0 = Date.now();
     let summary = '';
