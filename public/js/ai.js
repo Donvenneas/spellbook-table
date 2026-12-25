@@ -13,7 +13,8 @@ import { targetLegal, spellFits, counterFits, targetFits, matchesWhat, withKinds
 import { needsTargetIn } from './effects.js';
 import { combosIn, comboState, comboBlocked, comboPlay } from './combos.js';
 import { esc } from './util.js';
-import { bestAttacks, bestBlocks } from './combatai.js';
+import { bestAttacks, bestBlocks, finisher } from './combatai.js';
+import { PERSONAS, notices, misjudge, liking, wildAttack, wildBlocks } from './aiskill.js';
 import { knownType, isKing, comboSpares } from './kingdomsPlay.js';
 import { lookAheadPlay, lookAheadRespond, lookAheadAttacks, lookAheadEot } from './lookahead.js';
 // (Sprint 4) the look-ahead entry points, called through this object so tests/hidden.mjs can ask each decision again
@@ -111,11 +112,15 @@ export const STYLES = {
   defensive: 'Defensive',
   combo: 'Combo',
   cedh: 'cEDH',
+  control: 'Control',
+  value: 'Value',
+  political: 'Political',
+  casual: 'Casual',
 };
 
 // Pilots that check their main-phase plays by look-ahead (lookahead.js) when the table has it switched on
 // (Setup: "AI look-ahead"). Casual pilots (brackets 1 and 2) don't: they aren't meant to find the best play.
-export const LOOKAHEAD_STYLES = new Set(['cedh', 'balanced', 'combo', 'aggressive', 'defensive']);
+export const LOOKAHEAD_STYLES = new Set(['cedh', 'balanced', 'combo', 'aggressive', 'defensive', 'control', 'value', 'political']);
 export const wantsLookahead = (style, noise = 0) => LOOKAHEAD_STYLES.has(style) && noise <= 0.05;
 
 // (rules 11) After a combo made hasty copies: every creature that can attack does, the strongest first, each going to
@@ -164,7 +169,7 @@ const needsOwnTarget = e => e.k === 'pump' || e.k === 'blink' || (e.k === 'prote
 export class Agent {
   // noise: how loosely this pilot plays (low brackets play more casually; see brackets.js)
   // lookahead: check the best main-phase plays by simulating the rest of the turn (lookahead.js)
-  constructor(style = 'balanced', { noise = 0, lookahead = false } = {}) { this.style = style; this.baited = -1; this.noise = noise; this.lookahead = !!lookahead; /** AI strength handicap (main.js STRENGTH), 0–1 */ this.handicap = 0; /** item 112 experiments, off by default */ this.bluff = 0; this.trickFear = false;
+  constructor(style = 'balanced', { noise = 0, lookahead = false } = {}) { this.style = style; this.baited = -1; this.noise = noise; this.lookahead = !!lookahead; /** AI strength handicap (aiskill.js LEVELS), 0–1 */ this.handicap = 0; /** what a level notices (aiskill.js) @type {import('./aiskill.js').Skill | null} */ this.skill = null; /** a wider look-ahead (Competitive) @type {{ cands?: number, perTurn?: number, steps?: number, margin?: number, pass?: boolean, oppTurns?: boolean } | null} */ this.laWide = null; /** item 112 experiments, off by default */ this.bluff = 0; this.trickFear = false;
     // (per-deck memory, filled in by the engine from learn.js; how many look-aheads this turn)
     this.learned = null; this.laTurn = -1; this.laCount = 0;
     // (head-to-head tests switch the graveyard plans of item 107 off with this)
@@ -172,8 +177,10 @@ export class Agent {
     // (true for seats played by a person: HumanAgent)
     this.human = false;
   }
+  // Plays for the fastest win: mulligans, tutors, card engines (cEDH pilots, and any pilot at Competitive)
+  get sharp() { return this.style === 'cedh' || !!this.skill?.sharp; }
   // Combo pilots fight like defensive players: they only need to survive until the combo
-  get cstyle() { return this.style === 'combo' || this.style === 'cedh' ? 'defensive' : this.style; }
+  get cstyle() { return this.style === 'combo' || this.style === 'cedh' || this.style === 'control' ? 'defensive' : PERSONAS[this.style] ? 'balanced' : this.style; }
 
   // ---------- evaluation
   value(g, o) {
@@ -315,7 +322,7 @@ export class Agent {
     const left = avail - t.tax;
     const watcher = g.players[src.controller];
     const gift = (t.effects || []).reduce((s, e) => s + (e.k === 'draw' ? 3 : e.k === 'treasure' ? 1.5 : 1.5), 0)
-      * (g.archenemy === watcher?.idx ? 1.4 : 1) * (this.style === 'cedh' ? 1.2 : 1);
+      * (g.archenemy === watcher?.idx ? 1.4 : 1) * (this.sharp ? 1.2 : 1);
     if (g.active !== p.idx) return left >= this.reserveFor(g, p) || gift >= 4;
     // Our turn: what still needs casting?
     // (rules 61, ai-evaluator S6) a combo under way (its missing pieces our spells on the stack) or ready: the tax is paid
@@ -493,6 +500,8 @@ export class Agent {
   }
   /** @returns {any} (a seat played by a person answers later: HumanAgent overrides this with an async version) */
   keepHand(g, p) {
+    // (a lower level keeps almost any seven with a land and a spell in it)
+    if (p.hand.length >= 7 && !notices(g, this, p, 'mull', p.mulligans)) { const n = p.hand.filter(o => o.fx.type.land).length; return n > 0 && n < p.hand.length; }
     const verdict = this.keepHandRules(g, p);
     // Learned mulligans (rules 5, item 110): this deck's own record with seven-card hands of this many lands. Only
     // the first seven, and only a clear difference (8 points or more from the deck's average) changes the decision.
@@ -508,7 +517,7 @@ export class Agent {
   keepHandRules(g, p) {
     const plan = this.planScore(g, p);
     // cEDH: a hand needs to do something fast (tutors, fast mana, combo pieces, free interaction)
-    if (this.style === 'cedh' && p.mulligans < 2) {
+    if (this.sharp && p.mulligans < 2) {
       const lands = p.hand.filter(o => o.fx.type.land || (g.rules >= 5 && o.card.layout === 'modal_dfc' && o.card.altFace?.fx.type.land)).length;
       const good = p.hand.filter(o => this.pieceWorth(g, p, o) || [...o.fx.spell, ...o.fx.etb].some(e => e.k === 'tutor' || e.k === 'addMana') || (o.fx.mana && (o.card.cmc || 0) <= 2) || o.fx.altFree).length;
       return lands >= 1 && lands <= 4 && (good >= 2 || plan >= 4);
@@ -605,9 +614,9 @@ export class Agent {
       if (!filter(o) || !g.canTarget(p, o) || (this.fitNow && !this.fitNow(o))) continue;
       // (rules 19) a permanent already on its way out (removal aimed at it on the stack) isn't worth a second answer
       if (r19 && this.doomed(g, o)) continue;
-      let v = (this.value(g, o) + this.comboDanger(g, o)) * (rank.get(q.idx) || 1);
+      let v = (this.value(g, o) + this.comboDanger(g, o)) * (rank.get(q.idx) || 1) * misjudge(g, this, p, o);
       // (rules 19) the creature that turns its controller's next attack into a lethal one comes first
-      if (r19 && o.fx.type.creature && this.lethalKey(g, p, o, hits)) v += 25;
+      if (r19 && o.fx.type.creature && this.lethalKey(g, p, o, hits) && notices(g, this, p, 'judge', 'key')) v += 25;
       if (v > bv) { bv = v; best = o; }
     }
     return best ? { obj: best, v: bv } : null;
@@ -1008,7 +1017,7 @@ export class Agent {
     try {
       for (let guard = 0; guard < 40 && !g.over && !p.lost; guard++) {
         // (rules 53, Momir Basic) with five lands out and one card left, the card is kept for Momir instead
-        if (p.landsPlayed < g.landDrops(p) && !(g.momir && p.hand.length <= 1 && canMomir(g, p) && p.battlefield.filter(o => o.fx.type.land).length >= 5)) {
+        if (p.landsPlayed < g.landDrops(p) && notices(g, this, p, 'land') && !(g.momir && p.hand.length <= 1 && canMomir(g, p) && p.battlefield.filter(o => o.fx.type.land).length >= 5)) {
           const land = this.chooseLand(g, p);
           if (land) { await g.playLand(p, land); continue; }
         }
@@ -1017,6 +1026,7 @@ export class Agent {
         const best = this.lookahead && !g.sim ? await LA.play(this, g, p, phase) : this.bestPlay(g, p, phase);
         if (!best) break;
         const ok = await best.run();
+        if (ok && !notices(g, this, p, 'tempo')) break;
         if (ok) continue;
         if (!this.refused || this.refused.keys.size >= 2) break;
         this.refused.keys.add(best.key || best.why || '?');
@@ -1092,7 +1102,7 @@ export class Agent {
     if (this.style === 'aggressive') return 0;
     const counters = p.hand.filter(isCounter);
     const instants = p.hand.filter(o => instantSpeed(o) && !isCounter(o) && !o.fx.type.land);
-    const pool = counters.length || this.style === 'balanced' ? counters : instants;
+    const pool = PERSONAS[this.style] ? (PERSONAS[this.style].hold ? (counters.length ? counters : instants) : counters) : counters.length || this.style === 'balanced' ? counters : instants;
     let keep = pool.length ? Math.min(...pool.map(o => o.card.cmc || 0)) : 0;
     // Protection for a key card on the battlefield (commander, combo piece) is worth keeping up too
     const keyOut = p.battlefield.some(o => o.isCommander || this.pieceWorth(g, p, o));
@@ -1114,7 +1124,7 @@ export class Agent {
 
   bestPlay(g, p, phase) {
     // 1. Fire a combo if one is ready and paid for
-    const ready = this.readyCombos(g, p, phase);
+    const ready = notices(g, this, p, 'combo') ? this.readyCombos(g, p, phase) : [];
     const go = ready.find(r => r.payable);
     // Short on mana for a ready combo? Cast a ritual first if that covers it
     if (!go) {
@@ -1272,13 +1282,15 @@ export class Agent {
         // (rules 61) Blackblade has two lines, {3} for a legendary creature and {7} for any: the best creature whose line we can
         // pay, a legendary one first when the {7} can't be paid
         const any61 = g.rules >= 61 && !!eq.fx.equipAny61;
-        const fit = (/** @type {any} */ o) => o.fx.type.creature && !o.sick && o !== eq && (any61 || !eq.fx.equipLegend60 || o.fx.type.legendary);
+        const fit = (/** @type {any} */ o) => o.fx.type.creature && !o.sick && o !== eq && (any61 || !eq.fx.equipLegend60 || o.fx.type.legendary)
+          // (Phase 5) one it can target: not a creature that already wears Lightning Greaves
+          && (!this.skill || g.canTarget(p, o, eq));
         let best = this.bestOwn(g, p, fit);
         if (any61 && best && !g.planPayment(p, g.equipCost(p, eq, best), 0)) best = this.bestOwn(g, p, o => fit(o) && o.fx.type.legendary);
         if (!best || holder === best || !g.planPayment(p, g.equipCost(p, eq, any61 ? best : null), 0)) continue;
         if (holder && holder.zone === 'battlefield' && !holder.sick) continue;
         const b = eq.fx.attachBuff || { p: 1, t: 1 };
-        opts.push({ s: 2 + b.p + b.t * 0.5, why: `equips ${eq.card.name} to ${best.card.name}`, run: () => g.equip(p, eq, best) });
+        opts.push({ s: 2 + b.p + b.t * 0.5, why: `equips ${eq.card.name} to ${best.card.name}`, run: async () => (await g.equip(p, eq, best)) || (!!this.skill && best.zone !== 'battlefield') /* (Skullclamp: the creature died of it, as meant) */ });
       }
       // Rooms: unlock the other door when its abilities are worth the mana
       for (const o of p.battlefield.filter(x => g.canUnlock(p, x))) {
@@ -1467,6 +1479,7 @@ export class Agent {
       const risk = this.counterRisk(g, p);
       if (risk > 0.25) s *= 1 - risk * 0.45;
     }
+    if (s > 0) s *= liking(g, this, p, o);
     return s + (o.card.cmc || 0) * 0.2;
   }
 
@@ -1536,7 +1549,7 @@ export class Agent {
         if (g.rules >= 57 && (e.consult || e.pact) && !this.wantsEmptyLibrary(g, p, src)) return isSpell ? -100 : 0;
         // Worth much more when it finds the last piece of a combo
         const close = p.combos.some(c => { const m = comboState(g, p, c).missing; return m.length === 1 && m[0].zone === 'library'; });
-        return close ? (this.style === 'cedh' ? 20 : 14) : this.style === 'cedh' ? 7 : 4;
+        return close ? (this.sharp ? 20 : 14) : this.sharp ? 7 : 4;
       }
       case 'teamPump': {
         const attackers = myCreatures.filter(o => g.canAttack(o));
@@ -2264,7 +2277,8 @@ export class Agent {
   proposeDeal(g, p) {
     // (rules 23) "Let this resolve, I'm not winning": a no-win deal comes first when it fits
     if (g.rules >= 23) { const nw = this.noWinOffer(g, p); if (nw) return nw; }
-    if (g.alive().length < 3 || g.round - (this.lastOffer ?? -9) < 3 || g.rand() < 0.5) return null;
+    const talker = PERSONAS[this.style]?.manners === 'political';
+    if (g.alive().length < 3 || g.round - (this.lastOffer ?? -9) < (talker ? 2 : 3) || (!talker && g.rand() < 0.5)) return null;
     const free = g.opponents(p).filter(q => !g.dealBetween(p.idx, q.idx) && (p.grudge[q.idx] || 0) < 12);
     const arch = g.archenemy != null && g.archenemy !== p.idx ? g.archenemy : null;
     const cands = free.filter(q => q.idx !== arch).sort((a, b) => (p.grudge[b.idx] || 0) - (p.grudge[a.idx] || 0));
@@ -2275,6 +2289,14 @@ export class Agent {
     if (arch != null) kind = 'gangUp';
     else if (p.life === lowest && p.life <= 20 && (p.grudge[to.idx] || 0) >= 3) kind = 'tribute';
     else if (this.style === 'combo' || this.style === 'cedh') kind = this.counterOdds(g, to) > 0.15 ? 'noCounter' : null;
+    // (the political pilot asks whoever could hurt it most for a truce)
+    if (!kind && talker) {
+      const worst = cands.map(q => [q, this.nextAttackOn(g, p, q)]).sort((a, b) => b[1] - a[1])[0];
+      if (worst[1] < 4) return null;
+      this.lastOffer = g.round;
+      this.explain(g, p, `offers ${worst[0].name} a truce for 2 rounds: their creatures could hit hardest (${worst[1]} damage)`);
+      return { to: worst[0], kind: 'truce', rounds: 2 };
+    }
     if (!kind) return null;
     this.lastOffer = g.round;
     // How long to ask for: long enough to matter, short enough to be accepted
@@ -2385,6 +2407,8 @@ export class Agent {
   // What the engine asks (item 101: with look-ahead on, a counter-or-not choice is checked on a copy of the game first)
   /** @returns {any} */
   respondAt(g, q, item) {
+    // (a lower level overlooks some spells it could answer: aiskill.js)
+    if (!notices(g, this, q, 'see', item.o?.iid)) return null;
     const r = this.lookahead && !this.noLaRespond && !g.sim && g.rules >= 5 ? LA.respond(this, g, q, item, isCounter) : this.respond(g, q, item);
     // (rules 61, AI-11) a spell cast in response keeps back the colors our ready combo still needs
     if (g.rules < 61 || this.human) return r;
@@ -2509,7 +2533,7 @@ export class Agent {
     const rank = this.threatRank(g, q).get(item.p.idx) || 1;
     const big = (spell.card.cmc || 0) >= 5 || spell.isCommander || spell.fx.type.planeswalker;
     // cEDH pilots also stop tutors and draw engines from whoever is ahead
-    const engine = this.style === 'cedh' && rank >= 1 && (spell.fx.spell.some(e => e.k === 'tutor') || spell.fx.onOppCast);
+    const engine = this.sharp && rank >= 1 && (spell.fx.spell.some(e => e.k === 'tutor') || spell.fx.onOppCast);
     return !!(combo || mineHit || targetsMe || engine || (big && rank >= 1.15) || ((spell.card.cmc || 0) >= 6 && rank >= 0.9));
   }
   counterResponse(g, q, item) {
@@ -2580,7 +2604,7 @@ export class Agent {
     // (the same reasons, for the checks and the explanation below)
     const rank = this.threatRank(g, q).get(item.p.idx) || 1;
     const big = (spell.card.cmc || 0) >= 5 || spell.isCommander || spell.fx.type.planeswalker;
-    const engine = this.style === 'cedh' && rank >= 1 && (spell.fx.spell.some(e => e.k === 'tutor') || spell.fx.onOppCast);
+    const engine = this.sharp && rank >= 1 && (spell.fx.spell.some(e => e.k === 'tutor') || spell.fx.onOppCast);
     // A no-counter deal holds unless the spell would win the game or wreck us; countering anyway breaks it
     const pact = g.dealBetween(q.idx, item.p.idx);
     if (pact?.kind === 'noCounter') {
@@ -2700,10 +2724,15 @@ export class Agent {
     return usual;
   }
   declareAttackersPlan(g, p) {
+    // (a lower level misjudges some combats: aiskill.js)
+    if (!notices(g, this, p, 'fight')) return wildAttack(g, p);
     // AI strength: a handicapped pilot sometimes uses the old rule-of-thumb attacks instead of the combat simulation
     if (this.handicap && g.rand() < this.handicap) return this.declareAttackersHeuristic ? this.declareAttackersHeuristic(g, p) : [];
     try {
       const { attacks, gain } = g.withEvalCache(() => bestAttacks(g, p, this, { style: this.style, noise: this.noise || 0 }));
+      // (Phase 5) an attack that finishes a player, which the planner's nine strongest attackers didn't find
+      const end = this.skill?.finish > 0 && notices(g, this, p, 'finish') ? g.withEvalCache(() => finisher(g, p, this, attacks)) : null;
+      if (end) { this.explain(g, p, `attacks ${end.who.name} with ${end.attacks.length} creature${end.attacks.length === 1 ? '' : 's'}: that is enough to finish them through their best blocks`); return end.attacks; }
       if (attacks.length) {
         const targets = [...new Set(attacks.map(x => g.players[x.target].name))];
         this.explain(g, p, `attacks ${targets.join(' and ')} with ${attacks.length} creature${attacks.length === 1 ? '' : 's'}: the combat simulation expects ${gain.toFixed(1)} value after the defenders' best blocks and the backswing`);
@@ -2715,6 +2744,7 @@ export class Agent {
     }
   }
   declareBlockers(g, q, attackers) {
+    if (!notices(g, this, q, 'fight')) return wildBlocks(g, q, attackers);
     try {
       const { blocks } = g.withEvalCache(() => bestBlocks(g, q, attackers, this));
       if ((this.noise && g.rand() < this.noise * 0.5) || (this.handicap && g.rand() < this.handicap)) return this.declareBlockersHeuristic(g, q, attackers);

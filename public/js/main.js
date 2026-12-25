@@ -48,16 +48,9 @@ import { commanderPack, commanderPool, makePack as cmdPack, aiKeep, fitScore, po
 import { MenuScene } from './menu3.js';
 import { LOOK, look, applyLook, presetOf, applyPreset, PRESETS, PRESET_KEYS, measureFps, watchFrames, installTilt } from './look12.js';
 import { showDice, firstBanner } from './dice12.js';
-// One choice for how well the AI seats play (setup screen): mistakes on purpose (noise) and look-ahead together.
-// 'auto' keeps the bracket's noise and the look-ahead switch. Ladder ratings go by strength when one is chosen.
-const STRENGTH = {
-  // (handicap: the share of decisions a pilot makes without its best search; measured with tools/tune.mjs in 2-against-2
-  // pods of fair decks, against Strong: Beginner 38%, Casual 44%, Expert 49–51%: look-ahead adds little there)
-  beginner: { noise: 0.35, handicap: 1, lookahead: false, label: 'Beginner', rating: 1100 },
-  casual: { noise: 0.15, handicap: 0.75, lookahead: false, label: 'Casual', rating: 1300 },
-  strong: { noise: 0, lookahead: false, label: 'Strong', rating: 1550 },
-  expert: { noise: 0, lookahead: true, label: 'Expert', rating: 1750 },
-};
+// One choice for how well the AI seats play (setup screen; the numbers are in aiskill.js). 'auto' goes by the seat's bracket.
+import { LEVELS, levelOf, levelSetup, cleanSkill, giveSkill } from './aiskill.js';
+const levelNow = (/** @type {any} */ k) => LEVELS[levelOf(k) || ''] || null;
 import { topCommanders, ddbDecks, edhtop16Name, offlineSince, compareWithMeta, trendHistory } from './cedhdata.js';
 import { Rules } from './rules.js';
 import { esc, sleep, store, symbolize, makeRng, whenText, dayText, numText, installImageFallback, reactionAllowed, imgUrl } from './util.js';
@@ -501,12 +494,14 @@ function newGame(opts = {}) {
     // Every seat played on this PC (more than one is hotseat: they pass the device between decisions)
     if (!setup.roles && formatOf(setup.format).roles) setup.roles = dealRoles(setup.seats.length, makeRng((setup.seed ^ 0x6b696e67) >>> 0));
     // AI look-ahead (lookahead.js), per seat and kept with the game, so replays play the same (older replays: off)
-    const strength = !opts.loadedReplay && !opts.puzzle ? STRENGTH[prefs.aiStrength] || null : null;
-    setup.strength = opts.loadedReplay ? opts.strength || null : strength ? prefs.aiStrength : null;
+    const strength = !opts.loadedReplay && !opts.puzzle ? levelSetup(prefs.aiStrength) : null;
+    setup.strength = opts.loadedReplay ? opts.strength || null : strength ? levelOf(prefs.aiStrength) : null;
     // (each seat's noise is kept with the game too, so a replay plays the same however the bracket is read later)
     setup.seats.forEach((s, i) => {
       s.noise = opts.noise ? opts.noise[i] || 0 : strength ? strength.noise : BRACKET_NOISE[s.bracket] || 0;
       s.handicap = opts.handicap ? opts.handicap[i] || 0 : strength?.handicap || 0;
+      // (what the pilot notices, aiskill.js; by bracket: casual brackets overlook more. Older replays and puzzles have none)
+      s.skill = opts.loadedReplay ? cleanSkill(opts.skill?.[i]) : opts.puzzle ? null : (strength || levelSetup(s.noise > 0.3 ? 'easy' : s.noise > 0.1 ? 'normal' : 'hard'))?.skill || null;
       s.lookahead = opts.lookahead ? !!opts.lookahead[i] : !opts.loadedReplay && !opts.puzzle && (strength ? strength.lookahead : prefs.lookahead !== false && wantsLookahead(s.style, s.noise));
     });
     setup.humans = setup.seats.map((s, i) => (s.style === 'human' ? i : -1)).filter(i => i >= 0);
@@ -538,7 +533,7 @@ function newGame(opts = {}) {
     playerName: s.name, deckName: s.deck.deckName, color: s.color, commanders: s.deck.commanders, learnAs: learnAs(s.deck), cards: s.deck.cards, companion: s.deck.companion || null, attractions: s.deck.attractions || null,
     agent: setup.humans.includes(i) ? withCoach(new HumanAgent(guessStyle(s.deck), hotseat ? new SeatUI(humanUI, i, setup.seats.map(x => x.name)) : humanUI, setup.stopOpts))
       : remoteUIs.has(i) && !joinSeats.has(i) ? new HumanAgent(guessStyle(s.deck), remoteUIs.get(i), { orderTriggers: setup.stopOpts.orderTriggers })
-      : Object.assign(new Agent(s.style, { noise: s.noise ?? (BRACKET_NOISE[s.bracket] || 0), lookahead: s.lookahead }), s.handicap ? { handicap: s.handicap } : {}),
+      : giveSkill(new Agent(s.style, { noise: s.noise ?? (BRACKET_NOISE[s.bracket] || 0), lookahead: s.lookahead }), s),
   }));
   game = new Game(gameSeats, clock, { seed: setup.seed, learned: setup.learned, noLearning: setup.noLearning || !!setup.puzzle, puzzle: setup.puzzle, format: setup.format, firstPlayer: setup.firstPlayer, start12: setup.start12, lifeBonus: setup.lifeBonus, roles: setup.roles, rules: setup.rules, planar: setup.planar, vanguard: setup.vanguard, ...(setup.momir ? { momir: { picks: setup.momir.picks, source: MOMIR_SOURCE } } : {}), spellbook: tableSpellbook(setup.seats.map(s => s.deck)) });
   setup.learned ||= game.players.map(p => p.learned);
@@ -548,7 +543,7 @@ function newGame(opts = {}) {
     const pct = x => (x == null ? '?' : `${Math.round(x * 100)}%`);
     if (per) game.log(`The AI remembers how ${esc(p.name)} plays (${per.games} games): holds mana up on ${pct(per.hold)} of turns, uses it ${pct(per.use)} of the time, counters with it ${pct(per.counter)}; ${pct(per.chump)} of blocks are chump blocks`, { kind: 'minor' });
   }
-  if (STRENGTH[setup.strength]) game.log(`AI strength: ${STRENGTH[setup.strength].label}${STRENGTH[setup.strength].lookahead ? ' (looks ahead)' : ''}`, { kind: 'minor' });
+  if (levelNow(setup.strength)) game.log(`AI strength: ${levelNow(setup.strength)?.label}${levelNow(setup.strength)?.lookahead ? ' (looks ahead)' : ''}`, { kind: 'minor' });
   // The coach panel (lessons) shows beside the table while the game runs
   $('coach').innerHTML = setup.coach || '';
   $('coach').hidden = !setup.coach;
@@ -1247,7 +1242,7 @@ function replayData() {
     ...(setup.vanguard ? { vanguard: setup.vanguard } : {}),
     ...(setup.momir ? { momir: setup.momir } : {}),
     // (version 5: which AI seats looked ahead)
-    seats: setup.seats.map(s => ({ name: s.name, color: s.color, style: s.style, deckName: s.deck.deckName, deck: deckText(s.deck), ...(s.lookahead ? { lookahead: true } : {}), ...(s.noise ? { noise: s.noise } : {}), ...(s.handicap ? { handicap: s.handicap } : {}) })),
+    seats: setup.seats.map(s => ({ name: s.name, color: s.color, style: s.style, deckName: s.deck.deckName, deck: deckText(s.deck), ...(s.lookahead ? { lookahead: true } : {}), ...(s.noise ? { noise: s.noise } : {}), ...(s.handicap ? { handicap: s.handicap } : {}), ...(s.skill ? { skill: s.skill } : {}) })),
     ...(setup.strength ? { strength: setup.strength } : {}),
   };
 }
@@ -1320,7 +1315,7 @@ async function loadReplayData(data, { resume = false } = {}) {
       ...(data.learned ? { learned: data.learned } : { noLearning: true }), loadedReplay: !resume, replayNotes: notes,
       // (resuming: played back quickly to where it was, then paused; your answers run out there and you're asked again)
       ...(resume ? { skip: data.steps || 0, paused: true } : {}),
-      ...(resume && data.remoteDecisions ? { resumeOnline: true, roomKeys: data.roomKeys && typeof data.roomKeys === 'object' ? data.roomKeys : null } : {}), lookahead: data.seats.map(s => !!s.lookahead), ...(data.seats.some(s => s.noise != null) || data.rules >= 5 ? { noise: data.seats.map(s => s.noise || 0) } : {}), strength: data.strength || null, handicap: data.seats.map(s => s.handicap || 0), format: rf, firstPlayer: data.firstPlayer ?? null, start12: cleanStart(data.start12), roles: data.roles || null, rules: data.rules ?? 4, ...(data.planar?.cards ? { planar: data.planar } : {}), ...(checkedAvatars(data.vanguard, data.seats.length) ? { vanguard: checkedAvatars(data.vanguard, data.seats.length) } : {}), ...(Array.isArray(data.momir?.picks) ? { momir: data.momir } : {}), ...(Array.isArray(data.chatDeals) ? { chatDeals: data.chatDeals.filter(d => Number.isInteger(d?.step) && Number.isInteger(d?.from) && Number.isInteger(d?.to) && DEAL_KINDS.includes(d?.kind)).map(d => ({ step: d.step, from: d.from, to: d.to, kind: d.kind, rounds: Math.max(0, Math.min(5, +d.rounds || 0)) })) } : {}), ...(Array.isArray(data.takeovers) ? { takeovers: data.takeovers.filter(t => Number.isInteger(t?.seat) && Number.isInteger(t?.step)) } : {}), ...(Array.isArray(data.joins) ? { joins: data.joins.filter(t => Number.isInteger(t?.seat) && t.seat >= 0 && t.seat < data.seats.length && Number.isInteger(t?.step)) } : {}), ...(data.stopOpts ? { stopOpts: data.stopOpts } : {}) });
+      ...(resume && data.remoteDecisions ? { resumeOnline: true, roomKeys: data.roomKeys && typeof data.roomKeys === 'object' ? data.roomKeys : null } : {}), lookahead: data.seats.map(s => !!s.lookahead), ...(data.seats.some(s => s.noise != null) || data.rules >= 5 ? { noise: data.seats.map(s => s.noise || 0) } : {}), strength: data.strength || null, handicap: data.seats.map(s => s.handicap || 0), skill: data.seats.map(s => s.skill || null), format: rf, firstPlayer: data.firstPlayer ?? null, start12: cleanStart(data.start12), roles: data.roles || null, rules: data.rules ?? 4, ...(data.planar?.cards ? { planar: data.planar } : {}), ...(checkedAvatars(data.vanguard, data.seats.length) ? { vanguard: checkedAvatars(data.vanguard, data.seats.length) } : {}), ...(Array.isArray(data.momir?.picks) ? { momir: data.momir } : {}), ...(Array.isArray(data.chatDeals) ? { chatDeals: data.chatDeals.filter(d => Number.isInteger(d?.step) && Number.isInteger(d?.from) && Number.isInteger(d?.to) && DEAL_KINDS.includes(d?.kind)).map(d => ({ step: d.step, from: d.from, to: d.to, kind: d.kind, rounds: Math.max(0, Math.min(5, +d.rounds || 0)) })) } : {}), ...(Array.isArray(data.takeovers) ? { takeovers: data.takeovers.filter(t => Number.isInteger(t?.seat) && Number.isInteger(t?.step)) } : {}), ...(Array.isArray(data.joins) ? { joins: data.joins.filter(t => Number.isInteger(t?.seat) && t.seat >= 0 && t.seat < data.seats.length && Number.isInteger(t?.step)) } : {}), ...(data.stopOpts ? { stopOpts: data.stopOpts } : {}) });
   }
 }
 
@@ -2149,7 +2144,7 @@ function recordProgress(g) {
   const note = { lines: [] };
   // Ranked: your rating on this format's ladder
   if (setup.ranked) {
-    const r = recordRanked({ format: setup.format, you: h, places, oppRatings: setup.seats.map(s => (STRENGTH[setup.strength] ? STRENGTH[setup.strength].rating : setup.format === 'commander' ? aiRating(s.bracket) : 1500)) });
+    const r = recordRanked({ format: setup.format, you: h, places, oppRatings: setup.seats.map(s => (levelNow(setup.strength) ? levelNow(setup.strength)?.rating : setup.format === 'commander' ? aiRating(s.bracket) : 1500)) });
     note.lines.push(`<b>Ranked ${esc(formatOf(setup.format).name)}:</b> ${r.delta >= 0 ? '+' : ''}${r.delta} → ${r.rating} · ${esc(r.after.label)}${r.after.label !== r.before.rank.label && r.games > PLACEMENT ? ` (was ${esc(r.before.rank.label)})` : r.games === PLACEMENT ? ' (placement done)' : ''}`);
   }
   // Challenges
@@ -2529,7 +2524,8 @@ async function renderRivals() {
 $('rankedSel').checked = !!prefs.ranked;
 // AI look-ahead (lookahead.js): on unless switched off; saved with each game so replays stay exact
 $('lookaheadSel').checked = prefs.lookahead !== false;
-$('aiStrength').value = STRENGTH[prefs.aiStrength] ? prefs.aiStrength : 'auto';
+$('aiStrength').innerHTML = `<option value="auto">AI strength: by bracket</option>${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" title="${esc(l.about)}">AI strength: ${l.label}</option>`).join('')}`;
+$('aiStrength').value = levelOf(prefs.aiStrength) || 'auto';
 // Coach (item 168): off in Ranked and puzzles; only for seats played on this PC
 $('coachOn').checked = !!prefs.coach;
 $('coachOn').addEventListener('change', e => { prefs.coach = /** @type {HTMLInputElement} */ (e.target).checked; store('ct.prefs', prefs); if (game) for (const p of game.players) if (p.agent.human && p.agent.ui === humanUI || p.agent.ui instanceof SeatUI) p.agent.coach = prefs.coach && !setup.ranked && !setup.puzzle; });
@@ -3073,7 +3069,8 @@ async function runBatch(tune) {
 // Every seat tries every play style while the others keep theirs; the best one is suggested
 async function tuneStyles(n, status) {
   const per = Math.max(5, Math.round(n / 4));
-  const styles = Object.keys(STYLES);
+  // (not the two that play for the table rather than to win)
+  const styles = Object.keys(STYLES).filter(k => k !== 'political' && k !== 'casual');
   const wins = seats.map(() => Object.fromEntries(styles.map(s => [s, 0])));
   const total = seats.length * styles.length * per;
   let done = 0;
@@ -4645,7 +4642,7 @@ Rules.load().then(() => {
 });
 
 installPreview(iid => game?.objects.get(iid));
-if (UITEST) /** @type {any} */ (window).ctTest = { startPuzzle, humanUI, prefs, applyDisplay: () => applyDisplay(), game: () => game, view: () => view, clock: () => clock, setup: () => setup, room: () => room, table3d, inspect3 };
+if (UITEST) /** @type {any} */ (window).ctTest = { startPuzzle, humanUI, prefs, applyDisplay: () => applyDisplay(), game: () => game, view: () => view, clock: () => clock, setup: () => setup, room: () => room, table3d, inspect3, replay: () => replayData(), loadReplay: (/** @type {any} */ d) => loadReplayData(d) };
 // (1.55.0) a card picture that fails to load is replaced by the card's face in words (the card is found by the data-iid
 // of the element holding the picture, or by the card the preview is showing)
 installImageFallback((host, img) => {

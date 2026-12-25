@@ -763,14 +763,16 @@ export function sbaPass(g) {
 }
 /** @param {import('./engine.js').Game} g */
 export function sbaFacts(g) {
-  const anthem = new Set();
+  /** @type {Map<number, any[]>} (each player's permanents with an anthem, in battlefield order) */ const anthem = new Map();
+  // (what is attached to what, listed once: a scan of the whole board for each creature made a thousand Scute Swarms crawl)
+  /** @type {Map<any, any[]>} */ const att = new Map();
   let attach = false, oppAnthem = false;
   for (const q of g.players) for (const o of q.battlefield) {
-    if (o.attachedTo) attach = true;
-    if (o.fx.anthem) anthem.add(q.idx);
+    if (o.attachedTo) { attach = true; const l = att.get(o.attachedTo); if (l) l.push(o); else att.set(o.attachedTo, [o]); }
+    if (o.fx.anthem) { const l = anthem.get(q.idx); if (l) l.push(o); else anthem.set(q.idx, [o]); }
     if (o.fx.oppAnthem) oppAnthem = true;
   }
-  return { attach, anthem, oppAnthem };
+  return { attach, att, anthem, oppAnthem };
 }
 /** @param {import('./engine.js').Game} g */
 function sbaPass0(g) {

@@ -3,6 +3,8 @@
 // personalities with a level, a pace for AI turns and short table-talk lines from the AI's own read. Only reading the
 // game: nothing here changes what happens in it, so replays stay exact. Pure functions; our own design and wording.
 
+import { levelOf } from './aiskill.js';
+
 const isLand = c => !!c?.fx?.type?.land;
 const plain = html => String(html || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 
@@ -117,14 +119,17 @@ export function manaReady(p) {
 }
 
 // ---------- AI seats (2370 to 2378)
-const STYLE_WORDS = { aggro: 'Aggressive', aggressive: 'Aggressive', combo: 'Combo', control: 'Careful', defensive: 'Careful', midrange: 'Steady', cedh: 'Sharp', ramp: 'Big plays', tempo: 'Quick', casual: 'Relaxed', random: 'Wild' };
+const STYLE_WORDS = { aggro: 'Aggressive', aggressive: 'Aggressive', combo: 'Combo', control: 'Control', defensive: 'Careful', midrange: 'Steady', cedh: 'Sharp', ramp: 'Big plays', tempo: 'Quick', casual: 'Relaxed', random: 'Wild' };
 /** (item 2370) an AI seat's one-word style chip from its pilot style */
 export const styleWord = style => STYLE_WORDS[String(style || '').toLowerCase()] || (style ? String(style)[0].toUpperCase() + String(style).slice(1) : 'Steady');
 /**
  * (item 2371) An AI seat's level on the same 1-60 scale players have: from its bracket and how loosely it plays
  * (BRACKET_NOISE). @param {number | null} bracket @param {number} noise 0 sharp … 0.45 loose
  */
-export function botLevel(bracket, noise = 0) {
+export function botLevel(bracket, noise = 0, /** @type {string | null} */ strength = null) {
+  // (a level chosen for the table counts, not the deck's bracket)
+  const at = { beginner: 5, easy: 15, normal: 28, hard: 42, expert: 52, competitive: 58 }[levelOf(strength) || ''];
+  if (at) return at;
   const b = bracket || 3;
   return Math.max(1, Math.min(60, Math.round(b * 10 + 8 - noise * 40)));
 }

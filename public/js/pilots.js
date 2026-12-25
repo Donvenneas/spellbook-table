@@ -27,6 +27,8 @@ export const STYLE_KNOBS = {
     dealScale: 0.4,      // the odds of accepting any other deal are multiplied by this
     skipCounter: 0.5,    // chance to keep a counterspell when the spell neither hurts us nor targets us
   },
+  political: { noWinDeal: 0.85, dealScale: 1.15, skipCounter: 0 },
+  casual: { noWinDeal: 0.6, dealScale: 0.9, skipCounter: 0.25 },
   default: { noWinDeal: 0.75, dealScale: 1, skipCounter: 0 },
 };
 

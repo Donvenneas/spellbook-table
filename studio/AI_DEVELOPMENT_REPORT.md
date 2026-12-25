@@ -1,5 +1,7 @@
 # AI development report
 
+(2026-12-25: levels and personalities were rebuilt in 1.117.0; the current state is in `AI.md` and `program/PHASE-05-AI.md`.)
+
 2026-12-06, version 1.97.0. Sources: `public/js/ai.js`, `main.js` `STRENGTH`, `tests/ai-decisions.md`, `FORGE-AI.md`,
 `IMPROVE-ROADMAP.md` H3. The `ai-evaluator` agent has not been run in this cycle (Sprint 1 task S1-4).
 

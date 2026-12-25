@@ -1998,6 +1998,8 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
 ### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 2705. Phase 5: AI.
+  Done: 1.117.0. Six levels that overlook what learners overlook, four new personalities (Control, Value, Political, Casual), the attack that finishes a player found with any number of creatures, no kingmaking, a benchmark (`tests/aibench.mjs`) and `AI.md`. Report: `program/PHASE-05-AI.md`.
 - [x] 2704. Phase 4: interface.
   Done: 1.116.0. Settings in seven sections with a search, Find anything (Ctrl+K), the setup screen in four groups, a block planner, armies as one chip, your board across the near side with three players, interface size up to 150%, and the light theme's life totals, piles and buttons can be read. Report: `program/PHASE-04-INTERFACE.md`.
 - [x] 2703. Phase 3: audio.

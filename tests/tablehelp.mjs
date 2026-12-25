@@ -485,7 +485,7 @@ test('mana you can make: untapped lands and rocks by color, any-color sources ap
   ok(m.G === 1 && m.C === 1 && m.total === 3 && m.B === 0, JSON.stringify(m));
 });
 test('AI seats: style words, levels on the players scale, table talk from public facts', () => {
-  ok(styleWord('aggro') === 'Aggressive' && styleWord('control') === 'Careful' && styleWord('') === 'Steady', 'style words');
+  ok(styleWord('aggro') === 'Aggressive' && styleWord('control') === 'Control' && styleWord('') === 'Steady', 'style words');
   ok(botLevel(4, 0) > botLevel(2, 0.2) && botLevel(5, 0) <= 60, 'levels');
   ok(tableTalk({ threat: 'Ana' }).includes('Ana') && tableTalk({ holding: true }) === 'Holding up mana.' && tableTalk({}) === '', 'talk');
 });

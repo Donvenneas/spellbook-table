@@ -714,6 +714,12 @@ async function suite() {
     return `${tabs.length} sections, ${modal.querySelectorAll('.set-page .disp-row').length} settings`;
   });
 
+  await check('AI levels: six to choose from, and every personality on each seat', async () => {
+    const sel = /** @type {HTMLSelectElement} */ (D.getElementById('aiStrength'));
+    expect([...sel.options].map(o => o.value).join() === 'auto,beginner,easy,normal,hard,expert,competitive', `the levels are ${[...sel.options].map(o => o.value).join()}`);
+    const styles = [...D.querySelectorAll('.sstyle')].map(x => [...(/** @type {any} */ (x)).options].map(o => o.value));
+    expect(styles.length >= 2 && styles.every(l => ['aggressive', 'defensive', 'control', 'combo', 'political', 'value', 'casual'].every(k => l.includes(k))), 'a personality is missing');
+  });
   await check('Find anything: Ctrl+K opens it, a setting and a screen are found by name and opened with Enter', async () => {
     const box = D.getElementById('findModal'), input = /** @type {HTMLInputElement} */ (D.getElementById('findInput'));
     const seek = async v => {

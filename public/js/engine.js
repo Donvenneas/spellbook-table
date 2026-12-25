@@ -490,7 +490,8 @@ export class Game {
       return l ? l.slice() : [];
     }
     // (state-based actions on a board where nothing is attached: triggers.sbaPass)
-    if (this._sbaFacts && !this._sbaFacts.attach) return [];
+    // (nothing becomes attached during a pass; what leaves or comes off is left out here)
+    if (this._sbaFacts) { const l = this._sbaFacts.att.get(o); return l ? l.filter((/** @type {any} */ a) => a.attachedTo === o && a.zone === 'battlefield') : []; }
     const r = []; for (const q of this.players) for (const a of q.battlefield) if (a.attachedTo === o) r.push(a); return r;
   }
   // Speed (item 171): f runs with a read-only cache of board facts that many checks repeat (attachments, keyword-
@@ -527,7 +528,7 @@ export class Game {
     if (this.rules >= 50) { const b50 = C50.pt50(this, o); if (b50) { p += b50.p; t += b50.t; } }
     // (state-based actions skip the scans when the board has no anthem of that kind: triggers.sbaPass)
     const sf = this._sbaFacts;
-    if (!sf || sf.anthem.has(o.controller)) for (const s of this.players[o.controller].battlefield) if (s.fx.anthem && !this.abilitiesOff(s) && this.anthemApplies(s, o)) {
+    for (const s of (sf ? sf.anthem.get(o.controller) || [] : this.players[o.controller].battlefield)) if (s.fx.anthem && (!sf || (s.zone === 'battlefield' && s.controller === o.controller)) && !this.abilitiesOff(s) && this.anthemApplies(s, o)) {
       // Door of Destinies, Chitterspitter: +1/+1 for each counter of a kind on the source
       const an = s.fx.anthem;
       const k = an.perCounter ? s.named?.[an.perCounter] || 0 : an.perOther ? this.players[o.controller].battlefield.filter(x => x !== o && x.fx.type.creature && this.isA(x, an.perOther)).length : 0;
@@ -614,7 +615,8 @@ export class Game {
   humilitySource() {
     let n = 0;
     for (const q of this.players) n += q.battlefield.length;
-    const key = `${this.tsN}:${n}`;
+    // (a number, not a piece of text: this is asked for every creature in every state check)
+    const key = this.tsN * 65536 + n;
     if (this._humKey !== key || (this._hum && this._hum.game !== this)) {
       let best = null;
       for (const q of this.players) for (const s of q.battlefield) if (s.fx.allLoseAbilities && (!best || (s.ts ?? 0) > (best.ts ?? 0))) best = s;

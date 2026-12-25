@@ -16,8 +16,8 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 | 2. Animation and gameplay | done 2026-12-25 | 1.114.0 | "Phase 2" | `program/PHASE-02-ANIMATION.md` |
 | 3. Audio | done 2026-12-25 | 1.115.0 | "Phase 3" | `program/PHASE-03-AUDIO.md` |
 | 4. Interface | done 2026-12-25 | 1.116.0 | "Phase 4" | `program/PHASE-04-INTERFACE.md` |
-| 5. AI | in progress | | | |
-| 6. Multiplayer | not started | | | |
+| 5. AI | done 2026-12-25 | 1.117.0 | "Phase 5" | `program/PHASE-05-AI.md` |
+| 6. Multiplayer | in progress | | | |
 | 7. Rules and cards | not started | | | |
 | 8. Game modes | not started | | | |
 | 9. Progression and collection | not started | | | |
@@ -62,3 +62,11 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 - New systems: `screens16.js` (Settings sections and search, Find anything), `blockplan.js` (block planner).
 - Tests: 45 of 45 Node runs; interface page 26 passed, 0 failed, 1 not run and self-test 19 of 19, in Chrome and Firefox; screen audit down to 1 finding.
 - Left: no people have tried it; new labels are English only; loading rows (239) and seat cards (274) not built.
+
+## Phase 5 (2026-12-25, 1.117.0)
+
+- Found: strong foundations, but four levels close together, five styles, attacks planned with nine creatures at most, nothing measuring missed wins.
+- New systems: `aiskill.js` (six levels, four personalities), `finisher` and `kingmaking`, `tests/aibench.mjs`, `tests/aiskill.mjs`, `AI.md`.
+- Fixed: shared replay pages ignored the AI strength; equips onto creatures that can't be targeted; state checks slow with a thousand tokens.
+- Measured against Hard: Beginner 26%, Easy 36%, Normal 44%, Expert 56%, Competitive 64% (72 to 160 games each).
+- Left: Competitive is not proven stronger than Expert; no human has judged the levels; thousands of tokens are still slow (Phase 10).

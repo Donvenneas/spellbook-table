@@ -10,6 +10,7 @@
 //  • bestAttacks(): attacks chosen one ply deep: every candidate attack is scored against the
 //    defender's best blocks, plus the risk of the backswing on the next turns.
 import { pactPayable59 } from './mana.js';
+import { fightWeights, manners, kingmaking } from './aiskill.js';
 
 const has = (g, o, k) => g.has(o, k);
 // (rules 55) the combat damage a creature assigns (its toughness under Doran and kin; Game.dmgPower)
@@ -201,14 +202,14 @@ export function lifeAsResource(q) {
 export const openTo = q => !q.battlefield.some(o => o.fx.type.creature && !o.tapped);
 
 export function bestAttacks(g, p, agent, { style = 'balanced', noise = 0 } = {}) {
-  const ready = p.battlefield.filter(o => g.canAttack(o) && P(g, o) > 0).sort((a, b) => P(g, b) - P(g, a)).slice(0, 9);
+  const army = p.battlefield.filter(o => g.canAttack(o) && P(g, o) > 0).sort((a, b) => P(g, b) - P(g, a)), ready = army.slice(0, 9);
   const opps = g.opponents(p);
   if (!ready.length || !opps.length) return { attacks: [], why: '' };
   // (tuned in head-to-head runs against the rule-of-thumb pilots)
   const w = {
     aggressive: { dmg: 2.1, loss: 0.65, back: 0.45 }, balanced: { dmg: 1.6, loss: 0.85, back: 0.8 }, defensive: { dmg: 1.3, loss: 1.05, back: 1.2 },
     combo: { dmg: 1.35, loss: 1.15, back: 1 }, cedh: { dmg: 1.3, loss: 1.25, back: 0.9 },
-  }[style] || { dmg: 1.6, loss: 0.85, back: 0.8 };
+  }[style] || fightWeights(g, p, style) || { dmg: 1.6, loss: 0.85, back: 0.8 };
   Object.assign(w, agent.combatTune || {});
   // (rules 23) Attacks by level: casual pilots go after open players and the biggest threat on the table; cEDH pilots
   // keep their board for the combo and swing only at a player whose shields are down (no blockers, tapped out) or who
@@ -222,7 +223,7 @@ export function bestAttacks(g, p, agent, { style = 'balanced', noise = 0 } = {})
       let f = 1;
       // (cEDH: open means shields down: no blockers and at most one mana up for interaction)
       if (style === 'cedh') { if (lifeAsResource(q)) f *= 2.4; else if (openTo(q) && g.availableMana(q) <= 1) f *= 2; } else { if (openTo(q)) f *= 1.6; if (q === top) f *= 1.35; }
-      focus.set(q.idx, f);
+      focus.set(q.idx, f * manners(g, agent, p, q));
     }
   }
   // (rules 23, cEDH) the board that wins the game stays home: mana creatures, creatures with tap abilities and combo
@@ -235,6 +236,8 @@ export function bestAttacks(g, p, agent, { style = 'balanced', noise = 0 } = {})
   const myOthers = p.battlefield.filter(o => o.fx.type.creature && !ready.includes(o) && !o.tapped);
   const threatOf = new Map(opps.map(q => [q, opps.reduce((s, r) => s + (r === q ? 0 : 1), 0)]));
 
+  // (a pilot with table sense: whom not to finish off for somebody else's sake; asked once each, aiskill.js)
+  const king = new Map(), handsOver = (/** @type {any} */ q) => { if (!king.has(q)) king.set(q, kingmaking(g, agent, p, q)); return king.get(q); };
   const evaluate = attacks => {
     let s = 0;
     const byT = new Map();
@@ -248,7 +251,7 @@ export function bestAttacks(g, p, agent, { style = 'balanced', noise = 0 } = {})
       const d = r.toPlayer.get(t) || 0;
       const pol = agent.politicalWeight(g, p, q) * (1 + (p.grudge[t] || 0) * 0.02);
       // An elimination (Kingdoms: only of someone your role wants gone; finishing off an ally is a blunder)
-      if (d >= q.life || (r.cmd.get(t) || 0) >= 21) s += g.kingdoms && pol < 0.5 ? -60 : 80 + q.battlefield.length * 0.5;
+      if (d >= q.life || (r.cmd.get(t) || 0) >= 21) s += g.kingdoms && pol < 0.5 ? -60 : handsOver(q) ? 0 : 80 + q.battlefield.length * 0.5;
       else s += w.dmg * pol * (focus.get(t) || 1) * d * (0.35 + 8 / Math.max(6, q.life - d));
       if ((r.cmd.get(t) || 0) >= 14) s += w.dmg * ((r.cmd.get(t) || 0) - 13);
       for (const o of r.dead) s += o.controller === p.idx ? -w.loss * keyValue(agent, g, o) : (agent.value(g, o) + agent.comboDanger(g, o)) * 0.9;
@@ -290,13 +293,50 @@ export function bestAttacks(g, p, agent, { style = 'balanced', noise = 0 } = {})
   }
   // All-in on one player can be better than any one-at-a-time build (lethal through blockers)
   for (const q of opps) {
-    const all = ready.filter(o => mayHit(o, q)).map(o => ({ o, target: q.idx }));
+    const all = (agent.skill?.finish > 0 ? army : ready).filter(o => mayHit(o, q)).map(o => ({ o, target: q.idx }));
     if (!all.length) continue;
     const s = evaluate(all);
     if (s > cur + 0.05) { cur = s; chosen = all; }
   }
   const why = chosen.length ? `expects ${(cur - base).toFixed(1)} value from the attack` : '';
   return { attacks: chosen, why, gain: cur - base };
+}
+
+/** Does this attack take a player out whatever that player's best blocks are? @param {any} g @param {any} agent @param {any[]} attacks */
+export function finishes(g, agent, attacks) {
+  const lim = g.format?.cmdDamage || 0;
+  return g.withEvalCache(() => [...new Set(attacks.filter(x => !x.obj).map(x => x.target))].some(t => {
+    const q = g.players[t], group = attacks.filter(x => x.target === t && !x.obj).map(x => x.o);
+    if (!q || q.lost || g.kingdoms) return false;
+    const { blocks } = bestBlocks(g, q, group, agent, { quick: group.length > 10 }), r = simulate(g, group.map(a => ({ a, target: t, blockers: blocks.filter(x => x.a === a).map(x => x.b) })));
+    return (r.toPlayer.get(t) || 0) >= q.life || (lim > 0 && (r.cmd.get(t) || 0) >= lim);
+  }));
+}
+// (Phase 5, pilots with a level) The attack that takes a player out whatever the best blocks are, with any number of attackers
+// and no more of them than it needs; the planner above looks at the nine strongest and at everything together. Not at the
+// price of dying to the others' next attack, and not when it hands the game to a third player. Public information only.
+/** @param {any} g @param {any} p @param {any} agent @param {any[]} usual the attack planned so far @returns {{ attacks: any[], who: any } | null} */
+export function finisher(g, p, agent, usual) {
+  const army = p.battlefield.filter(o => g.canAttack(o) && P(g, o) > 0).sort((a, b) => P(g, b) - P(g, a)).slice(0, 30), lim = g.format?.cmdDamage || 0;
+  if (!army.length || g.kingdoms) return null;
+  const kills = (/** @type {any} */ q, /** @type {any[]} */ group) => {
+    if (!group.length) return false;
+    const { blocks } = bestBlocks(g, q, group, agent, { quick: group.length > 10 }), r = simulate(g, group.map(a => ({ a, target: q.idx, blockers: blocks.filter(x => x.a === a).map(x => x.b) })));
+    return (r.toPlayer.get(q.idx) || 0) >= q.life || (lim > 0 && (r.cmd.get(q.idx) || 0) >= lim);
+  };
+  const opps = g.opponents(p);
+  if (opps.some((/** @type {any} */ q) => kills(q, usual.filter(x => x.target === q.idx && !x.obj).map(x => x.o)))) return null;
+  for (const q of [...opps].sort((a, b) => g.tablePower(b) - g.tablePower(a) || a.idx - b.idx)) {
+    if (army.reduce((s, o) => s + P(g, o) * (has(g, o, 'double strike') ? 2 : 1), 0) < q.life && !(lim && army.some(o => o.isCommander))) continue;
+    if (!kills(q, army) || kingmaking(g, agent, p, q)) continue;
+    let group = army;
+    for (const o of [...army].reverse()) { const less = group.filter(x => x !== o); if (kills(q, less)) group = less; }
+    const others = opps.filter((/** @type {any} */ x) => x !== q);
+    const home = { battlefield: p.battlefield.filter(o => o.fx.type.creature && (!group.includes(o) ? !o.tapped : has(g, o, 'vigilance'))) };
+    if (others.length && Math.max(...others.map((/** @type {any} */ x) => agent.estimateDamage(g, x.battlefield.filter((/** @type {any} */ c) => c.fx.type.creature && P(g, c) > 0 && !has(g, c, 'defender')), home))) >= p.life) continue;
+    return { attacks: group.map(o => ({ o, target: q.idx })), who: q };
+  }
+  return null;
 }
 
 // The predicted result of the blocks just declared (for the battle preview)

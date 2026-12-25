@@ -9,7 +9,7 @@
 //  • Each simulation has a step budget (engine beats): a copy that runs over it is dropped and the pilot keeps its
 //    usual pick. The budget counts simulated steps, not milliseconds, so the result never depends on the computer.
 import { Agent } from './ai.js';
-import { keyValue } from './combatai.js';
+import { keyValue, finishes } from './combatai.js';
 import { makeRng, shuffle } from './util.js';
 import { comboState } from './combos.js';
 import { pactPayable59 } from './mana.js';
@@ -183,6 +183,7 @@ const keysOf = opts => {
 // keeps the tuned defaults; agent.budget overrides them for tuning runs (tools/tune.mjs).
 export function budgetFor(agent, g) {
   if (agent.budget) return agent.budget;
+  if (agent.laWide) return { steps: agent.laWide.steps || LOOKAHEAD.steps, perTurn: agent.laWide.perTurn || LOOKAHEAD.perTurn };
   return { steps: LOOKAHEAD.steps, perTurn: LOOKAHEAD.perTurn };
 }
 async function simulate(agent, g, p, phase, key, seed, oppIdx) {
@@ -208,7 +209,7 @@ async function simulate(agent, g, p, phase, key, seed, oppIdx) {
   for (const q of ng.order(p.idx)) {
     if (ng.over || cp.lost) break;
     if (q === cp || q.lost) continue;
-    if (LOOKAHEAD.oppTurns) { ng.active = q.idx; await ng.takeTurn(q); continue; }
+    if (agent.laWide?.oppTurns ?? LOOKAHEAD.oppTurns) { ng.active = q.idx; await ng.takeTurn(q); continue; }
     ng.turn++;
     ng.active = q.idx;
     for (const o of q.battlefield) { o.tapped = false; o.sick = false; }
@@ -231,8 +232,8 @@ export async function lookAheadPlay(agent, g, p, phase) {
   if (agent.laCount >= budgetFor(agent, g).perTurn) return best;
   const ks = keysOf(best.opts);
   const order = best.opts.map((o, i) => ({ o, k: ks[i] })).filter(x => x.o !== best).sort((a, b) => b.o.s - a.o.s);
-  const cands = [{ o: best, k: ks[best.opts.indexOf(best)] }, ...order].filter(x => x.o.why).slice(0, LOOKAHEAD.cands);
-  if (LOOKAHEAD.pass) cands.push(PASS);
+  const cands = [{ o: best, k: ks[best.opts.indexOf(best)] }, ...order].filter(x => x.o.why).slice(0, agent.laWide?.cands || LOOKAHEAD.cands);
+  if (agent.laWide?.pass ?? LOOKAHEAD.pass) cands.push(PASS);
   if (cands.length < 2 || cands[0].o !== best) return best;
   agent.laCount++;
   laStats.decisions++;
@@ -265,7 +266,7 @@ export async function lookAheadPlay(agent, g, p, phase) {
   const base = res[0];
   // (an alternative that ends the turn with the same cards in the same places is only a different order: keep ours)
   const top = res.filter(r => r === base || !LOOKAHEAD.sameSkip || r.sig !== base.sig).reduce((a, b) => (b.score > a.score ? b : a));
-  if (top === base || top.score < base.score + LOOKAHEAD.margin) return best;
+  if (top === base || top.score < base.score + (agent.laWide?.margin ?? LOOKAHEAD.margin)) return best;
   laStats.changed++;
   const run = top.o.run;
   return {
@@ -408,6 +409,8 @@ async function simulateAttack(agent, g, p, plan, seed, oppIdx) {
   return { score: positionScore(cp.agent, ng, cp, oppIdx), steps: ng.steps };
 }
 export async function lookAheadAttacks(agent, g, p, usual) {
+  // (Phase 5: an attack that already finishes a player isn't traded for a better-looking position)
+  if (agent.skill?.finish > 0 && usual.length && finishes(g, agent, usual)) return usual;
   if (g.sim || g.kingdoms || g.puzzle || agent.noise > 0.05 || g.stack.length || tooBig58(g)) return usual;
   const ready = p.battlefield.filter(o => g.canAttack(o) && g.dmgPower(o) > 0);
   const opps = g.opponents(p);
@@ -439,7 +442,7 @@ export async function lookAheadAttacks(agent, g, p, usual) {
   }
   const base = res[0];
   const top = res.reduce((a, b) => (b.score > a.score ? b : a));
-  if (top === base || top.score < base.score + LOOKAHEAD.margin) return usual;
+  if (top === base || top.score < base.score + (agent.laWide?.margin ?? LOOKAHEAD.margin)) return usual;
   laStats.changed++;
   const what = top.plan.length ? `attacking ${g.players[top.plan[0].target].name} with everything` : 'not attacking';
   agent.explain(g, p, `looks ahead: ${what} leaves a better position after everyone's next turn (${top.score.toFixed(1)}) than the planned attack (${base.score.toFixed(1)})`);

@@ -219,7 +219,7 @@ export function onGame14(ctx) {
     if (name && !name.querySelector('.chip14')) {
       const chip = document.createElement('span');
       chip.className = 'chip14';
-      if (ctx.isAI(i)) { const lv = botLevel(ctx.setup.seats[i]?.bracket, ctx.setup.noise?.[i] || 0); chip.innerHTML = `<b aria-label="AI">✦</b> ${esc(styleWord(b.p.style))} · lv ${lv}`; chip.title = `An AI pilot: plays ${styleWord(b.p.style).toLowerCase()}, level ${lv} on the players' scale`; }
+      if (ctx.isAI(i)) { const lv = botLevel(ctx.setup.seats[i]?.bracket, ctx.setup.seats[i]?.noise || 0, ctx.setup.strength); chip.innerHTML = `<b aria-label="AI">✦</b> ${esc(styleWord(b.p.style))} · lv ${lv}`; chip.title = `An AI pilot: plays ${styleWord(b.p.style).toLowerCase()}, level ${lv} on the players' scale`; }
       else if (ctx.setup.humans?.includes(i)) { const s = sigilShown(ctx.sigil, ctx.level); chip.innerHTML = `${s.svg ? `<img src="${s.svg}" alt="${esc(s.name)}" class="sigil14">` : ''} lv ${ctx.level}`; chip.title = `Level ${ctx.level}${s.svg ? `, ${s.name} sigil` : ''}`; }
       else chip.remove();
       if (chip.innerHTML) name.append(chip);

@@ -8,6 +8,7 @@ import { HumanAgent } from './human.js';
 import { RemoteUI } from './net.js';
 import { unproxy, esc } from './util.js';
 import { BRACKET_NOISE } from './brackets.js';
+import { giveSkill } from './aiskill.js';
 import { tableSpellbook } from './replaydata.js';
 
 const plain = html => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
@@ -28,8 +29,8 @@ export async function buildReplayHtml(setup, onProgress) {
     // (with the stops and trigger ordering the game was played with, so the answers line up)
     agent: setup.humans?.includes(i) ? new HumanAgent(guessStyle(s.deck), shared, setup.stopOpts)
       : setup.remote?.includes(i) ? new HumanAgent(guessStyle(s.deck), uis[uis.push(playbackUI([...(setup.remoteDecisions?.[i] || [])])) - 1], { orderTriggers: setup.stopOpts?.orderTriggers })
-      // (same bracket noise as the live game, so the AI makes the same choices)
-      : new Agent(s.style, { noise: BRACKET_NOISE[s.bracket] || 0, lookahead: !!s.lookahead }),
+      // (the same strength as the live game, so the AI makes the same choices)
+      : giveSkill(new Agent(s.style, { noise: s.noise ?? (BRACKET_NOISE[s.bracket] || 0), lookahead: !!s.lookahead }), s),
   }));
   const cards = {};
   const frames = [];
@@ -50,7 +51,7 @@ export async function buildReplayHtml(setup, onProgress) {
     if (key !== last) { frames.push(f); last = key; }
   };
   const clock = { beat: async () => { capture(); if (frames.length % 50 === 0) { onProgress?.(`Recording step ${frames.length}…`); await new Promise(r => setTimeout(r, 0)); } } };
-  g = new Game(seats, clock, { seed: setup.seed, learned: setup.learned, noLearning: setup.noLearning || !!setup.puzzle, puzzle: setup.puzzle, format: setup.format, firstPlayer: setup.firstPlayer, lifeBonus: setup.lifeBonus, roles: setup.roles, rules: setup.rules, spellbook: tableSpellbook(setup.seats.map(s => s.deck)) });
+  g = new Game(seats, clock, { seed: setup.seed, learned: setup.learned, noLearning: setup.noLearning || !!setup.puzzle, puzzle: setup.puzzle, format: setup.format, firstPlayer: setup.firstPlayer, start12: setup.start12, lifeBonus: setup.lifeBonus, roles: setup.roles, rules: setup.rules, planar: setup.planar, vanguard: setup.vanguard, ...(setup.momir ? { momir: { picks: setup.momir.picks, source: null } } : {}), spellbook: tableSpellbook(setup.seats.map(s => s.deck)) });
   for (const ui of uis) ui.attach(g);
   g.on('log', e => log.push([plain(e.html), e.kind, e.p ?? -1]));
   await g.run();
