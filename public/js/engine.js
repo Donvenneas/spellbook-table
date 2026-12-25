@@ -1,5 +1,6 @@
 // Four-player Commander game engine. Rule numbers in the log refer to the Comprehensive Rules.
 import { analyzeCard, needsTarget, needsTargetIn, condText } from './effects.js';
+import { cleanStart, arrangeDeal, rollTurnOrder, DEALS } from './opening12.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
 import { makeComboBook, comboState, comboBlocked, cardKey, RESULT_TEXT, comboPlay } from './combos.js';
@@ -272,6 +273,10 @@ export class Game {
     this.endTurn50 = -1;
     // Best of three: the player the previous game's loser chose to go first (else random)
     this.firstPlayer = opts.firstPlayer ?? null;
+    // (Round 12, opening12.js) the opening deal and the d20 turn-order roll the table chose; null plays as before
+    /** @type {{ deal: string, roll: boolean } | null} */ this.start12 = cleanStart(opts.start12);
+    /** @type {{ rounds: { seat: number, roll: number }[][], first: number } | null} */ this.turnRoll12 = null;
+    /** @type {string | null} (item 2182, combat.js) the combat step, shown on the phase strip only */ this.combatStep12 = null;
     this.maxRounds = opts.maxRounds || 30;
     this.puzzle = opts.puzzle || null;
     this.rules = opts.rules ?? RULES;
@@ -420,7 +425,7 @@ export class Game {
     for (const fn of this.handlers[ev] || []) fn(d);
   }
   // (a recognised loop goes on without the clock's waits: Game.loopFast, loops.js; the steps are counted the same)
-  async beat(w = 1) { this.steps++; this.emit('update'); await this.clock.beat(this.loopFast ? 0 : w); }
+  async beat(w = 1) { this.steps++; this.emit('update'); await this.clock.beat(this.loopFast ? 0 : w, this.loopFast); }
 
   mk(card, p, x = {}) {
     const base = card;
@@ -3846,13 +3851,17 @@ export class Game {
     else this.log(`${esc(this.format.name)}: each player starts at ${this.startLife} life`, { rule: '103.4', kind: 'turn' });
     // (rules 54) Vanguard: each avatar, its life and its hand size, before the hands are drawn
     vanguardStartLog(this);
+    const deal12 = this.start12?.deal && this.start12.deal !== 'honest' ? this.start12.deal : null;
+    if (deal12) this.log(`Opening deal: ${DEALS[deal12].label.toLowerCase()} (${DEALS[deal12].blurb.replace(/\.$/, '').toLowerCase()})`, { kind: 'turn' });
     for (const p of this.players) {
       shuffle(p.library, this.rand);
+      if (deal12) arrangeDeal(this, p, p.handSize54 ?? 7, deal12);
       this.draw(p, p.handSize54 ?? 7, true);
       while (p.mulligans < 3 && !(await p.agent.keepHand(this, p))) {
         p.mulligans++;
         for (const o of p.hand.splice(0)) { o.zone = 'library'; p.library.push(o); }
         shuffle(p.library, this.rand);
+        if (deal12) arrangeDeal(this, p, p.handSize54 ?? 7, deal12);
         this.draw(p, p.handSize54 ?? 7, true);
       }
       // (for learned mulligans, item 110: the kept seven's land count, before any card goes to the bottom)
@@ -3865,6 +3874,14 @@ export class Game {
     }
     // Who goes first: in best of three the last game's loser chose; otherwise random (drawn here, after
     // the mulligans, so replays saved by earlier versions still play out the same)
+    if (this.firstPlayer == null && this.start12?.roll) {
+      // (Round 12) every player rolls a d20; the highest goes first, tied players roll again
+      this.turnRoll12 = rollTurnOrder(this, this.players.map(p => p.idx));
+      this.turnRoll12.rounds.forEach((r, k) => this.log(`${k ? 'Tied players roll again: ' : 'Turn order, d20: '}${r.map(x => `${this.pn(this.players[x.seat])} ${x.roll}`).join(', ')}`, { kind: 'turn', rule: '103.1' }));
+      this.firstPlayer = this.turnRoll12.first;
+      this.emit('roll12', this.turnRoll12);
+      await this.beat(2);
+    }
     this.active = this.firstPlayer != null && this.players[this.firstPlayer] ? this.firstPlayer : Math.floor(this.rand() * this.players.length);
     planarStartLog(this);
     if (this.teams && this.format.teams) {
@@ -3881,7 +3898,7 @@ export class Game {
       this.log(`${this.pn(p)} begins the game with ${this.cn(o)} on the battlefield`, { kind: 'minor' });
       await C51.afterLeyline51(this, p, o);
     }
-    this.log(this.firstPlayer != null ? `${this.pn(this.players[this.active])} goes first` : `${this.pn(this.players[this.active])} is randomly chosen to go first`, { rule: '103.1', kind: 'turn' });
+    this.log(this.turnRoll12 ? `${this.pn(this.players[this.active])} rolled highest and goes first` : this.firstPlayer != null ? `${this.pn(this.players[this.active])} goes first` : `${this.pn(this.players[this.active])} is randomly chosen to go first`, { rule: '103.1', kind: 'turn' });
   }
 
   // Puzzle boards: every zone given by card name in the puzzle's cards (decks are built from those names)

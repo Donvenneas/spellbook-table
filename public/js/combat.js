@@ -10,6 +10,8 @@ import { esc } from './util.js';
 /** @param {import('./engine.js').Game} g */
 export async function combat(g, p) {
   g.setPhase('combat');
+  // (Round 12, item 2182) the combat step, for the phase strip only (nothing reads it)
+  g.combatStep12 = 'attackers';
   g.fire('begCombat', { p: p.idx });
   // (rules 51) Tezzeret, Cruel Captain's emblem
   C51.begCombat51(g, p);
@@ -83,7 +85,7 @@ export async function combat(g, p) {
     // (rules 50) a vow counter: it can't attack that player (Promise of Loyalty)
     if (g.rules >= 50) decl = decl.filter(d => !C50.attackBan50(g, d.o, d.target));
   }
-  if (!decl.length) { await g.beat(0.3); return; }
+  if (!decl.length) { g.combatStep12 = null; await g.beat(0.3); return; }
   for (const d of decl) {
     Object.assign(d.o, { attacking: d.target, attackingObj: d.obj || null, blockedBy: [], blocked: false });
     if (!g.has(d.o, 'vigilance')) { d.o.tapped = true; g.fire('tapped', { o: d.o, p: p.idx }); }
@@ -115,6 +117,7 @@ export async function combat(g, p) {
   if (g.over) return;
   const attackers = () => p.battlefield.filter(o => o.attacking != null);
 
+  g.combatStep12 = 'blockers';
   for (const q of g.order(p.idx)) {
     if (q === p || q.lost) continue;
     let mine = attackers().filter(a => a.attacking === q.idx);
@@ -186,11 +189,13 @@ export async function combat(g, p) {
   if (g.over) return;
   const participants = () => [...attackers(), ...g.players.flatMap(q => q.battlefield.filter(o => o.blocking != null))];
   const fsStep = participants().some(o => g.has(o, 'first strike') || g.has(o, 'double strike'));
+  g.combatStep12 = 'damage';
   if (fsStep) { await g.combatDamage(p, true, true); await g.sba(); if (g.over) return; }
   await g.combatDamage(p, false, fsStep);
   await g.sba();
   // (Phase 2E-4, rules 26) "At end of combat, exile this token" (Delina, Wild Mage's copies)
   if (g.rules >= 26) for (const o of (g.endCombat26 || []).splice(0)) if (o.zone === 'battlefield') { g.log(`${g.cn(o)} is exiled at end of combat`, { kind: 'minor' }); g.move(o, 'exile'); }
+  g.combatStep12 = 'end';
   // Decayed (702.147): sacrificed at end of combat after it attacked
   for (const o of attackers()) if (g.has(o, 'decayed')) g.sacrifice(p, o, ' (decayed)');
   for (const q of g.players) for (const o of q.battlefield) Object.assign(o, { attacking: null, blocking: null, blockedBy: [], blocked: false });

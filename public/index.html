@@ -85,6 +85,12 @@
         <label class="switch" title="Sound effects and background music (the music swells into a battle theme during combat)">
           <input type="checkbox" role="switch" id="soundOn"><span>Sound</span>
         </label>
+        <span class="snd12" role="group" aria-label="Sound">
+          <button id="soundMode" class="btn ghost small" title="Sound: Full plays every effect, table sounds and a quiet room tone; Simple plays only the key cues. Click to switch: Full, Simple, Muted">Full</button>
+          <button id="soundMute" class="btn ghost small" aria-pressed="false" title="Mute or unmute (M)" aria-label="Mute"></button>
+          <input type="range" id="volQuick" min="0" max="100" step="5" aria-label="Effects volume"><span id="volQuickSay" class="muted mono">100%</span>
+          <button id="btnNotify" class="btn ghost small" aria-pressed="false" title="Notify me when it's my decision and this window is hidden (stays on this PC)" aria-label="Notifications"></button>
+        </span>
       </span>
     </div>
   </header>
@@ -99,7 +105,9 @@
     <span id="tlTakeoverMenu" class="takeover-menu" hidden></span>
     <span id="tlLabel" class="tl-label muted"></span>
     <button id="tlUndo" class="btn small" title="Undo your last decision (U)" aria-label="Undo your last decision" hidden>↶ Undo</button>
+    <button id="tlRedo" class="btn small" title="Redo: bring back the decision you undid (Shift+U)" aria-label="Redo the decision you undid" hidden>↷ Redo</button>
     <button id="tlConcede" class="btn small ghost" title="Concede: your seat leaves the game and the others play on" hidden>Concede</button>
+    <span class="menu"><button id="btnTableMenu" class="btn small menu-btn" aria-haspopup="menu" aria-expanded="false" title="Table, players, performance, sound, settings and keys in one menu">⋯ More</button><div id="tableMenu" class="menu-list table-menu" role="menu" aria-labelledby="btnTableMenu" hidden></div></span>
     <button id="tlInvite" class="btn small primary" title="Links for friends to join or watch this game">Invite</button>
     <button id="btnSaveReplay" class="btn small ghost" title="Download this game as a replay file">Save replay</button>
     <button id="btnReport" class="btn small ghost" title="Save a problem report (this game's replay, the log, the version and recent errors) to share by hand">Report a problem</button>
@@ -200,6 +208,7 @@
             <h2 id="smTablesH">Other tables</h2>
             <div class="sm-grid">
               <button class="sm-btn" data-go="draft"><svg class="ico" aria-hidden="true"><use href="#i-draft"/></svg><b>Draft / Sealed</b><small>Sets and cubes</small></button>
+              <button class="sm-btn" data-go="cmddraft"><svg class="ico" aria-hidden="true"><use href="#i-draft"/></svg><b>Commander Draft</b><small>Pick a commander, draft its deck</small></button>
               <button class="sm-btn" data-go="tabletop"><svg class="ico" aria-hidden="true"><use href="#i-tabletop"/></svg><b>Manual tabletop</b><small>2–9 players, nothing automated</small></button>
               <button class="sm-btn" data-go="kingdoms"><svg class="ico" aria-hidden="true"><use href="#i-kingdoms"/></svg><b>Kingdoms</b><small>5–9 players, secret roles</small></button>
             </div>
@@ -250,8 +259,15 @@
           <button class="btn ghost" id="btnAllRandom">Fill empty seats with random decks</button>
           <button class="btn ghost" id="btnCedh" title="Kinnan, Kess, Thrasios + Tymna and Heliod: fast mana, tutors, free counterspells and compact combos">Seat a cEDH table</button>
           <label class="table-bracket">Bracket for every seat <select id="tableBracket" class="sbracket"></select></label>
-          <label class="table-bracket" title="What random decks may use (by rarity and the Reserved List; no prices)">Random decks <select id="budgetMode" class="sbracket"><option value="any">Any cards</option><option value="noRL">No Reserved List</option><option value="pauper">Commons and uncommons</option></select></label>
+          <label class="table-bracket" title="What random decks may use: by rarity, the Reserved List, or a budget ceiling per card from Scryfall's prices (asked when the deck is built; cheaper cards are always fine)">Random decks <select id="budgetMode" class="sbracket"><option value="any">Any cards</option><option value="noRL">No Reserved List</option><option value="pauper">Commons and uncommons</option><option value="casual">Casual: about $2 a card</option><option value="mid">Mid: about $10 a card</option><option value="collector">Collector: about $50 a card</option></select></label>
+          <label class="table-bracket" title="How opening hands are dealt (saved with the game, so replays deal the same)">Opening deal <select id="dealSel" class="sbracket"></select></label>
+          <label class="table-bracket" title="Every player rolls a d20; the highest goes first and tied players roll again (otherwise the first player is picked at random)"><input type="checkbox" id="rollD20"> Roll for first</label>
+          <label class="table-bracket" title="Random and empty seats get official Commander precons (MTGJSON), played at bracket 2"><input type="checkbox" id="preconsOnly"> Precons only</label>
+          <label class="table-bracket" title="Rule 0: banned and non-Commander cards are allowed at this table (their warnings become one note)"><input type="checkbox" id="rule0"> Rule 0</label>
+          <label class="table-bracket" title="Online lobby: a friend's deck above the table's bracket (or against its table rules) can't sit down. Off: anything goes"><input type="checkbox" id="strictBracket"> Strict bracket</label>
+          <button class="btn ghost" id="btnQuick" title="You in seat 1 with its deck, and AI seats with random decks of your deck's bracket; then shuffle up">Quick start</button>
           <details class="table-rules" id="tableRules"><summary class="btn ghost" title="Strategies to keep off the table: random decks are built without them, and seats whose deck uses them are pointed out">Table rules <b id="tableRulesN"></b></summary><div class="tr-list" id="tableRulesList" role="group" aria-label="Keep these off the table"></div></details>
+          <p id="tableLine" class="muted table-line" role="status"></p>
           <button class="btn ghost" id="btnBracketTable" title="Replace every seat's deck with a random deck of the chosen bracket (bracket 3 if none is chosen) and shuffle up">Deal a matched table</button>
           <button class="btn ghost" id="btnLibrary" title="Decks you saved in this game folder">Deck library…</button>
           <button class="btn ghost" id="btnBuilder" title="Build a deck from every card on Scryfall, with search, filters and a live mana curve">Deck builder</button>
@@ -595,10 +611,31 @@
       <label class="disp-row"><input type="checkbox" id="dispCalm"> Fewer animations <span class="muted">(on by default when your system asks for reduced motion)</span></label>
       <label class="disp-row"><input type="checkbox" id="dispContrast"> High contrast</label>
       <label class="disp-row">Text size <select id="dispText" class="input" data-seg="Text size"><option value="">Normal</option><option value="1.12">Large</option><option value="1.25">Larger</option></select></label>
+      <fieldset class="disp-row disp-block look12" id="look12"><legend><b>Table and motion</b> <span class="muted">(the table behind this window changes as you choose)</span></legend>
+      <div class="disp-row">Graphics <span class="seg12" id="lookPreset" role="group" aria-label="Graphics preset"><button type="button" class="btn small" data-preset="auto">Auto</button><button type="button" class="btn small" data-preset="high">High</button><button type="button" class="btn small" data-preset="balanced">Balanced</button><button type="button" class="btn small" data-preset="battery">Battery saver</button></span> <span id="lookPresetSay" class="muted"></span></div>
+      <div class="disp-row"><button type="button" class="btn small" id="btnDeviceCheck">Check this device</button> <span id="deviceSay" class="muted">Measures frames a second for a moment and suggests a preset. Nothing is sent anywhere.</span></div>
+      <label class="disp-row"><input type="checkbox" id="lookPerf"> Performance mode <span class="muted">(flat cards, no blur, glow or drifting lights; smoother on older devices)</span></label>
+      <label class="disp-row" title="How the boards are laid out (V switches)">Board view <select id="look_view" class="input"><option value="grid">Every board at once</option><option value="focus">Focus: your board large, the others smaller</option></select></label>
+      <label class="disp-row" title="The angle the table is seen from">Camera <select id="look_camera" class="input"><option value="auto">Auto (tilted in the focus view on wide screens)</option><option value="tilted">Tilted</option><option value="flat">Straight down</option></select></label>
+      <label class="disp-row" title="How cards react to the pointer">Card motion <select id="look_motion" class="input"><option value="full">Full: cards rise as you point at them</option><option value="calm">Calm: cards rise after you rest on them</option><option value="still">Still: no tilt or rise; the preview shows the card</option></select></label>
+      <label class="disp-row" title="The card details picture and the opening hand">Card close-ups <select id="look_closeup" class="input"><option value="depth">Depth: turns and catches the light</option><option value="tilt">Flat with tilt</option><option value="flat">Flat</option></select></label>
+      <label class="disp-row" title="Bigger cards where their text is read">Large card text <select id="look_cardText" class="input"><option value="off">Off</option><option value="table">On the table (bigger cards and previews)</option><option value="all">Everywhere (also card details)</option></select></label>
+      <label class="disp-row" title="How cards arrive on the table">Entrances <select id="look_entrance" class="input"><option value="full">Full: big arrivals for dragons, Eldrazi and the like</option><option value="quick">Quick</option><option value="off">Off: every card simply lands</option></select></label>
+      <label class="disp-row" title="How a recognised loop is shown (timing only)">Combo loops <select id="look_loopPlay" class="input"><option value="instant">Instant (as before)</option><option value="quick">Quick: about 5 seconds</option><option value="cinematic">Cinematic: about 9 seconds</option><option value="full">Full: every pass shown</option><option value="calm">Calm: cinematic timing, less movement</option></select></label>
+      <label class="disp-row" title="Blur and shadows behind the table; card text stays sharp">Resolution <select id="look_res" class="input"><option value="auto">Auto: lighter when frames slow down</option><option value="100">Full</option><option value="75">Lighter</option><option value="50">Lightest</option></select></label>
+      <label class="disp-row" title="A dark or glass layer over the board background">Background glass <select id="look_bgGlass" class="input"><option value="off">Off</option><option value="dark">Dark</option><option value="glass">Glass over your commander's art</option></select></label>
+      <label class="disp-row"><input type="checkbox" id="look_glow"> Ambient glow <span class="muted">(soft washes of the seats' colors behind the boards)</span></label>
+      <label class="disp-row"><input type="checkbox" id="look_depth"> Card depth <span class="muted">(cards lift off the table with a shadow)</span></label>
+      <label class="disp-row"><input type="checkbox" id="lookLowMotion"> Low motion for dice and arrivals <span class="muted">(dice land without tumbling; cards land without shaking)</span></label>
+      <label class="disp-row"><input type="checkbox" id="lookFan"> Hold your hand as a fan <span class="muted">(the cards turn out from the middle; the one you point at rises and straightens)</span></label>
+      <label class="disp-row"><input type="checkbox" id="lookIdBand"> Color-identity band <span class="muted">(a thin band of each card's colors along its bottom edge)</span></label>
+      <label class="disp-row"><input type="checkbox" id="lookReminder" checked> Reminder text in card details <span class="muted">(the words in parentheses)</span></label>
+      </fieldset>
       <label class="disp-row">Music volume <input type="range" id="volMusic" min="0" max="100" step="5"></label>
       <label class="disp-row">Effects volume <input type="range" id="volFx" min="0" max="100" step="5"></label>
       <div class="disp-row disp-block"><b>Your avatar</b> <span class="muted">(on the seats you play; earn more by playing)</span><div id="dispAvatars" class="cosm-grid"></div></div>
       <div class="disp-row disp-block"><b>Card backs</b> <span class="muted">(every face-down card on the table)</span><div id="dispBacks" class="cosm-grid"></div></div>
+      <div class="disp-row"><button type="button" class="btn small" id="btnReloadKeep">Reload the page</button> <span class="muted">Saves the game in progress, reloads, and puts you back in your seat.</span></div>
       <div class="modal-foot"><button class="btn primary" id="btnDisplayClose">Done</button></div>
     </div>
   </div>
@@ -689,6 +726,7 @@
       <h2>Stops</h2>
       <p class="muted">When you play a seat, the game normally stops only when you can do something: your main phases, attacks and blocks, and responses when you have a card to cast. Choose more places to stop here, for every seat you play on this PC. Changes apply from the next game (a game keeps the stops it started with, so undo and replays stay exact).</p>
       <label class="disp-row"><input type="checkbox" id="stopFull"> <b>Full control</b> <span class="muted">(stop at every priority point, even with nothing to play)</span></label>
+      <label class="disp-row"><input type="checkbox" id="stopHold"> <b>Hold priority</b> <span class="muted">(after you cast a spell or use an ability, you get priority first and may respond to it yourself; key H switches it for the next game)</span></label>
       <table class="stops-table"><thead><tr><th></th><th>Your turn</th><th>Opponents' turns</th></tr></thead><tbody>
         <tr><td>Upkeep</td><td><input type="checkbox" data-stop="myUpkeep"></td><td><input type="checkbox" data-stop="oppUpkeep"></td></tr>
         <tr><td>Draw step</td><td><input type="checkbox" data-stop="myDraw"></td><td><input type="checkbox" data-stop="oppDraw"></td></tr>
@@ -709,6 +747,8 @@
       <div class="prog-tabs" role="tablist">
         <button class="btn small prog-tab" data-tab="ladder">Ladder</button>
         <button class="btn small prog-tab" data-tab="challenges">Challenges</button>
+        <button class="btn small prog-tab" data-tab="records">Records</button>
+        <button class="btn small prog-tab" data-tab="finishes">Finishes</button>
         <button class="btn small prog-tab" data-tab="rivals">Rivals</button>
         <button class="btn small prog-tab" data-tab="gauntlet">Gauntlet</button>
         <button class="btn small prog-tab" data-tab="unlocks">Unlocks</button>

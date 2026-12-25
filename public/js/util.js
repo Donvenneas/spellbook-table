@@ -198,3 +198,19 @@ export function whenText(at, opts) { try { return new Date(at).toLocaleString(la
 export function dayText(at, opts) { try { return new Date(at).toLocaleDateString(lang(), opts); } catch { return new Date(at).toLocaleDateString(); } }
 /** A number with the language's thousands separators. */
 export function numText(n) { try { return Number(n).toLocaleString(lang()); } catch { return String(n); } }
+
+// (Round 12, item 2192) how a player went out, in two or three words, for a chip on their board
+/** @param {string} reason */
+export function outShort(reason) {
+  const r = String(reason || '').toLowerCase();
+  return /concede/.test(r) ? 'Conceded' : /commander damage/.test(r) ? 'Commander damage' : /poison/.test(r) ? 'Poisoned' : /draw|library|deck/.test(r) ? 'Decked' : /life|damage/.test(r) ? 'Down to 0 life' : /left|leave/.test(r) ? 'Left the game' : 'Out';
+}
+
+// (Round 12, item 2203) quick reactions are rate-limited on each page: one every 1.5 seconds, five in 20 seconds
+const reactAt = [];
+export function reactionAllowed(now = Date.now()) {
+  while (reactAt.length && now - reactAt[0] > 20000) reactAt.shift();
+  if (reactAt.length >= 5 || (reactAt.length && now - reactAt[reactAt.length - 1] < 1500)) return false;
+  reactAt.push(now);
+  return true;
+}

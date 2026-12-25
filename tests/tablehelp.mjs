@@ -9,6 +9,18 @@ import { TABLE_RULES, RULE_KEYS, cardBreaks, deckBreaks, breaksText, cleanRules 
 import { combosIn } from '../public/js/combos.js';
 import { HumanAgent } from '../public/js/human.js';
 import { esc } from '../public/js/util.js';
+import { Game } from '../public/js/engine.js';
+import { Agent } from '../public/js/ai.js';
+import { DEALS, tableDeal, cleanStart, arrangeDeal, rollTurnOrder } from '../public/js/opening12.js';
+import { readFileSync } from 'node:fs';
+import { normalize } from '../public/js/scryfall.js';
+import { commanderPool, makePack, aiKeep, deckPanel, finishList, fitScore, popularity, roleOf, rng as draftRng, PACK_SIZE, KEEP } from '../public/js/cmddraft.js';
+import { deckSummary, fitsTable, tableLine, builtVsPlays } from '../public/js/table12.js';
+import { estimateBracket } from '../public/js/brackets.js';
+import { boards, earnedFinishes, finishFor, deckRank } from '../public/js/records12.js';
+import { prioStates, suggestedOrder } from '../public/js/tableview12.js';
+import { outShort, reactionAllowed } from '../public/js/util.js';
+import { look, presetOf, applyPreset } from '../public/js/look12.js';
 
 const ok = (cond, what) => { if (!cond) throw new Error(what); };
 const filter = (process.argv[2] || '').toLowerCase();
@@ -118,6 +130,174 @@ test('saved preferences are cleaned', () => {
   ok(cleanRules(['theft', 'nonsense', 'mill']).join() === 'mill,theft', 'known keys, in order');
   ok(cleanRules(null).length === 0 && cleanRules('theft').length === 0, 'not a list');
   ok(RULE_KEYS.every(k => TABLE_RULES[k].label && TABLE_RULES[k].blurb), 'every rule has a label and a blurb');
+});
+
+
+// ---------- the start of a game (items 2104, 2130)
+class Keeper extends Agent { keepHand() { return true; } }
+// A land-poor deck (10 Forests, a Sol Ring and 88 Grizzly Bears) and Lumra, so an honest shuffle rarely deals 3 lands
+function poorSeats(n = 4) {
+  return Array.from({ length: n }, (_, i) => ({ playerName: `P${i + 1}`, deckName: 'poor', color: '#888', agent: new Keeper('balanced'), commanders: [card('Lumra, Bellow of the Woods')],
+    cards: [{ card: card('Forest'), qty: 10 }, { card: card('Sol Ring'), qty: 1 }, { card: card('Grizzly Bears'), qty: 88 }] }));
+}
+async function started(start12, seed = 7) {
+  const g = new Game(poorSeats(), { beat: async () => {} }, { seed, noLearning: true, format: 'commander', start12 });
+  await g.setup();
+  return g;
+}
+const lands = p => p.hand.filter(o => o.fx.type.land).length;
+test('deal vote: most votes, ties to the less generous, abstentions', () => {
+  ok(tableDeal([]) === 'honest' && tableDeal([null, undefined]) === 'honest', 'no votes');
+  ok(tableDeal(['lands3', null, null]) === 'lands3', 'one vote, others abstain');
+  ok(tableDeal(['rock', 'lands3']) === 'lands3', 'tie goes to the less generous');
+  ok(tableDeal(['rock', 'rock', 'lands3']) === 'rock', 'most votes');
+  ok(tableDeal(['bogus']) === 'honest', 'unknown deals ignored');
+  ok(cleanStart(null) === null && cleanStart({ deal: 'honest', roll: false }) === null, 'nothing chosen: null');
+  ok(cleanStart({ deal: 'x', roll: 1 })?.deal === 'honest' && cleanStart({ deal: 'x', roll: 1 }).roll === true, 'cleaned');
+});
+test('three lands: every opening hand has at least three', async () => {
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const g = await started({ deal: 'lands3', roll: false }, seed);
+    ok(g.players.every(p => lands(p) >= 3), `seed ${seed}: ${g.players.map(lands)}`);
+    ok(g.players.every(p => p.hand.length + p.library.length === 99), 'no card lost or added');
+  }
+});
+test('two lands and a rock', async () => {
+  const g = await started({ deal: 'rock', roll: false }, 3);
+  ok(g.players.every(p => lands(p) >= 2 && p.hand.some(o => o.card.name === 'Sol Ring')), g.players.map(p => p.hand.map(o => o.card.name).join('/')).join(' | '));
+});
+test('three in your colors uses the commander\'s colors', async () => {
+  const g = await started({ deal: 'color3', roll: false }, 9);
+  ok(g.players.every(p => lands(p) >= 3), `${g.players.map(lands)}`);
+});
+test('the deal is the same every time for a seed (replays deal the same)', async () => {
+  const a = await started({ deal: 'lands3', roll: true }, 11), b = await started({ deal: 'lands3', roll: true }, 11);
+  ok(a.players.map(p => p.hand.map(o => o.card.name).join()).join('|') === b.players.map(p => p.hand.map(o => o.card.name).join()).join('|'), 'same hands');
+  ok(a.active === b.active && JSON.stringify(a.turnRoll12) === JSON.stringify(b.turnRoll12), 'same rolls');
+});
+test('no start choices: the game starts exactly as before', async () => {
+  const a = await started(null, 5), b = await started({ deal: 'honest', roll: false }, 5);
+  ok(a.start12 === null && b.start12 === null, 'nothing kept');
+  ok(a.active === b.active && a.players.map(p => p.hand.map(o => o.iid).join()).join('|') === b.players.map(p => p.hand.map(o => o.iid).join()).join('|'), 'same hands and first player');
+  ok(a.turnRoll12 === null, 'no roll');
+});
+test('d20 turn order: highest goes first, ties roll again, logged', async () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const g = await started({ deal: 'honest', roll: true }, seed);
+    const r = g.turnRoll12;
+    ok(r && r.rounds.length >= 1, 'rolled');
+    const last = r.rounds[r.rounds.length - 1];
+    const top = Math.max(...last.map(x => x.roll));
+    ok(last.filter(x => x.roll === top).length === 1 && last.find(x => x.roll === top).seat === g.active, `seed ${seed}: the single highest goes first`);
+    for (let k = 1; k < r.rounds.length; k++) {
+      const prev = r.rounds[k - 1], hi = Math.max(...prev.map(x => x.roll));
+      ok(r.rounds[k].map(x => x.seat).join() === prev.filter(x => x.roll === hi).map(x => x.seat).join(), 'only the tied players roll again');
+    }
+    ok(r.rounds.flat().every(x => x.roll >= 1 && x.roll <= 20), 'd20');
+    ok(g.logEntries.some(e => /Turn order, d20/.test(e.html)) && g.logEntries.some(e => /rolled highest and goes first/.test(e.html)), 'logged');
+  }
+  const forced = rollTurnOrder({ rand: (() => { const q = [0.95, 0.95, 0.1, 0.5, 0.2]; return () => q.shift() ?? 0.3; })() }, [0, 1, 2]);
+  ok(forced.rounds.length === 2 && forced.rounds[1].length === 2 && forced.first === 0, 'a tie between seats 0 and 1 is rolled again');
+});
+test('a best-of-three first player is kept over the roll', async () => {
+  const g = new Game(poorSeats(2), { beat: async () => {} }, { seed: 3, noLearning: true, format: 'commander', firstPlayer: 1, start12: { deal: 'honest', roll: true } });
+  await g.setup();
+  ok(g.active === 1 && g.turnRoll12 === null, 'chosen player goes first, no roll');
+});
+test('the keep question names the deal and the free mulligan', async () => {
+  const g = await scenario([{ hand: ['Forest', 'Forest', 'Grizzly Bears'], filler: 20 }, {}]);
+  g.start12 = { deal: 'lands3', roll: false };
+  let asked = null;
+  const agent = new HumanAgent('balanced', { ask: async (text, opts) => { asked = { text, opts }; return { button: true }; } });
+  await agent.keepHand(g, g.players[0]);
+  ok(/Deal: Three lands/.test(asked.text), 'deal named');
+  ok(/hr-fan/.test(asked.text), 'the hand is fanned');
+  ok(asked.opts.buttons[1].label === 'Mulligan (free)', `second button: ${asked.opts.buttons[1].label}`);
+  ok(/data-plain="[^"]+"/.test(asked.text), 'a plain line for friends');
+});
+
+// ---------- Commander Draft (items 2196 to 2200), with a stand-in for Scryfall over the saved snapshot
+const SNAP = JSON.parse(readFileSync(new URL('./cards-snapshot.json', import.meta.url), 'utf8'));
+const fakeSf = async path => {
+  const q = decodeURIComponent(path.split('q=')[1] || '');
+  const id = (q.match(/id<=(\w+)/) || [])[1] || 'wubrg';
+  const allowed = new Set(id.toUpperCase().split(''));
+  const data = SNAP.filter(c => !/Land/.test(c.type_line || '') && (c.color_identity || []).every(x => allowed.has(x)) && c.legalities?.commander !== 'banned').map((c, i) => ({ ...c, edhrec_rank: c.edhrec_rank ?? i + 1, legalities: c.legalities || {}, image_uris: c.image_uris || {} }));
+  return { data, has_more: false };
+};
+const norm = raw => normalize({ ...raw, legalities: raw.legalities || {}, image_uris: raw.image_uris || {} });
+test('draft: a commander\'s pool, themes, packs of twelve, keep five, a 100-card list', async () => {
+  const cmd = card('Lumra, Bellow of the Woods');
+  const { themes, pool } = await commanderPool(cmd, { sf: fakeSf, normalize: norm });
+  ok(pool.length > 100 && pool.every(x => (x.card.colorIdentity || []).every(c => c === 'G')), `pool in Lumra's colors (${pool.length})`);
+  ok(themes.length >= 3 && themes.some(t => t.key === 'staples'), `themes ${themes.map(t => t.key)}`);
+  const st = { cmd, themes, pool, picks: [], shown: [] };
+  const r = draftRng(42);
+  for (let k = 0; k < 13; k++) {
+    const pk = makePack(st, k, r);
+    ok(pk.cards.length === PACK_SIZE && new Set(pk.cards.map(x => x.card.name)).size === PACK_SIZE, `pack ${k + 1}: twelve different cards`);
+    ok(pk.cards.every(x => !st.picks.some(c => c.name === x.card.name)), 'nothing already picked');
+    const keep = aiKeep(pk, cmd, st.picks);
+    ok(keep.length === KEEP, 'keeps five');
+    st.picks.push(...keep);
+  }
+  ok(new Set(st.picks.map(c => c.name)).size === 65, 'sixty-five different picks');
+  const d = deckPanel(st);
+  ok(d.picks === 65 && d.curve.reduce((a, n) => a + n, 0) === 65 && d.roles.length === 4, 'the deck panel counts');
+  const text = finishList(cmd, st.picks, []);
+  const total = text.split('\n').map(l => +(l.match(/^(\d+) /) || [0, 0])[1]).reduce((a, n) => a + n, 0);
+  ok(total === 100 && /^Commander\n1 Lumra/.test(text) && /\d+ Forest$/m.test(text), `a 100-card list (${total})`);
+});
+test('draft: table rules leave cards out of every pack; helpers read sensibly', async () => {
+  const cmd = card('Atraxa, Praetors\' Voice');
+  const { pool } = await commanderPool(cmd, { sf: fakeSf, normalize: norm }, ['extraTurns', 'theft']);
+  ok(!pool.some(x => ['Time Warp', 'Control Magic', 'Expropriate'].includes(x.card.name)), 'extra turns and theft left out');
+  ok(roleOf(card('Sol Ring')) === 'Ramp' && roleOf(card('Swords to Plowshares')) === 'Removal' && roleOf(card('Wrath of God')) === 'Board wipe' && roleOf(card('Counterspell')) === 'Counterspell', 'roles');
+  ok(popularity(1) === 'top 1%' && popularity(3000) === 'top 10%' && popularity(null) === '', 'popularity');
+  const f = fitScore(card('Grizzly Bears'), cmd, []);
+  ok(f >= 0 && f <= 100, 'fit 0-100');
+});
+
+// ---------- table and deck helpers (items 2106 to 2124)
+test('deck summary: no card names but the commander; fits the table or says why', () => {
+  const deck = { commanders: [card('Atraxa, Praetors\' Voice')], cards: ['Winter Orb', 'Time Warp', 'Sol Ring', 'Rhystic Study', 'Llanowar Elves'].map(n => ({ card: card(n), qty: 1 })) };
+  const sum = deckSummary(deck, estimateBracket, cs => []);
+  const json = JSON.stringify(sum);
+  ok(!/Winter Orb|Time Warp|Rhystic|Sol Ring/.test(json), 'no other card names');
+  ok(sum.commander.startsWith('Atraxa') && sum.colors === 'WUBG' && sum.power >= 1 && sum.power <= 100, `summary ${json}`);
+  const fit = fitsTable(deck, { bracket: 2, rules: ['denial'] }, estimateBracket);
+  ok(!fit.fits && fit.why.includes('Resource denial'), `why: ${fit.why}`);
+  ok(fitsTable(deck, { bracket: null, rules: [] }, estimateBracket).fits, 'no limits: fits');
+  ok(builtVsPlays(5, 4) === 'Built for bracket 5 (cEDH), plays like 4 (Optimized)' && builtVsPlays(3, 3) === '', 'built vs plays');
+  ok(tableLine({ bracket: 3, rules: ['mill'], deal: 'Three lands', roll: true, players: 4 }) === 'Commander · Bracket 3 · Table rules 1 · Deal: three lands · d20 for first · 4 players', tableLine({ bracket: 3, rules: ['mill'], deal: 'Three lands', roll: true, players: 4 }));
+});
+test('priority list: passed players count back from the holder', () => {
+  const g = { over: false, prio: { holder: 2, passes: 2 }, players: [0, 1, 2, 3].map(i => ({ idx: i, name: `P${i}`, color: '#888', lost: i === 1 })) };
+  const s = prioStates(g, 2);
+  ok(s.map(x => `${x.idx}:${x.state}`).join() === '2:your call,3:passed,0:passed', s.map(x => `${x.idx}:${x.state}`).join());
+  const one = prioStates({ ...g, prio: { holder: 2, passes: 1 } }, -1);
+  ok(one.find(x => x.idx === 0).state === 'passed' && one.find(x => x.idx === 3).state === 'to answer' && one[0].state === 'deciding', 'one pass: seat 0 passed (seat 1 is out), seat 3 still to answer');
+});
+test('suggested hand order: lands first, then mana value', () => {
+  const h = ['Craterhoof Behemoth', 'Forest', 'Llanowar Elves', 'Cultivate'].map((n, i) => ({ iid: i, card: card(n), fx: card(n).fx }));
+  ok(suggestedOrder(h).map(o => o.card.name).join() === 'Forest,Llanowar Elves,Cultivate,Craterhoof Behemoth', 'order');
+});
+test('records, ranks and finishes', () => {
+  const H = [{ rounds: 9, seats: [{ deck: 'A', you: true, place: 1 }] }, { rounds: 7, seats: [{ deck: 'A', you: true, place: 1 }] }, { rounds: 8, seats: [{ deck: 'B', you: true, place: 2 }] }, { rounds: 6, seats: [{ deck: 'A', you: true, place: 1 }] }, { rounds: 5, seats: [{ deck: 'C', you: false, place: 1 }] }];
+  const b = boards(H);
+  ok(b.games === 4 && b.wins === 3 && b.bestStreak === 2 && b.byWins[0].deck === 'A' && b.fastest[0].fastest === 6, JSON.stringify(b));
+  ok(earnedFinishes(2).length === 0 && earnedFinishes(5).length === 2 && finishFor('ember', 5) === null && finishFor('rime', 5) === 'rime', 'finishes by level');
+  ok(deckRank(1) === 'New' && deckRank(8) === 'Veteran', 'ranks');
+});
+test('small helpers: how a player went out, reaction limits, look presets', () => {
+  ok(outShort('was dealt lethal damage: 0 life') === 'Down to 0 life' && outShort('Conceded') === 'Conceded' && outShort('21 commander damage from X') === 'Commander damage' && outShort('drew from an empty library') === 'Decked', 'out chips');
+  const t = 1e6;
+  ok(reactionAllowed(t) && !reactionAllowed(t + 500) && reactionAllowed(t + 2000), 'one every 1.5 s');
+  const pr = {}; applyPreset(pr, 'battery');
+  ok(presetOf(pr) === 'battery' && look(pr, 'closeup') === 'flat' && pr.perfMode === true, 'battery preset');
+  pr.look_glow = 'on';
+  ok(presetOf(pr) === 'custom', 'changing one by hand is custom');
+  ok(look({ look_view: 'nonsense' }, 'view') === 'grid', 'unknown saved values fall back');
 });
 
 let failed = 0;

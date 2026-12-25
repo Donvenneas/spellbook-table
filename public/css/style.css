@@ -2194,3 +2194,261 @@ body.calm.choosing .board .card:not(.pickable) { transition: none; }
 .tr-item span { display: flex; flex-direction: column; }
 .tr-item small { font-size: 11px; }
 .tr-note { font-size: 11px; margin: 6px 0 0; }
+/* (item 2126) the opening hand fanned above its read */
+.hr-fan { display: flex; justify-content: center; padding: 6px 0 2px; }
+.hr-card { width: clamp(54px, 7vw, 92px); aspect-ratio: 488 / 680; margin: 0 -8px; border-radius: 5px; overflow: hidden; background: var(--panel); border: 1px solid var(--line-2); transform: translateY(var(--y)) rotate(var(--a)); transform-origin: 50% 120%; box-shadow: var(--shadow-1); transition: transform .18s ease; display: grid; place-items: center; font-size: 10px; text-align: center; }
+.hr-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hr-card.land { box-shadow: var(--shadow-1), 0 0 0 1px var(--good), 0 0 12px -2px var(--good); }
+.hr-card:hover { transform: translateY(-10px) rotate(0deg) scale(1.15); z-index: 1; }
+body.calm .hr-card, body.calm .hr-card:hover { transition: none; }
+/* (Round 12) colors the new table pieces mix with */
+:root { --ink-hi: #fff; --ink-lo: #000; --shade-5: rgba(0,0,0,.5); --shade-2: rgba(0,0,0,.18); }
+/* (items 2130 to 2134) the turn-order dice, the "goes first" banner and each board's roll */
+.dice12 { position: fixed; inset: 0; z-index: var(--z-over-modal); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: color-mix(in srgb, var(--bg) 82%, transparent); pointer-events: none; }
+.d12-head { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 18px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); }
+.d12-head b { letter-spacing: .12em; text-transform: uppercase; font-size: 13px; }
+.d12-dice { display: flex; gap: clamp(16px, 4vw, 48px); flex-wrap: wrap; justify-content: center; }
+.d12-die { --s: clamp(64px, 9vw, 104px); width: var(--s); height: var(--s); display: grid; place-items: center; clip-path: polygon(50% 0, 93% 25%, 93% 75%, 50% 100%, 7% 75%, 7% 25%); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--pc) 35%, var(--ink-hi)), var(--pc) 45%, color-mix(in srgb, var(--pc) 45%, var(--ink-lo))); filter: drop-shadow(0 6px 14px var(--shade-5)); }
+.d12-die span { font: 800 calc(var(--s) * .36) / 1 var(--font-display, serif); color: var(--ink-hi); text-shadow: 0 2px 4px var(--shade-5); clip-path: polygon(50% 8%, 88% 72%, 12% 72%); width: 100%; height: 100%; display: grid; place-items: center; background: var(--shade-2); }
+.d12-die.tumble { animation: d12tumble .45s linear infinite; }
+.d12-die.high { outline: none; filter: drop-shadow(0 0 18px var(--pc)) drop-shadow(0 6px 14px var(--shade-5)); transform: scale(1.12); transition: transform .3s ease; }
+@keyframes d12tumble { 0% { transform: rotate(0) translateY(0); } 50% { transform: rotate(180deg) translateY(-14px); } 100% { transform: rotate(360deg) translateY(0); } }
+.d12-chips { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.d12-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; border: 1px solid var(--pc); border-radius: 999px; background: var(--panel); font-weight: 700; }
+.d12-chip i { width: 26px; height: 26px; border-radius: 50%; background: var(--panel-2) center / cover; box-shadow: 0 0 0 2px var(--pc); }
+.first12 { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); z-index: var(--z-float); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 26px; border: 1px solid var(--pc); border-radius: 14px; background: var(--panel); box-shadow: 0 0 40px -10px var(--pc), var(--shadow-2); animation: first12in .3s ease; transition: opacity .5s ease; pointer-events: none; }
+.first12 small { letter-spacing: .14em; text-transform: uppercase; color: var(--pc); font-weight: 800; font-size: 11px; }
+.first12 b { font-size: 1.4em; }
+.first12.out { opacity: 0; }
+@keyframes first12in { from { opacity: 0; transform: translate(-50%, -8px); } }
+.board[data-roll]::after { content: attr(data-roll); position: absolute; inset: 0; display: grid; place-items: center; font: 800 clamp(40px, 7vw, 96px) / 1 var(--font-display, serif); color: var(--pc); opacity: .16; pointer-events: none; z-index: 0; }
+body.calm .d12-die.tumble, body.calm .first12 { animation: none; }
+/* (items 2105, 2160) your hand's filter chips and order switch */
+.handrow .zlabel.hfilter { display: grid; grid-template-columns: auto auto; gap: 2px 3px; align-content: center; writing-mode: horizontal-tb; flex: 0 0 auto; }
+.hfilter .hf-title { grid-column: 1 / -1; }
+.hf-title { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.hf-chip { font: inherit; font-size: 10.5px; line-height: 1.3; padding: 1px 6px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--panel); color: var(--text); cursor: pointer; white-space: nowrap; }
+.hf-chip b { color: var(--muted); font-weight: 700; }
+.hf-chip.on, .hf-chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.handrow .card.hf-off { display: none; }
+/* (items 2171, 2172, 2176, 2177) sound mode, mute, quick volume and notifications beside the Sound switch */
+.snd12 { display: inline-flex; align-items: center; gap: 4px; }
+.snd12 input[type="range"] { width: 80px; }
+.snd12 .mono { font-size: 11px; min-width: 3.2em; }
+.snd12 .ico { width: 16px; height: 16px; vertical-align: middle; }
+/* (item 2178) who has passed priority on the top object */
+.sp-who { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 6px; }
+.sp-w { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 4px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 11px; }
+.sp-w i { width: 8px; height: 8px; border-radius: 50%; background: var(--pc); }
+.sp-w small { color: var(--muted); }
+.sp-w.passed small { color: var(--good); }
+.sp-w.your-call { border-color: var(--accent); box-shadow: 0 0 10px -3px var(--accent); }
+.sp-w.your-call small, .sp-w.deciding small { color: var(--accent); font-weight: 700; }
+/* (item 2181) the stack count chip; a folded stack panel */
+.stack-chip { position: fixed; right: 130px; bottom: 22px; z-index: var(--z-float); font: inherit; font-size: 12px; font-weight: 700; padding: 4px 10px; border: 1px solid var(--accent); border-radius: 999px; background: var(--panel); color: var(--text); cursor: pointer; box-shadow: var(--shadow-1); }
+.stack-chip[aria-pressed="false"] { opacity: .75; border-style: dashed; }
+.stack-panel.folded { display: none; }
+/* (item 2182) the combat step under Combat in the phase strip */
+.phase-track .ph.has-sub { position: relative; }
+.phase-track .ph.has-sub::after { content: "· " attr(data-sub); margin-left: 4px; font-size: .85em; color: var(--accent); font-weight: 700; }
+/* (item 2186) an online friend's clock as a ring that empties */
+.tclock { position: relative; padding-left: 18px; }
+.tclock::before { content: ""; position: absolute; left: 2px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p, 1) * 360deg), var(--line-2) 0); -webkit-mask: radial-gradient(circle, transparent 3px, var(--ink-lo) 3.5px); mask: radial-gradient(circle, transparent 3px, var(--ink-lo) 3.5px); }
+.tclock.low::before { background: conic-gradient(var(--bad) calc(var(--p, 1) * 360deg), var(--line-2) 0); }
+/* (item 2112) how much tables tend to mind each table rule */
+.tr-w { font-style: normal; font-size: 10px; font-weight: 700; color: var(--warn); margin-left: 4px; }
+/* (item 2110) the table in one line */
+.table-line { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; text-align: right; }
+/* (items 2106, 2113) the lobby's table and seats as the table sees them */
+.lobby-table { margin-top: 12px; }
+.lt-seats { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
+.lt-seats li { padding: 6px 10px; border-left: 3px solid var(--pc); background: var(--panel-2); border-radius: 6px; }
+.lt-sum { display: block; font-size: 12px; color: var(--muted); }
+.lt-fit.ok { color: var(--good); font-weight: 700; }
+.lt-fit.bad { color: var(--bad); font-weight: 700; }
+/* (items 2116 to 2125) the deck chooser and a seat's Ready chip */
+.ready-chip { display: inline-block; margin-right: 6px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--good); color: var(--good); font-size: 11px; font-weight: 700; vertical-align: middle; }
+.dp-card { width: min(980px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
+.dp-cols { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 14px; min-height: 0; flex: 1; overflow: hidden; }
+.dp-left { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.dp-list { overflow: auto; min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; }
+.dp-list h3 { margin: 8px 0 2px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.dp-row { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; text-align: left; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.dp-row.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.dp-meta { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.dp-why { color: var(--warn); }
+.bdot { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-style: normal; font-size: 11px; font-weight: 800; color: var(--on-accent, var(--bg)); background: var(--accent); }
+.bdot.b1, .bdot.b2 { background: var(--good); } .bdot.b4 { background: var(--warn); } .bdot.b5 { background: var(--bad); }
+.dp-right { overflow: auto; min-height: 0; padding-right: 4px; }
+.dp-top { display: flex; gap: 14px; align-items: flex-start; }
+.dp-cmd { width: 170px; border-radius: 9px; box-shadow: var(--shadow-2); }
+.dp-top h3 { margin: 0; }
+.dp-fit.ok { color: var(--good); font-weight: 700; } .dp-fit.bad { color: var(--warn); font-weight: 700; }
+.dp-tiles { margin: 10px 0; }
+.dp-ia { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.dp-bar { display: grid; grid-template-columns: 90px 1fr 32px 44px; align-items: center; gap: 8px; font-size: 12px; }
+.dp-track { position: relative; height: 6px; border-radius: 3px; background: var(--line); }
+.dp-track::before { content: ""; position: absolute; top: -2px; bottom: -2px; left: calc(var(--lo) * 100%); right: calc((1 - var(--hi)) * 100%); border: 1px solid var(--muted); border-radius: 3px; }
+.dp-track i { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--v) * 100%); border-radius: 3px; background: var(--accent); }
+.dp-bar b.low { color: var(--warn); } .dp-bar b.high { color: var(--warn); } .dp-bar b.ok { color: var(--good); }
+.dp-chips .chip { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 9px; border: 1px solid var(--line-2); border-radius: 999px; font-size: 12px; }
+.dp-chips .chip.combo { border-color: var(--accent); color: var(--accent); }
+.dp-actions { display: flex; gap: 8px; margin-top: 10px; }
+.dp-swaps { font-size: 13px; }
+@media (max-width: 720px) { .dp-cols { grid-template-columns: 1fr; } .dp-cmd { width: 110px; } }
+
+/* ---------- Round 12: the table's look and motion (look12.js; items 2136 to 2170) ---------- */
+/* (2136) every board at once: each mat washed with its seat's color */
+body:not(.no-glow) .table .board { background-image: radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--pc) 16%, transparent), transparent 60%), linear-gradient(180deg, color-mix(in srgb, var(--pc) 7%, var(--board-bg)), var(--board-bg) 40%); }
+/* (2137) focus view: the opponents in a row along the top, your board large underneath */
+body[data-view="focus"] .table:has(.board.you) { grid-template-rows: minmax(0, 1fr) minmax(0, 1.75fr); }
+body[data-view="focus"] .table[data-n="2"]:has(.board.you) { grid-template-columns: 1fr; }
+body[data-view="focus"] .table[data-n="3"]:has(.board.you) { grid-template-columns: repeat(2, 1fr); }
+body[data-view="focus"] .table[data-n="4"]:has(.board.you) { grid-template-columns: repeat(3, 1fr); }
+body[data-view="focus"] .table[data-n="5"]:has(.board.you) { grid-template-columns: repeat(4, 1fr); }
+body[data-view="focus"] .table[data-n="6"]:has(.board.you) { grid-template-columns: repeat(5, 1fr); }
+body[data-view="focus"] .table:has(.board.you) .board.you { grid-column: 1 / -1; }
+body[data-view="focus"] .table:has(.board.you) .board:not(.you) { font-size: .92em; }
+/* (2146) the camera: tilted boards lean back toward the far side of the table */
+body[data-camera="tilted"] .table { perspective: 1600px; perspective-origin: 50% 0; }
+body[data-camera="tilted"] .table .board { transform: rotateX(7deg); transform-origin: 50% 100%; }
+body[data-camera="tilted"] .table .board.you { transform: rotateX(3deg); }
+body.calm[data-camera="tilted"] .table .board { transform: none; }
+/* (2151) card motion: calm cards rise after a short rest; still cards don't move at all */
+body[data-motion="calm"] .card:hover, body[data-motion="calm"] .handrow .card:hover { transition-delay: .35s; }
+body[data-motion="still"] .card:hover, body[data-motion="still"] .handrow .card:hover, body[data-motion="still"] .hr-card:hover { transform: none; }
+/* (2152) card close-ups that turn with the pointer (look12.js installTilt sets --rx and --ry) */
+body:not([data-closeup="flat"]) .cd-cols img { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .08s linear; }
+body[data-closeup="depth"] .cd-cols img { filter: drop-shadow(0 16px 22px var(--shade-5)); transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.02); }
+body:not([data-closeup="flat"]) .hr-card { transform: translateY(var(--y)) rotate(var(--a)) perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
+/* (2153) larger card text: bigger previews, and everywhere the card details picture too */
+body[data-cardtext="table"] .preview img.big, body[data-cardtext="all"] .preview img.big { width: 320px; }
+body[data-cardtext="all"] .cd-cols img { width: 330px; }
+body[data-cardtext="all"] .cd-text { font-size: 1.1em; }
+/* (2155) reminder text in card details can be left out */
+body.no-reminder .cd-text .rem { display: none; }
+.cd-set { font-size: 12px; margin-top: 2px; }
+/* (2156) the color-identity band */
+.card .idb { display: none; }
+body.idband .card .idb { display: block; position: absolute; left: 6%; right: 6%; bottom: 2px; height: 3px; border-radius: 2px; z-index: 2; pointer-events: none; opacity: .95; }
+/* (2163) entrances: big arrivals, quick ones, or none */
+body[data-entrance="full"] .card.enter-big { animation: enterBig12 .85s cubic-bezier(.2, .9, .3, 1.2); z-index: 6; }
+body[data-entrance="quick"] .card.enter, body[data-entrance="quick"] .card.enter-big { animation-duration: .22s; }
+body[data-entrance="off"] .card.enter, body[data-entrance="off"] .card.enter-big { animation: none; }
+@keyframes enterBig12 { 0% { transform: translateY(-40px) scale(1.6); opacity: 0; filter: drop-shadow(0 0 0 var(--pc, var(--accent))); } 55% { opacity: 1; transform: translateY(4px) scale(1.08); filter: drop-shadow(0 0 22px var(--pc, var(--accent))); } 100% { transform: none; filter: none; } }
+body:not(.low-motion):not(.calm)[data-entrance="full"] .table:has(.card.enter-big) { animation: tableShake12 .35s .45s ease-out; }
+@keyframes tableShake12 { 25% { transform: translateY(2px); } 50% { transform: translateY(-2px); } 75% { transform: translateY(1px); } }
+/* (2164) a calm loop: same timing, no particles */
+body.loop-calm .fx-canvas { display: none; }
+/* (2165) low motion: dice settle without tumbling */
+body.low-motion .d12-die.tumble { animation: none; }
+/* (2143, 2145, 2170) performance mode, card depth and ambient glow */
+body:not(.no-depth) .board .card img { box-shadow: 0 3px 7px var(--shade-5); }
+body.no-depth .board .card img { box-shadow: none; }
+body.perf .table-wrap::before, body.perf .table-wrap::after, body.no-glow .table-wrap::before, body.no-glow .table-wrap::after { display: none; }
+body.perf .fx-canvas { display: none; }
+body.perf *, body.perf *::before, body.perf *::after { backdrop-filter: none; }
+body.perf .board.active { animation: none; }
+/* (2147) resolution: lighter backgrounds when frames slow down (auto) or by choice */
+body[data-res="75"] .table-wrap::before, body.res-low .table-wrap::before { filter: blur(0); opacity: .6; }
+body[data-res="50"] .table-wrap::before, body[data-res="50"] .table-wrap::after { display: none; }
+body[data-res="50"] .board { box-shadow: none; }
+/* (2140) a dark or glass layer over the board background */
+body[data-glass="dark"] .table-wrap { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--bg) 55%, transparent); }
+body[data-glass="glass"] .table .board { backdrop-filter: blur(10px) saturate(1.15); background-color: color-mix(in srgb, var(--board-bg) 70%, transparent); }
+/* (2144) the Display window lets the table show through while a game is on */
+#displayModal.see-table { background: transparent; backdrop-filter: none; animation: none; justify-content: flex-end; }
+#displayModal.see-table .display-card { margin-right: 2vw; max-height: 92vh; overflow: auto; box-shadow: var(--shadow-2); }
+.look12 { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.seg12 { display: inline-flex; gap: 2px; }
+.seg12 .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+/* (item 2139) each zone's label with its count */
+.row[data-count]:not(:empty)::before { content: attr(data-label) " · " attr(data-count); }
+/* (item 2148) hand size under the life total */
+.board .life[data-hand]::after { content: "✋ " attr(data-hand); display: block; font-size: 10px; font-weight: 700; color: var(--muted); text-align: center; line-height: 1.1; }
+/* (item 2150) the seats not acting dim a little */
+body:not(.perf) .table:has(.board.active) .board:not(.active):not(.you) { filter: brightness(.88) saturate(.92); transition: filter .4s ease; }
+.cd-lang { display: block; margin: 6px auto 0; }
+/* (item 2166) the dice's lit faces: six facets around the center face, catching the light from the top left */
+.d12-die { position: relative; }
+.d12-die::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: conic-gradient(from 30deg, color-mix(in srgb, var(--ink-hi) 26%, transparent) 0 60deg, color-mix(in srgb, var(--ink-lo) 10%, transparent) 60deg 120deg, color-mix(in srgb, var(--ink-hi) 8%, transparent) 120deg 180deg, color-mix(in srgb, var(--ink-lo) 26%, transparent) 180deg 240deg, color-mix(in srgb, var(--ink-lo) 14%, transparent) 240deg 300deg, color-mix(in srgb, var(--ink-hi) 16%, transparent) 300deg 360deg); }
+.d12-die span { position: relative; z-index: 1; }
+.d12-die.tumble span { filter: blur(1px); }
+/* (item 2167) the elimination screen */
+.elim12 { position: fixed; inset: 0; z-index: var(--z-ask); display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 78%, transparent); animation: veilIn .4s ease-out; }
+.elim12-card { max-width: min(520px, 92vw); text-align: center; padding: 22px 26px; border: 1px solid var(--bad); border-radius: 14px; background: var(--panel); box-shadow: 0 0 60px -20px var(--bad), var(--shadow-2); }
+.elim12-card small { color: var(--bad); letter-spacing: .16em; text-transform: uppercase; font-weight: 800; }
+.elim12-card h2 { margin: 6px 0 8px; font-family: var(--font-display); }
+.elim12-btns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+body.calm .elim12 { animation: none; }
+/* (item 2159) your hand as a fan; the card you point at rises and straightens */
+body.hand-fan .board.you .handrow { overflow: visible; padding-top: 10px; }
+body.hand-fan .board.you .handrow .card { transform: translateY(var(--fy, 0)) rotate(var(--fa, 0deg)); transform-origin: 50% 140%; margin: 0 -4px; transition: transform .18s ease; }
+body.hand-fan .board.you .handrow .card:hover { transform: translateY(-16px) rotate(0deg) scale(1.14); z-index: 6; }
+body.hand-fan[data-motion="still"] .board.you .handrow .card:hover { transform: translateY(var(--fy, 0)) rotate(var(--fa, 0deg)); }
+/* (item 2190) what you may pick glows in your seat's color */
+.card.pickable { box-shadow: 0 0 0 2px var(--actor, var(--good)), 0 0 14px var(--actor, var(--good)); }
+.board.pickable { outline-color: var(--actor, var(--good)); }
+/* (item 2192) how a player went out */
+.polchip.out { border-color: var(--bad); color: var(--bad); }
+/* (item 2193) the in-game menu */
+.table-menu { width: 300px; }
+.table-menu .btn { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; }
+.table-menu kbd { font: 700 10.5px var(--font-mono); padding: 0 5px; border: 1px solid var(--line-2); border-radius: 4px; color: var(--muted); }
+.tm-h { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding: 6px 8px 2px; }
+.tm-note { padding: 2px 8px; font-size: 12px; }
+/* (items 2169, 2202) earned holo finishes on a commander: a moving sheen over the card picture */
+:root { --holo-rime: linear-gradient(115deg, transparent 30%, color-mix(in srgb, var(--ink-hi) 55%, transparent) 45%, color-mix(in srgb, #bfe3ff 45%, transparent) 50%, transparent 65%); --holo-spectrum: linear-gradient(115deg, transparent 25%, rgba(255,90,120,.35) 38%, rgba(255,210,80,.35) 44%, rgba(90,230,140,.35) 50%, rgba(80,160,255,.35) 56%, rgba(190,110,255,.35) 62%, transparent 75%); --holo-ember: linear-gradient(115deg, transparent 30%, rgba(255,190,90,.5) 46%, rgba(255,120,40,.35) 52%, transparent 68%); }
+.card.holo::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 3; background-size: 250% 100%; mix-blend-mode: screen; animation: holo12 4.5s linear infinite; }
+.card.holo-rime::after { background-image: var(--holo-rime); }
+.card.holo-spectrum::after { background-image: var(--holo-spectrum); }
+.card.holo-ember::after { background-image: var(--holo-ember); animation-duration: 6s; }
+@keyframes holo12 { from { background-position: 150% 0; } to { background-position: -150% 0; } }
+body.calm .card.holo::after, body.perf .card.holo::after { animation: none; background-position: 50% 0; }
+.holo-swatch { display: inline-block; width: 34px; height: 18px; vertical-align: middle; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line-2); background-size: 250% 100%; animation: holo12 4.5s linear infinite; }
+.holo-swatch.holo-rime { background-image: var(--holo-rime); } .holo-swatch.holo-spectrum { background-image: var(--holo-spectrum); } .holo-swatch.holo-ember { background-image: var(--holo-ember); }
+.rec-list { margin: 4px 0 10px; }
+/* (item 2158) choosing a card's art in the deck viewer */
+.art-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; max-height: 320px; overflow: auto; }
+.art-pick { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; font: inherit; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; color: var(--text); }
+.art-pick img { width: 74px; border-radius: 4px; display: block; }
+.art-pick small { font-size: 10px; color: var(--muted); }
+.art-pick.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* (items 2168, 2196 to 2200) Commander Draft: the pack to tear, the cards dealt out, the deck panel */
+.cd12-card { width: min(1180px, 97vw); height: min(900px, 94vh); max-height: 94vh; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; gap: 10px 16px; overflow: hidden; }
+.cd12-head { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; }
+.cd12-head h2 { margin: 0; }
+.cd12-head .btn { margin-left: auto; margin-right: 58px; }
+.cd12-head { grid-row: 1; } .cd12-main { grid-row: 2; grid-column: 1; } .cd12-panel { grid-row: 2; grid-column: 2; }
+.cd12-main { overflow: auto; min-height: 0; }
+.cd12-panel { width: 250px; overflow: auto; min-height: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); font-size: 13px; }
+.cd12-panel h4 { margin: 10px 0 4px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.cd12-me { display: flex; align-items: center; gap: 8px; }
+.cd12-me img { width: 52px; border-radius: 4px; }
+.cd12-curve { display: flex; gap: 3px; align-items: flex-end; height: 64px; }
+.cd12-curve span { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.cd12-curve i { width: 100%; height: calc(var(--h) * 48px); min-height: 1px; border-radius: 2px 2px 0 0; background: var(--accent); }
+.cd12-curve small { font-size: 9.5px; color: var(--muted); }
+.cd12-bar { display: grid; grid-template-columns: 1fr auto; gap: 1px 6px; margin: 4px 0; }
+.cd12-bar i { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) calc(var(--v) * 100%), var(--line) 0); }
+.cd12-say { padding: 30px 0; text-align: center; }
+.cd12-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.cd12-grid.pod { grid-template-columns: repeat(4, minmax(120px, 190px)); justify-content: center; }
+.cd12-card-pick { display: flex; flex-direction: column; gap: 4px; padding: 4px; font: inherit; font-size: 11.5px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; text-align: center; }
+.cd12-card-pick img { width: 100%; border-radius: 7px; display: block; }
+.cd12-card-pick.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 0 18px -4px var(--accent); transform: translateY(-4px); }
+.cd12-card-pick .chips i { display: inline-block; margin: 1px 2px; padding: 0 6px; font-style: normal; border: 1px solid var(--line-2); border-radius: 999px; }
+.cd12-card-pick.deal { animation: deal12 .45s calc(var(--d) * 55ms) both cubic-bezier(.2, .8, .3, 1); }
+@keyframes deal12 { from { opacity: 0; transform: translateY(26px) rotate(-4deg) scale(.92); } }
+.cd12-foot { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 8px 0; background: var(--panel); }
+.pack12-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 0; }
+.pack12 { position: relative; width: 210px; height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 18px; text-align: center; border-radius: 10px; cursor: pointer; color: var(--ink-hi); background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 70%, var(--ink-lo)), color-mix(in srgb, var(--accent) 35%, var(--ink-lo)) 60%, color-mix(in srgb, var(--accent) 80%, var(--ink-hi))); box-shadow: var(--shadow-2), inset 0 0 0 2px color-mix(in srgb, var(--ink-hi) 25%, transparent); }
+.pack12 b { font-family: var(--font-display); font-size: 1.25em; }
+.pack12 small { opacity: .85; }
+.pack12-top { position: absolute; left: 0; right: 0; top: 0; height: 28px; border-radius: 10px 10px 0 0; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink-hi) 30%, transparent) 0 6px, transparent 6px 12px); transition: transform .5s ease, opacity .5s ease; }
+.pack12:hover { transform: translateY(-3px); }
+.pack12.torn .pack12-top { transform: translate(60px, -40px) rotate(14deg); opacity: 0; }
+.pack12.torn { animation: packOut12 .5s ease-in forwards; }
+@keyframes packOut12 { 60% { transform: scale(1.04); } to { transform: translateY(40px) scale(.9); opacity: 0; } }
+body.calm .pack12.torn, body.calm .cd12-card-pick.deal { animation: none; }
+@media (max-width: 820px) { .cd12-card { grid-template-columns: 1fr; } .cd12-panel { width: auto; } }

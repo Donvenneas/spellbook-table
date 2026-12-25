@@ -71,7 +71,7 @@ function ring(x, y, rgb, r0, r1, life, lw = 3) {
 }
 
 export const Fx = {
-  // kind: cast · clash · charge · hit · death · heal · combo
+  // kind: cast · spell · land · clash · charge · hit · death · heal · combo
   burst(target, color, kind = 'cast') {
     if (calm() || !ensure()) return;
     const { x, y, w, h } = centerOf(target);
@@ -81,6 +81,14 @@ export const Fx = {
       ring(x, y, rgb, 10, Math.max(w, h) * 0.9, 650, 3);
       for (let i = 0; i < 26; i++) { const ang = rnd(0, TAU), sp = rnd(1.5, 4.5); spark(x + Math.cos(ang) * w * 0.3, y + Math.sin(ang) * h * 0.3, rgb, { vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 1.2, life: rnd(500, 900), r: rnd(1.5, 3) }); }
       for (let i = 0; i < 10; i++) spark(rnd(x - w / 2, x + w / 2), y + h / 2, '255,240,200', { vy: rnd(-3, -1.5), life: rnd(700, 1100), r: rnd(1, 2), drag: 0.985 });
+    } else if (kind === 'spell') {
+      // (Round 12, item 2161) sparkles around a spell shown in the middle of the table, in its colors
+      ring(x, y, rgb, Math.max(w, h) * 0.4, Math.max(w, h) * 0.8, 700, 2);
+      for (let i = 0; i < 34; i++) { const ang = rnd(0, TAU), rr = rnd(0.45, 0.6); spark(x + Math.cos(ang) * w * rr, y + Math.sin(ang) * h * rr, i % 3 ? rgb : '255,245,215', { vx: Math.cos(ang) * rnd(0.4, 1.4), vy: Math.sin(ang) * rnd(0.4, 1.4) - 0.6, life: rnd(600, 1100), r: rnd(1.2, 2.6), drag: 0.97, delay: i * 8 }); }
+    } else if (kind === 'land') {
+      // (item 2162) a played land settles in a soft ring of light
+      ring(x, y, rgb, 6, Math.max(w, h) * 0.85, 700, 3);
+      ring(x, y, '255,245,215', 4, Math.max(w, h) * 0.55, 500, 2);
     } else if (kind === 'clash' || kind === 'charge') {
       ring(x, y, rgb, 6, 46, 450, 4);
       const n = kind === 'clash' ? 22 : 12;

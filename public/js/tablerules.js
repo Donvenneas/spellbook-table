@@ -6,39 +6,48 @@
 // The rules only shape decks before the game starts. The decks are saved in the game setup like any other deck,
 // so replays stay exact and the engine never reads this file.
 
-/** @type {Record<string, { label: string, blurb: string, re?: RegExp }>} */
+// weight (Round 12, item 2112): how much tables tend to mind each one, on our own 0-100 scale (a rough order from
+// rule-0 talk, not a survey): shown beside each rule and used for a deck's spice score (table12.js)
+/** @type {Record<string, { label: string, blurb: string, weight: number, re?: RegExp }>} */
 export const TABLE_RULES = {
   denial: {
     label: 'Resource denial',
+    weight: 85,
     blurb: 'Stax and prison pieces, land destruction, taxes on spells and attacks.',
     re: /\b(?:players|opponents|your opponents|each opponent) can't (?:cast|play|untap|search|draw more)|\bdon't untap during (?:their|its controller's|their controllers') untap steps?|\bdoesn't untap during (?:its controller's|their) untap step|\bdestroy (?:target|all|each) (?:nonbasic )?lands?\b|each player sacrifices (?:all|a|two|three|four|five|x) lands?|spells? (?:your opponents cast |each opponent casts |players cast )?cost \{\d\} more|can't cast more than one spell each turn|can't attack you[^.]*unless (?:their controller )?pays|nonbasic lands are (?:plains|islands|swamps|mountains|forests)|skip (?:their|your) untap steps?/i,
   },
   combos: {
     label: 'Two-card combos',
+    weight: 80,
     blurb: 'Two cards that win the game or go infinite together (three-card combos are fine).',
   },
   mill: {
     label: 'Milling opponents',
+    weight: 70,
     blurb: 'Decking players as the plan (milling yourself is fine).',
     re: /\b(?:target opponent|each opponent|each other player|that player|defending player) mills?\b|\bputs? the top [^.]* of (?:target player's|target opponent's|each opponent's|their) library into (?:their|his or her) graveyard/i,
   },
   extraTurns: {
     label: 'Extra turns',
+    weight: 75,
     blurb: 'Taking another turn after this one.',
     re: /\btakes? an extra turn\b|\bextra turn after this one\b/i,
   },
   chaos: {
     label: 'Chaos',
+    weight: 60,
     blurb: 'Coin flips, dice and random effects that scramble the table.',
     re: /\bflip (?:a|two|x|that many) coins?\b|\broll (?:a|two|x) (?:d\d+|six-sided|twenty-sided|dice|die)\b|\bchosen at random\b|\bexchange control of\b|\beach player shuffles (?:their hand|all cards)/i,
   },
   theft: {
     label: 'Theft',
+    weight: 55,
     blurb: "Taking opponents' permanents or casting their spells.",
     re: /\bgain control of (?:target|all|each|any number of|up to|it|(?:that|a|an) (?:creature|permanent|artifact|nonland permanent))\b|\byou control enchanted (?:creature|permanent|artifact|land|planeswalker)\b|\b(?:an opponent|target opponent|each opponent|that player)(?: owns|'s library)[^.]*\. you may (?:cast|play)\b|\bcast (?:spells|cards) (?:from among cards )?(?:your opponents own|an opponent owns)/i,
   },
   punisher: {
     label: 'Punishing draws and spells',
+    weight: 45,
     blurb: 'Hurting players for drawing, casting or holding cards.',
     re: /\bwhenever (?:an opponent|a player|each opponent) (?:draws|casts)[^.]*?(?:loses? \d+ life|deals? \d+ damage|damage to (?:that player|them))|\b(?:loses|deals?) \d+ (?:life|damage)[^.]* for each card in (?:their|that player's) hand/i,
   },

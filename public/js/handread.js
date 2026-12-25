@@ -7,7 +7,19 @@
 // It sees only what the deciding player knows: their hand, their commander and how many lands are left in
 // their own library (from the decklist, not the order).
 
+import { tagsOf } from './synergy.js';
+
 const COLORS = ['W', 'U', 'B', 'R', 'G'];
+const THEME_NAMES = { counters: 'counters', tokens: 'tokens', graveyard: 'the graveyard', sacrifice: 'sacrifice', lifegain: 'lifegain', artifacts: 'artifacts', spells: 'spells' };
+
+// (item 2129) the deck's themes: synergy tags that at least a fifth of its spells share (the commander counts twice)
+export function deckThemes(cards, commanders = []) {
+  const spells = cards.filter(c => !isLand(c));
+  if (spells.length < 10) return [];
+  const n = new Map();
+  for (const c of [...spells, ...commanders, ...commanders]) for (const t of tagsOf(c)) n.set(t, (n.get(t) || 0) + 1);
+  return [...n].filter(([, k]) => k >= spells.length * 0.2).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([t]) => t);
+}
 
 // The colors a mana cost asks for. A hybrid symbol ({W/U}) can be paid with either color, a two-brid ({2/W})
 // or Phyrexian ({W/P}) one without its color, so those don't make a color required.
@@ -29,10 +41,10 @@ const findsLand = c => [...(fx(c).spell || []), ...(fx(c).etb || []), ...(fx(c).
 export const isRamp = c => !isLand(c) && ((fx(c).mana && !fx(c).mana.sac) || findsLand(c));
 
 /**
- * @param {{ hand: any[], library?: any[], commanders?: any[], mulligans?: number, freeMull?: boolean }} opts
+ * @param {{ hand: any[], library?: any[], commanders?: any[], mulligans?: number, freeMull?: boolean, deal?: string | null }} opts
  *   cards (the card records, with .fx, .cmc, .manaCost, .name, .colorIdentity)
  */
-export function readHand({ hand, library = [], commanders = [], mulligans = 0, freeMull = false }) {
+export function readHand({ hand, library = [], commanders = [], mulligans = 0, freeMull = false, deal = null }) {
   const identity = new Set(commanders.flatMap(c => c.colorIdentity || []));
   const lands = hand.filter(isLand);
   const spells = hand.filter(c => !isLand(c));
@@ -81,10 +93,16 @@ export function readHand({ hand, library = [], commanders = [], mulligans = 0, f
   else if (missing.length && early.length === 0) { verdict = 'risky'; why = `The lands don't make ${missing.map(x => `{${x}}`).join('')} for the cheap spells.`; }
   else if (early.length >= 2 && !missing.length && L <= 5) { verdict = 'strong'; why = `${L} land${L === 1 ? '' : 's'}${R ? ` and ${R} ramp` : ''}, with ${early.length} plays by turn three.`; }
   else { verdict = 'solid'; why = `${L} land${L === 1 ? '' : 's'}${R ? ` and ${R} ramp` : ''}${early.length ? `, ${early.length} play${early.length === 1 ? '' : 's'} by turn three` : ', but little to do early'}.`; }
+  // (item 2129) a hand that has nothing for the deck's plan says so, without changing the verdict
+  const themes = deckThemes([...hand, ...library], commanders);
+  const onTheme = themes.length ? spells.filter(c => themes.some(t => tagsOf(c).has(t))).length : null;
+  const themeNote = themes.length && onTheme === 0 && spells.length >= 2 ? `Little here plays to the deck's plan (${themes.map(t => THEME_NAMES[t] || t).join(', ')}).` : '';
   const LABEL = { strong: 'Strong hand', solid: 'Solid hand', risky: 'Risky hand', mulligan: 'Mulligan this' };
   return {
     lands: L, ramp: R, early: early.length, avgMv, have: [...have], missing, cmdTurn, cmdName: cmd?.name || null,
-    verdict, label: LABEL[verdict], why, keep: verdict !== 'mulligan',
+    verdict, label: LABEL[verdict], why, keep: verdict !== 'mulligan', themes, onTheme, themeNote,
+    // (item 2135) how this table deals opening hands, when it isn't an honest shuffle
+    deal,
     // (Commander's first mulligan is free: you draw seven again and bottom none)
     freeNext: freeMull && mulligans === 0,
   };
@@ -94,8 +112,22 @@ export function readHand({ hand, library = [], commanders = [], mulligans = 0, f
 /** @param {ReturnType<typeof readHand>} r @param {(s: string) => string} esc @param {(s: string) => string} [sym] */
 export function handReadHtml(r, esc, sym = s => s) {
   const tile = (v, l, t) => `<span class="hr-tile" title="${esc(t)}"><b>${esc(String(v))}</b><small>${esc(l)}</small></span>`;
-  return `<div class="hand-read hr-${r.verdict}" role="group" aria-label="Hand read">`
+  // (data-plain: the read in one line for a friend's page, which shows plain text only)
+  const plain = `${r.label}: ${r.why} ${r.lands} lands, ${r.ramp} ramp, ${r.early} plays by turn 3${r.cmdTurn ? `, commander about turn ${r.cmdTurn}` : ''}.${r.themeNote ? ` ${r.themeNote}` : ''}`;
+  return `<div class="hand-read hr-${r.verdict}" role="group" aria-label="Hand read" data-plain="${esc(plain)}">`
     + `<div class="hr-tiles">${tile(r.lands, 'lands', 'Lands in this hand')}${tile(r.ramp, 'ramp', 'Mana rocks, mana creatures and spells that put lands onto the battlefield')}${tile(r.early, 'plays by T3', 'Spells of mana value 3 or less that the lands in this hand can pay for by turn three')}${tile(r.avgMv.toFixed(1), 'avg MV', 'Average mana value of the spells in this hand')}${r.cmdTurn ? tile(`T${r.cmdTurn}`, 'commander', `About when ${r.cmdName} can be cast with these lands, the lands left in your library and the ramp in hand`) : ''}</div>`
-    + `<div class="hr-verdict"><b>${esc(r.label)}</b> — ${esc(r.why)}${r.have.length ? ` <span class="muted">Colors: ${sym(r.have.map(x => `{${x}}`).join(''))}</span>` : ''}${r.freeNext ? ' <span class="muted">Your first mulligan is free.</span>' : ''}</div>`
-    + `<div class="muted hr-note">Advice only: the choice is yours.</div></div>`;
+    + `<div class="hr-verdict"><b>${esc(r.label)}</b> — ${esc(r.why)}${r.have.length ? ` <span class="muted">Colors: ${sym(r.have.map(x => `{${x}}`).join(''))}</span>` : ''}${r.freeNext ? ' <span class="muted">Your first mulligan is free.</span>' : ''}${r.themeNote ? `<br><span class="muted">${esc(r.themeNote)}</span>` : ''}</div>`
+    + `<div class="muted hr-note">${r.deal ? `Deal: ${esc(r.deal)}. ` : ''}Advice only: the choice is yours.</div></div>`;
+}
+
+// (item 2126) the opening hand as a fanned spread of card pictures above the read; lands are lit softly
+/** @param {any[]} cards @param {(s: string) => string} esc */
+export function handFanHtml(cards, esc) {
+  const n = cards.length;
+  if (!n) return '';
+  return `<div class="hr-fan" aria-hidden="true">${cards.map((c, i) => {
+    const a = n > 1 ? (i - (n - 1) / 2) * Math.min(7, 40 / n) : 0;
+    const img = c.imgSmall || c.imgNormal || '';
+    return `<span class="hr-card${isLand(c) ? ' land' : ''}" style="--a:${a.toFixed(1)}deg;--y:${Math.abs(a / 3).toFixed(1)}px" title="${esc(c.name)}">${img ? `<img src="${esc(img)}" alt="" decoding="async" loading="lazy">` : `<b>${esc(c.name)}</b>`}</span>`;
+  }).join('')}</div>`;
 }

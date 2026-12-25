@@ -2688,6 +2688,8 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
         ctx.roll = r;
         const row = (e.table || []).find(x => r >= x.lo && r <= x.hi);
         g.log(`${g.pn(p)} rolls a d${e.d}: ${r} (${S})`, { kind: 'minor', rule: '706.2' });
+        // (Round 12, item 2166) the table may show the die; nothing reads this event
+        g.emit('dieRoll', { p: p.idx, d: e.d, r });
         if (row) await g.runEffects(p, src, row.effects, { ...ctx, targets: undefined, strict: false, x: r });
         if (!(g.rules >= 26 && ctx.share26?.again)) break;
         ctx.share26.again = false;

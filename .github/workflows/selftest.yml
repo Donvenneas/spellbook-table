@@ -91,7 +91,7 @@ jobs:
         run: node tests/forge.mjs
       - name: Momir Basic (random creatures saved in replays)
         run: node tests/momir.mjs
-      - name: Table helpers (opening-hand read, table rules)
+      - name: Table helpers (hand read, table rules, deals and d20, deck chooser, Commander Draft, records)
         run: node tests/tablehelp.mjs
       - name: Vanguard (avatars, hand and life modifiers, abilities from the command zone)
         run: node tests/vanguard.mjs

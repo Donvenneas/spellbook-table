@@ -1,7 +1,7 @@
 // The page a friend opens to play one seat of a game hosted on someone else's PC.
 // It polls the host for this seat's view of the table and any question waiting for this player,
 // draws the table with the same look as the host, and sends answers back.
-import { esc, symbolize, store, installImageFallback } from './util.js';
+import { esc, symbolize, store, installImageFallback, outShort, reactionAllowed } from './util.js';
 import { startI18n } from './i18n.js';
 import { startModals, askUser } from './dialogs.js';
 import { renderTabletop } from './manual.js';
@@ -105,11 +105,22 @@ function rowHtml(cards, stack) {
   return cards.map(c => { const h = cardHtml(c, stack && prev === c.name ? 'stacked' : ''); prev = c.name; return h; }).join('');
 }
 
+// (Round 12, items 2106 and 2113) the table and every seat's deck as the table sees it (never the cards), and whether
+// yours fits the table's bracket and table rules
+function renderLobbyTable() {
+  const box = $('lobbyTable');
+  if (!box) return;
+  const l = snap;
+  const sum = x => x ? `<span class="lt-sum">${esc(x.commander || '')}${x.colors ? ` · ${symbolize([...x.colors].map(c => `{${c}}`).join(''))}` : ''} · Bracket ${x.bracket} ${esc(x.bracketName || '')} · ${x.changers} Game Changer${x.changers === 1 ? '' : 's'}${x.combos?.length ? ` · combos: ${x.combos.map(esc).join(', ')}` : ''}${x.chips?.length ? ` · ${x.chips.map(esc).join(', ')}` : ''} · power ${x.power}</span>` : '<span class="muted">no deck yet</span>';
+  const fit = l.fit ? (l.fit.fits ? '<p class="lt-fit ok">✓ Your deck fits this table.</p>' : `<p class="lt-fit bad">✗ Your deck doesn't fit this table: ${l.fit.why.map(esc).join(', ')}.${l.table?.strict ? ' The host only seats decks that fit.' : ''}</p>`) : '';
+  const html = `${l.table?.line ? `<p class="muted">Table: ${esc(l.table.line)}</p>` : ''}${fit}${(l.seats || []).length ? `<ul class="lt-seats">${l.seats.map(x => `<li style="--pc:${esc(x.color)}"><b>${esc(x.name)}</b> <small class="muted">${esc(x.who)}</small> ${sum(x.summary)}</li>`).join('')}</ul><p class="muted small">Opponents see each deck's bracket, Game Changer count, colors and combos by what they do, never its cards.</p>` : ''}`;
+  if (box.dataset.v !== html) { box.dataset.v = html; box.innerHTML = html; }
+}
 // The lobby before the game: choose your deck (paste a list, or one from the host's library)
 function renderLobby() {
   const l = snap;
   $('turnLabel').textContent = 'Lobby: waiting for the host to start';
-  if ($('table').dataset.lobby === '1') { $('lobbyChosen').textContent = l.chosen ? `The host has your deck: ${l.chosen}.` : ''; return; }
+  if ($('table').dataset.lobby === '1') { $('lobbyChosen').textContent = l.chosen ? `The host has your deck: ${l.chosen}.` : ''; renderLobbyTable(); return; }
   $('table').dataset.lobby = '1';
   $('table').innerHTML = `<div class="lobby">
     <h2>Choose your deck</h2>
@@ -117,7 +128,9 @@ function renderLobby() {
     ${l.library?.length ? `<label>From the host's library <select id="lobbyLib" class="input"><option value="">—</option>${l.library.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>` : ''}
     <textarea id="lobbyText" class="input" spellcheck="false" placeholder="1 Atraxa, Praetors' Voice *CMDR*&#10;1 Sol Ring&#10;…"></textarea>
     <p><button class="btn primary" id="btnLobbySend">Use this deck</button> <span id="lobbyChosen" class="muted">${l.chosen ? `The host has your deck: ${esc(l.chosen)}.` : ''}</span></p>
+    <div id="lobbyTable" class="lobby-table"></div>
   </div>`;
+  renderLobbyTable();
   $('btnLobbySend').addEventListener('click', async () => {
     const lib = $('lobbyLib')?.value;
     const body = lib ? `library:${lib}` : $('lobbyText').value.trim();
@@ -185,6 +198,7 @@ function render() {
     const chips = (snap.priority === p.idx && !p.lost && !snap.over ? '<span class="polchip prio" title="This player has priority: they may respond, or pass">◆ Priority</span>' : '')
       + (p.conceded && !p.lost ? '<span class="polchip">🏳 Conceding</span>' : '')
       + (p.offline && !p.lost ? '<span class="polchip" title="This player\'s page has stopped checking in">⚠ Disconnected</span>' : '')
+      + (p.lost ? `<span class="polchip out" title="${esc(p.lossReason || '')}">${esc(outShort(p.lossReason))}</span>` : '')
       + (p.poison ? `<span class="polchip poison">☠ Poison ${p.poison}</span>` : '')
       + (p.roleChip || '') + (snap.archenemy === p.idx && !p.lost ? '<span class="polchip arch">🎯 Archenemy</span>' : '')
       + p.cmdDamage.map(c => `<span class="cmdchip ${c.n >= (snap.cmdLimit || 21) - 6 ? 'hot' : ''}" style="--cc:var(--bad)">⚔ ${esc(c.name.split(',')[0])} ${c.n}/${snap.cmdLimit || 21}</span>`).join('');
@@ -288,7 +302,7 @@ async function sendChat(text) {
   await api('chat', { method: 'POST', body: `${store('ct.name') || (watching ? 'Spectator' : 'Friend')}\n${text}` }).catch(() => {});
 }
 $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') { sendChat(e.target.value); e.target.value = ''; } });
-$('chatBox').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b) sendChat(b.dataset.say); });
+$('chatBox').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b && reactionAllowed()) sendChat(b.dataset.say); });
 // Table talk: offer another player a deal (the host puts it to them at the start of the next turn)
 if (watching) $('btnDealOpen').hidden = true;
 $('btnDealOpen').addEventListener('click', () => {
@@ -351,9 +365,15 @@ function renderQuestion() {
   if (question.draft) { if (draftShown !== question.id) renderDraftPick(); return; }
   if (seenAt === 0) seenAt = Date.now();
   // The host sends bold text only; anything else is stripped
-  const text = question.text.replace(/<(?!\/?b>)[^>]*>/g, '');
+  // (item 2101) the host's opening-hand read comes as one plain line (its data-plain); the fan of pictures is left out
+  const raw = String(question.text);
+  const read = raw.indexOf('<div class="hr-fan"') >= 0 ? raw.indexOf('<div class="hr-fan"') : raw.indexOf('<div class="hand-read');
+  const plain = read >= 0 ? (raw.match(/data-plain="([^"]*)"/)?.[1] || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : '';
+  const text = (read >= 0 ? raw.slice(0, read) : raw).replace(/<(?!\/?b>)[^>]*>/g, '') + (plain ? ` <span class="muted">${esc(plain)}</span>` : '');
+  // (item 2127) the keep question says what happens when time runs out
+  const keepQ = /Opening hand/.test(raw);
   const left = Math.max(0, Math.round(question.timeout - (Date.now() - seenAt) / 1000));
-  $('abText').innerHTML = `${nudgeNote ? '<b class="nudge-note">⏰ The host nudged you.</b> ' : ''}${text} <span class="muted">(${question.bank ? `time bank ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `${left}s`})</span>`;
+  $('abText').innerHTML = `${nudgeNote ? '<b class="nudge-note">⏰ The host nudged you.</b> ' : ''}${text} <span class="muted">(${question.bank ? `time bank ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : keepQ ? `keeps this hand in ${left}s` : `${left}s`})</span>`;
   const btns = question.buttons.map((b, i) => `<button class="btn ${b.primary ? 'primary' : ''}" data-b="${i}">${esc(b.label)}</button>`).join('');
   if ($('abButtons').dataset.v !== btns) { $('abButtons').innerHTML = btns; $('abButtons').dataset.v = btns; }
   for (const iid of question.objs) document.querySelectorAll(`.card[data-iid="${iid}"]`).forEach(e => e.classList.add('pickable'));

@@ -10,7 +10,8 @@ import { loopColors } from './mana.js';
 import { enchantOk61 } from './zones.js';
 import { needsTarget, needsTargetIn, costText } from './effects.js';
 import { esc, makeRng, symbolize } from './util.js';
-import { readHand, handReadHtml } from './handread.js';
+import { readHand, handReadHtml, handFanHtml } from './handread.js';
+import { DEALS } from './opening12.js';
 import { targetFits, legalTargets, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
 import { canAnnounce, announceLabel, announceHuman } from './kingdomsPlay.js';
 import { attackPlanner, declToRecord, recordToDecl } from './attackplan.js';
@@ -20,12 +21,20 @@ import { runLoopBlock, loopPanel, previewLoop, LoopProgress, actionText, clampRe
 // The page says it is waiting for the person: a class on the body (the stylesheet lights their board) and the tab's title
 const PAGE_TITLE = typeof document !== 'undefined' ? document.title : '';
 // (read from the action bar itself, so it can't get out of step however a prompt ends)
+// (Round 12, items 2175 and 2176) whoever wants to know when a decision opens: main.js plays a chime and, with the
+// page hidden, shows a notification. Called once per decision that opens, never for recorded answers.
+/** @type {((on: boolean) => void) | null} */
+let onYourMove = null;
+/** @param {((on: boolean) => void) | null} fn */
+export function setYourMoveHook(fn) { onYourMove = fn; }
+let wasOn = false;
 function yourMove() {
   if (typeof document === 'undefined') return;
   const bar = document.getElementById('actionBar');
   const on = !!bar && !bar.hidden;
   document.body.classList.toggle('your-move', on);
   document.title = on ? `● Your move · ${PAGE_TITLE}` : PAGE_TITLE;
+  if (on !== wasOn) { wasOn = on; try { onYourMove?.(on); } catch { /* a hook's problem isn't the game's */ } }
 }
 
 const instantSpeed = o => !o.ownerP?.sorceryLocked && (o.fx.type.instant || o.fx.kw.has('flash')
@@ -44,6 +53,8 @@ export class HumanUI {
     this.pending = null;
     document.addEventListener('click', e => {
       if (!this.pending) return;
+      // (item 2188) the click that ends a drag to play is not an answer
+      if (Date.now() < (this.dragEnd || 0)) { e.preventDefault(); e.stopPropagation(); return; }
       const card = e.target.closest('[data-iid]');
       // (a panel in the bar, such as the attack planner, takes the clicks on the cards it offers without answering)
       if (card?.closest('.ab-panel')) return;
@@ -71,6 +82,25 @@ export class HumanUI {
       } catch { /* a preview never gets in the way */ }
     }, true);
     document.addEventListener('pointerout', e => { if (/** @type {any} */ (e.target).closest?.('.card[data-iid]')) clearTaps(); }, true);
+    // (Round 12, item 2188) Drag to play: in your main phase, drop a playable card from your hand on the table to play
+    // it; drop it on a permanent and, if the spell then asks for a target that includes it, that is the answer. Both are
+    // recorded as the same clicks, so replays don't change.
+    let play = null;
+    document.addEventListener('pointerdown', e => {
+      const card = /** @type {HTMLElement | null} */ (/** @type {any} */ (e.target).closest?.('.handrow [data-iid]'));
+      const o = card && this.pending?.objs.get(+card.dataset.iid);
+      play = o && o.zone === 'hand' && /main phase|Respond|you may (cast|play)/i.test(this.text.textContent || '') ? { iid: o.iid, x: e.clientX, y: e.clientY } : null;
+    }, true);
+    document.addEventListener('pointerup', e => {
+      const d = play; play = null;
+      if (!d || !this.pending || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 40) return;
+      const at = document.elementFromPoint(e.clientX, e.clientY);
+      if (!at || at.closest('.handrow') || !at.closest('.table')) return;
+      const on = /** @type {HTMLElement | null} */ (at.closest('.card[data-iid]'));
+      this.dropTarget = on && !on.closest('.handrow') ? +(on.dataset.iid ?? -1) : null;
+      const o = this.pending.objs.get(d.iid);
+      if (o) { e.preventDefault(); e.stopPropagation(); this.dragEnd = Date.now() + 350; this.finish({ obj: o }); }
+    }, true);
     // Drag to attack (item 117): drop one of the highlighted creatures on an opponent's board while declaring
     // attackers. It's answered as the same two clicks (the creature, then "Attack <player>"), so replays don't change.
     let drag = null;
@@ -169,6 +199,10 @@ export class HumanUI {
       // (the second half of a drag-to-attack: answer at once if this question offers that attack)
       const auto = this.autoNext;
       this.autoNext = null;
+      // (item 2188) a card dropped on a permanent: that permanent answers the next question that offers it
+      const dropped = this.dropTarget;
+      this.dropTarget = null;
+      if (dropped != null && objMap.has(dropped) && /target|choose/i.test(String(text))) setTimeout(() => { if (this.pending?.objs === objMap) this.finish({ obj: objMap.get(dropped) }); }, 0);
       if (auto && buttons.some(b => b.value === auto.button)) { setTimeout(() => this.finish(auto), 0); }
       const always = key && this.autoAnswers?.get(key);
       const preset = always && buttons.find(b => b.label === always);
@@ -248,6 +282,9 @@ export class HumanUI {
     // (1.55.0) While a question offers cards or players to click, everything it doesn't offer is dimmed and marked (the
     // stylesheet), so the choices stand out by more than their glow. Only the offered ones answer a click.
     if (typeof document !== 'undefined') document.body.classList.toggle('choosing', on && !!this.pending.choosing);
+    // (Round 12, item 2190) the cards and boards you may pick glow in your seat's color
+    const me = this.game?.players?.[this.askerIdx()];
+    if (typeof document !== 'undefined') { if (on && me?.color) document.body.style.setProperty('--actor', me.color); else document.body.style.removeProperty('--actor'); }
   }
   finish(value) {
     const p = this.pending;
@@ -343,7 +380,7 @@ export class HumanAgent extends Agent {
   // opts.orderTriggers: ask the order of several of your triggers at once (default on)
   constructor(style, ui, opts = {}) {
     super(style); this.human = true; this.ui = ui;
-    this.stops = opts.stops || {}; this.full = !!opts.full; this.orderTriggersOn = opts.orderTriggers !== false;
+    this.stops = opts.stops || {}; this.full = !!opts.full; /** (item 2179) */ this.hold = !!opts.hold; this.orderTriggersOn = opts.orderTriggers !== false;
     // Main-phase actions, for spotting a loop you've played twice (the loop shortcut)
     this.acts = [];
     // Coach hints in the main phase (item 168; set by the page)
@@ -1183,7 +1220,7 @@ export class HumanAgent extends Agent {
   async respond(g, q, item) {
     // (rules 15: the caster gets priority first, 117.3c; a person is asked about their own spell or ability only with
     // full control on, so other games don't get an extra prompt each time they cast)
-    if (item.p === q && !(g.rules >= 15 && this.full)) return null;
+    if (item.p === q && !(g.rules >= 15 && (this.full || this.hold))) return null;
     if (this.skipping(g, q, item)) return null;
     const fits = o => !o.fx.spell.some(e => e.k === 'counter') || (!item.ability && this.fits(o, item.o, g, item));
     const what = item.ability ? `${esc(item.o.card.name)}'s ability` : esc(item.o.card.name);
@@ -1341,10 +1378,13 @@ export class HumanAgent extends Agent {
     // (the buttons stay as they were: a seat nobody answers for takes the main one, and that must not change)
     let read = '';
     try {
-      read = handReadHtml(readHand({ hand: p.hand.map(o => o.card), library: p.library.map(o => o.card), commanders: p.commanders || [], mulligans: p.mulligans || 0, freeMull: !!g.format?.freeMull }), esc, symbolize);
+      const deal = g.start12?.deal && g.start12.deal !== 'honest' ? DEALS[g.start12.deal]?.label : null;
+      read = handFanHtml(p.hand.map(o => o.card), esc) + handReadHtml(readHand({ hand: p.hand.map(o => o.card), library: p.library.map(o => o.card), commanders: p.commanders || [], mulligans: p.mulligans || 0, freeMull: !!g.format?.freeMull, deal }), esc, symbolize);
     } catch { read = ''; }
+    // (item 2128) Commander's first mulligan is free: the button says so
+    const free = !!g.format?.freeMull && !p.mulligans;
     const r = await this.ui.ask(`<b>Opening hand</b> (${p.hand.length} cards, ${p.hand.filter(o => o.fx.type.land).length} lands${p.mulligans ? `, mulligan ${p.mulligans}` : ''}). Keep it?${read}`, {
-      buttons: [{ label: 'Keep', value: true, primary: true }, { label: 'Mulligan', value: false }],
+      buttons: [{ label: 'Keep', value: true, primary: true }, { label: free ? 'Mulligan (free)' : 'Mulligan', value: false }],
     });
     return r.button !== false;
   }

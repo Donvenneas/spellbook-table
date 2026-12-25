@@ -338,7 +338,7 @@ let askEl = null;
 /**
  * Ask the person a yes/no question, or (with opts.input) for a line of text.
  * @param {string} text the question
- * @param {{ title?: string, confirm?: string, cancel?: string, danger?: boolean, input?: string | true, placeholder?: string }} [opts]
+ * @param {{ title?: string, confirm?: string, cancel?: string, danger?: boolean, input?: string | true, placeholder?: string, also?: string }} [opts]
  * @returns {Promise<any>} yes/no questions: true or false. With opts.input: the text, or null when cancelled.
  */
 export function askUser(text, opts = {}) {
@@ -356,7 +356,7 @@ export function askUser(text, opts = {}) {
       <h2>${esc(opts.title || (wantsText ? 'One thing first' : 'Are you sure?'))}</h2>
       <p id="askText">${esc(text)}</p>
       ${wantsText ? `<input class="input" id="askInput" aria-labelledby="askText" maxlength="300" autocomplete="off" placeholder="${esc(opts.placeholder || '')}" autofocus>` : ''}
-      <div class="modal-foot"><button class="btn ghost" data-close data-ask="no" ${wantsText ? '' : 'autofocus'}>${esc(opts.cancel || 'Cancel')}</button><button class="btn primary ${opts.danger ? 'danger' : ''}" data-ask="yes">${esc(opts.confirm || 'OK')}</button></div></div>`;
+      <div class="modal-foot"><button class="btn ghost" data-close data-ask="no" ${wantsText ? '' : 'autofocus'}>${esc(opts.cancel || 'Cancel')}</button>${opts.also ? `<button class="btn ${opts.danger ? 'danger' : ''}" data-ask="also">${esc(opts.also)}</button>` : ''}<button class="btn primary ${opts.danger ? 'danger' : ''}" data-ask="yes">${esc(opts.confirm || 'OK')}</button></div></div>`;
     const input = /** @type {HTMLInputElement | null} */ (el.querySelector('#askInput'));
     if (input && typeof opts.input === 'string') { input.value = opts.input; setTimeout(() => input.select(), 0); }
     const done = yes => {
@@ -365,7 +365,8 @@ export function askUser(text, opts = {}) {
       el.hidden = true;
       resolve(answer);
     };
-    el.onclick = e => { const b = /** @type {HTMLElement} */ (e.target).closest?.('[data-ask]'); if (b instanceof HTMLElement) done(b.dataset.ask === 'yes'); };
+    // (Round 12) opts.also: a third choice; the answer is then 'also'
+    el.onclick = e => { const b = /** @type {HTMLElement} */ (e.target).closest?.('[data-ask]'); if (b instanceof HTMLElement) done(b.dataset.ask === 'also' ? 'also' : b.dataset.ask === 'yes'); };
     el.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' && (e.target === input)) { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } };
     el.hidden = false;
   });

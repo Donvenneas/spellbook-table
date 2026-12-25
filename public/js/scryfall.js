@@ -405,6 +405,11 @@ export const BUDGET = {
   any: { label: 'Any cards', cmd: '', cards: '' },
   noRL: { label: 'No Reserved List', cmd: '-is:reserved', cards: '-is:reserved' },
   pauper: { label: 'Commons and uncommons (Pauper Commander style)', cmd: 'r:uncommon', cards: 'r<=uncommon' },
+  // (Round 12, item 2107) budget ceilings: Scryfall's own price search, asked at the moment a deck is built (nothing
+  // about prices is kept). Ceilings, never floors: cheaper cards are always fine. Needs Scryfall online.
+  casual: { label: 'Casual: about $2 a card or less', cmd: 'usd<=5', cards: 'usd<=2' },
+  mid: { label: 'Mid: about $10 a card or less', cmd: 'usd<=15', cards: 'usd<=10' },
+  collector: { label: 'Collector: about $50 a card or less', cmd: 'usd<=60', cards: 'usd<=50' },
 };
 /**
  * @param {any} onStatus
@@ -460,7 +465,7 @@ export async function randomDeck(onStatus, bracket = null, { combosIn, budget = 
     const qty = Math.floor(basicCount / names.length) + (i < basicCount % names.length ? 1 : 0);
     deckCards.push({ card: cards.get(key({ name })), qty });
   });
-  return { deckName: `${cmd.name} (random${bracket ? `, bracket ${bracket}` : ''}${budget !== 'any' ? `, ${budget === 'pauper' ? 'pauper' : 'no Reserved List'}` : ''})`, commanders: [normalize(cmd)], cards: deckCards, warnings: [] };
+  return { deckName: `${cmd.name} (random${bracket ? `, bracket ${bracket}` : ''}${budget !== 'any' ? `, ${({ pauper: 'pauper', noRL: 'no Reserved List', casual: 'casual budget', mid: 'mid budget', collector: 'collector budget' })[budget] || budget}` : ''})`, commanders: [normalize(cmd)], cards: deckCards, warnings: [] };
 }
 
 // A random deck for a Commander variant: Brawl (a legendary creature or planeswalker, 60 cards),

@@ -480,6 +480,36 @@ Keyboard shortcuts:
 - Space when it isn't your decision: pause or resume
 - N or →: step
 
+## At the table: setup, look and sound
+
+From version 1.108.0 (Round 12, `MANAFOLD-STUDY.md`).
+
+**Before the game** (setup screen):
+- **Opening deal**: an honest shuffle, three lands in every opening hand, three lands in your commander's colors, or two lands and a mana rock. **Roll for first**: every player rolls a d20, the highest goes first and tied players roll again. Both are saved with the game, so replays deal and roll the same.
+- **Precons only** (random seats get official precons, played at bracket 2), **Rule 0** (banned and non-Commander cards allowed), **Strict bracket** (in the online lobby, a friend's deck above the table's bracket or against its table rules can't sit down), and budget ceilings for random decks (about $2, $10 or $50 a card, from Scryfall's prices when the deck is built).
+- A line under the buttons sums up the table. **Quick start** seats you with seat 1's deck against random decks of its bracket.
+- **Change deck** on each seat opens the deck chooser: your decks and ready ones (the cEDH presets, official precons), each with its bracket, whether it fits the table and why not, average mana value, Game Changers, spice and power, ramp, fast mana and tutors against healthy ranges, and how it plays. **Fix deck to fit…** offers a copy with the cards that break the table swapped for similar ones.
+- In the online lobby, friends see every seat's deck as the table sees it (commander, colors, bracket, Game Changers, combos by what they do; never the cards) and whether their own fits.
+
+**During the game:**
+- The opening hand is fanned out with its read; Commander's first mulligan says **Mulligan (free)**.
+- Your hand has filter chips (All, Creatures, Lands, Other) and a suggested order (lands first, then mana value). Drag a playable card onto the table to play it; drop it on a permanent to aim at it.
+- The stack panel lists who has passed priority and whose call it is (Nudge a friend from there). **Hold priority** in Stops asks you about your own spells first. Combat names its step on the phase strip.
+- **⋯ More** in the game bar gathers the table, players, performance, sound and settings, with their keys: P pause, F fast-forward, E pass to the end of the turn, S stack, V board view, M mute, H hold priority, Shift+U or Ctrl+Y redo.
+- **Redo** brings back a decision you undid. When you're out while the others play on, you can leave, rewind or stay and watch. Concede offers **Concede and leave**.
+- An AI seat can be opened to a friend during the game (Invite window): the AI plays it until their page connects.
+
+**Look and sound** (Display → Table and motion, and the buttons beside the Sound switch):
+- Graphics presets (Auto, High, Balanced, Battery saver) and **Check this device**; performance mode; board view (every board, or yours large) and camera; card motion (Full, Calm, Still); card close-ups that turn with the pointer; larger card text; entrances (big arrivals for dragons and the like); how combo loops are shown; resolution; background glass; ambient glow; card depth; a fanned hand; a color-identity band; reminder text in card details. The table shows through the Display window while a game is on.
+- Sound: Full (with generated table sounds and a quiet room tone), Simple (only the key cues) or Muted, a quick volume slider, a chime when a decision opens, and desktop notifications when the window is hidden (🔔, stays on this PC).
+- Spells sparkle in their colors as they arrive, lands land in a ring of light, dice show for turn order and for cards that roll.
+
+**Progress:** Records (your games, wins, best streak, boards of your decks) and Finishes (each deck's rank from its mastery, and the holo finishes it has earned for its commander: Rime, Spectrum, Ember; earned by playing only).
+
+## Commander Draft
+
+Start menu → **Commander Draft**. Tear open a commander pack (drag across the top, or click) and choose your commander from six; three AI drafters take three of the rest. Each player then opens 13 packs made for their own commander, each around one of its themes (or interaction, ramp or staples), and keeps 5 of the 12 cards. Every card shows how popular it is in Commander, its role and how well it fits; **Pick for me** keeps the AI's choice. A panel follows your deck: picks, mana curve, themes against 12–30 and roles against their targets. The table rules you chose leave their cards out of every pack. Lands fill each list to 100, then the four decks are seated (you in seat 1) and the game starts. It needs Scryfall online.
+
 ## Brackets
 
 Every seat has a **bracket** menu, using Wizards' Commander Brackets. **Bracket for every seat** on the setup screen sets all four at once.
