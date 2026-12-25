@@ -5,29 +5,77 @@ import { roleChip } from './kingdomsPlay.js';
 import { unproxy, esc } from './util.js';
 
 const post = (url, body) => fetch(url, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
+const HISTORY = 200;
 // (outside a page, in the tests: tags are cut out instead)
 const plain = html => { if (typeof document === 'undefined') return String(html).replace(/<[^>]+>/g, ''); const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
 
 export class Room {
-  constructor() { this.code = null; this.keys = {}; this.port = 0; this.ips = []; this.seats = []; /** @type {any} */ this.presence = null; /** @type {any} */ this.sendQ = null; /** @type {string} */ this.frag = ""; /** @type {boolean} */ this.closed14 = false; /** @type {boolean} */ this.copied14 = false; }
+  // (base: the server's address in the tests; the page and its server share one)
+  constructor(base = '') { this.base = base; /** @type {{ t: number, kind: string, seat: number | null, text: string, n: number }[]} */ this.history = []; this.lastState = {}; this.lastAsk = {}; this.gen = 0; this.down = false; this.refused = {}; this.code = null; this.keys = {}; this.port = 0; this.ips = []; this.seats = []; /** @type {any} */ this.presence = null; /** @type {any} */ this.sendQ = null; /** @type {string} */ this.frag = ""; /** @type {boolean} */ this.closed14 = false; /** @type {boolean} */ this.copied14 = false; }
   // A seat's join code: its own secret key, then the seat number (spectators: 0), like "K7Q2XF9ABM-2".
   // Each seat has its own key, so changing the seat number in a link doesn't open another player's hand.
   joinCode(seat) { return `${this.keys[seat] || ''}-${seat + 1}`; }
   // Opens the room for the given seat numbers; returns false if this isn't running in Spellbook Table.exe
   // keys: { seat: key } to reopen a room with the same join codes (a resumed game, item 140)
   async open(seats, keys = null) {
+    this.gen++;
     this.seats = seats;
     try {
-      const r = await post('/api/room/open', seats.map(s => (keys?.[s] ? `${s}=${keys[s]}` : s)).join(','));
+      const r = await post(this.base + '/api/room/open', seats.map(s => (keys?.[s] ? `${s}=${keys[s]}` : s)).join(','));
       if (!r.ok) throw new Error((await r.json()).error || r.status);
       Object.assign(this, await r.json());
+      this.gen++;
+      this.refused = {};
       return true;
     } catch (e) {
       this.error = e.message;
       return false;
     }
   }
-  close() { this.code = null; return post('/api/room/close', '').catch(() => {}); }
+  // (Phase 6) The connection history: who joined, dropped out and came back, answers that were refused or came too late.
+  // Kept in this page only, for the Invite window. A run of the same thing is one line with a count, so a page that floods
+  // the server can't push the rest out
+  note(kind, seat, text, n = 1) {
+    const last = this.history.findLast(e => e.seat === seat);
+    if (last && last.kind === kind && last.text === text) { last.n += n; last.t = Date.now(); return; }
+    this.history.push({ t: Date.now(), kind, seat, text, n });
+    if (this.history.length > HISTORY) this.history.shift();
+  }
+  // (Phase 6) Is our room still the one that is open? The local server forgets it when it is restarted: the room is opened
+  // again with the same keys, and every seat's view and waiting question are sent again, so friends' links go on working.
+  //   'ok' · 'down' the server doesn't answer · 'reopened' · 'taken' another window opened its own room
+  async heal() {
+    if (!this.code) return 'ok';
+    const gen = this.gen;
+    let info;
+    try { info = await (await fetch(this.base + '/api/room/info')).json(); } catch {
+      if (this.down || gen !== this.gen) return 'ok';
+      this.down = true;
+      this.note('server', null, 'The local server stopped answering');
+      return 'down';
+    }
+    if (gen !== this.gen || !this.code || !info?.protocol || info.code === this.code) { this.down = false; return 'ok'; }
+    this.down = false;
+    if (info.code) { this.code = null; this.gen++; this.note('server', null, 'Another window opened its own online table: these links stopped working'); return 'taken'; }
+    if (!(await this.open(this.seats, { ...this.keys }))) return 'ok';
+    this.tunnelUrl = null;
+    for (const s of this.seats) {
+      if (this.lastState[s]) await this.state(s, this.lastState[s]);
+      if (this.lastAsk[s]) await post(`${this.base}/api/room/ask?seat=${s}`, this.lastAsk[s]).catch(() => {});
+    }
+    this.note('server', null, 'The local server was restarted: the room is open again with the same links');
+    return 'reopened';
+  }
+  // Refusals the server counted since the last look (answers to a question that was over, too many calls at once)
+  readRefusals(st) {
+    for (const [seat, s] of Object.entries(st || {})) {
+      const was = this.refused[seat] ||= { late: 0, fast: 0 };
+      if (s.late > was.late) this.note('late', +seat, 'An answer came too late and didn\'t count', s.late - was.late);
+      if (s.fast > was.fast) this.note('fast', +seat, 'A call was refused: too many at once', s.fast - was.fast);
+      was.late = s.late || 0; was.fast = s.fast || 0;
+    }
+  }
+  close() { this.code = null; this.gen++; this.lastState = {}; this.lastAsk = {}; return post(this.base + '/api/room/close', '').catch(() => {}); }
   // Join links: one per network address, plus the internet address once the tunnel is up
   // (seat -1 is the spectators' link, seat -2 the delayed streamer view)
   links() {
@@ -44,31 +92,31 @@ export class Room {
   // Friends' chat messages newer than the last one fetched
   async chat() {
     try {
-      const list = await (await fetch(`/api/room/chat?seat=${this.chatSeen || 0}`)).json();
+      const list = await (await fetch(`${this.base}/api/room/chat?seat=${this.chatSeen || 0}`)).json();
       if (list.length) this.chatSeen = list[list.length - 1].id;
       return list;
     } catch { return []; }
   }
   // Starts the free Cloudflare tunnel and waits for its public address (status: downloading → starting → on)
   async tunnel(onStatus) {
-    let t = await (await post('/api/room/tunnel', '')).json();
+    let t = await (await post(this.base + '/api/room/tunnel', '')).json();
     for (let i = 0; i < 400 && t.status !== 'on' && t.status !== 'error'; i++) {
       onStatus?.(t.status);
       await new Promise(r => setTimeout(r, 1000));
-      t = await (await fetch('/api/room/tunnel')).json();
+      t = await (await fetch(this.base + '/api/room/tunnel')).json();
     }
     if (t.status !== 'on') throw new Error(t.error || 'The tunnel did not start');
     this.tunnelUrl = t.url;
     return t.url;
   }
-  async status() { try { return await (await fetch('/api/room/status')).json(); } catch { return {}; } }
+  async status() { try { return await (await fetch(this.base + '/api/room/status')).json(); } catch { return {}; } }
   // Answer a friend's request to take back their last decision
-  undoAck(seat, allowed) { return post(`/api/room/undoack?seat=${seat}`, allowed ? 'yes' : 'no').catch(() => {}); }
+  undoAck(seat, allowed) { return post(`${this.base}/api/room/undoack?seat=${seat}`, allowed ? 'yes' : 'no').catch(() => {}); }
   // Seconds since a friend's page last checked in (-1: never joined)
   seen(seat) { return this.presence?.[seat]?.seen ?? -1; }
   // Hand a seat to someone else (item 141): the seat gets a new key; the old link stops working
   async rekey(seat) {
-    const r = await post(`/api/room/rekey?seat=${seat}`, '');
+    const r = await post(`${this.base}/api/room/rekey?seat=${seat}`, '');
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || String(r.status));
     this.keys[seat] = (await r.json()).key;
     return this.keys[seat];
@@ -76,11 +124,12 @@ export class Room {
   // (Phase 2J) One seat's views are sent one after the other, never two at once: a view that was slow to send can't
   // arrive after a newer one and replace it on the server
   state(seat, snap) {
+    this.lastState[seat] = snap;
     const q = this.sendQ ||= {};
-    return (q[seat] = (q[seat] || Promise.resolve()).then(() => post(`/api/room/state?seat=${seat}`, snap)).catch(() => {}));
+    return (q[seat] = (q[seat] || Promise.resolve()).then(() => post(`${this.base}/api/room/state?seat=${seat}`, snap)).catch(() => {}));
   }
-  ask(seat, q) { return post(`/api/room/ask?seat=${seat}`, q).catch(() => {}); }
-  async answer(seat) { try { return await (await fetch(`/api/room/answer?seat=${seat}`)).json(); } catch { return null; } }
+  ask(seat, q) { this.lastAsk[seat] = q; return post(`${this.base}/api/room/ask?seat=${seat}`, q).catch(() => {}); }
+  async answer(seat) { try { return await (await fetch(`${this.base}/api/room/answer?seat=${seat}`)).json(); } catch { return null; } }
 }
 
 // Stands in for the action bar (HumanUI) for a seat played by a friend. If they don't answer in time,
@@ -156,6 +205,7 @@ export class RemoteUI {
     if (off === this.offline) return;
     this.offline = off;
     this.awaySince = off ? this.now() : 0;
+    this.room.note?.(off ? 'away' : 'back', this.seat, off ? 'Disconnected' : 'Back');
     this.game?.log(off ? `${esc(name)} has disconnected; ${this.drop === 'wait' ? 'the game waits for them at their decisions' : 'the AI plays for them until they rejoin with the same link'}` : `${esc(name)} is back`, { kind: 'minor' });
     this.game?.emit('update');
   }
@@ -165,6 +215,7 @@ export class RemoteUI {
   leave() {
     if (this.left || this.replayOnly) return;
     this.left = true; this.offline = true; this.awaySince = 0;
+    this.room.note?.('left', this.seat, 'Left the table');
     this.game?.log(`${esc(this.game.players[this.seat]?.name || `Seat ${this.seat + 1}`)} left the table; the AI keeps their seat`, { kind: 'minor' });
     this.game?.emit('update');
   }
@@ -242,6 +293,7 @@ export class RemoteUI {
     if (!ans) {
       // Timed out or disconnected: let the AI decide
       if (!this.offline) this.game?.log(banked ? `${esc(this.game.players[this.seat].name)}'s time bank ran out: the AI decides for them until their next turn` : `${esc(this.game.players[this.seat].name)} took too long, so the AI decides for them`, { kind: 'minor' });
+      if (!this.offline) this.room.note?.('time', this.seat, 'Ran out of time for a decision: the AI answered');
       if (banked) this.outOfTime = true;
       return this.aiPick(buttons);
     }
@@ -249,9 +301,11 @@ export class RemoteUI {
     // a whole number, is no answer at all
     if (ans.obj != null) {
       const o = objs.find(x => x.iid === ans.obj);
+      if (!o) this.refuse();
       return o ? { obj: o } : { button: 'cancel' };
     }
     if (ans.player != null) return Number.isInteger(ans.player) && players.includes(ans.player) ? { player: ans.player } : { button: 'cancel' };
+    if (ans.button !== 'cancel' && !(Number.isInteger(ans.button) && buttons[ans.button])) this.refuse();
     return { button: Number.isInteger(ans.button) && buttons[ans.button] ? buttons[ans.button].value : 'cancel' };
   }
   // Best of three (item 135): the friend sideboards between games. Sends their deck and sideboard, waits for the lists
@@ -279,6 +333,7 @@ export class RemoteUI {
     if ([...pool.values()].some(p => p.n !== 0) || main.reduce((a, c) => a + c.qty, 0) < minMain) return null;
     return { ...deck, cards: main, sideboard: side };
   }
+  refuse() { this.room.note?.('refused', this.seat, 'An answer that was not one of the choices was refused'); }
   aiPick(buttons) { return defaultPick(buttons); }
 }
 

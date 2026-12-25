@@ -1112,6 +1112,9 @@ body.streamer .chatbox, body.streamer #btnAskUndo, body.streamer #btnTheme, body
 
 /* Connection check in Invite (item 144) */
 .conn-check { margin: 8px 0; }
+.net-history ul { margin: 6px 0 0; padding: 0; list-style: none; max-height: 180px; overflow: auto; font-size: 12px; }
+.net-history li { padding: 2px 0; }
+.net-history time { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 6px; }
 .cc-row.ok { color: var(--good, #3a9a5b); }
 .cc-row.bad { color: var(--bad, #c0392b); }
 

@@ -75,6 +75,8 @@ jobs:
         run: node tests/aiskill.mjs
       - name: Online seats (a friend's answer is checked against what was asked; fake room)
         run: node tests/net.mjs
+      - name: Online tables under stress (Round 15, Phase 6)
+        run: node tests/netstress.mjs
       - name: Multiplayer and Commander (turn order, losing together, leaving the game, conceding, tax, damage, views)
         run: node tests/multiplayer.mjs
       - name: Card data (identity, Scryfall requests, card database, bulk file updates, faces, pictures, offline)
@@ -136,6 +138,12 @@ jobs:
           python server.py --no-browser --port 8777 > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:8777/ > /dev/null && exit 0; sleep 1; done
           cat server.log; exit 1
+
+      # (Round 15, Phase 6) the server's limits and refusals, and a whole online game on a bad connection
+      - name: server.py's online seats
+        run: |
+          node tests/servers.mjs http://localhost:8777
+          node tests/netstress.mjs --real http://localhost:8777
 
       - name: Run the self-test
         run: python tests/selftest_ci.py --url http://localhost:8777

@@ -6,6 +6,7 @@ import { startI18n } from './i18n.js';
 import { startModals, askUser } from './dialogs.js';
 import { renderTabletop } from './manual.js';
 import { recap } from './lobby13.js';
+import { SeatLink } from './seatlink.js';
 
 /** @type {(id: string) => any} */
 const $ = id => document.getElementById(id);
@@ -19,9 +20,11 @@ function parseJoin(s) {
   const m = String(s).toUpperCase().replace(/[\s-]/g, '').match(/^([A-Z0-9]{10})(\d)$/);
   return m ? [m[1], +m[2] - 1] : [null, NaN];
 }
-const api = (action, opts) => fetch(`/api/room/${action}?code=${encodeURIComponent(code || '')}&seat=${seat}`, opts);
+// (Phase 6) every call gives up after 8 seconds: on a phone that changes networks a request can hang for minutes, and the
+// page would stop asking
+const api = (action, opts = {}, more = '') => fetch(`/api/room/${action}?code=${encodeURIComponent(code || '')}&seat=${seat}${more}`, { ...opts, ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {}) });
 
-let lastRev = 0;
+const link = new SeatLink(api);
 let snap = null, question = null, answered = null, seenAt = 0, lastLog = '';
 const boardHtml = new Map();
 const cardData = new Map();
@@ -149,7 +152,7 @@ function renderLobby() {
 
 // ---------- the Tabletop (manual.js): you move your own cards; each move goes to the host, and the
 // next one waits until the host's state says the last was applied
-let mSeq = 0, mSending = false;
+let mSeq = 0, mSending = false, mAct = null, mAt = 0;
 const mQueue = [];
 let lastManual = '';
 function renderManual() {
@@ -167,10 +170,13 @@ async function pumpManual() {
   const acked = snap?.acks?.[seat] || 0;
   // (after a reload, carry on from what the host already applied)
   if (acked > mSeq) mSeq = acked;
-  if (mSending || !mQueue.length || acked < mSeq) return;
+  // (Phase 6) a move that got lost on the way is sent again with the same number: the host applies each number once
+  const again = acked < mSeq && mAct && Date.now() - mAt > 3000;
+  if (mSending || !again && (!mQueue.length || acked < mSeq)) return;
   mSending = true;
-  const act = mQueue.shift();
-  mSeq++;
+  if (!again) { mAct = mQueue.shift(); mSeq++; }
+  const act = mAct;
+  mAt = Date.now();
   await api('answer', { method: 'POST', body: JSON.stringify({ manual: true, seq: mSeq, act }) }).catch(() => {});
   mSending = false;
 }
@@ -330,7 +336,13 @@ $('btnConcede').addEventListener('click', async () => {
 async function sendChat(text) {
   text = text.trim().slice(0, 200);
   if (!text) return;
-  await api('chat', { method: 'POST', body: `${store('ct.name') || (watching ? 'Spectator' : 'Friend')}\n${text}` }).catch(() => {});
+  // (one message a second is let through: a second one, such as Concede right after a hello, is tried again)
+  for (let i = 0; i < 4; i++) {
+    const r = await api('chat', { method: 'POST', body: `${store('ct.name') || (watching ? 'Spectator' : 'Friend')}\n${text}` }).catch(() => null);
+    if (r?.ok || r?.status === 403) return;
+    await new Promise(res => setTimeout(res, 1200));
+  }
+  banner14(`Your message didn't get through: "${text.slice(0, 60)}"`, true);
 }
 $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') { sendChat(e.target.value); e.target.value = ''; } });
 $('chatBox').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b && reactionAllowed()) sendChat(b.dataset.say); });
@@ -420,7 +432,7 @@ async function answer(a) {
   nudgeNote = false;
   $('actionBar').hidden = true;
   document.querySelectorAll('.pickable').forEach(e => e.classList.remove('pickable'));
-  await api('answer', { method: 'POST', body: JSON.stringify({ id, ...a }) }).catch(() => { answered = null; });
+  await link.answer(id, a);
 }
 $('abButtons').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) answer({ button: +b.dataset.b }); });
 document.addEventListener('click', e => {
@@ -508,30 +520,37 @@ function dropChips14() {
   }
 }
 // ---------- polling the host
+let pollTimer = 0, polling = false;
 async function poll() {
-  try {
-    const r = await api('view');
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error || r.status);
-    $('connLabel').textContent = '● connected';
-    $('connLabel').style.color = 'var(--good)';
-    lostAt14 = 0; reconn14(false);
-    if (data.state?.ver14 && myVer14 && data.state.ver14 !== myVer14 && !verSaid14) { verSaid14 = true; banner14(`The host is on version ${data.state.ver14}; this page is ${myVer14}. Reload it between games.`, true); }
-    // (Phase 2J) A view older than the one on screen is dropped: views carry a revision number that only goes up
-    if (data.state && !(data.state.rev && lastRev && data.state.rev < lastRev)) { snap = data.state; lastRev = data.state.rev || 0; }
-    undoReply(data.undoReply);
-    if (!data.question || data.question.id !== question?.id) seenAt = 0;
-    question = data.question;
-    render();
-    dropChips14();
-  } catch (e) {
-    $('connLabel').textContent = `● ${e.message || 'connection lost'}, retrying…`;
+  polling = true;
+  const got = await link.poll();
+  polling = false;
+  if (got.ok) {
+    // The host's own page looks in every second or two. When it has gone quiet, nothing on this page can move
+    const quiet = link.host > 12;
+    $('connLabel').textContent = quiet ? `● connected, but the host's page has been quiet for ${link.host} s (closed or minimised?)` : '● connected';
+    $('connLabel').style.color = quiet ? 'var(--warn)' : 'var(--good)';
+    if (got.back && !watching && $('joinModal').hidden) api('hello', { method: 'POST', body: store('ct.name') || 'Friend' }).catch(() => {});
+    reconn14(false);
+    if (link.state?.ver14 && myVer14 && link.state.ver14 !== myVer14 && !verSaid14) { verSaid14 = true; banner14(`The host is on version ${link.state.ver14}; this page is ${myVer14}. Reload it between games.`, true); }
+    snap = link.state;
+    undoReply(got.undoReply);
+    if (!link.question || link.question.id !== question?.id) seenAt = 0;
+    question = link.question;
+    // (a slip while drawing must not stop the page asking)
+    try { render(); dropChips14(); } catch (e) { console.error(e); }
+  } else {
+    $('connLabel').textContent = `● ${got.error}, retrying…`;
     $('connLabel').style.color = 'var(--bad)';
-    if (!lostAt14) lostAt14 = Date.now();
+    lostAt14 = link.lostAt;
     if (Date.now() - lostAt14 > 2500) reconn14(true);
   }
-  setTimeout(poll, 600);
+  pollTimer = setTimeout(poll, link.wait);
 }
+// Coming back to the page, or back online, asks at once
+const pollNow = () => { if (document.hidden || polling) return; link.fails = 0; clearTimeout(pollTimer); poll(); };
+document.addEventListener('visibilitychange', pollNow);
+addEventListener('online', pollNow);
 poll();
 setInterval(() => { if (question && question.id !== answered) renderQuestion(); }, 1000);
 

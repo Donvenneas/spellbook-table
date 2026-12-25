@@ -1998,6 +1998,8 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
 ### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 2706. Phase 6: multiplayer.
+  Done: 1.118.0. Answers survive bad connections (sent until the host has them, late copies refused), a restarted local server opens the room again with the same links, friends see when the host's page is gone, resumed games are checked against a fingerprint of every turn, a connection history, call limits, and a stress test on all three servers. Report: `program/PHASE-06-MULTIPLAYER.md`, design: `MULTIPLAYER.md`.
 - [x] 2705. Phase 5: AI.
   Done: 1.117.0. Six levels that overlook what learners overlook, four new personalities (Control, Value, Political, Casual), the attack that finishes a player found with any number of creatures, no kingmaking, a benchmark (`tests/aibench.mjs`) and `AI.md`. Report: `program/PHASE-05-AI.md`.
 - [x] 2704. Phase 4: interface.

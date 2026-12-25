@@ -17,8 +17,8 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 | 3. Audio | done 2026-12-25 | 1.115.0 | "Phase 3" | `program/PHASE-03-AUDIO.md` |
 | 4. Interface | done 2026-12-25 | 1.116.0 | "Phase 4" | `program/PHASE-04-INTERFACE.md` |
 | 5. AI | done 2026-12-25 | 1.117.0 | "Phase 5" | `program/PHASE-05-AI.md` |
-| 6. Multiplayer | in progress | | | |
-| 7. Rules and cards | not started | | | |
+| 6. Multiplayer | done 2026-12-25 | 1.118.0 | "Phase 6" | `program/PHASE-06-MULTIPLAYER.md` |
+| 7. Rules and cards | in progress | | | |
 | 8. Game modes | not started | | | |
 | 9. Progression and collection | not started | | | |
 | 10. QA, performance, security | not started | | | |
@@ -70,3 +70,13 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 - Fixed: shared replay pages ignored the AI strength; equips onto creatures that can't be targeted; state checks slow with a thousand tokens.
 - Measured against Hard: Beginner 26%, Easy 36%, Normal 44%, Expert 56%, Competitive 64% (72 to 160 games each).
 - Left: Competitive is not proven stronger than Expert; no human has judged the levels; thousands of tokens are still slow (Phase 10).
+
+## Phase 6 (2026-12-25, 1.118.0)
+
+- Found: sound design (one host game, a key per seat), but answers could be lost, late copies could replace good ones, a restarted server ended
+  the room, friends could not tell that the host had gone, and nothing checked a resumed game.
+- New systems: `seatlink.js`, `sync16.js` (fingerprints), `Room.heal`, the connection history, call limits; `tests/netstress.mjs`, `tests/roomproto.mjs`.
+- Fixed: `server.ps1` starved friends while the host's page was busy; `server.py` turned away more than five at once.
+- Tests: 47 of 47 Node runs (36 suites); 25 of 25 server checks on all three servers; 13 of 13 with two real pages; interface page 27 passed,
+  0 failed, 1 not run and self-test 19 of 19, in Chrome and Firefox.
+- Left: not tried through a real tunnel, between two computers or on a phone; the new CI steps have not run.

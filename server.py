@@ -129,11 +129,30 @@ class Seat:
         self.state, self.question, self.answer, self.name = 'null', 'null', None, ''
         self.seen, self.last_chat, self.undo_ask, self.undo_reply, self.deck = 0.0, 0.0, 0.0, None, None
         self.key = seat_key()
+        # (Phase 6) ver: a number that changes with every view, so an unchanged one isn't sent again; qid: the id of the
+        # question that is waiting; late/fast: answers refused as out of date, calls refused as too many (for the host's
+        # connection history); win/calls: this second's calls
+        self.ver, self.qid, self.late, self.fast, self.win, self.calls = next_ver(), None, 0, 0, 0, 0
 
 
 # Each seat (and the spectators' view) has its own secret join code, so a friend can't open another
 # seat's view (and see that hand) by changing the seat number in their link. 10 characters from 32
 # letters and digits (no 0/O, 1/I) is about 50 bits; wrong codes are also limited to 30 a minute.
+# (Phase 6) one seat's page asks about twice a second; the spectators' link is shared by everyone watching
+SEAT_RATE, WATCH_RATE = 30, 300
+VER = [int(time.time() * 1000)]
+
+
+def next_ver():
+    VER[0] += 1
+    return VER[0]
+
+
+def question_id(text):
+    m = re.match(r'\{"id":"([^"]{1,100})"', text or '')
+    return m.group(1) if m else None
+
+
 KEY_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 MAX_FAILS = 30
 
@@ -143,7 +162,7 @@ def seat_key():
 
 
 ROOM_LOCK = threading.Lock()
-ROOM = {'code': None, 'seats': {}, 'chat': [], 'chat_id': 0, 'fails': []}
+ROOM = {'code': None, 'seats': {}, 'chat': [], 'chat_id': 0, 'fails': [], 'host': 0.0}
 LAN = {'server': None, 'port': 0}
 TUNNEL = {'status': 'off', 'url': '', 'error': '', 'proc': None}
 
@@ -165,7 +184,7 @@ def local_ips():
     return sorted(ip for ip in ips if not ip.startswith('127.') and not ip.startswith('169.254.'))
 
 
-def room(method, action, seat, code, body, local):
+def room(method, action, seat, code, body, local, have=''):
     """(status, json text)"""
     with ROOM_LOCK:
         if action in ('view', 'hello') or (action in ('answer', 'chat', 'undo', 'deck') and method == 'POST'):
@@ -176,11 +195,21 @@ def room(method, action, seat, code, body, local):
                 if len(ROOM['fails']) > MAX_FAILS:
                     return 429, '{"error":"Too many wrong join codes. Wait a minute and try again."}'
                 return 403, '{"error":"This game isn\'t open, or the link is out of date."}'
+            now = time.time()
+            if int(now) != s.win:
+                s.win, s.calls = int(now), 0
+            s.calls += 1
+            if s.calls > (SEAT_RATE if seat >= 0 else WATCH_RATE):
+                s.fast += 1
+                return 429, '{"error":"Too many requests. Slow down."}'
             if seat >= 0:
-                s.seen = time.time()
+                s.seen = now
             if action == 'view':
                 reply, s.undo_reply = s.undo_reply, None
-                return 200, '{"state":%s,"question":%s,"undoReply":%s}' % (s.state, s.question, json.dumps(reply))
+                same = have == str(s.ver)
+                return 200, '{"state":%s,"same":%s,"ver":%d,"host":%d,"question":%s,"undoReply":%s}' % (
+                    'null' if same else s.state, 'true' if same else 'false', s.ver,
+                    int(now - ROOM['host']) if ROOM['host'] else -1, s.question, json.dumps(reply))
             if action == 'undo':
                 if seat >= 0:
                     s.undo_ask, s.undo_reply = time.time(), None
@@ -205,10 +234,21 @@ def room(method, action, seat, code, body, local):
                     ROOM['chat'].append({'id': ROOM['chat_id'], 'seat': seat, 'name': clean(who)[:24], 'text': text})
                     del ROOM['chat'][:-50]
                 return 200, '{}'
+            # (Phase 6) an answer counts only for the question that is waiting, and the first one stands: a delayed or
+            # repeated message can't replace a good answer. (The manual tabletop numbers its moves and has no question)
+            if not body.startswith('{"manual":true'):
+                if s.qid is None or question_id(body) != s.qid:
+                    s.late += 1
+                    return 409, '{"error":"That question is over."}'
+                if s.answer is not None:
+                    return 200, '{}'
             s.answer = body
             return 200, '{}'
         if not local:
             return 403, '{"error":"Only the host can do that."}'
+        ROOM['host'] = time.time()
+        if action == 'info':   # which room is open: after a restart there is none, and the host's page opens it again
+            return 200, json.dumps({'code': ROOM['code'], 'protocol': 2})
         if action == 'open':
             if not start_lan():
                 return 500, '{"error":"Couldn\'t open a port for other players (8800-8820 are busy)."}'
@@ -246,7 +286,7 @@ def room(method, action, seat, code, body, local):
             return 200, json.dumps({'key': s.key})
         if action == 'state':
             if seat in ROOM['seats']:
-                ROOM['seats'][seat].state = body or 'null'
+                ROOM['seats'][seat].state, ROOM['seats'][seat].ver = body or 'null', next_ver()
             return 200, '{}'
         if action == 'deck':
             s = ROOM['seats'].get(seat)
@@ -258,7 +298,8 @@ def room(method, action, seat, code, body, local):
             return 200, '{}'
         if action == 'ask':
             if seat in ROOM['seats']:
-                ROOM['seats'][seat].question, ROOM['seats'][seat].answer = body or 'null', None
+                s = ROOM['seats'][seat]
+                s.question, s.answer, s.qid = body or 'null', None, question_id(body)
             return 200, '{}'
         if action == 'answer':
             s = ROOM['seats'].get(seat)
@@ -269,7 +310,7 @@ def room(method, action, seat, code, body, local):
         if action == 'status':
             return 200, json.dumps({str(k): {'name': v.name, 'seen': -1 if not v.seen else int(time.time() - v.seen),
                                              'undo': -1 if not v.undo_ask else int(time.time() - v.undo_ask),
-                                             'deck': v.deck is not None} for k, v in ROOM['seats'].items() if k >= 0})
+                                             'deck': v.deck is not None, 'late': v.late, 'fast': v.fast} for k, v in ROOM['seats'].items() if k >= 0})
         if action == 'chat':   # host: messages newer than ?seat=<last id>
             return 200, json.dumps([c for c in ROOM['chat'] if c['id'] > seat])
     return 404, '{"error":"unknown"}'
@@ -605,7 +646,7 @@ class Handler(BaseHTTPRequestHandler):
                     seat = int(q.get('seat', '0'))
                 except ValueError:
                     seat = 0
-                status, out = room(self.command, path[len('/api/room/'):], seat, q.get('code'), self.body(), self.local)
+                status, out = room(self.command, path[len('/api/room/'):], seat, q.get('code'), self.body(), self.local, q.get('have') or '')
                 return self.send(status, 'application/json', out)
             if not self.local:
                 return self.serve_friend_file(path)
@@ -803,6 +844,29 @@ class FriendHandler(Handler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
+    # (Python's own default is 5: when a table's friends all ask at once, the rest would be turned away)
+    request_queue_size = 64
+
+
+class FriendServer(Server):
+    """At most 64 connections from friends at once, like the other two servers; the rest are closed straight away"""
+    slots = threading.BoundedSemaphore(64)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 def start_lan():
@@ -810,7 +874,7 @@ def start_lan():
         return True
     for port in range(8800, 8821):
         try:
-            srv = Server(('0.0.0.0', port), FriendHandler)
+            srv = FriendServer(('0.0.0.0', port), FriendHandler)
         except OSError:
             continue
         LAN.update(server=srv, port=port)

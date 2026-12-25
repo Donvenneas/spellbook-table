@@ -757,7 +757,17 @@ static class SpellbookTable
     // The game runs in the host's window. For each seat a friend plays, the host posts that seat's view of
     // the board and any question waiting for them; the friend's page polls for it and posts an answer.
     // Host-only calls are accepted only from this PC; friends need the room code.
-    class Seat { public string State = "null", Question = "null", Answer = null, Name = "", UndoReply = null, Deck = null, Key = SeatKey(); public DateTime Seen = DateTime.MinValue, LastChat = DateTime.MinValue, UndoAsk = DateTime.MinValue; }
+    class Seat { public string State = "null", Question = "null", Answer = null, Name = "", UndoReply = null, Deck = null, Key = SeatKey(); public DateTime Seen = DateTime.MinValue, LastChat = DateTime.MinValue, UndoAsk = DateTime.MinValue;
+        // (Phase 6) Ver: a number that changes with every view, so an unchanged one isn't sent again; Qid: the id of the
+        // question that is waiting; Late/Fast: answers refused as out of date, calls refused as too many (for the host's
+        // connection history); Win/Calls: this second's calls
+        public long Ver = NextVer(), Win; public string Qid; public int Late, Fast, Calls; }
+    // (one seat's page asks about twice a second; the spectators' link is shared by everyone watching)
+    const int SeatRate = 30, WatchRate = 300;
+    static long LastVer = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
+    static long NextVer() { return Interlocked.Increment(ref LastVer); }
+    static string QuestionId(string s) { var m = Regex.Match(s ?? "", "^\\{\"id\":\"([^\"]{1,100})\""); return m.Success ? m.Groups[1].Value : null; }
+    static DateTime HostSeen = DateTime.MinValue;
     // Each seat (and the spectators' view) has its own secret join code, so a friend can't open another
     // seat's view (and see that hand) by changing the seat number in their link. 10 characters from 32
     // letters and digits (no 0/O, 1/I) is about 50 bits; wrong codes are also limited to 30 a minute.
@@ -810,7 +820,7 @@ static class SpellbookTable
         return sb.Append('"').ToString();
     }
 
-    static Reply Room(string method, string path, string seatStr, string code, string body, bool local)
+    static Reply Room(string method, string path, string seatStr, string code, string body, bool local, string have = null)
     {
         var r = new Reply();
         int seat;
@@ -828,10 +838,15 @@ static class SpellbookTable
                     Fails.Add(DateTime.Now);
                     if (Fails.Count > 30) { r.Status = 429; r.Body = "{\"error\":\"Too many wrong join codes. Wait a minute and try again.\"}"; return r; }
                     r.Status = 403; r.Body = "{\"error\":\"This game isn't open, or the link is out of date.\"}"; return r; }
+                var sec = DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
+                if (sec != s.Win) { s.Win = sec; s.Calls = 0; }
+                if (++s.Calls > (seat >= 0 ? SeatRate : WatchRate)) { s.Fast++; r.Status = 429; r.Body = "{\"error\":\"Too many requests. Slow down.\"}"; return r; }
                 if (seat >= 0) s.Seen = DateTime.Now;
                 if (action == "view")
                 {
-                    r.Body = "{\"state\":" + s.State + ",\"question\":" + s.Question + ",\"undoReply\":" + (s.UndoReply == null ? "null" : Js(s.UndoReply)) + "}";
+                    var same = have == s.Ver.ToString();
+                    r.Body = "{\"state\":" + (same ? "null" : s.State) + ",\"same\":" + (same ? "true" : "false") + ",\"ver\":" + s.Ver
+                        + ",\"host\":" + (HostSeen == DateTime.MinValue ? -1 : (int)(DateTime.Now - HostSeen).TotalSeconds) + ",\"question\":" + s.Question + ",\"undoReply\":" + (s.UndoReply == null ? "null" : Js(s.UndoReply)) + "}";
                     s.UndoReply = null;
                 }
                 else if (action == "undo") { if (seat >= 0) { s.UndoAsk = DateTime.Now; s.UndoReply = null; } }
@@ -853,13 +868,23 @@ static class SpellbookTable
                         if (Chat.Count > 50) Chat.RemoveAt(0);
                     }
                 }
+                // (Phase 6) an answer counts only for the question that is waiting, and the first one stands: a delayed or
+                // repeated message can't replace a good answer. (The manual tabletop numbers its moves and has no question)
+                else if (!body.StartsWith("{\"manual\":true", StringComparison.Ordinal))
+                {
+                    if (s.Qid == null || QuestionId(body) != s.Qid) { s.Late++; r.Status = 409; r.Body = "{\"error\":\"That question is over.\"}"; }
+                    else if (s.Answer == null) s.Answer = body;
+                }
                 else s.Answer = body;
                 return r;
             }
             if (!local) { r.Status = 403; r.Body = "{\"error\":\"Only the host can do that.\"}"; return r; }
             // Host calls
+            HostSeen = DateTime.Now;
             switch (action)
             {
+                // which room is open: after a restart there is none, and the host's page opens it again
+                case "info": r.Body = "{\"code\":" + (RoomCode == null ? "null" : Js(RoomCode)) + ",\"protocol\":2}"; return r;
                 case "open":
                 {
                     if (!StartLan()) { r.Status = 500; r.Body = "{\"error\":\"Couldn't open a port for other players (8800–8820 are busy).\"}"; return r; }
@@ -909,10 +934,10 @@ static class SpellbookTable
                     r.Body = "{\"key\":" + Js(s.Key) + "}";
                     return r;
                 }
-                case "state": { Seat s; if (Seats.TryGetValue(seat, out s)) s.State = body; return r; }
+                case "state": { Seat s; if (Seats.TryGetValue(seat, out s)) { s.State = body == "" ? "null" : body; s.Ver = NextVer(); } return r; }
                 case "deck": { Seat s; if (Seats.TryGetValue(seat, out s) && s.Deck != null) { r.Type = "text/plain; charset=utf-8"; r.Body = s.Deck; s.Deck = null; } else r.Body = ""; return r; }
                 case "undoack": { Seat s; if (Seats.TryGetValue(seat, out s)) { s.UndoAsk = DateTime.MinValue; s.UndoReply = body == "yes" ? "allowed" : "declined"; } return r; }
-                case "ask": { Seat s; if (Seats.TryGetValue(seat, out s)) { s.Question = body; s.Answer = null; } return r; }
+                case "ask": { Seat s; if (Seats.TryGetValue(seat, out s)) { s.Question = body == "" ? "null" : body; s.Answer = null; s.Qid = QuestionId(body); } return r; }
                 case "answer":
                 {
                     Seat s;
@@ -927,7 +952,7 @@ static class SpellbookTable
                     foreach (var kv in Seats)
                         if (kv.Key >= 0) parts.Add("\"" + kv.Key + "\":{\"name\":" + Js(kv.Value.Name) + ",\"seen\":" + (kv.Value.Seen == DateTime.MinValue ? "-1" : ((int)(DateTime.Now - kv.Value.Seen).TotalSeconds).ToString())
                             + ",\"undo\":" + (kv.Value.UndoAsk == DateTime.MinValue ? "-1" : ((int)(DateTime.Now - kv.Value.UndoAsk).TotalSeconds).ToString())
-                            + ",\"deck\":" + (kv.Value.Deck != null ? "true" : "false") + "}");
+                            + ",\"deck\":" + (kv.Value.Deck != null ? "true" : "false") + ",\"late\":" + kv.Value.Late + ",\"fast\":" + kv.Value.Fast + "}");
                     r.Body = "{" + string.Join(",", parts) + "}";
                     return r;
                 }
@@ -1193,7 +1218,7 @@ static class SpellbookTable
                 int status; string type; byte[] body;
                 if (path.StartsWith("/api/room/"))
                 {
-                    var r = Room(first[0], path, query["seat"], query["code"], Encoding.UTF8.GetString(buf), false);
+                    var r = Room(first[0], path, query["seat"], query["code"], Encoding.UTF8.GetString(buf), false, query["have"]);
                     status = r.Status; type = r.Type; body = Encoding.UTF8.GetBytes(r.Body);
                 }
                 else

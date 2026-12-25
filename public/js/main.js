@@ -31,6 +31,7 @@ import { table3d } from './table3d.js';
 import { inspect3 } from './inspect3.js';
 import { motionOff } from './fx.js';
 import { HumanAgent, HumanUI, SeatUI, setYourMoveHook } from './human.js';
+import { watchSync, cleanMarks, lastMark, marksUpTo } from './sync16.js';
 import { Room, RemoteUI, snapshot, TURN_CLOCKS, DROP_POLICIES, askDraftPick } from './net.js';
 // (a friend's time bank counts down on their board while they decide)
 setInterval(() => { if (view && game && !game.over && [...remoteUIs.values()].some(u => u.waiting && u.clockMode !== 'off')) view.render(); }, 1000);
@@ -565,6 +566,16 @@ function newGame(opts = {}) {
   if (!opts.replay && !opts.skip) Sound.foley('shuffle');
   // (a loaded replay: what may differ from the original game; logged once the table shows the log)
   for (const n of setup.replayNotes || []) game.log(`Replay: ${esc(n)}`, { kind: 'turn' });
+  // (Phase 6) a game played again from its record is compared with the first time at every turn
+  if (!setup.puzzle && !setup.customSeats) {
+    const marks = setup.marks ||= cleanMarks(opts.marks);
+    watchSync(game, marks, opts.replay ? opts.skip || 0 : lastMark(marks), turn => {
+      const live = setup.remote.length && !setup.replayOnly;
+      game.log(`Turn ${turn} did not play back the way it was saved. ${live ? 'The table goes on from here, and friends see this table.' : 'What follows may differ from the original game.'}`, { kind: 'turn' });
+      room.note('sync', null, `Turn ${turn} did not play back the way it was saved`);
+      if (live) notice(`Turn ${turn} did not play back the way it was saved. Everyone sees the table as it is on this page.`);
+    });
+  }
   game.on('turn', () => autosave());
   fillLogSeats();
   // Ranked: no peeking at hands, no AI explanations (they reveal hands), no undo
@@ -794,6 +805,7 @@ function showInvite() {
            <span class="muted" id="internetStatus">Home-network links work on the same Wi-Fi. For friends anywhere, this starts a free Cloudflare tunnel (no account needed). The first time, Spellbook Table downloads Cloudflare's official tunnel tool (about 60 MB).</span>`}
     </div>
     <div class="conn-check"><button class="btn small" id="btnConnCheck">Check the connection</button> <span id="connCheck" class="muted">Tests each friend address from this PC, and the internet link through Cloudflare.</span></div>
+    <details class="net-history"><summary>Connection history</summary><p class="muted">Who joined, dropped out and came back, and answers that didn't count. Kept on this page only, until you close it.</p><ul id="netHistory16"></ul></details>
     ${game && !game.over && setup && !setup.replayOnly && !setup.ranked ? (() => { const ai = setup.seats.map((x, i) => i).filter(i => !setup.humans.includes(i) && !setup.remote.includes(i) && !game.players[i].lost); return ai.length ? `<div class="decision-time"><b>Open an AI seat to a friend</b> <span class="muted">(the AI plays it until their page connects, then they take over; the switch is saved with the game)</span><br>${ai.map(i => `<button class="btn small" data-join12="${i}" style="border-color:${setup.seats[i].color}" ${setup.joinWanted === i ? 'disabled' : ''}>${esc(setup.seats[i].name)}${setup.joinWanted === i ? ' (waiting for them)' : ''}</button>`).join(' ')}</div>` : ''; })() : ''}
     <div class="decision-time table-own"><b>Your table</b>
       <label>Name <input class="input" id="tableName12" maxlength="40" placeholder="${esc((setup?.seats || seats).find(x => x.style === 'human')?.name || 'Your')}'s table" value="${esc(prefs.tableName || '')}"></label>
@@ -840,6 +852,7 @@ function showInvite() {
       ${lobbyOpen ? '' : `<button class="btn small ghost" data-rekey="${seat}" title="Give this seat to someone else: a new link and code; the old ones stop working">New link for someone else</button>`}
     </div>`).join('');
   $('btnConnCheck')?.addEventListener('click', connectionCheck);
+  drawHistory16();
   $('streamDelay')?.addEventListener('change', e => { prefs.streamDelay = +(/** @type {HTMLSelectElement} */ (e.target).value) || 60; store('ct.prefs', prefs); streamQ = []; });
   $('btnInternet')?.addEventListener('click', async e => {
     e.target.disabled = true;
@@ -972,7 +985,7 @@ $('tlInvite').addEventListener('click', async () => {
   if (!game) return;
   if (prefs.noSpectators) { $('tlLabel').textContent = 'Spectators are off for this table (Invite window, or the setup screen).'; return; }
   // A game without friends' seats: open a room just for spectators
-  if (await openRoom([-1, -2])) pushView();
+  if (await openRoom(setup?.remote.length && !setup.replayOnly ? undefined : [-1, -2])) pushView();
   else $('tlLabel').textContent = `Spectator links need Spellbook Table.exe (${room.error})`;
 });
 // ---------- chat and emotes between everyone at an online table (friends, spectators and you)
@@ -1011,6 +1024,8 @@ const DEAL_KINDS = ['truce', 'gangUp', 'noCounter', 'tribute', 'noWin', 'draw'];
 function queueDeal(from, to, kind, rounds = 2) {
   if (!game || !DEAL_KINDS.includes(kind) || from === to || !game.players[from] || !game.players[to]) return;
   rounds = Math.max(0, Math.min(5, Number.isFinite(+rounds) ? +rounds : 2));
+  // (studio S-9) players who are out make no deals, and one offer to a player waits at a time (a replay keeps what was offered then)
+  if (!game.replayingDeals && (game.over || game.players[from].lost || game.players[to].lost || game.pendingDeals.some(d => d.from === from && d.to === to))) return;
   game.pendingDeals.push({ from, to, kind, rounds });
   // (kept with the game at the step it was offered, so replays and rebuilds offer it again at the same moment: item 139)
   if (!game.replayingDeals) (setup.chatDeals ||= []).push({ step: game.steps, from, to, kind, rounds });
@@ -1084,6 +1099,15 @@ async function lobbyDeck(seat) {
   if (!$('inviteModal').hidden) showInvite();
 }
 
+const hereOnce = new Set();
+// (Phase 6) the connection history in the Invite window
+function drawHistory16() {
+  const box = $('netHistory16');
+  if (!box) return;
+  const who = s => (s == null ? '' : `<b>${esc((lobbyOpen || tabletopInvite || !setup ? seats : setup.seats)[s]?.name || `Seat ${s + 1}`)}</b> `);
+  const html = room.history.slice(-40).reverse().map(e => `<li><time>${new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time> ${who(e.seat)}${esc(e.text)}${e.n > 1 ? ` <span class="muted">×${e.n}</span>` : ''}</li>`).join('') || '<li class="muted">Nothing yet.</li>';
+  if (box.dataset.v !== html) { box.dataset.v = html; box.innerHTML = html; }
+}
 // Show who has joined, and who has left (the AI plays a disconnected seat until the friend reopens their link)
 setInterval(async () => {
   // (also shown when you play a seat yourself, for offering deals)
@@ -1104,7 +1128,19 @@ setInterval(async () => {
     if (/^\/concede\b/.test(m.text)) continue;
     say(m.seat, m.seat >= 0 ? (game?.players[m.seat]?.name || m.name) : `${m.name || 'Spectator'} (watching)`, m.text);
   }
+  // (Phase 6) a restarted local server has forgotten the room: open it again with the same links
+  const how = await room.heal();
+  if (how === 'down') notice('The local server stopped answering. Friends can\'t reach the table until Spellbook Table is started again; this page then opens the room again by itself.');
+  if (how === 'reopened') notice('The local server was restarted. The room is open again and friends\' links on your network still work. An internet link has to be made again in the Invite window.');
+  if (how === 'taken') { notice('Another Spellbook Table window opened its own online table, so this table\'s links stopped working. Close that one, then open Invite here again.');
+    // (the seats keep their keys for then; until then nobody can answer, so the AI plays them)
+    if (setup) setup.roomKeys = { ...room.keys };
+    remoteUIs.forEach(u => { if (!u.offline) { u.offline = true; u.drop = u.drop === 'wait' ? 'ai' : u.drop; } });
+    return;
+  }
   const st = room.presence = await room.status();
+  room.readRefusals(st);
+  for (const [seat, s] of Object.entries(st)) if (s.seen >= 0 && !hereOnce.has(`${room.keys[seat]}`)) { hereOnce.add(`${room.keys[seat]}`); room.note('join', +seat, `Joined${s.name ? ` as ${s.name}` : ''}`); }
   // (item 2114) a seat still waiting for its friend is the AI's: no disconnect rules for it yet
   remoteUIs.forEach(u => { if (u.seat !== setup?.joinWanted) u.presence(); });
   // Lobby: a friend sent a deck
@@ -1119,6 +1155,7 @@ setInterval(async () => {
     $('undoAsk').hidden = false;
   }
   if ($('inviteModal').hidden) return;
+  drawHistory16();
   for (const [seat, s] of Object.entries(st)) {
     const el = document.querySelector(`.invite-status[data-seat="${seat}"]`);
     if (!el) continue;
@@ -1244,6 +1281,8 @@ function replayData() {
     // (version 5: which AI seats looked ahead)
     seats: setup.seats.map(s => ({ name: s.name, color: s.color, style: s.style, deckName: s.deck.deckName, deck: deckText(s.deck), ...(s.lookahead ? { lookahead: true } : {}), ...(s.noise ? { noise: s.noise } : {}), ...(s.handicap ? { handicap: s.handicap } : {}), ...(s.skill ? { skill: s.skill } : {}) })),
     ...(setup.strength ? { strength: setup.strength } : {}),
+    // (Phase 6) a fingerprint of the table at each turn: playing the game again checks itself against them (sync16.js)
+    ...(setup.marks && game ? { marks: marksUpTo(setup.marks, game.steps) } : {}),
   };
 }
 $('btnSaveReplay').addEventListener('click', () => {
@@ -1257,7 +1296,8 @@ function autosave() {
   if (!setup || !game || setup.puzzle || setup.customSeats || setup.loadedReplay || setup.replayOnly) return;
   if (game.over) { store(AUTOSAVE, null); return; }
   // (online games keep the room's seat keys: resuming reopens the room and friends rejoin with the same links)
-  const online = setup.remote.length && room.code ? { roomKeys: Object.fromEntries(setup.remote.map(i => [i, room.keys[i]])) } : {};
+  // (the spectators' links too)
+  const online = setup.remote.length && room.code ? { roomKeys: Object.fromEntries(room.seats.filter(i => room.keys[i]).map(i => [i, room.keys[i]])) } : {};
   try { store(AUTOSAVE, { ...replayData(), ...online, steps: game.steps, at: Date.now(), turn: game.turn, names: game.players.map(p => p.name) }); } catch { /* full: skip */ }
 }
 function showResume() {
@@ -1312,7 +1352,7 @@ async function loadReplayData(data, { resume = false } = {}) {
     $('setup').hidden = true;
     newGame({ seed: data.seed, decisions: data.decisions || [], ...(data.remoteDecisions ? { remoteDecisions: data.remoteDecisions } : {}),
       // (replays saved before decks learned have no table, and are played without it)
-      ...(data.learned ? { learned: data.learned } : { noLearning: true }), loadedReplay: !resume, replayNotes: notes,
+      ...(data.learned ? { learned: data.learned } : { noLearning: true }), marks: data.marks, loadedReplay: !resume, replayNotes: notes,
       // (resuming: played back quickly to where it was, then paused; your answers run out there and you're asked again)
       ...(resume ? { skip: data.steps || 0, paused: true } : {}),
       ...(resume && data.remoteDecisions ? { resumeOnline: true, roomKeys: data.roomKeys && typeof data.roomKeys === 'object' ? data.roomKeys : null } : {}), lookahead: data.seats.map(s => !!s.lookahead), ...(data.seats.some(s => s.noise != null) || data.rules >= 5 ? { noise: data.seats.map(s => s.noise || 0) } : {}), strength: data.strength || null, handicap: data.seats.map(s => s.handicap || 0), skill: data.seats.map(s => s.skill || null), format: rf, firstPlayer: data.firstPlayer ?? null, start12: cleanStart(data.start12), roles: data.roles || null, rules: data.rules ?? 4, ...(data.planar?.cards ? { planar: data.planar } : {}), ...(checkedAvatars(data.vanguard, data.seats.length) ? { vanguard: checkedAvatars(data.vanguard, data.seats.length) } : {}), ...(Array.isArray(data.momir?.picks) ? { momir: data.momir } : {}), ...(Array.isArray(data.chatDeals) ? { chatDeals: data.chatDeals.filter(d => Number.isInteger(d?.step) && Number.isInteger(d?.from) && Number.isInteger(d?.to) && DEAL_KINDS.includes(d?.kind)).map(d => ({ step: d.step, from: d.from, to: d.to, kind: d.kind, rounds: Math.max(0, Math.min(5, +d.rounds || 0)) })) } : {}), ...(Array.isArray(data.takeovers) ? { takeovers: data.takeovers.filter(t => Number.isInteger(t?.seat) && Number.isInteger(t?.step)) } : {}), ...(Array.isArray(data.joins) ? { joins: data.joins.filter(t => Number.isInteger(t?.seat) && t.seat >= 0 && t.seat < data.seats.length && Number.isInteger(t?.step)) } : {}), ...(data.stopOpts ? { stopOpts: data.stopOpts } : {}) });

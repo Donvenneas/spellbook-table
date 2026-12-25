@@ -142,6 +142,32 @@ try {
   await fetch(base + '/api/room/close', { method: 'POST' }).catch(() => {});
 }
 
+{
+  // (Round 15, Phase 6) a device that opens connections and says nothing: 64 at most are held, and once they are cut off
+  // friends get in again
+  const o = await (await fetch(base + '/api/room/open', { method: 'POST', body: '1' })).json();
+  await test('A hundred idle connections: the host is not held up, and friends get in again after they are cut off', async () => {
+    const net = await import('node:net');
+    const socks = Array.from({ length: 100 }, () => { const s = net.connect(o.port, '127.0.0.1'); s.on('error', () => {}); return s; });
+    let closed = 0;
+    socks.forEach(s => s.on('close', () => { closed++; }));
+    try {
+      await new Promise(r => setTimeout(r, 1500));
+      ok(closed >= 30, `${closed} of 100 were turned away`);
+      const t = Date.now();
+      eq((await fetch(`${base}/api/room/status`, { signal: AbortSignal.timeout(2000) })).status, 200, 'the host\'s status call');
+      ok(Date.now() - t < 2000, 'the host waited');
+      const from = Date.now();
+      while (closed < 100 && Date.now() - from < 14000) await new Promise(r => setTimeout(r, 200));
+      eq(closed, 100, 'connections closed');
+      eq((await fetch(`http://localhost:${o.port}/api/room/view?seat=1&code=${o.keys['1']}`)).status, 200, 'a friend afterwards');
+    } finally { socks.forEach(s => s.destroy()); }
+  });
+}
+// (Round 15, Phase 6) what every server must do with online seats, the same list for all of them
+const { roomProtocol } = await import('./roomproto.mjs');
+await roomProtocol(test, base, o => `http://localhost:${o.port}`);
+
 for (const [name, e, note] of results) console.log(`${e ? 'FAIL' : 'ok  '}  ${name}${e ? `\n        ${e.message}` : note ? ` (${note})` : ''}`);
 const bad = results.filter(r => r[1]).length;
 console.log(`Servers (${base}): ${results.length} tests, ${results.length - bad} passed, ${bad} failed.`);

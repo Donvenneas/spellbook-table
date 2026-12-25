@@ -121,7 +121,12 @@ function Send-Text($Ctx, [int]$Status, [string]$Text) {
 # The game runs in the host's browser. Friends' pages poll their view of the table and post answers.
 # Friends connect to a plain TCP listener on 8800-8820 (an HttpListener on the network would need admin
 # rights); host-only calls are accepted only from this PC.
-$Room = @{ Code = $null; Seats = @{}; Chat = New-Object System.Collections.ArrayList; ChatId = 0; Fails = New-Object System.Collections.ArrayList }
+$Room = @{ Code = $null; Seats = @{}; Chat = New-Object System.Collections.ArrayList; ChatId = 0; Fails = New-Object System.Collections.ArrayList; Host = $null }
+# (Phase 6) one seat's page asks about twice a second; the spectators' link is shared by everyone watching
+$SeatRate = 30; $WatchRate = 300
+$script:LastVer = [long]([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalMilliseconds
+function New-Ver { $script:LastVer++; $script:LastVer }
+function Get-QuestionId([string]$s) { $m = [regex]::Match($s, '^\{"id":"([^"]{1,100})"'); if ($m.Success) { $m.Groups[1].Value } else { $null } }
 $Lan = $null; $LanPort = 0
 $Tunnel = @{ Status = 'off'; Url = ''; Error = ''; Proc = $null; Log = '' }
 # Each seat (and the spectators' view) has its own secret join code, so a friend can't open another
@@ -129,7 +134,10 @@ $Tunnel = @{ Status = 'off'; Url = ''; Error = ''; Proc = $null; Log = '' }
 # letters and digits (no 0/O, 1/I) is about 50 bits; wrong codes are also limited to 30 a minute.
 $Rng = [Security.Cryptography.RandomNumberGenerator]::Create()
 function New-SeatKey { $b = New-Object byte[] 10; $Rng.GetBytes($b); -join ($b | ForEach-Object { 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[$_ % 32] }) }
-function New-Seat { @{ State = 'null'; Question = 'null'; Answer = $null; Name = ''; Seen = $null; LastChat = [DateTime]::MinValue; UndoAsk = $null; UndoReply = $null; Deck = $null; Key = (New-SeatKey) } }
+function New-Seat { @{ State = 'null'; Question = 'null'; Answer = $null; Name = ''; Seen = $null; LastChat = [DateTime]::MinValue; UndoAsk = $null; UndoReply = $null; Deck = $null; Key = (New-SeatKey)
+  # (Ver: a number that changes with every view, so an unchanged one isn't sent again; Qid: the id of the question that is
+  # waiting; Late/Fast: answers refused as out of date, calls refused as too many; Win/Calls: this second's calls)
+  Ver = (New-Ver); Qid = $null; Late = 0; Fast = 0; Win = 0; Calls = 0 } }
 # (S-9) join codes compared in constant time, like the .exe's SameKey: every character is looked at
 function Test-SameKey([string]$a, [string]$b) {
   if ($null -eq $a -or $null -eq $b -or $a.Length -ne $b.Length) { return $false }
@@ -160,7 +168,7 @@ function Start-Lan {
   }
   return $false
 }
-function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, [string]$body, [bool]$local) {
+function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, [string]$body, [bool]$local, [string]$have = '') {
   $friend = $action -in 'view', 'hello' -or ($action -in 'answer', 'chat', 'undo', 'deck' -and $method -eq 'POST')
   if ($friend) {
     $s = $Room.Seats[$seat]
@@ -171,9 +179,14 @@ function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, 
       if ($Room.Fails.Count -gt 30) { return @(429, '{"error":"Too many wrong join codes. Wait a minute and try again."}') }
       return @(403, '{"error":"This game isn''t open, or the link is out of date."}')
     }
+    $sec = [long][Math]::Floor([DateTime]::UtcNow.Ticks / 1e7)
+    if ($sec -ne $s.Win) { $s.Win = $sec; $s.Calls = 0 }
+    $s.Calls++
+    if ($s.Calls -gt $(if ($seat -ge 0) { $SeatRate } else { $WatchRate })) { $s.Fast++; return @(429, '{"error":"Too many requests. Slow down."}') }
     if ($seat -ge 0) { $s.Seen = Get-Date }
     switch ($action) {
-      'view' { $r = $s.UndoReply; $s.UndoReply = $null; return @(200, "{`"state`":$($s.State),`"question`":$($s.Question),`"undoReply`":$(if ($r) { JsStr $r } else { 'null' })}") }
+      'view' { $r = $s.UndoReply; $s.UndoReply = $null; $same = $have -eq "$($s.Ver)"
+        return @(200, "{`"state`":$(if ($same) { 'null' } else { $s.State }),`"same`":$(if ($same) { 'true' } else { 'false' }),`"ver`":$($s.Ver),`"host`":$(if ($Room.Host) { [int]((Get-Date) - $Room.Host).TotalSeconds } else { -1 }),`"question`":$($s.Question),`"undoReply`":$(if ($r) { JsStr $r } else { 'null' })}") }
       'hello' { if ($seat -ge 0) { $s.Name = $body.Substring(0, [Math]::Min(40, $body.Length)) }; return @(200, '{}') }
       'undo' { if ($seat -ge 0) { $s.UndoAsk = Get-Date; $s.UndoReply = $null }; return @(200, '{}') }
       'deck' { if ($seat -ge 0 -and $body.Length -le 200000) { $s.Deck = $body }; return @(200, '{}') }
@@ -191,11 +204,22 @@ function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, 
         }
         return @(200, '{}')
       }
-      default { $s.Answer = $body; return @(200, '{}') }
+      # (Phase 6) an answer counts only for the question that is waiting, and the first one stands: a delayed or repeated
+      # message can't replace a good answer. (The manual tabletop numbers its moves and has no question)
+      default {
+        if (-not $body.StartsWith('{"manual":true', [StringComparison]::Ordinal)) {
+          if (-not $s.Qid -or (Get-QuestionId $body) -cne $s.Qid) { $s.Late++; return @(409, '{"error":"That question is over."}') }
+          if ($null -ne $s.Answer) { return @(200, '{}') }
+        }
+        $s.Answer = $body; return @(200, '{}')
+      }
     }
   }
   if (-not $local) { return @(403, '{"error":"Only the host can do that."}') }
+  $Room.Host = Get-Date
   switch ($action) {
+    # which room is open: after a restart there is none, and the host's page opens it again
+    'info' { return @(200, "{`"code`":$(if ($Room.Code) { JsStr $Room.Code } else { 'null' }),`"protocol`":2}") }
     'open' {
       if (-not (Start-Lan)) { return @(500, '{"error":"Couldn''t open a port for other players (8800-8820 are busy)."}') }
       $Room.Code = ([Guid]::NewGuid().ToString('N').Substring(0, 6)).ToUpper()
@@ -213,8 +237,8 @@ function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, 
     'tunnel' { if ($method -eq 'POST') { Start-Tunnel }; Update-Tunnel; return @(200, "{`"status`":$(JsStr $Tunnel.Status),`"url`":$(JsStr $Tunnel.Url),`"error`":$(JsStr $Tunnel.Error)}") }
     # (hand a seat to someone else: a new key, so the old link stops working)
     'rekey' { $s = $Room.Seats[$seat]; if (-not $s) { return @(404, '{"error":"No such seat."}') }; $s.Key = New-SeatKey; $s.Name = ''; $s.Seen = $null; $s.Answer = $null; return @(200, "{`"key`":$(JsStr $s.Key)}") }
-    'state' { if ($Room.Seats[$seat]) { $Room.Seats[$seat].State = if ($body) { $body } else { 'null' } }; return @(200, '{}') }
-    'ask' { if ($Room.Seats[$seat]) { $Room.Seats[$seat].Question = if ($body) { $body } else { 'null' }; $Room.Seats[$seat].Answer = $null }; return @(200, '{}') }
+    'state' { if ($Room.Seats[$seat]) { $Room.Seats[$seat].State = if ($body) { $body } else { 'null' }; $Room.Seats[$seat].Ver = New-Ver }; return @(200, '{}') }
+    'ask' { if ($Room.Seats[$seat]) { $Room.Seats[$seat].Question = if ($body) { $body } else { 'null' }; $Room.Seats[$seat].Answer = $null; $Room.Seats[$seat].Qid = Get-QuestionId $body }; return @(200, '{}') }
     'deck' { $s = $Room.Seats[$seat]; if ($s -and $null -ne $s.Deck) { $d = $s.Deck; $s.Deck = $null; return @(200, $d) }; return @(200, '') }
     'undoack' { if ($Room.Seats[$seat]) { $Room.Seats[$seat].UndoAsk = $null; $Room.Seats[$seat].UndoReply = if ($body -eq 'yes') { 'allowed' } else { 'declined' } }; return @(200, '{}') }
     'answer' { $s = $Room.Seats[$seat]; if (-not $s -or $null -eq $s.Answer) { return @(200, 'null') }; $a = $s.Answer; $s.Answer = $null; return @(200, $a) }
@@ -224,7 +248,7 @@ function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, 
         $v = $Room.Seats[$k]
         $seen = if ($v.Seen) { [int]((Get-Date) - $v.Seen).TotalSeconds } else { -1 }
         $undo = if ($v.UndoAsk) { [int]((Get-Date) - $v.UndoAsk).TotalSeconds } else { -1 }
-        "`"$k`":{`"name`":$(JsStr $v.Name),`"seen`":$seen,`"undo`":$undo,`"deck`":$(if ($null -ne $v.Deck) { 'true' } else { 'false' })}"
+        "`"$k`":{`"name`":$(JsStr $v.Name),`"seen`":$seen,`"undo`":$undo,`"deck`":$(if ($null -ne $v.Deck) { 'true' } else { 'false' }),`"late`":$($v.Late),`"fast`":$($v.Fast)}"
       }
       return @(200, ('{' + ($parts -join ',') + '}'))
     }
@@ -366,7 +390,7 @@ function Get-LanAnswer([string[]]$lines, [byte[]]$buf) {
     $path = [Uri]::UnescapeDataString($uri.AbsolutePath)
     if ($path.StartsWith('/api/room/')) {
       $seat = 0; [void][int]::TryParse($q['seat'], [ref]$seat)
-      $res = Room-Call $first[0] $path.Substring(10) $seat $q['code'] ([Text.Encoding]::UTF8.GetString($buf)) $false
+      $res = Room-Call $first[0] $path.Substring(10) $seat $q['code'] ([Text.Encoding]::UTF8.GetString($buf)) $false "$($q['have'])"
       $status = $res[0]; $type = 'application/json'; $body = [Text.Encoding]::UTF8.GetBytes($res[1])
     } else {
       if ($path -eq '/') { $path = '/play.html' }
@@ -423,6 +447,9 @@ try {
     while (-not $task.AsyncWaitHandle.WaitOne(30)) {
       if ($Lan) { Pump-Lan }
     }
+    # (and between the host's own calls: a page that asks all the time, such as while card pictures load, used to keep
+    # friends waiting until it paused)
+    if ($Lan) { Pump-Lan }
     $ctx = $task.GetAwaiter().GetResult()
     $req = $ctx.Request
     $path = [Uri]::UnescapeDataString($req.Url.AbsolutePath)
