@@ -95,6 +95,8 @@ jobs:
         run: node tests/three.mjs
       - name: 3D table events (games are the same with and without them)
         run: node tests/stage.mjs
+      - name: Audio
+        run: node tests/audio.mjs
       - name: Table helpers (hand read, table rules, deals and d20, deck chooser, Commander Draft, records)
         run: node tests/tablehelp.mjs
       - name: Vanguard (avatars, hand and life modifiers, abilities from the command zone)

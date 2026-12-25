@@ -47,19 +47,31 @@ export function projection(p, ox, oy, w, h, near = 60, far = 9000) {
 }
 
 // ---------- programs
-/** @param {WebGL2RenderingContext} gl */
-export function program(gl, vs, fs, name = '') {
-  const make = (type, src) => {
+/** Starts making a program without waiting for it: ready() says when it is done, done() hands it over (and waits if need be).
+ * @param {WebGL2RenderingContext} gl */
+export function prepare(gl, vs, fs, name = '') {
+  const side = gl.getExtension('KHR_parallel_shader_compile'), make = (type, src) => {
     const s = /** @type {WebGLShader} */ (gl.createShader(type));
     gl.shaderSource(s, `#version 300 es\nprecision highp float;\nprecision highp int;\n${src}`);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`3D shader ${name}: ${gl.getShaderInfoLog(s)}`);
-    return s;
+    gl.compileShader(s); return s;
   };
   const p = /** @type {WebGLProgram} */ (gl.createProgram());
-  gl.attachShader(p, make(gl.VERTEX_SHADER, vs)); gl.attachShader(p, make(gl.FRAGMENT_SHADER, fs));
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`3D program ${name}: ${gl.getProgramInfoLog(p)}`);
+  const parts = [make(gl.VERTEX_SHADER, vs), make(gl.FRAGMENT_SHADER, fs)]; for (const s of parts) gl.attachShader(p, s);
+  gl.linkProgram(p); /** @type {ReturnType<typeof wrap> | null} */ let made = null;
+  return {
+    ready: () => !!made || !side || gl.isContextLost() || !!gl.getProgramParameter(p, side.COMPLETION_STATUS_KHR),
+    done() {
+      if (made) return made;
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) { for (const s of parts) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`3D shader ${name}: ${gl.getShaderInfoLog(s)}`); throw new Error(`3D program ${name}: ${gl.getProgramInfoLog(p)}`); }
+      for (const s of parts) gl.deleteShader(s);
+      return made = wrap(gl, p);
+    },
+  };
+}
+/** A program, made at once. @param {WebGL2RenderingContext} gl */
+export const program = (gl, vs, fs, name = '') => prepare(gl, vs, fs, name).done();
+/** @param {WebGL2RenderingContext} gl @param {WebGLProgram} p */
+function wrap(gl, p) {
   /** @type {Record<string, { loc: WebGLUniformLocation | null, type: number, size: number }>} */
   const u = {};
   const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;

@@ -8,12 +8,12 @@
 // layer in front of the boards. Everything here only watches a game (its events and its state): nothing changes one.
 // (Round 14) What happens in the game comes through stage3.js to director3.js, which chooses effects by the card and moves
 // the cards here; the battlefields are in arenas3.js. GRAPHICS.md draws the whole picture.
-import { mul, move, rotX, rotY, rotZ, scale, apply, invertRigid, cssPerspective, projection, program, cardGeo, shardGeo, latheGeo, crystalGeo, mesh, textureStore, target, sceneTarget, shadowTarget, hardware3d, facetGeo, icosahedron, clamp, mix, smooth, backOut, near } from './gl3.js';
+import { mul, move, rotX, rotY, rotZ, scale, apply, invertRigid, cssPerspective, projection, prepare, cardGeo, shardGeo, latheGeo, crystalGeo, mesh, textureStore, target, sceneTarget, shadowTarget, hardware3d, facetGeo, icosahedron, clamp, mix, smooth, backOut, near } from './gl3.js';
 import { SHADERS } from './shaders3.js';
 import { Effects, MAGIC, SHAPE, DECAL, magicOf, linear, lift, jagged, arc } from './fx3.js';
 import { Fx, motionOff } from './fx.js';
 import { Sfx } from './sound3.js';
-import { ARENAS, arenaFor, propsFor } from './arenas3.js';
+import { ARENAS, arenaFor, propsFor, forArena } from './arenas3.js';
 import { lookOf } from './cardlook3.js';
 import { idle, strikePose, marks, wayOf } from './creatures3.js';
 import { Director } from './director3.js';
@@ -46,6 +46,8 @@ export const GRAPHICS = {
   medium: { scale: 0.85, samples: 4, shadow: 1536, every: 2, amount: 0.65, bloom: 1, glass: 0, life: 1, waves: 1, props: 1, air: 0.6, sharp: 1 },
   low: { scale: 0.66, samples: 2, shadow: 1024, every: 3, amount: 0.35, bloom: 1, glass: 0, life: 0, waves: 0, props: 0, air: 0.25, sharp: 0 },
 };
+/** the programs that hold a battlefield's own ground and far view */
+const PLACED = ['solid', 'room'];
 const LEVELS = ['ultra', 'high', 'medium', 'low'];
 /** Single settings that go over the level's own ('auto' keeps the level's). */
 const OWN = {
@@ -84,7 +86,7 @@ export class Table3D {
     this.time = 0; this.last = 0; this.laid = 0; this.dirty = true; this.hoverId = 0; this.W = 0; this.H = 0; this.day = 0;
     /** @type {any[]} */ this.boards = [];
     /** @type {any} */ this.M = null; /** @type {any} */ this.inv = null;
-    this.slow = 0; this.fast = 0; this.frames = 0; this.crawl = 0; this.tooSlow = false; /** how fast the pictures run, and a moment shown slowly */ this.pace = 'auto'; this.slowly = { k: 1, left: 0 }; /** the breathing of the place, whatever the pace */ this.calm = 0; this.asked = false; /** 1 down to 0 while a new game's camera comes down to the table */ this.opening = 0; this.first = true; this.css = '';
+    this.slow = 0; this.fast = 0; this.frames = 0; /** @type {any} */ this.soon = 0; this.crawl = 0; this.tooSlow = false; /** how fast the pictures run, and a moment shown slowly */ this.pace = 'auto'; this.slowly = { k: 1, left: 0 }; /** the breathing of the place, whatever the pace */ this.calm = 0; this.asked = false; /** 1 down to 0 while a new game's camera comes down to the table */ this.opening = 0; this.first = true; this.css = '';
     this.user = { s: 1, x: 0, y: 0 }; /** @type {any} */ this.eyeOn = null; this.skips = 0; this.fade = 1;
     this.director = new Director(this);
     this.raf = 0;
@@ -117,10 +119,24 @@ export class Table3D {
   preset(level) { this.quality = this.level = LEVELS.includes(level) ? level : 'high'; this.tune(); }
   /** Which battlefield this game is played on (arenas3.js): it fades over when it changes. */
   place() {
+    if (this.gl && !this.ready()) return; // (called again when they are)
     const g = this.view?.g, o = g?.players[0]?.command?.[0] || g?.players[0]?.battlefield?.[0], hues = o ? (o.card.colorIdentity || o.card.color_identity || lookOf(o.card).hues) : [];
     if (!this.seed || this.seedOf !== g) { this.seedOf = g; const name = String(g?.players?.map(p => p.name + (p.command?.[0]?.card?.name || '')).join('|') || ''); this.seed = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 99991, 7); this.setArena = null; }
     const to = arenaFor(this.arenaPick, hues, this.seed);
+    if ((to !== this.arena || !this.hall) && this.gl && !this.ready(to)) return;
     if (to !== this.arena || !this.hall) { this.arena = to; this.fade = 0; this.air.clear(); this.propKey = ''; this.skin(); Sfx.place(to); }
+  }
+  /** Are the shaders for this battlefield made? If not, they are asked for and looked at again soon. @param {string} [to] */
+  ready(to = this.arena) {
+    const gl = this.gl; if (!gl) return false;
+    if (gl.isContextLost()) return false;
+    let set = this.places.get(to);
+    if (!set) { set = {}; for (const k of PLACED) set[k] = prepare(gl, SHADERS[k][0], forArena(SHADERS[k][1], to ? ARENAS[to].n : 0), `${k} ${to || 'hall'}`); this.places.set(to, set); }
+    const all = [...Object.values(this.making || {}), ...Object.values(set)];
+    if (!all.every(x => x.ready())) { clearTimeout(this.soon); this.soon = setTimeout(() => { this.place(); this.check(); }, 60); return false; }
+    try { if (this.making) { for (const [k, x] of Object.entries(this.making)) this.pr[k] = x.done(); this.making = null; } if (this.shownAt !== to) { for (const k of PLACED) this.pr[k] = set[k].done(); this.shownAt = to; } }
+    catch (e) { this.broken = 'this graphics card could not draw it.'; console.warn('3D table:', e); if (this.on) this.hide(); return false; }
+    return true;
   }
   /** Is the 3D table wanted here and now? Small screens keep the flat table (their boards scroll in one column). */
   wanted() {
@@ -137,6 +153,7 @@ export class Table3D {
   }
   /** What to tell the person in Display. */
   status() {
+    if (!this.on && this.gl && !this.broken && this.wanted()) return 'Getting ready: the graphics card is preparing the table.';
     if (this.on) return `On (${this.level}${this.arena ? `, ${ARENAS[this.arena].label}` : ''}).`;
     if (this.broken) return `Off: ${this.broken}`;
     if (this.mode === 'off') return 'Off: the flat table is shown.';
@@ -150,6 +167,7 @@ export class Table3D {
 
   show() {
     try { if (!this.gl) this.setup(); } catch (e) { this.broken = 'this graphics card could not draw it.'; console.warn('3D table:', e); return; }
+    this.place(); if (this.broken || !this.ready()) return;
     this.on = true; this.first = true; this.dirty = true;
     const wrap = this.wrap();
     wrap.prepend(this.canvas); wrap.append(this.front);
@@ -211,7 +229,7 @@ export class Table3D {
     this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = (this.lost || 0) + 1; cancelAnimationFrame(this.raf); });
     this.canvas.addEventListener('webglcontextrestored', () => {
       if ((this.lost || 0) > 3) { this.broken = 'the graphics card keeps stopping.'; this.hide(); return; }
-      try { this.build(); if (this.on) this.raf = requestAnimationFrame(t => this.frame(t)); } catch { this.broken = 'the graphics card stopped.'; this.hide(); }
+      try { this.build(); if (this.on) this.hide(); this.check(); } catch { this.broken = 'the graphics card stopped.'; this.hide(); }
     });
     this.build();
   }
@@ -221,8 +239,11 @@ export class Table3D {
     if (!gl) throw new Error('no WebGL 2');
     if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('no high-range color');
     gl.getExtension('OES_texture_float_linear');
-    /** @type {Record<string, ReturnType<typeof program>>} */ this.pr = {};
-    for (const [k, [v, f]] of Object.entries(SHADERS)) this.pr[k] = program(gl, v, f, k);
+    // (the shaders are made in the background, the ground and the far view for one battlefield at a time; until they are
+    // ready the flat table stays, so the page never waits for the graphics card)
+    /** @type {Record<string, ReturnType<ReturnType<typeof prepare>['done']>>} */ this.pr = {}; /** @type {Record<string, ReturnType<typeof prepare>> | null} */ this.making = {};
+    for (const [k, [v, f]] of Object.entries(SHADERS)) if (!PLACED.includes(k)) this.making[k] = prepare(gl, v, f, k);
+    /** @type {Map<string, Record<string, ReturnType<typeof prepare>>>} */ this.places = new Map(); this.shownAt = null;
     this.mCard = mesh(gl, cardGeo(0.055, RATIO, 0.012)); this.mSlab = mesh(gl, cardGeo(0.02, 0.6)); this.mShard = mesh(gl, shardGeo());
     this.mMedal = mesh(gl, latheGeo([[0.94, 0], [1, 0.12], [1, 0.34], [0.93, 0.46], [0.8, 0.36], [0, 0.36]], 56));
     this.mCandle = mesh(gl, latheGeo([[1.5, 0], [1.6, 0.03], [1.5, 0.06], [1, 0.06], [1, 0.95], [0.93, 1], [0.7, 0.965], [0, 0.95]], 28));

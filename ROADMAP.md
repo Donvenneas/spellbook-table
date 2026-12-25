@@ -1998,6 +1998,8 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
 ### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 2703. Phase 3: audio.
+  Done: 1.115.0. One mixer with master and ambience faders, six music scenes that follow the game, weather and small sounds of places, near and far, priority among sounds, sounds made on another core. The first compile of the 3D shaders no longer freezes the page. Report: `program/PHASE-03-AUDIO.md`.
 - [x] 2702. Phase 2: animation and gameplay integration.
   Done: 1.114.0. Big moments take turns by importance (`reel3.js`), commander casts, major spells, the winning blow, eliminations and Victory or Defeat are shown, copies are told, an Animation speed setting, Esc skips. Report: `program/PHASE-02-ANIMATION.md`.
 - [x] 2701. Phase 1: 3D graphics and effects.

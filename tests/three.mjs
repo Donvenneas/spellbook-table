@@ -12,7 +12,8 @@ import { normalize } from '../public/js/scryfall.js';
 import { lookOf, SCHOOL_NAMES, KIND_NAMES } from '../public/js/cardlook3.js';
 import { gather, hurl, sweep, doom, unmake, unfold, grave, pulse } from '../public/js/spells3.js';
 import { WAYS, MARKS, idle, strikePose, strikeTrail, strikeLands, summon, fall, marks, CONTACT } from '../public/js/creatures3.js';
-import { ARENAS, ARENA_CHOICES, arenaFor, propsFor, GROUND, VISTA } from '../public/js/arenas3.js';
+import { FS } from '../public/js/menu3.js';
+import { ARENAS, ARENA_CHOICES, arenaFor, propsFor, GROUND, VISTA, forArena } from '../public/js/arenas3.js';
 import { LOOK } from '../public/js/look12.js';
 import { Hold, FACE } from '../public/js/inspect3.js';
 
@@ -110,7 +111,7 @@ test('cards: every card in the snapshot gets a color, a school, a kind and a sha
 });
 test('battlefields: each has its ground, its view and things around it, and the same decks meet in the same place', () => {
   const nums = new Set(); for (const [k, A] of Object.entries(ARENAS)) { nums.add(A.n); const { props, flames } = propsFor(k, 1400, [0.3, 0.5, 1]); ok(props.length > 4 && props.length < 60, `${k}: ${props.length} things`); ok(props.every(p => [p.x, p.y, ...p.s].every(Number.isFinite)) && flames.length <= 12, k); }
-  ok(nums.size === 8, 'numbers repeat'); for (let i = 1; i <= 7; i++) ok(new RegExp(`uArena==${i}\\b`).test(GROUND) && new RegExp(`n==${i}\\b`).test(VISTA), `no ground or view for ${i}`);
+  ok(nums.size === 8, 'numbers repeat'); for (let i = 1; i <= 7; i++) ok(new RegExp(`uArena==${i}\\b`).test(GROUND) && new RegExp(`uArena==${i}\\b`).test(VISTA), `no ground or view for ${i}`);
   for (const c of [['W'], ['U'], ['B'], ['R'], ['G'], [], ['U', 'R'], ['W', 'U', 'B', 'R', 'G']]) for (let s = 0; s < 9; s++) { const a = arenaFor('auto', c, s); ok(ARENAS[a], `${c}: ${a}`); ok(a === arenaFor('auto', c, s), 'not the same twice'); }
   ok(arenaFor('hall', ['R']) === '' && arenaFor('sea', ['R']) === 'sea', 'a choice is not kept'); ok(ARENA_CHOICES.every(a => LOOK.threeArena.includes(a)) && LOOK.threeArena.length === ARENA_CHOICES.length, 'Display offers other places');
 });
@@ -133,6 +134,10 @@ test('effects: arcs and lightning start and end where they should', () => {
   for (const path of [arc(a, b, 80), jagged(a, b, 0.3)]) { const q = path[0], r = path[path.length - 1]; near(q.x, a.x, 1e-6, 'start'); near(r.x, b.x, 1e-6, 'end'); near(r.y, b.y, 1e-6, 'end'); ok(path.every(p => [p.x, p.y, p.z].every(Number.isFinite)), 'not finite'); }
 });
 
+test('shaders: each battlefield is compiled alone (all at once froze Direct3D for ten seconds and more)', () => {
+  for (const [k, src] of [['solid', SHADERS.solid[1]], ['room', SHADERS.room[1]], ['menu', FS]]) for (const n of [0, 5]) { const s = forArena(src, n); ok(s.includes(`const int uArena=${n};`) && !/uniform[^;]*uArena/.test(s), `${k}: the battlefield is not a constant`); ok(s.indexOf('const int uArena') < s.indexOf('uArena=='), `${k}: used before it is known`); }
+  for (const [k, [v, f]] of Object.entries(SHADERS)) if (!['solid', 'room'].includes(k)) ok(!(v + f).includes('uArena'), `${k} holds every battlefield`);
+});
 test('sounds: every take is finite, reaches its loudness, never clips, and ends quietly', () => {
   let n = 0;
   for (const [k, s] of Object.entries(SOUNDS)) for (let take = 0; take < (s.takes || 1); take++) {

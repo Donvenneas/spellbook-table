@@ -211,9 +211,9 @@ export const SHADERS = {
     }`],
   // ---- the hall behind the table
   room: [`out vec2 vS; void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); vS=p*.5+.5; gl_Position=vec4(p,.99999,1.); }`,
-  `${NOISE}${VISTA}in vec2 vS; out vec4 o; uniform float uTime,uAspect,uLow,uFade; uniform int uArena; uniform vec4 uMood; uniform vec3 uSky,uGround,uEnvA,uEnvB; uniform vec2 uDrift;
+  `${NOISE}uniform int uArena;${VISTA}in vec2 vS; out vec4 o; uniform float uTime,uAspect,uLow,uFade; uniform vec4 uMood; uniform vec3 uSky,uGround,uEnvA,uEnvB; uniform vec2 uDrift;
     void main(){
-      if(uArena>0){ vec2 q=vec2(vS.x+uDrift.x*.12,(vS.y-uLow)/(1.-uLow)+uDrift.y*.1); q.y=clamp(q.y,-.2,1.2); o=vec4(max(vista(uArena,q,uAspect,uTime,uMood.rgb*uMood.a),0.)*uFade,1.); return; }
+      if(uArena>0){ vec2 q=vec2(vS.x+uDrift.x*.12,(vS.y-uLow)/(1.-uLow)+uDrift.y*.1); q.y=clamp(q.y,-.2,1.2); o=vec4(max(vista(q,uAspect,uTime,uMood.rgb*uMood.a),0.)*uFade,1.); return; }
       vec2 p=vec2(vS.x*uAspect,vS.y)+uDrift; vec3 c=mix(uGround*.12,uSky*.16,smoothstep(.55,1.05,vS.y));
       // tall windows with light falling from them, far out of focus
       float x=p.x*1.15, w=abs(fract(x)-.5); float win=smoothstep(.2,.02,w)*smoothstep(.62,.86,vS.y);

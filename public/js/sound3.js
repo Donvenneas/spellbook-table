@@ -3,6 +3,8 @@
 // once in stereo (a few takes of each, so nothing repeats exactly), then played through a hall reverb and a limiter,
 // placed left or right where it happens on the table. render() is plain maths, so tests/three.mjs can check every one.
 
+import { Mixer, loudness } from './mixer3.js';
+
 const TAU = Math.PI * 2;
 /** A small seeded random stream: the same take always sounds the same. */
 function dice(seed) { let s = (seed * 7919 + 17) % 2147483646 + 1; return () => (s = s * 48271 % 2147483647) / 2147483647; }
@@ -148,6 +150,23 @@ export const SOUNDS = {
   hover: { sec: 0.09, peak: 0.07, wet: 0.03, takes: 4, make: t => { t.add(paper(t, 0.07, t.rnd(4200, 5600)), 0, 0.8); } },
   phase: { sec: 0.4, peak: 0.13, wet: 0.3, takes: 2, make: t => { t.add(t.strike(note(74), GLASS.map(([r, g, s]) => [r, g * 0.5, s * 0.6]), 0.35), 0, 1); } },
   elimination: { sec: 2.9, peak: 0.7, wet: 0.55, make: t => { t.add(t.boom(150, 28, 2.1, 0.12), 0, 1.2); for (const [n, p] of [[38, -0.4], [41, 0.4], [44, 0], [50, 0.2]]) t.add(t.voice(note(n), 2.6, k => bell(k, 0.08) * 0.32, 0.9), 0, 1, p); t.grains(1.5, 40, () => t.strike(t.rnd(400, 2600), GLASS.map(([r, g, s]) => [r, g * t.rnd(0.04, 0.2), s]), 0.35), 0.8, 1.6); t.add(t.strike(note(45), BELL, 2.4), 0.25, 0.45); } },
+  // ---- the page itself
+  select: { sec: 0.14, peak: 0.17, wet: 0.08, takes: 3, make: t => { t.add(t.strike(t.rnd(760, 840), WOOD, 0.09), 0, 0.7); t.add(t.tick(t.rnd(1500, 1700), 0.08, 0.3), 0.025); } },
+  inspect: { sec: 0.55, peak: 0.22, wet: 0.25, takes: 3, make: t => { t.add(paper(t, 0.2, 3000), 0, 0.7, -0.2); t.add(t.air(0.4, k => 700 + 1500 * bell(k), k => bell(k, 0.5) * 0.35, 1.6), 0.05, 1, 0.2); t.add(t.pluck(note(81), 0.4, 0.5), 0.12, 0.25); } },
+  splash: { sec: 1.5, peak: 0.44, wet: 0.35, takes: 3, make: t => { t.add(t.air(1.3, k => 380 + 1500 * bell(k, 0.25), k => bell(k, 0.2) * (0.85 + 0.15 * Math.sin(k * 40)), 0.9), 0, 1, -0.2); t.add(t.boom(140, 60, 0.5), 0.05, 0.5); t.grains(1.2, 22, () => bubble(t, t.rnd(350, 1100)), 0.8, 1.2); } },
+  // ---- the air of the places (SPOTS)
+  bird: { sec: 0.9, peak: 0.16, wet: 0.4, takes: 4, make: t => { const f = t.rnd(2400, 3600); for (let i = 0; i < 4; i++) t.add(rasp(t, k => f * (1 + 0.22 * Math.sin(k * 7 + i)), 0.1, k => bell(k, 0.35) * 0.4, 0), i * t.rnd(0.13, 0.2)); } },
+  gust: { sec: 3.2, peak: 0.2, wet: 0.3, takes: 2, make: t => { t.add(t.air(3.1, k => 380 + 700 * bell(k, 0.45), k => bell(k, 0.45), 1.8), 0, 1, -0.3); t.add(t.air(3, k => 900 + 900 * bell(k, 0.55), k => bell(k, 0.55) * 0.3, 2), 0.1, 1, 0.4); } },
+  rustle: { sec: 0.9, peak: 0.13, wet: 0.2, takes: 3, make: t => { t.grains(0.75, 40, () => t.air(0.03, () => t.rnd(2400, 6000), k => fall(k, 4) * t.rnd(0.2, 0.7), 1), 0.6, 1); } },
+  rumble: { sec: 2.8, peak: 0.3, wet: 0.3, takes: 2, make: t => { t.add(t.air(2.7, k => 90 + 50 * Math.sin(k * 8), k => bell(k, 0.35), 0.8), 0, 1.6); t.grains(2, 18, () => t.air(0.04, () => t.rnd(200, 900), k => fall(k, 5) * 0.2, 1), 0.7, 1); } },
+  ember: { sec: 0.7, peak: 0.16, wet: 0.15, takes: 3, make: t => { t.grains(0.5, 12, () => t.air(0.014, () => t.rnd(1200, 4600), k => fall(k, 5) * t.rnd(0.3, 1), 1), 0.4, 1); } },
+  crack: { sec: 0.8, peak: 0.24, wet: 0.5, takes: 3, make: t => { t.add(t.strike(t.rnd(420, 620), GLASS, 0.4, 0.0004), 0, 0.8); t.add(t.air(0.05, () => 2600, k => fall(k, 5), 0.8), 0, 0.8); t.add(t.strike(t.rnd(900, 1300), GLASS, 0.3, 0.0004), 0.09, 0.4, 0.4); } },
+  chime: { sec: 1.8, peak: 0.14, wet: 0.7, takes: 4, make: t => { for (let i = 0; i < 3; i++) t.add(t.strike(note([81, 86, 88, 93][Math.floor(t.rnd(0, 4))]), BELL.map(([r, g, s]) => [r, g * 0.3, s * 0.7]), 1.3), i * t.rnd(0.12, 0.3), 1, t.rnd(-0.5, 0.5)); } },
+  hum: { sec: 2.6, peak: 0.16, wet: 0.5, takes: 2, make: t => { for (const n of [45, 52]) t.add(t.voice(note(n), 2.5, k => bell(k, 0.5) * 0.4, 0.5)); } },
+  whisper: { sec: 1.7, peak: 0.14, wet: 0.6, takes: 3, make: t => { for (let i = 0; i < 5; i++) t.add(t.air(t.rnd(0.16, 0.34), k => 1500 + 1400 * Math.sin(k * 5 + i), k => bell(k, 0.4) * t.rnd(0.4, 1), 3), i * 0.28, 1, t.rnd(-0.6, 0.6)); } },
+  toll: { sec: 2.9, peak: 0.22, wet: 0.7, takes: 1, make: t => { t.add(t.strike(note(45), BELL.map(([r, g, s]) => [r, g, s * 1.1]), 2.7, 0.004)); } },
+  drip: { sec: 0.5, peak: 0.15, wet: 0.6, takes: 4, make: t => { const f = t.rnd(800, 1300); t.add(bubble(t, f), 0, 1); t.add(bubble(t, f * 1.35), 0.15, 0.45); } },
+  shore: { sec: 3.4, peak: 0.2, wet: 0.25, takes: 2, make: t => { t.add(t.air(3.3, k => 260 + 900 * bell(k, 0.4), k => bell(k, 0.4), 0.8), 0, 1, -0.2); t.add(t.air(1.8, k => 2600 - 1200 * k, k => bell(k, 0.3) * 0.3, 0.8), 1.2, 1, 0.3); } },
   // ---- the big moments
   land: { sec: 0.9, peak: 0.38, wet: 0.24, takes: 2, make: t => { SOUNDS.landCard.make(t); } },
   combo: { sec: 3.4, peak: 0.72, wet: 0.55, key: true, make: t => { t.add(t.air(1.5, k => 300 + 5200 * k * k, k => k * k * (k > 0.97 ? (1 - k) / 0.03 : 1), 1.4), 0, 0.8); [50, 57, 62, 66, 69, 74, 78, 81, 86].forEach((n, i) => t.add(t.pluck(note(n), 1.6, 0.9), i * 0.13, 0.4, Math.sin(i * 1.4) * 0.7)); t.add(t.boom(200, 32, 1.8, 0.09), 1.42, 1.2); [50, 57, 62, 66, 74].forEach((n, i) => t.add(t.voice(note(n), 1.9, k => bell(k, 0.08) * 0.24, 0.9), 1.42, 1, i * 0.35 - 0.7)); t.add(t.strike(note(86), BELL.map(([r, g, s]) => [r, g * 0.4, s]), 1.9), 1.42, 1); } },
@@ -187,6 +206,9 @@ const AIRS = {
   dark: t => { for (const [n, p] of [[33, 0], [34, -0.5], [40, 0.5]]) t.add(t.voice(note(n), 12, k => 0.07 * (1 + 0.6 * Math.sin(k * TAU * 2 + n)), 0.9), 0, 1, p); for (let i = 0; i < 7; i++) t.add(t.air(1.2, k => 1700 + 900 * Math.sin(k * 20), k => bell(k, 0.5) * 0.035, 3), t.rnd(0.2, 10), 1, t.rnd(-0.9, 0.9)); },
   celestial: t => { for (const [n, p] of [[50, 0], [57, -0.6], [62, 0.6], [66, 0.2]]) t.add(t.voice(note(n), 12, k => 0.032 * (1 + 0.6 * Math.sin(k * TAU * 2 + n)), 0.25), 0, 1, p); t.add(slow(t, 2100, 600, 2), 0, 0.05); },
   sea: t => { t.add(slow(t, 240, 110, 3), 0, 0.7); t.add(slow(t, 520, 260, 2), 0, 0.22, 0.4); for (let i = 0; i < 34; i++) t.add(bubble(t, t.rnd(300, 900)), t.rnd(0.1, 11.6), 0.14, t.rnd(-0.9, 0.9)); },
+  '~rain': t => { t.add(slow(t, 5200, 700, 2, 0.7), 0, 0.3, -0.4); t.add(slow(t, 3600, 600, 3, 0.7), 0, 0.3, 0.4); for (let i = 0; i < 260; i++) t.add(t.air(0.012, () => t.rnd(1800, 5200), k => fall(k, 5) * t.rnd(0.03, 0.14), 1.2), t.rnd(0.05, 11.8), 1, t.rnd(-0.9, 0.9)); },
+  '~storm': t => { AIRS['~rain'](t); t.add(slow(t, 420, 260, 3, 2.4), 0, 0.5); t.add(t.air(4, k => 110 - 40 * k, k => bell(k, 0.15), 0.8), 3, 1.1, -0.5); },
+  '~wind': t => { t.add(slow(t, 560, 330, 2, 2.6), 0, 0.6, -0.4); t.add(slow(t, 980, 480, 3, 2.8), 0, 0.34, 0.4); },
   ruins: t => { t.add(slow(t, 520, 240, 2, 2), 0, 0.36, -0.3); t.add(slow(t, 1100, 420, 3, 2), 0, 0.12, 0.4); for (let i = 0; i < 6; i++) { const at = t.rnd(0.3, 11), p = t.rnd(-0.9, 0.9); t.add(bubble(t, 900), at, 0.12, p); t.add(bubble(t, 1250), at + 0.16, 0.07, p); } },
 };
 /** Twelve seconds of the hall itself, to loop: a low room tone, wind far off, candles crackling now and then, and what the battlefield adds. @param {number} rate @param {string} [arena] */
@@ -202,68 +224,139 @@ export function roomTone(rate, arena = '') {
   return { l, r, rate };
 }
 
+/** Small sounds of each place, one now and then, from anywhere around the table. */
+export const SPOTS = {
+  forest: [['bird', 1], ['gust', 0.6], ['rustle', 0.8]], volcano: [['rumble', 1], ['ember', 1]], ice: [['gust', 1], ['crack', 0.7]], arcane: [['chime', 1], ['hum', 0.6]],
+  dark: [['whisper', 0.8], ['gust', 0.7], ['toll', 0.4]], celestial: [['chime', 1], ['toll', 0.3]], sea: [['drip', 1], ['shore', 0.9]], ruins: [['drip', 1], ['gust', 0.8], ['rumble', 0.5]], hall: [['ember', 0.8], ['gust', 0.4]],
+};
+/** The weather some places have (a setting): rain with thunder far off, wind, or falling ash. */
+export const WEATHER = { forest: 'rain', sea: 'rain', ruins: 'rain', dark: 'storm', ice: 'wind', volcano: 'wind' };
+/** How much a sound matters when too many play at once: key cues first, then the louder. @param {string} name @param {number} [vol] */
+export const weight = (name, vol = 1) => (SOUNDS[name].key ? 10 : 0) + SOUNDS[name].peak * vol;
+/** What evens out the loops of the places: under the music (about -34 dB), whichever it is. @param {Float32Array} d */
+export const level = d => { let s = 0; for (let i = 0; i < d.length; i += 7) s += d[i] * d[i]; return Math.min(2, 0.02 / Math.max(1e-4, Math.sqrt(s / (d.length / 7)))); };
+const VOICES = 24, KEEP = 40e6; // voices at once; bytes of made sounds kept
+
 export const Sfx = {
   /** @type {AudioContext | null} */ ctx: null,
   /** @type {any} */ bus: null,
-  /** @type {Map<string, AudioBuffer>} */ takes: new Map(),
+  /** made sounds, the one used longest ago first @type {Map<string, AudioBuffer>} */ takes: new Map(), size: 0,
   /** @type {Record<string, number>} */ last: {},
-  playing: 0,
-  /** set by Sound (ui.js): the switch, the volume (0 to 1), and whether only the key cues play */
-  enabled: false, volume: 1, simple: false, pitch: 1,
-  /** @type {any} */ tone: null,
+  /** what is sounding now @type {{ name: string, w: number, at: number, src: AudioBufferSourceNode, g: GainNode, amb: boolean }[]} */ voices: [],
+  get playing() { return this.voices.length; },
+  /** how many were played, left out, and cut short for a greater one */ count: { played: 0, dropped: 0, stolen: 0 },
+  /** set by Sound (ui.js): the switch, and whether only the key cues play */
+  enabled: false, simple: false, pitch: 1, weather: false,
+  /** @type {any} */ tone: null, /** @type {any} */ sky: null,
+  get volume() { return Mixer.level.fx; },
   start() {
-    if (this.ctx) return this.ctx;
-    const ctx = this.ctx = new AudioContext(), out = ctx.createGain(), wet = ctx.createGain(), verb = ctx.createConvolver(), lim = ctx.createDynamicsCompressor();
-    lim.threshold.value = -9; lim.knee.value = 8; lim.ratio.value = 8; lim.attack.value = 0.002; lim.release.value = 0.18;
+    if (this.ctx) { Mixer.start(); return this.ctx; }
+    const ctx = Mixer.start(), wet = ctx.createGain(), verb = ctx.createConvolver();
     const ir = hall(ctx.sampleRate), b = ctx.createBuffer(2, ir[0].length, ctx.sampleRate); b.getChannelData(0).set(ir[0]); b.getChannelData(1).set(ir[1]);
-    verb.buffer = b; wet.gain.value = 0.8; wet.connect(verb).connect(out); out.connect(lim).connect(ctx.destination);
-    this.bus = { out, wet };
-    this.warm();
+    verb.buffer = b; wet.gain.value = 0.8; wet.connect(verb).connect(Mixer.bus.fx);
+    this.ctx = ctx; this.bus = { out: Mixer.bus.fx, wet }; this.warm();
     return ctx;
   },
-  /** Works the sounds out ahead of time, one whenever the page is idle, so the first of each isn't late. */
-  warm() {
+  // ---- sounds are worked out on another core; if there is none, here
+  /** @type {Worker | null | undefined} */ hand: undefined, /** @type {Map<number, (s: any) => void>} */ asked: new Map(), asks: 0,
+  /** @param {any} job @param {() => any} here @returns {Promise<{ l: Float32Array, r: Float32Array, rate: number }>} */
+  make(job, here) {
+    if (this.hand === undefined) {
+      try {
+        this.hand = new Worker(new URL('./soundworker3.js', import.meta.url), { type: 'module' });
+        this.hand.onmessage = ({ data }) => { const f = this.asked.get(data.id); this.asked.delete(data.id); f?.(data); };
+        this.hand.onerror = () => { this.hand = null; const all = [...this.asked.values()]; this.asked.clear(); for (const f of all) f({ failed: true }); };
+      } catch { this.hand = null; }
+    }
+    const hand = this.hand; if (!hand) return Promise.resolve().then(here);
+    return new Promise(done => { const id = ++this.asks; this.asked.set(id, s => done(s.failed ? here() : s)); hand.postMessage({ ...job, id }); });
+  },
+  hold(s) { const ctx = /** @type {AudioContext} */ (this.ctx), b = ctx.createBuffer(2, s.l.length, s.rate); b.getChannelData(0).set(s.l); b.getChannelData(1).set(s.r); return b; },
+  /** @param {string} key @param {any} s */
+  keep(key, s) {
+    if (this.takes.has(key)) return; const b = this.hold(s); this.takes.set(key, b); this.size += b.length * 8;
+    for (const [k, x] of this.takes) { if (this.size <= KEEP) break; if (k === key) continue; this.takes.delete(k); this.size -= x.length * 8; }
+  },
+  /** Works the sounds out ahead of time, one after another: the first take of each, then more while there is room. */
+  async warm() {
     const jobs = Object.keys(SOUNDS).flatMap(k => Array.from({ length: SOUNDS[k].takes || 1 }, (_, i) => /** @type {[string, number]} */ ([k, i]))).sort((a, b) => a[1] - b[1]);
-    const idle = window.requestIdleCallback || (f => setTimeout(f, 60));
-    const next = () => { const j = jobs.shift(); if (!j) return; if (this.enabled) this.buffer(j[0], j[1]); else jobs.push(j); if (this.enabled) idle(next); else setTimeout(next, 4000); };
-    idle(next);
+    const rate = /** @type {AudioContext} */ (this.ctx).sampleRate;
+    for (const [name, take] of jobs) {
+      while (!this.enabled) await new Promise(r => setTimeout(r, 2000));
+      if (this.takes.has(name + take)) continue; if (this.size > KEEP * 0.9) return;
+      this.keep(name + take, await this.make({ name, take, rate }, () => render(name, rate, take)));
+      if (!this.hand) await new Promise(r => setTimeout(r, 60));
+    }
   },
-  buffer(name, take) {
-    const key = `${name}${take}`; let b = this.takes.get(key);
-    if (!b) { const ctx = /** @type {AudioContext} */ (this.ctx), s = render(name, ctx.sampleRate, take); b = ctx.createBuffer(2, s.l.length, s.rate); b.getChannelData(0).set(s.l); b.getChannelData(1).set(s.r); this.takes.set(key, b); }
-    return b;
+  /** One take of a sound that is ready, or null while it is being made (then the next time will have it). @param {string} name */
+  ready(name) {
+    const n = SOUNDS[name].takes || 1, have = []; for (let i = 0; i < n; i++) if (this.takes.has(name + i)) have.push(name + i);
+    if (!have.length) return null;
+    const key = have[Math.floor(Math.random() * have.length)], b = /** @type {AudioBuffer} */ (this.takes.get(key)); this.takes.delete(key); this.takes.set(key, b); return b;
   },
-  /** @param {string} name @param {{ pan?: number, vol?: number, rate?: number }} [o] */
+  /**
+   * Plays a sound. pan is left to right (-1 to 1), far how far away it is (0 here, 1 across the table: softer, duller,
+   * more of the hall), vol and rate change it, amb puts it with the place's air.
+   * @param {string} name @param {{ pan?: number, vol?: number, rate?: number, far?: number, amb?: boolean }} [o]
+   */
   play(name, o = {}) {
-    const s = SOUNDS[name];
-    if (!s || !this.enabled || this.volume <= 0 || (this.simple && !s.key)) return;
+    const s = SOUNDS[name], amb = !!o.amb;
+    if (!s || !this.enabled || Mixer.level.master <= 0 || Mixer.level[amb ? 'amb' : 'fx'] <= 0 || (this.simple && !s.key)) return;
     const now = performance.now();
-    // (the same sound no more than about twelve times a second, and never a wall of them)
-    if (now - (this.last[name] || 0) < (s.key ? 40 : 80) || this.playing > 22) return;
+    // (the same sound no more than about twelve times a second)
+    if (now - (this.last[name] || 0) < (s.key ? 40 : 80)) { this.count.dropped++; return; }
     this.last[name] = now;
     try {
-      const ctx = this.start(); if (ctx.state === 'suspended') ctx.resume();
-      const n = s.takes || 1, src = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(), w = ctx.createGain();
-      src.buffer = this.buffer(name, Math.floor(Math.random() * n));
-      src.playbackRate.value = (o.rate || 1) * (s.key ? this.pitch : 0.96 + Math.random() * 0.08);
-      g.gain.value = (o.vol ?? 1) * this.volume; p.pan.value = Math.max(-1, Math.min(1, o.pan || 0)); w.gain.value = s.wet;
-      src.connect(g).connect(p); p.connect(this.bus.out); p.connect(w).connect(this.bus.wet);
-      this.playing++; src.onended = () => { this.playing--; p.disconnect(); w.disconnect(); };
-      src.start();
+      const ctx = this.start(), b = this.ready(name);
+      if (b) this.sound(name, b, o, now);
+      else this.make({ name, take: 0, rate: ctx.sampleRate }, () => render(name, ctx.sampleRate, 0)).then(x => { this.keep(name + 0, x); const y = this.ready(name); if (y && this.enabled && performance.now() - now < 250) this.sound(name, y, o, now); }).catch(() => {});
     } catch { /* audio unavailable */ }
+  },
+  sound(name, buffer, o, now) {
+    const s = SOUNDS[name], w = weight(name, o.vol ?? 1), far = Math.max(0, Math.min(1, o.far || 0));
+    if (this.voices.length >= VOICES) {
+      // the least of those playing makes way, unless this one is less still
+      let low = this.voices[0]; for (const v of this.voices) if (v.w < low.w || (v.w === low.w && v.at < low.at)) low = v;
+      if (low.w > w) { this.count.dropped++; return; }
+      this.count.stolen++; this.voices.splice(this.voices.indexOf(low), 1);
+      const t = /** @type {AudioContext} */ (this.ctx).currentTime; low.g.gain.setTargetAtTime(0, t, 0.02); low.src.stop(t + 0.1);
+    }
+    const ctx = /** @type {AudioContext} */ (this.ctx), src = ctx.createBufferSource(), g = ctx.createGain(), p = ctx.createStereoPanner(), wet = ctx.createGain(), nodes = [src, g, p, wet];
+    src.buffer = buffer; src.playbackRate.value = (o.rate || 1) * (s.key ? this.pitch : 0.96 + Math.random() * 0.08);
+    g.gain.value = loudness(s.peak, o.vol ?? 1, Mixer.soft) * (1 - 0.35 * far); p.pan.value = Math.max(-1, Math.min(1, o.pan || 0)); wet.gain.value = Math.min(1, s.wet * (1 + far));
+    if (far > 0.05) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 15000 - 10500 * far; f.Q.value = 0.4; src.connect(f).connect(g); nodes.push(f); } else src.connect(g);
+    g.connect(p); p.connect(o.amb ? Mixer.bus.amb : this.bus.out); p.connect(wet); if (!o.amb) wet.connect(this.bus.wet);
+    const v = { name, w, at: now, src, g, amb: !!o.amb }; this.voices.push(v); this.count.played++;
+    src.onended = () => { const i = this.voices.indexOf(v); if (i >= 0) this.voices.splice(i, 1); for (const x of nodes) x.disconnect(); };
+    src.start(); if (s.key && s.sec > 2) Mixer.duck(s.sec * 0.7);
   },
   /** The battlefield the hall stands in (table3d.js): its own air fades over. @param {string} arena */
-  place(arena) { if (arena === this.arena) return; this.arena = arena; if (!this.tone) return; const old = this.tone; this.tone = null; try { old.g.gain.setTargetAtTime(0, /** @type {AudioContext} */ (this.ctx).currentTime, 0.6); old.src.stop(/** @type {AudioContext} */ (this.ctx).currentTime + 3); } catch { /* already stopped */ } this.room(true); },
-  arena: '',
-  /** The hall's own sound under everything, on or off. @param {boolean} on */
+  place(arena) { if (arena === this.arena) return; this.arena = arena; if (!this.tone) return; this.room(false); this.room(true); },
+  arena: '', /** @type {any} */ spotTimer: 0,
+  /** @param {any} x */
+  hush(x) { if (!x) return; const t = /** @type {AudioContext} */ (this.ctx).currentTime; x.stopped = true; try { x.g.gain.setTargetAtTime(0, t, 0.6); x.src?.stop(t + 3); } catch { /* already stopped */ } },
+  /** The place's own sound under everything, on or off. @param {boolean} on */
   room(on) {
     try {
-      if (!on) { this.tone?.src.stop(); this.tone = null; return; }
+      if (!on) { this.hush(this.tone); this.hush(this.sky); this.tone = this.sky = null; clearTimeout(this.spotTimer); return; }
       if (this.tone || typeof AudioContext === 'undefined') return;
-      const ctx = this.start(), t = roomTone(ctx.sampleRate, this.arena), b = ctx.createBuffer(2, t.l.length, t.rate), src = ctx.createBufferSource(), g = ctx.createGain();
-      b.getChannelData(0).set(t.l); b.getChannelData(1).set(t.r);
-      src.buffer = b; src.loop = true; g.gain.value = 0; g.gain.setTargetAtTime(0.5 * this.volume, ctx.currentTime, 0.7); src.connect(g).connect(this.bus.out); src.start(); this.tone = { src, g };
+      this.tone = this.loop(this.arena, 1); this.setWeather(this.weather); this.spot();
     } catch { /* audio unavailable */ }
   },
-  setVolume(v) { this.volume = v; if (this.tone) this.tone.g.gain.setTargetAtTime(0.5 * v, /** @type {AudioContext} */ (this.ctx).currentTime, 0.05); },
+  /** A twelve-second loop of a place or its weather, faded in when it is made. @param {string} arena @param {number} vol */
+  loop(arena, vol) {
+    const ctx = this.start(), g = ctx.createGain(), x = { src: /** @type {AudioBufferSourceNode | null} */ (null), g, stopped: false }; g.gain.value = 0; g.connect(Mixer.bus.amb);
+    this.make({ arena, rate: ctx.sampleRate }, () => roomTone(ctx.sampleRate, arena)).then(s => { if (x.stopped) return; const src = x.src = ctx.createBufferSource(); src.buffer = this.hold(s); src.loop = true; const even = level(s.l); src.connect(g); src.onended = () => { src.disconnect(); g.disconnect(); }; src.start(); g.gain.setTargetAtTime(vol * even, ctx.currentTime, 0.9); }).catch(() => {});
+    return x;
+  },
+  setWeather(on) { this.weather = !!on; this.hush(this.sky); this.sky = null; const w = WEATHER[this.arena]; if (on && w && this.tone) this.sky = this.loop('~' + w, 0.8); },
+  /** A small sound of the place, every quarter of a minute or so. */
+  spot() {
+    clearTimeout(this.spotTimer);
+    this.spotTimer = setTimeout(() => {
+      if (!this.tone) return; const list = SPOTS[this.arena] || SPOTS.hall, storm = this.sky && WEATHER[this.arena] !== 'wind' && Math.random() < 0.3;
+      if (!document.hidden) { const [n, vol] = storm ? ['thunder', 0.3] : list[Math.floor(Math.random() * list.length)]; this.play(n, { vol, pan: Math.random() * 1.8 - 0.9, far: 0.5 + Math.random() * 0.5, amb: true }); }
+      this.spot();
+    }, 9000 + Math.random() * 16000);
+  },
 };

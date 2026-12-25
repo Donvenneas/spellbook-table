@@ -682,6 +682,8 @@ async function suite() {
     try {
       await sizeFrame(1600, 900);
       await pick('auto');
+      // (its shaders are made in the background: the flat table stays until they are ready)
+      if (!three.on && /Getting ready/.test(three.status())) await waitFor(() => three.on || !/Getting ready/.test(three.status()), 'the 3D table to be ready', 20000);
       if (!three.on) { expect(!D.querySelector('.three-back'), 'the 3D layer is there while it is off'); return `flat here: ${three.status()}`; }
       expect(D.body.classList.contains('three') && D.querySelector('.three-back') && D.querySelector('.three-front'), 'its layers are missing');
       let n = 0, apart = 0;
@@ -707,7 +709,7 @@ async function suite() {
       for (const [k, list] of [['threeQ', ['ultra', 'high', 'medium', 'low']], ['threeArena', ['hall', 'forest', 'volcano', 'ice', 'arcane', 'dark', 'celestial', 'sea', 'ruins']], ['threeShadow', ['off', 'sharp']], ['threeAA', ['off', 'x8']], ['threeCam', ['cinematic', 'off']]]) for (const v of list) {
         const old = await set(k, v); was[k] ??= old;
         expect(three.on && !three.broken && three.gl.getError() === 0, `${k} ${v}: ${three.broken || 'the graphics card reported an error'}`);
-        if (k === 'threeQ') expect(three.level === v, `quality ${v} shows ${three.level}`); if (k === 'threeArena') expect(three.arena === (v === 'hall' ? '' : v), `battlefield ${v} shows ${three.arena}`);
+        if (k === 'threeQ') expect(three.level === v, `quality ${v} shows ${three.level}`); if (k === 'threeArena') { await waitFor(() => three.arena === (v === 'hall' ? '' : v), `the battlefield ${v} (it shows ${three.arena || 'hall'})`, 15000); await sleep(120); expect(three.on && !three.broken && three.gl.getError() === 0, `${v}: ${three.broken || 'the graphics card reported an error'}`); }
       }
       for (const [k, v] of Object.entries(was)) await set(k, v);
       await pick('off');

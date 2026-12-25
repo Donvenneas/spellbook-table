@@ -24,6 +24,9 @@ import { REPLAY_FORMAT, snapshotDecks, tableSpellbook, checkReplay, readingChang
 import { coverage } from './effects.js';
 import { TableView, installPreview, installDetails, installLifeHistory, foldTurn, Sound } from './ui.js';
 import { Music } from './music.js';
+import { Mixer } from './mixer3.js';
+import { Sfx } from './sound3.js';
+import { sceneFor, tension } from './score3.js';
 import { table3d } from './table3d.js';
 import { inspect3 } from './inspect3.js';
 import { motionOff } from './fx.js';
@@ -2679,6 +2682,15 @@ Sound.enabled = !!prefs.sound;
 // Separate volumes for the music and the effects (Display window)
 Sound.volume = (prefs.volFx ?? 100) / 100;
 Music.setVolume((prefs.volMusic ?? 100) / 100);
+// (program phase 3) the whole mix, the place's own air, its weather, and loud moments softened
+for (const [id, key, fader] of /** @type {[string, string, 'master' | 'amb'][]} */ ([['volMaster', 'volMaster', 'master'], ['volAmb', 'volAmb', 'amb']])) {
+  Mixer.set(fader, (prefs[key] ?? 100) / 100); $(id).value = String(prefs[key] ?? 100);
+  $(id).addEventListener('input', e => { prefs[key] = +e.target.value; store('ct.prefs', prefs); Mixer.set(fader, prefs[key] / 100); });
+}
+Mixer.soft = !!prefs.sndSoft; $('sndSoft').checked = !!prefs.sndSoft; Sfx.weather = !!prefs.sndWeather; $('sndWeather').checked = !!prefs.sndWeather;
+$('sndSoft').addEventListener('change', e => { prefs.sndSoft = Mixer.soft = e.target.checked; store('ct.prefs', prefs); Sound.play('spellR'); });
+$('sndWeather').addEventListener('change', e => { prefs.sndWeather = e.target.checked; store('ct.prefs', prefs); Sfx.setWeather(prefs.sndWeather); });
+Music.where = () => { const g = $('startMenu').hidden ? game : null, b = document.getElementById('builderModal'); return { scene: sceneFor({ build: !!b && !b.hidden, menu: !g, g, me: setup?.human ?? -1 }), tension: tension(g) }; };
 $('volMusic').value = String(prefs.volMusic ?? 100);
 $('volFx').value = String(prefs.volFx ?? 100);
 $('volMusic').addEventListener('input', e => { prefs.volMusic = +e.target.value; store('ct.prefs', prefs); Music.setVolume(prefs.volMusic / 100); });
@@ -2688,6 +2700,8 @@ $('volFx').addEventListener('change', () => Sound.play('cast'));
 if (prefs.sound) document.addEventListener('pointerdown', () => Sound.setEnabled(prefs.sound), { once: true });
 document.body.classList.toggle('follow', !!prefs.follow);
 $('followMode').addEventListener('change', e => { prefs.follow = e.target.checked; store('ct.prefs', prefs); document.body.classList.toggle('follow', prefs.follow); view?.render(); });
+// (program phase 3) picking a card on the table ticks, quietly
+document.addEventListener('pointerdown', e => { if (prefs.sound && e.button === 0 && e.target instanceof Element && e.target.closest('.table .card')) Sound.play('select'); });
 // (item 461) with a skin on, buttons click in the skin's voice
 document.addEventListener('pointerdown', e => { if (prefs.sound && Sound.style && e.target instanceof Element && e.target.closest('.btn, .sm-btn, .seg-b, .modal-x')) Sound.play('click'); });
 $('soundOn').addEventListener('change', e => { prefs.sound = e.target.checked; store('ct.prefs', prefs); Sound.setEnabled(prefs.sound); if (prefs.sound) Sound.play('land'); syncSound(); });

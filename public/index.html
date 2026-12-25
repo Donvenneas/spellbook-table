@@ -679,8 +679,12 @@
       <label class="disp-row">AI pace <select id="c14_pace" class="input"><option value="quick">Quick</option><option value="natural">Natural (short pauses)</option><option value="slow">Slow (for learning)</option></select> <span class="muted">(timing only)</span></label>
       <div class="disp-row"><span>Offers you answered</span> <span id="c14_offers" class="muted"></span> <button type="button" class="btn small" id="c14_offersReset">Ask again</button></div>
       
+      <label class="disp-row">Master volume <input type="range" id="volMaster" min="0" max="100" step="5"></label>
       <label class="disp-row">Music volume <input type="range" id="volMusic" min="0" max="100" step="5"></label>
       <label class="disp-row">Effects volume <input type="range" id="volFx" min="0" max="100" step="5"></label>
+      <label class="disp-row">Ambience volume <input type="range" id="volAmb" min="0" max="100" step="5"></label>
+      <label class="disp-row"><input type="checkbox" id="sndWeather"> Weather <span class="muted">(rain, wind or a far storm on some battlefields)</span></label>
+      <label class="disp-row"><input type="checkbox" id="sndSoft"> Soften loud moments <span class="muted">(explosions, thunder and slams play quietly)</span></label>
       <div class="disp-row disp-block"><b>Your avatar</b> <span class="muted">(on the seats you play; earn more by playing)</span><div id="dispAvatars" class="cosm-grid"></div></div>
       <div class="disp-row disp-block"><b>Card backs</b> <span class="muted">(every face-down card on the table)</span><div id="dispBacks" class="cosm-grid"></div></div>
       <div class="disp-row"><button type="button" class="btn small" id="btnReloadKeep">Reload the page</button> <span class="muted">Saves the game in progress, reloads, and puts you back in your seat.</span></div>

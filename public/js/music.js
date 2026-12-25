@@ -1,131 +1,95 @@
-// Background music, composed live with Web Audio (no audio files to download): a slow, magical loop in
-// D minor (pads, bass, an arpeggio with an echo, and bells) that swells into a battle layer of war drums
-// and driving strings whenever there's combat, then settles back. It follows the Sound switch.
-const BPM = 84, BEAT = 60 / BPM, BAR = BEAT * 4;
-const N = (name, oct) => 440 * 2 ** ((['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'].indexOf(name) - 9) / 12 + (oct - 4));
-// Dm · B♭ · F · C · Dm · Gm · B♭ · A
-const CHORDS = [['D', 'F', 'A'], ['A#', 'D', 'F'], ['F', 'A', 'C'], ['C', 'E', 'G'], ['D', 'F', 'A'], ['G', 'A#', 'D'], ['A#', 'D', 'F'], ['A', 'C#', 'E']];
-// Each skin has its own piece (items 463-464): chords, the pad's and the arpeggio's sound, bells, and Brass Meridian's clockwork tick
-const STYLES = {
-  grimoire: { chords: CHORDS, pad: 'sawtooth', padFilter: 1100, arp: 'triangle', arpOct: 4, bell: 'sine', tick: false },
-  // Em · C · Am · B · Em · D · C · B: a cathedral organ
-  nightspire: { chords: [['E', 'G', 'B'], ['C', 'E', 'G'], ['A', 'C', 'E'], ['B', 'D#', 'F#'], ['E', 'G', 'B'], ['D', 'F#', 'A'], ['C', 'E', 'G'], ['B', 'D#', 'F#']], pad: 'square', padFilter: 800, arp: 'sine', arpOct: 4, bell: 'triangle', tick: false },
-  // C · G · Am · F · C · F · G · E: heroic horns
-  highkeep: { chords: [['C', 'E', 'G'], ['G', 'B', 'D'], ['A', 'C', 'E'], ['F', 'A', 'C'], ['C', 'E', 'G'], ['F', 'A', 'C'], ['G', 'B', 'D'], ['E', 'G#', 'B']], pad: 'sawtooth', padFilter: 1400, arp: 'sawtooth', arpOct: 4, bell: 'sine', tick: false },
-  // Am · D · Am · E · F · G · Am · E: a music box over clockwork
-  brass: { chords: [['A', 'C', 'E'], ['D', 'F#', 'A'], ['A', 'C', 'E'], ['E', 'G#', 'B'], ['F', 'A', 'C'], ['G', 'B', 'D'], ['A', 'C', 'E'], ['E', 'G#', 'B']], pad: 'triangle', padFilter: 1200, arp: 'sine', arpOct: 5, bell: 'sine', tick: true },
-  vellum: { chords: CHORDS, pad: 'sine', padFilter: 700, arp: 'sine', arpOct: 4, bell: '', tick: false },
-};
-let style = STYLES.grimoire;
+// Background music, played live with Web Audio (no audio files to download): score3.js writes each bar for the skin's
+// piece and the place the person is in (start menu, deck builder, table, last duel, victory, defeat), and this plays the
+// notes. Layers swell with combat and with how tense the game is. A change of place waits for the next bar, so the music
+// never jumps. It plays through mixer3.js and follows the Sound switch.
+import { compose, SCENES, STYLES } from './score3.js';
+import { Mixer } from './mixer3.js';
 
-let ctx = null, master = null, verb = null, echo = null, battleBus = null;
-let timer = null, nextBar = 0, bar = 0, intensity = 0, battleUntil = 0;
+let ctx = null, out = null, verb = null, echo = null, noise = null;
+let timer = null, nextBar = 0, bar = 0, heat = 0, battleUntil = 0, style = 'grimoire', scene = 'menu', sceneBars = 0;
 
 function impulse(seconds = 2.8) {
   const len = ctx.sampleRate * seconds, buf = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6; }
+  for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.6; }
   return buf;
 }
 function setup() {
-  ctx = new AudioContext();
-  master = ctx.createGain(); master.gain.value = 0;
-  const comp = ctx.createDynamicsCompressor();
-  master.connect(comp).connect(ctx.destination);
+  ctx = Mixer.start();
+  out = ctx.createGain(); out.gain.value = 0; out.connect(Mixer.bus.music);
   verb = ctx.createConvolver(); verb.buffer = impulse();
-  const wet = ctx.createGain(); wet.gain.value = 0.55;
-  verb.connect(wet).connect(master);
-  // A dotted-eighth echo for the arpeggio
-  echo = ctx.createDelay(1); echo.delayTime.value = BEAT * 0.75;
-  const fb = ctx.createGain(); fb.gain.value = 0.38;
-  const echoOut = ctx.createGain(); echoOut.gain.value = 0.35;
-  echo.connect(fb).connect(echo); echo.connect(echoOut).connect(master); echoOut.connect(verb);
-  battleBus = ctx.createGain(); battleBus.gain.value = 0;
-  battleBus.connect(master); battleBus.connect(verb);
-}
-
-function voice(t, freq, dur, { type = 'triangle', gain = 0.1, attack = 0.02, release = 0.3, filter = 0, dest = master, toVerb = 0.3, toEcho = 0, detune = 0 } = {}) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = type; o.frequency.value = freq; o.detune.value = detune;
-  let node = o;
-  if (filter) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = filter; f.Q.value = 0.7; o.connect(f); node = f; }
-  node.connect(g);
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(gain, t + attack);
-  g.gain.setValueAtTime(gain, t + Math.max(attack, dur - release));
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  g.connect(dest);
-  if (toVerb) { const s = ctx.createGain(); s.gain.value = toVerb; g.connect(s).connect(verb); }
-  if (toEcho) { const s = ctx.createGain(); s.gain.value = toEcho; g.connect(s).connect(echo); }
-  o.start(t); o.stop(t + dur + 0.05);
-}
-function drum(t, { pitch = 70, gain = 0.5, noise = 0.25, dest = battleBus } = {}) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.type = 'sine'; o.frequency.setValueAtTime(pitch * 2.2, t); o.frequency.exponentialRampToValueAtTime(pitch, t + 0.12);
-  g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
-  o.connect(g).connect(dest); o.start(t); o.stop(t + 0.75);
-  // The skin's slap
-  const len = ctx.sampleRate * 0.12, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+  const wet = ctx.createGain(); wet.gain.value = 0.55; verb.connect(wet).connect(out);
+  // An echo for the arpeggio, a dotted eighth behind (it follows the tempo)
+  echo = ctx.createDelay(1.5); const fb = ctx.createGain(), back = ctx.createGain(); fb.gain.value = 0.38; back.gain.value = 0.35;
+  echo.connect(fb).connect(echo); echo.connect(back).connect(out); back.connect(verb);
+  // The drum skin's slap, made once
+  const len = Math.floor(ctx.sampleRate * 0.12); noise = ctx.createBuffer(1, len, ctx.sampleRate); const d = noise.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
-  const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), ng = ctx.createGain();
-  src.buffer = buf; f.type = 'bandpass'; f.frequency.value = 900; ng.gain.value = noise;
-  src.connect(f).connect(ng).connect(dest); src.start(t);
 }
-
-function scheduleBar(t, i) {
-  const chord = style.chords[i % style.chords.length];
-  const root = chord[0];
-  // Pad: three slightly detuned voices per chord tone, softly filtered
-  for (const n of chord) for (const dt of [-7, 0, 7]) voice(t, N(n, 3), BAR + 0.4, { type: style.pad, gain: style.pad === 'square' ? 0.007 : 0.012, attack: 0.9, release: 0.9, filter: style.padFilter + intensity * 900, detune: dt, toVerb: 0.6 });
-  // Bass on beats 1 and 3
-  for (const b of [0, 2]) voice(t + b * BEAT, N(root, 2), BEAT * 1.8, { type: 'sine', gain: 0.11, attack: 0.02, release: 0.5, toVerb: 0.05 });
-  // Arpeggio up and down the chord (eighths), with echo
-  const o = style.arpOct, arp = [...chord.map(n => N(n, o)), N(chord[0], o + 1), N(chord[2], o), N(chord[1], o)];
-  for (let k = 0; k < 8; k++) voice(t + k * BEAT / 2, arp[k % arp.length] * (k % 4 === 3 ? 2 : 1), BEAT * 0.9, { type: style.arp, filter: style.arp === 'sawtooth' ? 1600 : 0, gain: 0.03 + intensity * 0.015, attack: 0.005, release: 0.4, toVerb: 0.35, toEcho: 0.7 });
-  // Bells every other bar
-  if (style.tick) for (let b = 0; b < 4; b++) voice(t + b * BEAT, 2400 + (b % 2) * 600, 0.03, { type: 'square', gain: 0.006, attack: 0.001, release: 0.02, filter: 5000, toVerb: 0.1 });
-  if (style.bell && i % 2 === 0) voice(t + BEAT * 2.5, N(chord[1], 6), BEAT * 3, { type: style.bell, gain: 0.025, attack: 0.003, release: 2.5, toVerb: 0.8 });
-  // Battle layer: war drums and a string ostinato (faded in by the battle bus)
-  if (intensity > 0.02) {
-    for (const [b, p, gn] of [[0, 62, 0.55], [1.5, 80, 0.3], [2, 62, 0.45], [3, 95, 0.32], [3.5, 95, 0.25]]) drum(t + b * BEAT, { pitch: p, gain: gn });
-    for (let k = 0; k < 16; k++) voice(t + k * BEAT / 4, N(k % 4 === 2 ? chord[2] : root, 3), BEAT / 4.2, { type: 'sawtooth', gain: 0.022, attack: 0.004, release: 0.08, filter: 1800, dest: battleBus, toVerb: 0.15 });
-    if (i % 2 === 1) voice(t, N(root, 5), BAR, { type: 'square', gain: 0.012, attack: 0.3, release: 0.6, filter: 2200, dest: battleBus, toVerb: 0.5 });
+/** One note, unplugged when it has ended. @param {import('./score3.js').Note} n @param {number} t @param {number} beat */
+function play(n, t, beat) {
+  const dur = Math.max(0.03, n.dur * beat), o = ctx.createOscillator(), g = ctx.createGain(), used = [o, g];
+  if (n.layer === 'drum') {
+    o.type = 'sine'; o.frequency.setValueAtTime(n.f * 2.2, t); o.frequency.exponentialRampToValueAtTime(n.f, t + 0.12);
+    g.gain.setValueAtTime(n.gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); o.connect(g).connect(out);
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), k = ctx.createGain(); s.buffer = noise; f.type = 'bandpass'; f.frequency.value = 900; k.gain.value = n.gain * 0.5; s.connect(f).connect(k).connect(out); s.start(t); used.push(s, f, k);
+    o.start(t); o.stop(t + 0.75);
+  } else {
+    o.type = n.type; o.frequency.value = n.f; o.detune.value = n.detune || 0;
+    if (n.filter) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = n.filter; f.Q.value = 0.7; o.connect(f).connect(g); used.push(f); } else o.connect(g);
+    const a = Math.min(n.attack, dur * 0.5), r = Math.min(n.release, dur - a);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(n.gain, t + a); g.gain.setValueAtTime(n.gain, t + dur - r); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    g.connect(out);
+    for (const [k, to] of [[n.verb, verb], [n.echo, echo]]) if (k) { const s = ctx.createGain(); s.gain.value = k; g.connect(s).connect(to); used.push(s); }
+    o.start(t); o.stop(t + dur + 0.05);
   }
+  o.onended = () => { for (const x of used) x.disconnect(); };
 }
-
+/** One bar, in the manner that fits this moment. */
+function playBar(t) {
+  let w = { scene, tension: 0 }; try { w = Music.where() || w; } catch { /* the page is changing: stay as we are */ }
+  const to = SCENES[w.scene] ? w.scene : 'table';
+  if (to !== scene) { scene = to; sceneBars = 0; bar = 0; }
+  const target = performance.now() < battleUntil && (scene === 'table' || scene === 'duel') ? 1 : scene === 'table' || scene === 'duel' ? (w.tension || 0) * 0.5 : 0;
+  heat += (target - heat) * (target > heat ? 0.75 : 0.4); if (heat < 0.02) heat = 0;
+  const W = SCENES[scene], beat = 60 / W.bpm;
+  // (a triumph or a lament is told four times over and then falls quiet; the menu's piece follows once the person goes there)
+  const fade = scene === 'win' || scene === 'loss' ? Math.max(0, 1 - Math.max(0, sceneBars - 12) / 4) : 1;
+  echo.delayTime.setTargetAtTime(beat * 0.75, t, 0.05);
+  if (fade > 0) for (const n of compose(style, scene, bar, heat)) play(fade < 1 ? { ...n, gain: n.gain * fade } : n, t + n.at * beat, beat);
+  bar++; sceneBars++; return beat * 4;
+}
 function tick() {
-  if (!ctx) return;
-  // Battle swells in and then eases off once combat is over
-  const target = performance.now() < battleUntil ? 1 : 0;
-  intensity += (target - intensity) * 0.08;
-  battleBus.gain.setTargetAtTime(intensity * 0.9, ctx.currentTime, 0.4);
-  while (nextBar < ctx.currentTime + 0.35) { scheduleBar(nextBar, bar++); nextBar += BAR; }
+  if (!ctx || ctx.state === 'suspended') return;
+  if (nextBar < ctx.currentTime - 0.1) nextBar = ctx.currentTime + 0.05; // (the page slept: go on from here, not all at once)
+  // (a hidden page is woken once a second, so it looks further ahead)
+  const ahead = document.hidden ? 1.6 : 0.35;
+  while (nextBar < ctx.currentTime + ahead) nextBar += playBar(nextBar);
 }
 
 export const Music = {
   playing: false,
-  // Music volume 0–1 (Display window; item 127): the loop's level is scaled by it
-  volume: 1,
-  setVolume(v) { this.volume = Math.max(0, Math.min(1, v)); if (ctx && this.playing) master.gain.setTargetAtTime(0.55 * this.volume, ctx.currentTime, 0.3); },
+  /** Where the person is and how tense the game is; main.js answers. @type {() => { scene: string, tension: number }} */
+  where: () => ({ scene: 'menu', tension: 0 }),
+  // Music volume 0–1 (Display window; item 127)
+  get volume() { return Mixer.level.music; },
+  setVolume(v) { Mixer.set('music', v); },
   start() {
     try {
-      if (!ctx) setup();
-      ctx.resume?.();
+      if (!ctx) setup(); else Mixer.start();
       if (this.playing) return;
-      this.playing = true;
-      nextBar = ctx.currentTime + 0.1;
-      master.gain.cancelScheduledValues(ctx.currentTime);
-      master.gain.setTargetAtTime(0.55 * this.volume, ctx.currentTime, 1.2);
+      this.playing = true; nextBar = ctx.currentTime + 0.1;
+      out.gain.cancelScheduledValues(ctx.currentTime); out.gain.setTargetAtTime(0.55, ctx.currentTime, 1.2);
       timer = setInterval(tick, 60);
     } catch { /* audio unavailable */ }
   },
   stop() {
     if (!ctx || !this.playing) return;
-    this.playing = false;
-    master.gain.setTargetAtTime(0, ctx.currentTime, 0.4);
-    clearInterval(timer);
+    this.playing = false; out.gain.setTargetAtTime(0, ctx.currentTime, 0.4); clearInterval(timer);
   },
-  // Combat: the battle layer comes in for the next several seconds
+  // Combat: the battle layers come in for the next several seconds
   battle(seconds = 9) { battleUntil = performance.now() + seconds * 1000; },
   // The skin's piece; it takes over from the next bar
-  setStyle(name) { style = STYLES[name] || STYLES.grimoire; },
+  setStyle(name) { style = STYLES[name] ? name : 'grimoire'; },
+  /** For the tests. */
+  get now() { return { style, scene, bar, heat }; },
 };

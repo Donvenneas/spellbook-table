@@ -41,7 +41,8 @@ export class Director {
   get fx() { return this.t.fx; }
   bind(g, live) { this.reel.clear(); this.strikeKey = ''; this.sweepAt = null; this.blows.clear(); this.items = new WeakMap(); stage.bind(g, live); }
   pan(x) { return { pan: clamp((x / Math.max(1, this.t.W) - 0.5) * 1.5, -0.8, 0.8) }; }
-  sound(name, x, o = {}) { Sfx.play(name, { ...this.pan(x ?? this.t.W / 2), ...o }); }
+  /** x and y are where it happens: left or right, and near the person or across the table. */
+  sound(name, x, o = {}, y) { Sfx.play(name, { ...this.pan(x ?? this.t.W / 2), far: y == null ? 0 : clamp(1 - y / Math.max(1, this.t.H), 0, 1) * 0.7, ...o }); }
   mood(c, a) { this.t.mood = { c, a: Math.max(a, this.t.mood.a * 0.6) }; }
 
   // ---------- where things are
@@ -113,7 +114,7 @@ export class Director {
     if (l.school === 'wipe') { this.wipe(it, e); const w = clamp((this.sweepAt ? this.sweepAt.t + this.sweepAt.wait(to) : 0) - this.t.time, 0, 1.2); this.fx.after(w, hit); return w; }
     const how = l.bolt || { W: 'light', U: 'ice', B: 'shadow', R: 'fire', G: 'thorns', C: 'metal' }[l.hues[0]];
     this.mood(MAGIC[l.hues[0]].c, 0.7);
-    const wait = hurl(this.fx, from, to, l, room, () => { this.sound(LANDS[how], to.x); hit(); });
+    const wait = hurl(this.fx, from, to, l, room, () => { this.sound(LANDS[how], to.x, {}, to.y); hit(); });
     this.t.focus(to, 1.04, 0.7);
     return wait;
   }
@@ -128,7 +129,7 @@ export class Director {
     if (!ability && (o?.card?.cmc ?? 0) >= 7) { const key = `big${o.iid}`; this.reel.add({ key, rank: RANK.spell, life: 1.5, wait: 0.9, end: () => this.untitle(key), start: () => { this.title(key, String(o.card.name).split(' // ')[0], item.p?.name || '', lift(MAGIC[h].c, 1.3), 1.5); this.fx.wave({ x: from.x, y: from.y, z: 20, r: 460, k: 1.3, life: 0.7 }); t.focus(from, 1.06, 1); } }); }
     if (room < 0.3) return;
     this.mood(MAGIC[h].c, ability ? 0.25 : 0.6);
-    if (!ability) { this.sound(VOICE[h], from.x); if (HEARD[l.school]) this.fx.after(0.12, () => this.sound(HEARD[l.school], from.x, { vol: 0.8 })); }
+    if (!ability) { this.sound(VOICE[h], from.x, {}, from.y); if (HEARD[l.school]) this.fx.after(0.12, () => this.sound(HEARD[l.school], from.x, { vol: 0.8 }, from.y)); }
   }
   fizzled({ item }) { const p = this.source(item); this.fx.smoke(p, [0.1, 0.1, 0.12], 14 * stage.room(), 26); this.sound('removal', p.x, { vol: 0.5 }); }
 
@@ -158,7 +159,7 @@ export class Director {
     a.fly = { from: { ...a.p }, k: 0, dur, big, to, slot, arc: to === 'spot' ? 60 : big ? 300 : 60 + d * 0.16, turns: big ? 1 : 0, tilt: clamp((a.t.x - a.p.x) / 900, -0.5, 0.5) };
     a.strike = null; a.front = true;
     if (to !== 'spot') a.el?.classList.add('fly3');
-    this.sound(big ? 'whooshBig' : to === 'hand' ? 'draw' : 'whoosh', a.p.x);
+    this.sound(big ? 'whooshBig' : to === 'hand' ? 'draw' : 'whoosh', a.p.x, {}, a.p.y);
     if (big) this.t.focus(a.t, 1.09, dur + 0.7);
   }
   landed(a) {
@@ -176,7 +177,7 @@ export class Director {
       this.fx.wave({ x: a.p.x, y: a.p.y, z: 8, r: 420, k: 1.5, life: 0.7 }); a.flash = c.map(v => v * 1.6); this.mood(c, 1);
     }
     a.bend = f.big ? -0.12 : -0.05;
-    this.sound(f.big ? 'slam' : l.types.land ? 'landCard' : 'thud', a.p.x, { vol: f.big ? 1 : 0.5 + size });
+    this.sound(f.big ? 'slam' : l.types.land ? 'landCard' : 'thud', a.p.x, { vol: f.big ? 1 : 0.5 + size }, a.p.y);
   }
   turned(a) { const p = a.p; p.ry = Math.PI; p.z += 26; a.lift = 30; const l = lookOf(a.o.card); if (l.kind) summon(this.fx, l.kind, p, p.w, l.hues[0], 0.4, stage.room()); this.fx.magic({ x: p.x, y: p.y, z: 12 }, l.hues[0], p.w, 0.6); this.sound('flip', p.x); }
 
@@ -192,7 +193,7 @@ export class Director {
     t.actors.delete(iid); a.el?.classList.remove('fly3'); a.front = true; a.halo = null; a.dim = 1; a.clip = null; a.fly = null;
     const l = lookOf(a.o?.card), room = stage.room(), goal = to === 'hand' ? b?.hand : b?.piles[to === 'library' ? 'library' : to === 'exile' ? 'exile' : 'graveyard'];
     if (from === 'stack') { // a spell that has done its work, or was countered
-      if (a.countered) { unmake(this.fx, a.p, a.p.w, room); this.pieces(a, 0, [0.2, 0.7, 2.4], 0, 1.25); this.sound('counter', a.p.x); return; }
+      if (a.countered) { unmake(this.fx, a.p, a.p.w, room); this.pieces(a, 0, [0.2, 0.7, 2.4], 0, 1.25); this.sound('counter', a.p.x, {}, a.p.y); return; }
       l.hues.forEach((c, i) => this.fx.after(i * 0.1, () => this.fx.magic({ x: a.p.x, y: a.p.y, z: a.p.z - 10 }, c, a.p.w * 0.4, 0.45 * room)));
       this.pieces(a, 1, lift(MAGIC[l.hues[0]].c, 2), 0, 0.8); this.fx.after(0.2, () => this.soul(a.p, goal, MAGIC[l.hues[0]].c)); return;
     }
@@ -204,7 +205,7 @@ export class Director {
         this.fx.after(wait, () => {
           const s = room < 0.45 ? 0.4 : 1; how = c ? fall(this.fx, l.kind, a.p, a.p.w, l.hues[0], room * s) : { mode: 0, glow: l.shape === 'enchantment' ? lift(MAGIC[l.hues[0]].c, 2) : BIRTH.red, life: 1.2 };
           this.pieces(a, how.mode, how.glow, 0, how.life); this.breaks(a, how.glow, room);
-          this.soul(a.p, b?.piles.graveyard, [0.6, 0.35, 1]); if (room > 0.3) this.sound(FALLS[wayOf(l.kind).dies] || 'shatter', a.p.x);
+          this.soul(a.p, b?.piles.graveyard, [0.6, 0.35, 1]); if (room > 0.3) this.sound(FALLS[wayOf(l.kind).dies] || 'shatter', a.p.x, {}, a.p.y);
         });
         t.loose.push({ kind: 'held', a, t: 0, life: wait }); return;
       }
@@ -216,7 +217,7 @@ export class Director {
     const wait = from === 'battlefield' && by && by.o !== a.o ? this.sent(a, by, 'return') : 0;
     a.t = { x: goal.x, y: goal.y, z: 14, rx: 0, ry: to === 'graveyard' ? 0 : Math.PI, rz: (Math.random() - 0.5) * 0.4, w: goal.w };
     a.fly = { from: { ...a.p }, k: -wait / 0.62, dur: 0.62, big: false, to, slot: to, arc: 90, turns: from === 'hand' ? 1 : 0, tilt: 0.3 };
-    t.loose.push({ kind: 'gone', a }); this.sound('discard', a.p.x);
+    t.loose.push({ kind: 'gone', a }); this.sound('discard', a.p.x, {}, a.p.y);
   }
   /** A permanent ended by a spell or ability: that spell's own way of doing it. */
   sent(a, by, way) {
@@ -285,7 +286,7 @@ export class Director {
       const seat = o.blockedBy?.length ? null : `p${o.attacking}`; if (seat) this.blows.set(seat, Math.max(this.blows.get(seat) || 0, t.time + land));
       this.fx.after(wait, () => strikeTrail(this.fx, kind, a.t, foe, l.hues[0], way.pace, room));
       this.fx.after(land, () => {
-        strikeLands(this.fx, kind, foe, l.hues[0], color, pow, room); if (i < 4) this.sound(HITS[way.strike] || (shield ? 'clash' : 'strike'), foe.x, { vol: clamp(0.6 + pow * 0.06, 0.6, 1) });
+        strikeLands(this.fx, kind, foe, l.hues[0], color, pow, room); if (i < 4) this.sound(HITS[way.strike] || (shield ? 'clash' : 'strike'), foe.x, { vol: clamp(0.6 + pow * 0.06, 0.6, 1) }, foe.y);
         for (const b of o.blockedBy || []) { const x = t.actors.get(b.iid); if (x) { const d = Math.hypot(x.t.x - a.t.x, x.t.y - a.t.y) || 1; x.knock = { x: (x.t.x - a.t.x) / d * Math.min(30, 8 + pow * 2), y: (x.t.y - a.t.y) / d * Math.min(30, 8 + pow * 2) }; } }
         const av = !shield && t.boards[o.attacking]; if (av) av.shock = 1;
         // trample: the rest goes on to the player
@@ -360,7 +361,7 @@ export class Director {
     const at = { x: b.av.x, y: b.av.y, z: 10 };
     this.fx.slam(at, 150, 1, [1, 0.3, 0.1]); this.fx.wave({ ...at, r: 560, k: 1.7, life: 0.8 }); this.fx.smoke(at, [0.06, 0.05, 0.06], 30, 60);
     for (let i = 0; i < 6; i++) this.fx.after(0.1 + i * 0.09, () => this.fx.decal({ x: b.x + b.w * Math.random(), y: b.y + b.h * Math.random(), r: 170, kind: DECAL.crack, c: [1.6, 0.4, 0.1], life: 2.6 }));
-    this.sound('elimination', at.x); this.t.focus(at, 1.07, 1.3); this.mood([1, 0.15, 0.05], 1);
+    this.sound('elimination', at.x, {}, at.y); this.t.focus(at, 1.07, 1.3); this.mood([1, 0.15, 0.05], 1);
   }
   over(w) {
     const g = this.t.view.g, seats = g.players.filter(p => p.lost).map(p => p.idx), last = Math.max(0, ...seats.map(i => this.landing(i)));
@@ -388,5 +389,5 @@ export class Director {
 const TOPZ = -3;
 /** Creature voices (creatures3.js "cry") as sounds. */
 export const CRY = { roar: 'roar', growl: 'growl', choir: 'choir', surge: 'surge', ghost: 'ghost', moan: 'undead', servo: 'servo', surf: 'wave', creak: 'vines', wings: 'wings', skitter: 'skitter', void: 'portal', chant: 'ability', steel: 'steel' };
-const FALLS = { burn: 'fire', ash: 'undead', rise: 'ghost', scrap: 'clash', splash: 'wave', leaves: 'vines', feathers: 'wings', topple: 'slam', unravel: 'portal', burst: 'shatter' };
+const FALLS = { burn: 'fire', ash: 'undead', rise: 'ghost', scrap: 'clash', splash: 'splash', leaves: 'vines', feathers: 'wings', topple: 'slam', unravel: 'portal', burst: 'shatter' };
 const HITS = { breath: 'fire', slam: 'slam', wave: 'wave', phase: 'ghost', lash: 'tendril', volley: 'surge', burst: 'surge' };

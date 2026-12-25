@@ -8,6 +8,7 @@ import { Rules } from './rules.js';
 import { preview as battlePreview } from './combatai.js';
 import { Fx, motionOff } from './fx.js';
 import { Music } from './music.js';
+import { Mixer } from './mixer3.js';
 import { currentLang, cardInLanguage } from './i18n.js';
 import { roleChip } from './kingdomsPlay.js';
 import { bigEntrance } from './look12.js';
@@ -881,7 +882,7 @@ export class TableView {
 export const Sound = {
   get enabled() { return Sfx.enabled; }, set enabled(on) { Sfx.enabled = on; },
   // Effects volume 0–1 (Display window; item 127), apart from the music's
-  get volume() { return Sfx.volume; }, set volume(v) { Sfx.setVolume(v); },
+  get volume() { return Mixer.level.fx; }, set volume(v) { Mixer.set('fx', v); },
   // The skin's voice (items 461-462): how high its cues ring
   /** @type {string} */
   _style: '',
@@ -891,7 +892,7 @@ export const Sound = {
   /** @type {'full' | 'simple'} */
   mode: 'full',
   // The Sound switch turns the background music on and off with the effects
-  setEnabled(on) { this.enabled = on; if (on) Music.start(); else Music.stop(); Sfx.room(on && this.mode === 'full'); },
+  setEnabled(on) { this.enabled = on; Mixer.power(on); if (on) Music.start(); else Music.stop(); Sfx.room(on && this.mode === 'full'); },
   setMode(m) { this.mode = m === 'simple' ? 'simple' : 'full'; Sfx.simple = this.mode === 'simple'; Sfx.room(this.enabled && this.mode === 'full'); },
   combat() { if (this.enabled) Music.battle(); },
   /** The sound for a line of the game log. @param {string} kind @param {number} [pan] */

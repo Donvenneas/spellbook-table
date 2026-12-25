@@ -14,8 +14,8 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 |---|---|---|---|---|
 | 1. 3D graphics and effects | done 2026-12-24 | 1.113.0 | "Phase 1" | `program/PHASE-01-GRAPHICS.md` |
 | 2. Animation and gameplay | done 2026-12-25 | 1.114.0 | "Phase 2" | `program/PHASE-02-ANIMATION.md` |
-| 3. Audio | in progress | | | |
-| 4. Interface | not started | | | |
+| 3. Audio | done 2026-12-25 | 1.115.0 | "Phase 3" | `program/PHASE-03-AUDIO.md` |
+| 4. Interface | in progress | | | |
 | 5. AI | not started | | | |
 | 6. Multiplayer | not started | | | |
 | 7. Rules and cards | not started | | | |
@@ -45,3 +45,13 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 - Tests: 44 of 44 Node runs (33 suites; stage.mjs grew from 11 to 25 tests); self-test 19 of 19 and interface test 23 passed, 0 failed,
   1 not run (online seats), in Chrome and Firefox. Frame times: High 2.8 to 3.3 ms, Low 1.7 to 2.3 ms; no memory growth.
 - Left: a copy has no card of its own on the stack; the flat table keeps the older effects.
+
+## Phase 3 (2026-12-25, 1.115.0)
+
+- Found: 60 sounds and one looping piece, two audio contexts, no master volume, no priority, sounds made on the page (stalls up to 310 ms).
+- New systems: `mixer3.js`, `score3.js`, `soundworker3.js`; `music.js` and the player in `sound3.js` rewritten.
+- Defect of 1.112.0 found and fixed: the first compile of the 3D shaders froze the page under Direct3D (12.5 s at the table, over 40 s at the
+  start menu). Now 0.5 to 2.1 s in the background.
+- Tests: 45 of 45 Node runs (34 suites; new audio.mjs with 13 tests); self-test 19 of 19 in both browsers. The interface test failed once in Chrome:
+  its 3D check expected a new battlefield at once. The check now waits (15 s at most); rerun: 23 passed, 0 failed, 1 not run in both.
+- Left: nobody has listened to the music; it was checked by measurement only.
