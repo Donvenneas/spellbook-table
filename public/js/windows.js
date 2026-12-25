@@ -97,9 +97,9 @@ const STORAGE_GROUPS = [
   { label: 'Learned threat (who is about to win)', keys: ['ct.threat'] },
   { label: 'How the people you play with play', keys: ['ct.people'] },
   { label: 'Progress (ladder, challenges, badges, rivals, gauntlet, puzzle of the day)', keys: ['ct.ladder', 'ct.challenges', 'ct.badges', 'ct.rivals', 'ct.gauntlet', 'ct.daily'] },
-  { label: 'Game history', keys: ['ct.history'] },
+  { label: 'Game history and statistics', keys: ['ct.history', 'ct.statsOld'] },
   { label: 'Modes in progress (expedition, story, lessons, tournaments)', keys: ['ct.expedition', 'ct.expeditionStats', 'ct.story', 'ct.tutorial', 'ct.cup', 'ct.cupDraft', 'ct.tourney', 'ct.cubes'] },
-  { label: 'Your collection', keys: ['ct.collection'] },
+  { label: 'Your collection, favorites and tags', keys: ['ct.collection', 'ct.cardMarks'] },
 ];
 const DBS = [{ label: 'Card file (Updates › Card file)', name: 'ct-bulk' }, { label: 'Printings file', name: 'ct-prints' }];
 const kb = n => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);

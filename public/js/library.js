@@ -12,7 +12,9 @@ const VERSIONS = 'ct.libVersions';
 export async function listDecks() {
   const r = await fetch('/api/library');
   if (!r.ok) throw new Error(r.status === 404 ? 'Restart Spellbook Table to use the deck library' : `The library answered ${r.status}`);
-  return (await r.json()).sort((a, b) => a.name.localeCompare(b.name));
+  const list = (await r.json()).filter(d => d && typeof d.name === 'string' && typeof d.text === 'string').sort((a, b) => a.name.localeCompare(b.name));
+  if (store('ct.libCount') !== list.length) store('ct.libCount', list.length); // (for achievements, which don't read the disk)
+  return list;
 }
 
 export async function saveDeck(name, text, { previous = undefined } = {}) {
@@ -25,6 +27,11 @@ export async function saveDeck(name, text, { previous = undefined } = {}) {
   return saved;
 }
 
+/** A free name for a copy: "Elves copy", "Elves copy 2"… @param {string} name @param {string[]} taken */
+export function copyName(name, taken) {
+  const used = new Set(taken.map(x => x.toLowerCase())), base = `${name.replace(/ copy(?: \d+)?$/i, '').slice(0, 60)} copy`;
+  for (let n = 1; ; n++) { const t = n === 1 ? base : `${base} ${n}`; if (!used.has(t.toLowerCase())) return t; }
+}
 export async function deleteDeck(name) {
   const r = await fetch(`/api/library?name=${encodeURIComponent(name)}`, { method: 'DELETE', headers: H });
   if (!r.ok) throw new Error(await r.text());

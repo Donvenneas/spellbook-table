@@ -1998,6 +1998,8 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
 ### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 2709. Phase 9: progression and collection.
+  Done: Progress has Overview, Statistics and 29 achievements in 8 groups; statistics cover every game, not only the last 500; the collection is a searchable card list with counts, stars, tags and decks; library decks can be copied and exported; one-file backup and restore; a check that finds and repairs damaged records (`program/PHASE-09-PROGRESSION.md`, `node tests/progress.mjs`).
 - [x] 2708. Phase 8: game modes.
   Done: Vintage and restricted cards, custom formats (2 to 6 players, life, hands, lands in play, deck rules, ban and allow lists), six lessons (combat abilities, triggers, the stack, priority, commander damage, card engines), the Sun-crowned puzzle made solvable, a full row for the third board; `tests/modes.mjs` plays every format on its own (1.120.0, `program/PHASE-08-MODES.md`).
 - [x] 2707. Phase 7: rules and card compatibility.

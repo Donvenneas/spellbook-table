@@ -107,6 +107,8 @@ jobs:
         run: node tests/vanguard.mjs
       - name: Game modes (every format on its own, custom formats, Limited, lessons, puzzles)
         run: node tests/modes.mjs
+      - name: Progression (statistics, achievements, collection, deck import and export, backup, restore, repair)
+        run: node tests/progress.mjs
 
   selftest:
     # (item 177) server.py and the self-test on Linux and macOS (the game's Mac and Linux path)

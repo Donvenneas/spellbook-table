@@ -3,7 +3,12 @@ import { deckHealth, healthSuggestions, HEALTH_TEMPLATE } from './dechealth.js';
 import { preconList, preconText } from './precons.js';
 import { sampleHands, goldfishRuns, atLeast } from './goldfish.js';
 import { dekXml, arenaText, checklistText } from './deckexport.js';
-import { importCollection, clearCollection, summary as collectionSummary, missingCards, hasCollection } from './collection.js';
+import { importCollection, clearCollection, summary as collectionSummary, missingCards, hasCollection, reloadCollection, exportCollection } from './collection.js';
+import { openCollView } from './collview.js';
+import { HISTORY, history as savedGames, totals, recordHistory, clearHistory, gameEntry } from './stats16.js';
+import { achievementList, checkAchievements } from './achievements.js';
+import { overviewHtml, statsHtml, achievementsHtml } from './profile16.js';
+import { makeBackup, readBackup, restoreData, backupSummary, checkData, badDecks } from './backup.js';
 import { newCup, pairRound, recordPod, roundDone, standings, standingsText } from './friendcup.js';
 import { Agent, STYLES, guessStyle, wantsLookahead } from './ai.js';
 import { loadDeck, parseText, archidektFolder, archidektDeckText } from './decks.js';
@@ -11,7 +16,7 @@ import { sf, fetchCollection, onNetStatus, normalize } from './scryfall.js';
 import { planarCards } from './planar.js';
 import { momirSource } from './momir.js';
 import { vanguardCards, pickAvatars, playableAvatars, checkedAvatars, avatarLabel, avatarTitle } from './vanguard.js';
-import { listDecks, saveDeck, deleteDeck, deckMeta, withMeta, commandersOf, versions, diffLists } from './library.js';
+import { listDecks, saveDeck, deleteDeck, copyName, deckMeta, withMeta, commandersOf, versions, diffLists } from './library.js';
 import { BUILT_IN, puzzleDeckText, validPuzzle, boardToPuzzle, cleanPuzzle } from './puzzles.js';
 import { initPuzzleEditor } from './puzzleedit.js';
 import { startTour } from './tour.js';
@@ -498,6 +503,7 @@ function newGame(opts = {}) {
     };
     // The decks' card data and Commander Spellbook combos as this game has them, saved in its replay (replaydata.js)
     setup.snapshot = snapshotDecks(setup.seats.map(s => s.deck));
+    setup.startedAt = Date.now();
     // Every seat played on this PC (more than one is hotseat: they pass the device between decisions)
     if (!setup.roles && formatOf(setup.format).roles) setup.roles = dealRoles(setup.seats.length, makeRng((setup.seed ^ 0x6b696e67) >>> 0));
     // AI look-ahead (lookahead.js), per seat and kept with the game, so replays play the same (older replays: off)
@@ -696,7 +702,14 @@ function newGame(opts = {}) {
     setup.total = game.steps;
     // Each game teaches the decks once (not again when it's replayed or rewound)
     // (the interface tests' games, uitest.html, are never recorded)
-    if (!setup.recorded && !setup.loadedReplay && !UITEST) { setup.recorded = true; recordGame(game); addHistory(game); }
+    if (!setup.recorded && !setup.loadedReplay && !UITEST) { setup.recorded = true;
+      // (Phase 9: a lesson or a puzzle board is not a game: it teaches the decks nothing and is not in your statistics)
+      if (!setup.puzzle || setup.puzzle.fullGame) {
+        recordGame(game);
+        recordHistory(gameEntry(game, setup, { secs: (Date.now() - (setup.startedAt || Date.now())) / 1000 }));
+      }
+      if (setup.humans.length) { const fresh = checkAchievements(); if (fresh.length) setup.achieved = fresh; }
+    }
     // A match game counts once (rewinding and replaying it doesn't add another result)
     if (setup.matchGame && match && match.games.length === setup.matchGame - 1) {
       const w = game.winner ? game.winner.idx : null;
@@ -715,6 +728,7 @@ function newGame(opts = {}) {
       setup.progressed = true;
       setup.progressNote = recordProgress(game);
     }
+    if (setup.achieved) { (setup.progressNote ||= { lines: [] }).lines.push(...setup.achieved.map(n => `🏅 Achievement: <b>${esc(n)}</b>`)); setup.achieved = null; }
     clock.untilEnd = false;
     // (the 3D table shows the last blow and the ending first)
     setTimeout(showResults, clock.ff ? 0 : table3d.on && !motionOff() ? 3400 : 1200);
@@ -1622,7 +1636,7 @@ function cosmeticCtx() {
   // ('ct.history' spelled out: this runs at startup, before HISTORY is declared)
   // (Round 12, item 2343) your level and the ranks your decks reached, for sleeves
   const ranks = [...new Set(Object.keys(store('ct.learn') || {}).filter(k => !k.startsWith('#')).map(k => deckRank(mastery(k.split(' + ').map(name => ({ name }))).level)))];
-  return { badges: badges(), games: (store('ct.history') || []).filter(h => h.seats.some(s => s.you)).length, maxMastery: lv, skinGames: prefs.skinGames || {}, level: playerLevel(store('ct.history') || [], 0).level, ranks };
+  return { badges: badges(), games: totals().games, maxMastery: lv, skinGames: prefs.skinGames || {}, level: playerLevel(savedGames(), 0, store('ct.statsOld')).level, ranks };
 }
 // Your avatar, on every seat you play (otherwise its commander's art)
 function avatarUrl() {
@@ -1992,7 +2006,7 @@ const countdownTo = at => countdownTo0(at, new Date(), true);
 // (Round 12, item 2276) your level, from the game history and puzzles solved
 // (item 2352) every two event-weekend wins with a deck add a level toward its finishes (looks only)
 const eventLevels14 = k => Math.floor(((store('ct.eventBonus14') || {})[k] || 0) / 2);
-const myLevel14 = () => playerLevel(store('ct.history') || [], Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length).level;
+const myLevel14 = () => playerLevel(savedGames(), Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length, store('ct.statsOld')).level;
 // (Round 12, item 2275) numbers that roll up like an odometer when they're drawn; still under Fewer animations
 function rollNumbers(root) {
   if (document.body.classList.contains("calm") || prefs.lowMotion || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -2220,18 +2234,9 @@ function recordProgress(g) {
 }
 
 // ---------- history: every finished game (not batch runs), newest first, kept in the browser profile
-const HISTORY = 'ct.history';
-function addHistory(g) {
-  const list = store(HISTORY) || [];
-  list.unshift({
-    at: Date.now(), rounds: g.round, reason: g.winReason || '', winner: g.winner?.idx ?? null,
-    online: setup.remote.length > 0,
-    seats: g.players.map((p, i) => ({ name: p.name, deck: p.deckName, cmd: (p.commanders || []).map(c => c.name).join(' + '), art: (p.commanders || [])[0]?.art || '', draft: (setup.draft12 || []).includes(i), style: setup.seats[i].style, place: p.place || (g.winner === p ? 1 : null), you: setup.humans.includes(i), friend: setup.remote.includes(i), bracket: setup.seats[i].bracket, spells: p.stats.spells, dealt: p.stats.damage, taken: p.stats.taken || 0 })),
-  });
-  store(HISTORY, list.slice(0, 500));
-}
+// (recorded by stats16.js: gameEntry and recordHistory)
 function renderHistory() {
-  const list = store(HISTORY) || [];
+  const list = savedGames();
   if (!list.length) { $('historyBody').innerHTML = emptyState('No finished games yet', 'Play or watch a game to its end and it is listed here, with wins by deck.'); return; }
   const mine = list.filter(h => h.seats.some(s => s.you));
   const myWins = mine.filter(h => h.seats[h.winner]?.you).length;
@@ -2259,10 +2264,10 @@ function renderHistory() {
 }
 $('btnHistory').addEventListener('click', () => { renderHistory(); $('historyModal').hidden = false; });
 $('btnHistoryClose').addEventListener('click', () => { $('historyModal').hidden = true; });
-$('btnHistoryClear').addEventListener('click', async () => { if (await askUser('Clear the history of every game? This can\'t be undone.', { title: 'Clear history', confirm: 'Clear', danger: true })) { store(HISTORY, []); renderHistory(); } });
+$('btnHistoryClear').addEventListener('click', async () => { if (await askUser('Clear the history of every game, and the statistics made from it? Badges and achievements stay. This can\'t be undone.', { title: 'Clear history', confirm: 'Clear', danger: true })) { clearHistory(); renderHistory(); } });
 
 // ---------- Progress window: ladder, challenges, rivals, badges
-let progressTab = 'ladder';
+let progressTab = 'overview';
 $('btnProgress').addEventListener('click', () => { renderProgress(); $('progressModal').hidden = false; });
 $('btnProgressClose').addEventListener('click', () => { $('progressModal').hidden = true; });
 document.querySelectorAll('.prog-tab').forEach(b => b.addEventListener('click', () => { progressTab = b.dataset.tab; renderProgress(); }));
@@ -2322,7 +2327,24 @@ function ladderHtml(withButton = true) {
 function renderProgress() {
   document.querySelectorAll('.prog-tab').forEach(b => b.classList.toggle('primary', b.dataset.tab === progressTab));
   const body = $('progressBody');
-  if (progressTab === 'ladder') {
+  if (progressTab === 'overview') {
+    // (Phase 9) your profile: the name goes on the seat you play and is shown to friends whose tables you join
+    checkAchievements();
+    const hist = savedGames(), human = allSeats.find(s => s.style === 'human');
+    body.innerHTML = overviewHtml(totals(hist), { name: prefs.myName || human?.name || '', pic: avatarUrl() || '', level: playerLevel(hist, Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length, store('ct.statsOld')), recent: hist, achievements: achievementList(), when: dayText, img: imgUrl });
+    $('ovName').addEventListener('change', e => {
+      const name = /** @type {HTMLInputElement} */ (e.target).value.trim().slice(0, 24);
+      prefs.myName = name; store('ct.prefs', prefs);
+      if (!name) return;
+      store('ct.name', name);
+      const mine = allSeats.find(s => s.style === 'human') || allSeats[0];
+      mine.name = name; persist(); renderSeats(); renderAccount();
+      notice(`You are ${name} from the next game.`);
+    });
+    $('ovPic').addEventListener('click', () => { $('progressModal').hidden = true; $('btnDisplay').click(); setTimeout(() => $('dispAvatars').scrollIntoView({ block: 'center' }), 60); });
+  } else if (progressTab === 'stats') body.innerHTML = statsHtml(totals());
+  else if (progressTab === 'achievements') { checkAchievements(); body.innerHTML = achievementsHtml(achievementList(), dayText); }
+  else if (progressTab === 'ladder') {
     body.innerHTML = ladderHtml();
     $('btnNewSeason')?.addEventListener('click', async () => { if (await askUser('Start a new season? Ratings move halfway back to 1500 and placement starts over.', { title: 'New season', confirm: 'Start' })) { newSeason(); renderProgress(); } });
   } else if (progressTab === 'challenges') {
@@ -2340,9 +2362,9 @@ function renderProgress() {
   } else if (progressTab === 'records') {
     // (Round 12, items 2201, 2270, 2276 to 2280) your own boards, from the games kept on this PC: Games, Draft or
     // Puzzles; the top ten, then 11 to 100, each with the deck's commander; your level; problem reports saved
-    const hist = store(HISTORY) || [];
+    const hist = savedGames();
     const kind = prefs.recordsBoard || 'games';
-    const lv = playerLevel(hist, Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length);
+    const lv = playerLevel(hist, Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length, store('ct.statsOld'));
     const r = boards(hist);
     const reports = +(store('ct.reports12') || 0) || 0;
     const seg = `<div class="seg" role="group" aria-label="Which board">${[['games', 'Games'], ['draft', 'Draft'], ['puzzles', 'Puzzles']].map(([k, l]) => `<button class="${kind === k ? 'on' : ''}" data-board="${k}">${l}</button>`).join('')}</div>`;
@@ -2926,20 +2948,23 @@ $('btnMeta').addEventListener('click', () => { $('metaModal').hidden = false; re
 // ---------- Collection (collection.js, item 147)
 function showCollection(msg = '') {
   const s = collectionSummary();
-  $('collectionSummary').innerHTML = (s ? `<b>${s.total}</b> cards (${s.unique} different), imported ${dayText(s.at)}.` : 'No collection yet.') + (msg ? ` <span class="muted">${esc(msg)}</span>` : '');
-  $('btnCollectionClear').hidden = !s;
+  $('collectionSummary').innerHTML = (s ? `<b>${s.total}</b> cards (${s.unique} different), last changed ${dayText(s.at)}.` : 'No collection yet.') + (msg ? ` <span class="muted">${esc(msg)}</span>` : '');
+  $('btnCollectionClear').hidden = $('btnCollectionExport').hidden = !s;
 }
-$('btnCollection').addEventListener('click', () => { showCollection(); $('collectionModal').hidden = false; });
+const drawCollection = () => openCollView({ el: $('collectionBrowse'), decks: listDecks, parse: t => parseText(t), sets: setsState().list, img: imgUrl, onChange: () => showCollection(), ask: (text, now) => askUser(text, { title: 'Tags', input: now, confirm: 'Save' }) }).catch(err => { $('collectionBrowse').innerHTML = errorBox("Couldn't show the collection", err.message); });
+$('btnCollection').addEventListener('click', () => { reloadCollection(); showCollection(); $('collectionModal').hidden = false; drawCollection(); });
 $('btnCollectionClose').addEventListener('click', () => { $('collectionModal').hidden = true; });
 $('collectionFile').addEventListener('change', async e => { const f = /** @type {HTMLInputElement} */ (e.target).files?.[0]; if (f) $('collectionText').value = await f.text(); });
 $('btnCollectionImport').addEventListener('click', () => {
   try {
     const s = importCollection($('collectionText').value, { replace: !$('collectionAdd').checked });
     $('collectionText').value = '';
-    showCollection(`Imported: ${s.total} cards.`);
+    showCollection(`Imported: ${s.total} cards.`); drawCollection();
   } catch (err) { showCollection(err.message); }
 });
-$('btnCollectionClear').addEventListener('click', async () => { if (await askUser('Forget your collection? The decks you saved stay.', { title: 'Forget the collection', confirm: 'Forget', danger: true })) { clearCollection(); showCollection(); } });
+$('btnCollectionClear').addEventListener('click', async () => { if (await askUser('Forget your collection? The decks you saved stay.', { title: 'Forget the collection', confirm: 'Forget', danger: true })) { clearCollection(); showCollection(); drawCollection(); } });
+
+$('btnCollectionExport').addEventListener('click', () => download('collection.txt', exportCollection(), 'text/plain'));
 
 // ---------- Commander precons (precons.js, item 146): by set, newest first
 async function renderPrecons() {
@@ -3719,9 +3744,9 @@ async function renderLibrary() {
   body.innerHTML = rows.length ? `<table class="libtable"><thead><tr><th>Deck</th><th>Folder</th><th>Commander</th><th>Colors</th><th class="num">Bracket</th><th class="num">Cards</th><th>Saved</th><th>Load into seat</th><th></th></tr></thead><tbody>
     ${rows.map(d => `<tr data-name="${esc(d.name)}"><td><b>${esc(d.name)}</b>${d.meta.tags.map(t => ` <span class="libtag">${esc(t)}</span>`).join('')}${d.meta.notes ? `<div class="muted small">${esc(d.meta.notes)}</div>` : ''}</td>
       <td>${esc(d.meta.folder)}</td><td>${esc(d.cmdrs.join(' + '))}</td><td>${d.meta.colors ? symbolize([...d.meta.colors].map(x => `{${x}}`).join('')) : ''}</td><td class="num">${d.meta.bracket || ''}</td>
-      <td class="num">${parseText(d.text).entries.filter(e => !e.side).reduce((a, e) => a + e.qty, 0)}${(() => { const pl = playsByDeck(store(HISTORY) || []).get(d.name); return pl ? `<small class="muted plays14" title="Games played here and won">${pl.games}g ${pl.wins}w</small>` : ''; })()}</td><td>${esc(dayText(d.modified))}</td>
+      <td class="num">${parseText(d.text).entries.filter(e => !e.side).reduce((a, e) => a + e.qty, 0)}${(() => { const pl = playsByDeck(savedGames()).get(d.name); return pl ? `<small class="muted plays14" title="Games played here and won">${pl.games}g ${pl.wins}w</small>` : ''; })()}</td><td>${esc(dayText(d.modified))}</td>
       <td class="seatpicks">${seats.map((s, i) => `<button class="btn small libseat" data-name="${esc(d.name)}" data-seat="${i}" style="--pc:${s.color}">${i + 1}</button>`).join('')}</td>
-      <td class="libacts"><button class="btn small libinfo" data-name="${esc(d.name)}">Info</button>${d.cmdrs.length ? `<button class="btn small libtune" data-name="${esc(d.name)}" title="Open on the deck page: suggestions, goals, prices and read-outs">Tune</button>` : ''}<button class="btn small libhist" data-name="${esc(d.name)}" title="Earlier versions saved on this PC">History (${versions(d.name).length})</button><button class="btn small ghost libdel" data-name="${esc(d.name)}">Delete</button></td></tr>`).join('')}</tbody></table>`
+      <td class="libacts"><button class="btn small libinfo" data-name="${esc(d.name)}">Info</button><button class="btn small libcopy" data-name="${esc(d.name)}" title="A second deck with the same list">Copy</button><button class="btn small libfile" data-name="${esc(d.name)}" title="Save the list as a text file">Export</button>${d.cmdrs.length ? `<button class="btn small libtune" data-name="${esc(d.name)}" title="Open on the deck page: suggestions, goals, prices and read-outs">Tune</button>` : ''}<button class="btn small libhist" data-name="${esc(d.name)}" title="Earlier versions saved on this PC">History (${versions(d.name).length})</button><button class="btn small ghost libdel" data-name="${esc(d.name)}">Delete</button></td></tr>`).join('')}</tbody></table>`
     : libraryDecks.length ? emptyState('No decks match', 'Try fewer words, or choose All folders.') : emptyState('No saved decks yet', 'Build one in the deck builder, or use Edit on a loaded seat, then Save to library.');
 }
 // (Round 12, items 2292, 2293) Explore: the built-in decks (cEDH lists and official precons); Saved: decks you looked at and
@@ -3769,7 +3794,7 @@ $('libSort').addEventListener('change', () => renderLibrary());
 const deckTotals14 = new Map();
 let shelfAll14 = '';
 function renderShelves14(explore) {
-  const hist = store(HISTORY) || [];
+  const hist = savedGames();
   const plays = playsByDeck(hist);
   const tile = d => { const pl = plays.get(d.name); const bw = budgetWord(deckTotals14.get(d.name) ?? null); return `<div class="tile14" data-n="${esc(d.name)}"><b>${esc(d.name)}</b>
     <small class="muted">${d.bracket ? `Bracket ${d.bracket}` : ''}${d.fresh ? ' · <span class="new14">new</span>' : ''}${d.ub ? ' · <span class="ub14" title="Universes Beyond: a crossover">UB</span>' : ''}${bw ? ` · ${bw}` : ''}${pl ? ` · ${pl.games} game${pl.games === 1 ? '' : 's'} here, ${pl.wins} won` : ''}${d.by ? ` · by <span class="by14">${esc(d.by)}</span>` : ''}</small>
@@ -3999,6 +4024,12 @@ $('libraryBody').addEventListener('click', async e => {
     return;
   }
   const seat = e.target.closest('.libseat'), del = e.target.closest('.libdel');
+  const twin = e.target.closest('.libcopy, .libfile'), src = twin && libraryDecks.find(x => x.name === twin.dataset.name);
+  if (src) {
+    if (twin.classList.contains('libfile')) { download(`${src.name.replace(/[^\w .-]+/g, '-').trim() || 'deck'}.txt`, src.text, 'text/plain'); return; }
+    try { const n = await saveDeck(copyName(src.name, libraryDecks.map(x => x.name)), src.text, { previous: null }); await renderLibrary(); $('libraryStatus').textContent = `Copied as "${n}".`; } catch (err) { $('libraryStatus').textContent = `Couldn't copy it: ${err.message}`; }
+    return;
+  }
   const info = e.target.closest('.libinfo, .libhist');
   if (info) {
     const d = libraryDecks.find(x => x.name === info.dataset.name), tr = info.closest('tr');
@@ -5273,7 +5304,7 @@ function renderMenu(news = menuNews) {
   if (!Object.keys(done).length) items.push('New to Magic? Start with <b>Learn to play</b>.');
   $('smNews').innerHTML = items.map(x => `<div>${x}</div>`).join('');
   // Your record: counted from the saved game history and the ladder, nothing estimated
-  const hist = store('ct.history') || [];
+  const hist = savedGames();
   const mine = hist.filter(h => h.seats.some(x => x.you));
   const wins = mine.filter(h => h.seats[h.winner]?.you).length;
   $('smStats').innerHTML = statTiles([
@@ -5310,7 +5341,7 @@ const prevVersion14 = String(prefs.seenVersion || '');
 let stripAt = 0, stripTimer = 0;
 const TIPS = ['Press ? anywhere for every keyboard key.', 'Find a table lists the tables you were invited to: paste a join link there.', 'Tune on a library deck opens it with suggestions, goals and prices.', 'Space passes priority; P holds it.'];
 function stripSlides(news) {
-  const hist = store(HISTORY) || [];
+  const hist = savedGames();
   const one = numberOne(hist), ev = eventNow();
   const out = [];
   if (one) out.push({ k: 'one', html: `${one.art ? `<img src="${esc(imgUrl(one.art))}" alt="">` : ''}<span><small>Your number one</small><b>${esc(one.deck)}</b><span class="muted">${one.wins} win${one.wins === 1 ? '' : 's'} in ${one.games} game${one.games === 1 ? '' : 's'}${one.cmd ? ` · ${esc(one.cmd)}` : ''}</span><button class="btn small" data-go="progress">See your records</button></span>` });
@@ -5334,8 +5365,8 @@ $('smNext').addEventListener('click', () => { stripAt++; renderStrip(); });
 $('smDots').addEventListener('click', e => { const b = /** @type {HTMLElement} */ (e.target).closest('[data-dot]'); if (b) { stripAt = +(b.dataset.dot || 0); renderStrip(); } });
 // (items 2276, 2282, 2287, 2288) the account menu with no account: your name, level ring, and the places and switches
 function renderAccount() {
-  const hist = store(HISTORY) || [];
-  const lv = playerLevel(hist, Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length);
+  const hist = savedGames();
+  const lv = playerLevel(hist, Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length, store('ct.statsOld'));
   const name = seats.find(x => x.style === 'human')?.name || 'You';
   $('smAcctName').textContent = `${name} · level ${lv.level}`;
   $('smAcctInit').textContent = String(lv.level);
@@ -5599,6 +5630,42 @@ window.addEventListener('offline', () => showNet(false));
 window.addEventListener('online', () => showNet(true));
 // (Phase 2O) Saved data the browser couldn't read or write (util.js store): one notice per kind, saying what was kept
 const storeTold = new Set();
+// ---------- Backup and repair (backup.js, Phase 9)
+async function saveBackup() {
+  const version = await fetch('/api/update').then(r => (r.ok ? r.json() : null)).then(j => String(j?.version || '')).catch(() => '');
+  const decks = await listDecks().catch(() => null);
+  const b = makeBackup(decks || [], { version });
+  download(`spellbook-backup-${stamp()}.json`, JSON.stringify(b));
+  $('backupStatus').textContent = `Saved: ${backupSummary({ ...b, left: [], changed: false })}.${decks ? '' : ' The deck library could not be read, so its decks are not in this file.'}`;
+}
+$('btnBackup').addEventListener('click', () => saveBackup().catch(err => { $('backupStatus').textContent = `Couldn't make the backup: ${err.message}`; }));
+$('btnRestore').addEventListener('click', () => $('backupFile').click());
+$('backupFile').addEventListener('change', async e => {
+  const input = /** @type {HTMLInputElement} */ (e.target), file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const b = readBackup(await file.text());
+    const yes = await askUser(`This backup${b.at ? ` of ${dayText(b.at)}` : ''} has ${backupSummary(b)}. Your settings, history, collection and achievements here are replaced by it. Decks are added; one with the same name keeps its list here as an earlier version.${b.changed ? ' The file was changed since it was made.' : ''}${b.left.length ? ` Left out because they can't be read: ${b.left.slice(0, 5).join(', ')}.` : ''}`, { title: 'Restore a backup', confirm: 'Restore', danger: true });
+    if (!yes) return;
+    restoreData(b);
+    let n = 0; const failed = [];
+    for (const d of b.decks) { try { await saveDeck(d.name, d.text); n++; } catch { failed.push(d.name); } }
+    reloadCollection();
+    await askUser(`Restored, with ${n} deck${n === 1 ? '' : 's'}.${failed.length ? ` These decks could not be saved: ${failed.slice(0, 5).join(', ')}.` : ''} The page opens again now.`, { title: 'Backup restored', confirm: 'Open again' });
+    location.reload();
+  } catch (err) { $('backupStatus').textContent = `Not restored: ${err.message}`; }
+});
+async function checkSaved(repair = false) {
+  const found = checkData({ repair }), decks = await listDecks().catch(() => []), empty = badDecks(decks, t => parseText(t));
+  if (repair) reloadCollection();
+  $('backupStatus').innerHTML = (found.length ? `${repair ? 'Repaired' : 'Found'}:<ul>${found.map(x => `<li>${esc(x.what)}${repair ? '' : `: ${esc(x.fix)}`}</li>`).join('')}</ul>${repair ? '' : '<button class="btn small primary" id="btnRepair">Repair</button>'}` : 'Everything saved in this browser can be read.')
+    + (empty.length ? `<p>Library decks with no cards in them: ${esc(empty.slice(0, 8).join(', '))}. Their History may hold an earlier list.</p>` : '');
+  document.getElementById('btnRepair')?.addEventListener('click', () => checkSaved(true));
+}
+$('btnCheckData').addEventListener('click', () => checkSaved());
+// (looked at once when the page starts; nothing is changed without a click)
+if (!UITEST) setTimeout(() => { try { const n = checkData().length; if (n) notice(`${n} saved record${n === 1 ? '' : 's'} can't be read properly.`, { tone: 'warn', ms: 12000, action: { label: 'Repair', run: () => { const r = checkData({ repair: true }); reloadCollection(); notice(`Repaired: ${r.map(x => x.what).join('; ')}.`); } } }); } catch { /* storage blocked */ } }, 4000);
 window.addEventListener('ct-store', e => {
   const d = /** @type {CustomEvent} */ (e).detail || {};
   const kind = d.kind === 'failed' ? (d.quota ? 'quota' : 'failed') : 'damaged';

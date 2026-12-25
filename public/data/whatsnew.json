@@ -1,5 +1,5 @@
 {
- "version": "1.120.0",
+ "version": "1.121.0",
  "round": "Round 9",
  "items": [
   {
@@ -516,6 +516,12 @@
    "n": 2614,
    "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
    "title": "Tests, benchmark, documentation. Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.",
+   "done": ""
+  },
+  {
+   "n": 2709,
+   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
+   "title": "Phase 9: progression and collection. Done: Progress has Overview, Statistics and 29 achievements in 8 groups; statistics cover every game, not only the last 500; the collection is a searchable card list with counts, stars, tags and decks; library decks can be copied and exported; one-file backup and restore; a check that finds and repairs damaged records (`program/PHASE-09-PROGRESSION.md`, `node tests/progress.mjs`).",
    "done": ""
   },
   {

@@ -3,6 +3,8 @@
 // you play most, your quickest wins. And holo finishes for a deck's commander, earned by playing that deck (its
 // mastery level, learn.js): no shop, no currency. Names and look are our own.
 
+import { gamePoints } from './stats16.js';
+
 /** Finishes, unlocked by a deck's mastery level */
 export const FINISHES = [
   { id: 'rime', name: 'Rime', level: 3, blurb: 'A cold silver sheen that drifts across the card.' },
@@ -76,12 +78,13 @@ export function numberOne(history) { return board(history).top.find(d => d.wins 
  * (item 2276) Your level from playing: points for games played and won (more for wins with a drafted deck), on a
  * gently rising curve. No currency: points can't be spent. @param {any[]} history @param {number} [puzzles] puzzles solved
  */
-export function playerLevel(history, puzzles = 0) {
-  let pts = 0;
+export function playerLevel(history, puzzles = 0, old = /** @type {any} */ (null)) {
+  // (Phase 9: games older than the history list still count: a level never falls because the list is full)
+  let pts = +old?.points || 0;
   for (const h of history || []) {
     const me = h?.seats?.find(s => s.you);
     if (!me) continue;
-    pts += 10 + (me.place === 1 ? 25 : me.place === 2 ? 8 : 0) + (me.draft && me.place === 1 ? 10 : 0);
+    pts += gamePoints(me);
   }
   pts += puzzles * 15;
   // level n needs 50 * n * (n - 1) / 2 points: 0, 50, 150, 300, 500…

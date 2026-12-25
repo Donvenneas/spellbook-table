@@ -20,6 +20,11 @@ const SCREENS = {
   menu: '0', profile: go('progress'), builder: go('builder'), library: go('library'), seats: go('play'), lobby: go('tables'), settings: go('display'),
   learn: go('learn'), puzzles: go('puzzles'), help: go('help'), wizard: go('wizard'), draft: go('draft'), shortcuts: go('keys'),
   collection: `${go('play')};document.getElementById('btnCollection').click()`, history: `${go('play')};document.getElementById('btnHistory').click()`,
+  // (a made-up game, so the tables have rows; this browser profile is thrown away)
+  profileStats: `(async()=>{(await import('/js/stats16.js')).recordHistory({at:Date.now(),id:'audit',rounds:7,winner:0,format:'modern',level:'hard',seats:[{name:'You',deck:'Burn',cmd:'',you:true,won:true,place:1,spells:9,dealt:41,life:3,colors:'R',cards:['Lightning Bolt']},{name:'North',deck:'Elves',place:2}]});${go('progress')};document.querySelector('.prog-tab[data-tab="stats"]').click()})()`,
+  profileAchievements: `${go('progress')};document.querySelector('.prog-tab[data-tab="achievements"]').click()`,
+  collectionCards: `(async()=>{(await import('/js/collection.js')).importCollection('4 Lightning Bolt\\n1 Sol Ring');${go('play')};document.getElementById('btnCollection').click()})()`,
+  updates: go('updates'),
   table: BOARD, results: `(async()=>{await ${BOARD};const g=ctTest.game();await new Promise(r=>setTimeout(r,1500));g.finish(g.players[0],'the audit')})()`,
 };
 

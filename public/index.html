@@ -436,10 +436,13 @@
         <button class="btn ghost" id="btnCollectionClose">Close</button>
       </div>
       <p id="collectionSummary"></p>
+      <div id="collectionBrowse"></div>
+      <details class="coll-import" id="collectionImport"><summary>Import, export or forget the collection</summary>
       <textarea id="collectionText" aria-label="Collection export" class="input" rows="8" spellcheck="false" placeholder="Paste an export here, or choose a file"></textarea>
       <div class="batch-controls"><input type="file" id="collectionFile" aria-label="Collection file (.csv or .txt)" accept=".csv,.txt,text/csv,text/plain">
         <label class="muted"><input type="checkbox" id="collectionAdd"> Add to the collection (instead of replacing it)</label>
-        <button class="btn primary" id="btnCollectionImport">Import</button><button class="btn ghost" id="btnCollectionClear">Forget the collection</button></div>
+        <button class="btn primary" id="btnCollectionImport">Import</button><button class="btn ghost" id="btnCollectionExport">Export</button><button class="btn ghost" id="btnCollectionClear">Forget the collection</button></div>
+      </details>
     </div>
   </div>
 
@@ -750,6 +753,10 @@
       <h3>Storage</h3>
       <p class="muted">What the game keeps in this browser profile, by feature. Clearing a cache only means it's fetched again when needed; clearing your own records (progress, history, the deck learning) can't be undone.</p>
       <div id="storageBody" class="muted"></div>
+      <h3>Backup</h3>
+      <p class="muted">One file with everything you made or earned: settings, decks, collection, history, statistics, achievements and custom formats. Keep it somewhere safe; it holds the player names you typed.</p>
+      <p><button class="btn" id="btnBackup">Save a backup</button> <button class="btn" id="btnRestore">Restore a backup…</button> <button class="btn ghost" id="btnCheckData">Check my saved data</button><input type="file" id="backupFile" accept=".json,application/json" aria-label="Backup file" hidden></p>
+      <div id="backupStatus" class="muted" role="status"></div>
       <h3>Card images</h3>
       <p class="muted">Card pictures are kept in this folder (data\images) after they are first shown, so the table has its art offline. The oldest go when the folder is over its cap.</p>
       <div id="imgBody" class="muted"></div>
@@ -833,10 +840,13 @@
   <div id="progressModal" class="modal" hidden>
     <div class="modal-card batch-card">
       <div class="modal-head">
-        <div><h2>Progress</h2><p class="muted">Your ladder ratings, challenges, rival decks and badges. All kept in this game folder, nothing to buy: badges are only for show.</p></div>
+        <div><h2>Progress</h2><p class="muted">Your profile, statistics, achievements, ladder ratings, challenges and rival decks. All kept in this game folder, nothing to buy: badges are only for show.</p></div>
         <button class="btn ghost" id="btnProgressClose">Close</button>
       </div>
       <div class="prog-tabs" role="tablist">
+        <button class="btn small prog-tab" data-tab="overview">Overview</button>
+        <button class="btn small prog-tab" data-tab="stats">Statistics</button>
+        <button class="btn small prog-tab" data-tab="achievements">Achievements</button>
         <button class="btn small prog-tab" data-tab="ladder">Ladder</button>
         <button class="btn small prog-tab" data-tab="challenges">Challenges</button>
         <button class="btn small prog-tab" data-tab="looks">Looks</button>

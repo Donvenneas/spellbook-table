@@ -904,6 +904,39 @@ async function suite() {
     return `board built by clicks (Grizzly Bears ${how}), saved, opened again and played: the table matches`;
   });
 
+  await check('2709. Progress (profile, statistics, achievements), a card added to the collection, and a bad backup refused', async () => {
+    D.getElementById('btnProgress').click();
+    for (const [tab, sel] of [['overview', '#ovName'], ['stats', '.stat-table, .muted'], ['achievements', '.ach progress, .ach.got']]) {
+      /** @type {HTMLElement} */ (D.querySelector(`.prog-tab[data-tab="${tab}"]`)).click();
+      expect(D.querySelector(`#progressBody ${sel}`), `${tab} is empty`);
+    }
+    D.getElementById('btnProgressClose').click();
+    D.getElementById('btnCollection').click();
+    await waitFor(() => D.getElementById('collCount')?.textContent, 'the card list', 30000);
+    const put = (k, v) => { const e = /** @type {HTMLInputElement} */ (D.querySelector(`[data-cf="${k}"]`)); e.value = v; e.dispatchEvent(new W.Event(k === 'q' ? 'input' : 'change', { bubbles: true })); };
+    let how = 'with card data';
+    put('show', 'all'); put('q', 'Llanowar Elves');
+    const row = () => /** @type {HTMLElement | null} */ (D.querySelector('.coll-row[data-n="Llanowar Elves" i]'));
+    await sleep(400);
+    if (!row()) how = 'no card file here';
+    else {
+      const n0 = +(row()?.querySelector('.coll-n')?.textContent || 0);
+      /** @type {HTMLElement} */ (row()?.querySelector('[data-ca="more"]')).click();
+      expect(+(row()?.querySelector('.coll-n')?.textContent || 0) === n0 + 1, 'the count did not go up');
+      /** @type {HTMLElement} */ (row()?.querySelector('[data-ca="less"]')).click();
+      // (the star twice: the card list is left as it was found)
+      const star = () => /** @type {HTMLElement} */ (row()?.querySelector('[data-ca="fav"]')), was = star().getAttribute('aria-pressed');
+      star().click(); expect(star().getAttribute('aria-pressed') !== was, 'the star did not change'); star().click();
+      expect(+(row()?.querySelector('.coll-n')?.textContent || 0) === n0, 'the count did not go back');
+    }
+    put('show', 'owned'); put('q', '');
+    D.getElementById('btnCollectionClose').click();
+    const input = /** @type {HTMLInputElement} */ (D.getElementById('backupFile')), dt = new DataTransfer();
+    dt.items.add(new File(['{"app":"something else"}'], 'x.json'));
+    input.files = dt.files; input.dispatchEvent(new W.Event('change', { bubbles: true }));
+    await waitFor(() => /Not restored/.test(D.getElementById('backupStatus').textContent), 'the refusal');
+    return how;
+  });
   await check('2708. A custom format made by hand, and the priority lesson played by clicks', async () => {
     const sel = /** @type {HTMLSelectElement} */ (D.getElementById('formatSel')), was = sel.value;
     const own0 = W.localStorage.getItem('ct.houses');
