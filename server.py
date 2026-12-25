@@ -10,6 +10,7 @@ The same endpoints as Spellbook Table.exe and server.ps1, using only Python's st
   * /api/img        Scryfall card images, kept in data/images for offline play
   * /api/imgcache   the image folder's size and its cap (data/image-cache-mb.txt; 400 MB unless changed)
   * /api/library    your deck library in data/decks
+  * /api/backups    the automatic backups in data/backups (the newest ten, and three made before a restore)
   * /api/update     updates, only when you ask, from an address you choose
   * /api/room/...   online seats for friends (on ports 8800-8820), plus the free Cloudflare tunnel
   * /api/exit       shuts the server down
@@ -52,6 +53,8 @@ UA = 'SpellbookTable/1.0 (local deck viewer; no browser)'
 CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.scryfall.io; media-src 'self' data: blob:; connect-src 'self' https://api.scryfall.com https://*.scryfall.io https://backend.commanderspellbook.com https://mtgjson.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 # (item 202) The most a friend's page may send in one request (a 200,000-character decklist fits)
 FRIEND_BODY_MAX = 262144
+# (Phase 11) The largest automatic backup
+BACKUP_MAX = 60 * 1024 * 1024
 ALLOWED_HOSTS = {
     'archidekt.com', 'www.archidekt.com',
     'api2.moxfield.com', 'api.moxfield.com', 'moxfield.com', 'www.moxfield.com',
@@ -682,6 +685,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, 'application/json', json.dumps({'files': n, 'bytes': size, 'capMB': image_cap() // (1024 * 1024)}))
             if path == '/api/library':
                 return self.library(q)
+            if path == '/api/backups':
+                return self.backups(q)
             if path == '/api/update':
                 return self.update(q)
             if path == '/api/exit':
@@ -720,6 +725,49 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith('/api/') or os.path.normcase(full) == os.path.normcase(host_page):
             return self.text(404, 'Not found')
         return self.serve_file(path)
+
+    def backups(self, q):
+        """(Round 15, Phase 11) Automatic backups the page makes: GET lists them, GET ?name= gives one, POST ?name= saves,
+        DELETE ?name= removes. The names are the page's own pattern, so nothing else can be read or written here."""
+        folder = os.path.join(DATA, 'backups')
+        name = q.get('name') or ''
+        if (name or self.command != 'GET') and not re.fullmatch(r'(auto|before)-\d{4}-\d\d-\d\d-[a-z0-9]{4}', name, re.ASCII):
+            return self.text(400, "That isn't the name of a backup.")
+        path = os.path.join(folder, name + '.json')
+        if self.command == 'GET':
+            if name:
+                return self.send(200, 'application/json', open(path, 'rb').read()) if os.path.isfile(path) else self.text(404, 'Not found')
+            items = []
+            for f in os.listdir(folder) if os.path.isdir(folder) else []:
+                if f.endswith('.json'):
+                    p = os.path.join(folder, f)
+                    items.append((os.path.getmtime(p), {'name': f[:-5], 'bytes': os.path.getsize(p), 'modified': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(os.path.getmtime(p)))}))
+            return self.send(200, 'application/json', json.dumps([x for _, x in sorted(items, key=lambda x: x[0], reverse=True)]))
+        if self.headers.get('X-Spellbook-Table') != 'backups':
+            return self.text(400, 'Use Backup in the app.')
+        if self.command == 'POST':
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > BACKUP_MAX:
+                return self.text(413, 'That backup is too big.')
+            body = self.rfile.read(n) if n > 0 else b''
+            if not body.startswith(b'{') or not body.endswith(b'}'):
+                return self.text(400, 'That backup is cut off, so it was not saved.')
+            os.makedirs(folder, exist_ok=True)
+            with open(path + '.tmp', 'wb') as f:
+                f.write(body)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(path + '.tmp', path)
+            for kind, keep in (('auto', 10), ('before', 3)):
+                old = sorted((os.path.join(folder, f) for f in os.listdir(folder) if f.startswith(kind + '-') and f.endswith('.json')), key=os.path.getmtime, reverse=True)
+                for p in old[keep:]:
+                    os.remove(p)
+            return self.send(200, 'application/json', json.dumps({'name': name}))
+        if self.command == 'DELETE':
+            if os.path.exists(path):
+                os.remove(path)
+            return self.send(200, 'application/json', '{}')
+        return self.text(405, 'Use GET, POST or DELETE.')
 
     def library(self, q):
         folder = os.path.join(DATA, 'decks')

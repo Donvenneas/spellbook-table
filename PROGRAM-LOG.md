@@ -22,7 +22,7 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 | 8. Game modes | done 2026-12-25 | 1.120.0 | "Phase 8" | `program/PHASE-08-MODES.md` |
 | 9. Progression and collection | done 2026-12-25 | 1.121.0 | "Phase 9" | `program/PHASE-09-PROGRESSION.md` |
 | 10. QA, performance, security | done 2026-12-25 | 1.122.0 | "Phase 10" | `program/PHASE-10-QA.md` |
-| 11. Release | in progress | | | |
+| 11. Release | done 2026-12-25: conditional pass | 1.123.0 | "Phase 11" | `program/PHASE-11-RELEASE.md` |
 
 ## Baseline (2026-12-24, 1.112.0)
 
@@ -99,3 +99,12 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 - Tests: 48 of 48 Node runs (37 suites); 92 of 92 mode checks; interface page 29 passed, 0 failed, 1 not run and self-test 19 of 19, in
   Chrome and Firefox. Golden games unchanged.
 - Left: custom formats not tried with a friend online; no game passwords (every seat already has its own secret link).
+
+## Phase 11 (2026-12-25, 1.123.0)
+
+- Found: no automatic backup, no record of errors, no check of the finished zip, guides missing, a folder name that could look official.
+- New: `keepsafe.js`, `/api/backups` in all three servers, `tools/check-build.mjs`, `tests/release.mjs`, `docs/`.
+- Tests: 50 of 50 Node runs; 11 of 11 release tests (new install, crash, lost profile, update from 1.112.0); all browser and server tests.
+- Verdict: **conditional pass**. Open: a licence, Scryfall's terms, other machines, CI after a push.
+
+**The program is complete: all 11 phases are done.**

@@ -9,6 +9,7 @@ import { HISTORY, history as savedGames, totals, recordHistory, clearHistory, ga
 import { achievementList, checkAchievements } from './achievements.js';
 import { overviewHtml, statsHtml, achievementsHtml } from './profile16.js';
 import { makeBackup, readBackup, restoreData, backupSummary, checkData, badDecks } from './backup.js';
+import { autoBackup, listBackups, getBackup, backupToOffer, errorList, clearErrors, watchErrors, scrub } from './keepsafe.js';
 import { newCup, pairRound, recordPod, roundDone, standings, standingsText } from './friendcup.js';
 import { Agent, STYLES, guessStyle, wantsLookahead } from './ai.js';
 import { loadDeck, parseText, archidektFolder, archidektDeckText } from './decks.js';
@@ -5135,21 +5136,8 @@ $('btnUpdates').addEventListener('click', () => { $('setsBody').innerHTML = sets
 // ---------- Report a problem (item 178): one file with what's needed to see the problem again (the game as a replay,
 // its log, the version, the browser and the last errors), with personal details taken out. It's saved to your
 // Downloads to share by hand; nothing is sent anywhere.
-const recentErrors = [];
-{
-  const keep = t => { recentErrors.push({ at: new Date().toISOString(), text: String(t).slice(0, 600) }); if (recentErrors.length > 40) recentErrors.shift(); };
-  addEventListener('error', e => keep(`${e.message} (${(e.filename || '').replace(/^.*\/js\//, 'js/')}:${e.lineno})`));
-  addEventListener('unhandledrejection', e => keep(`Unhandled: ${e.reason?.stack || e.reason}`));
-  const ce = console.error.bind(console), cw = console.warn.bind(console);
-  console.error = (...a) => { keep(a.map(x => x?.stack || x).join(' ')); ce(...a); };
-  console.warn = (...a) => { keep(`warning: ${a.map(x => x?.stack || x).join(' ')}`); cw(...a); };
-}
-// (anything that looks like a home folder, a user or computer name in a path, an email or an IP address)
-const scrub = s => String(s)
-  .replace(/[A-Za-z]:\\(?:Users|Documents and Settings)\\[^\\/"'\s]+/gi, 'C:\\Users\\<user>')
-  .replace(/\/(?:home|Users)\/[^/"'\s]+/g, '/home/<user>')
-  .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>')
-  .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<ip>');
+// (Phase 11) the errors are kept in keepsafe.js, also after the page closes, with personal details already taken out
+if (!UITEST) watchErrors({ now: () => (game && !game.over ? `turn ${game.turn} of a game` : '') });
 async function saveReport() {
   const note = await askUser('What went wrong? (optional: a sentence helps, and it goes in the report)', { title: 'Report a problem', input: true, confirm: 'Save the report' });
   if (note === null) return;
@@ -5166,7 +5154,8 @@ async function saveReport() {
     browser: navigator.userAgent.replace(/\(([^)]*)\)/, (m, inner) => `(${inner.split(';')[0]})`),
     screen: `${innerWidth}x${innerHeight}`, format: setup?.format || formatKey,
     turn: game ? `turn ${game.turn}, step ${game.steps}` : 'no game',
-    errors: recentErrors.map(e => ({ ...e, text: scrub(e.text) })),
+    errors: errorList(),
+    pc: { cores: navigator.hardwareConcurrency || 0, memoryGB: /** @type {any} */ (navigator).deviceMemory || 0, heapMB: Math.round((/** @type {any} */ (performance).memory?.usedJSHeapSize || 0) / 1e6), table3d: prefs.table3d ?? 'auto', effects: prefs.fx3 ?? 'auto', online: navigator.onLine },
     log: game ? game.logEntries.slice(-400).map(e => scrub(plain(e.html))) : [],
     replay: replay ? JSON.parse(scrub(JSON.stringify(replay))) : null,
   };
@@ -5639,20 +5628,27 @@ async function saveBackup() {
 }
 $('btnBackup').addEventListener('click', () => saveBackup().catch(err => { $('backupStatus').textContent = `Couldn't make the backup: ${err.message}`; }));
 $('btnRestore').addEventListener('click', () => $('backupFile').click());
+const allDecks = () => listDecks();
+/** Put a backup back, after asking; what is here now is kept as a "before" backup first @param {string} text */
+async function restoreFrom(text) {
+  const b = readBackup(text);
+  const yes = await askUser(`This backup${b.at ? ` of ${dayText(b.at)}` : ''} has ${backupSummary(b)}. Your settings, history, collection and achievements here are replaced by it. Decks are added; one with the same name keeps its list here as an earlier version. What is here now is kept as a backup first.${b.changed ? ' The file was changed since it was made.' : ''}${b.left.length ? ` Left out because they can't be read: ${b.left.slice(0, 5).join(', ')}.` : ''}`, { title: 'Restore this backup?', confirm: 'Restore', danger: true });
+  if (!yes) return false;
+  await autoBackup(allDecks, { kind: 'before', force: true });
+  restoreData(b);
+  let n = 0; const failed = [];
+  for (const d of b.decks) { try { await saveDeck(d.name, d.text); n++; } catch { failed.push(d.name); } }
+  reloadCollection();
+  await askUser(`Restored, with ${n} deck${n === 1 ? '' : 's'}.${failed.length ? ` These decks could not be saved: ${failed.slice(0, 5).join(', ')}.` : ''} The page opens again now.`, { title: 'Backup restored', confirm: 'Open again' });
+  location.reload();
+  return true;
+}
 $('backupFile').addEventListener('change', async e => {
   const input = /** @type {HTMLInputElement} */ (e.target), file = input.files?.[0];
   input.value = '';
   if (!file) return;
   try {
-    const b = readBackup(await file.text());
-    const yes = await askUser(`This backup${b.at ? ` of ${dayText(b.at)}` : ''} has ${backupSummary(b)}. Your settings, history, collection and achievements here are replaced by it. Decks are added; one with the same name keeps its list here as an earlier version.${b.changed ? ' The file was changed since it was made.' : ''}${b.left.length ? ` Left out because they can't be read: ${b.left.slice(0, 5).join(', ')}.` : ''}`, { title: 'Restore a backup', confirm: 'Restore', danger: true });
-    if (!yes) return;
-    restoreData(b);
-    let n = 0; const failed = [];
-    for (const d of b.decks) { try { await saveDeck(d.name, d.text); n++; } catch { failed.push(d.name); } }
-    reloadCollection();
-    await askUser(`Restored, with ${n} deck${n === 1 ? '' : 's'}.${failed.length ? ` These decks could not be saved: ${failed.slice(0, 5).join(', ')}.` : ''} The page opens again now.`, { title: 'Backup restored', confirm: 'Open again' });
-    location.reload();
+    await restoreFrom(await file.text());
   } catch (err) { $('backupStatus').textContent = `Not restored: ${err.message}`; }
 });
 async function checkSaved(repair = false) {
@@ -5663,6 +5659,42 @@ async function checkSaved(repair = false) {
   document.getElementById('btnRepair')?.addEventListener('click', () => checkSaved(true));
 }
 $('btnCheckData').addEventListener('click', () => checkSaved());
+// (Phase 11) automatic backups and the error record (keepsafe.js) in the Updates window
+async function showSafety() {
+  const list = await listBackups();
+  $('autoBackups').innerHTML = list.length
+    ? `<ul class="auto-backups">${list.map(b => `<li>${esc(whenText(Date.parse(b.modified), { dateStyle: 'medium', timeStyle: 'short' }))}${b.name.startsWith('before-') ? ' (before a restore)' : ''} <span class="muted">${numText(Math.max(1, Math.round(b.bytes / 1024)))} KB</span> <button class="btn small" data-backup="${esc(b.name)}">Restore…</button></li>`).join('')}</ul>`
+    : '<p>None yet. The first is made once you have decks, games or a collection to keep.</p>';
+  const errs = errorList(), KINDS = { error: 'Error', warning: 'Warning', network: 'Request failed', stall: 'Stall', ended: 'Sudden end' };
+  $('errorBody').innerHTML = errs.length
+    ? `<details><summary>${errs.length} kept, the last ${esc(whenText(errs[0].at, { dateStyle: 'medium', timeStyle: 'short' }))}</summary><ul class="error-list">${errs.map(e => `<li><b>${/** @type {any} */ (KINDS)[e.kind] || 'Note'}</b>${e.n > 1 ? ` ×${e.n}` : ''} <span class="muted">${esc(whenText(e.at, { dateStyle: 'short', timeStyle: 'short' }))}</span><br>${esc(e.text.slice(0, 300))}</li>`).join('')}</ul></details>`
+    : '<p>Nothing has gone wrong since this was last cleared.</p>';
+  $('btnErrClear').hidden = !errs.length;
+}
+$('btnUpdates').addEventListener('click', () => showSafety());
+$('autoBackups').addEventListener('click', async e => {
+  const b = /** @type {HTMLElement} */ (e.target).closest?.('[data-backup]');
+  if (!(b instanceof HTMLElement)) return;
+  try { await restoreFrom(await getBackup(b.dataset.backup || '')); } catch (err) { $('backupStatus').textContent = `Not restored: ${err.message}`; }
+});
+$('btnErrClear').addEventListener('click', () => { clearErrors(); showSafety(); });
+$('btnErrReport').addEventListener('click', () => saveReport());
+const autoBox = /** @type {HTMLInputElement} */ ($('autoBackupOn'));
+autoBox.checked = prefs.autoBackup !== false;
+autoBox.addEventListener('change', () => { if (autoBox.checked) delete prefs.autoBackup; else prefs.autoBackup = false; store('ct.prefs', prefs); });
+const backUp = () => { if (prefs.autoBackup !== false && !UITEST) return autoBackup(allDecks); };
+if (!UITEST) {
+  // (once things are quiet after the start, then every ten minutes; nothing is written unless something changed. The mark in
+  // ct.autoBackup says this profile has its own backups, so it is set only after the offer below had its chance)
+  setTimeout(backUp, 45000); setInterval(backUp, 600000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) backUp(); });
+  // A profile with nothing in it, while backups exist (another browser, a cleared or damaged profile): offer the newest
+  listBackups().then(l => {
+    const b = backupToOffer(l);
+    if (!b) return;
+    notice(`This browser has no saved games of its own, but a backup of ${dayText(Date.parse(b.modified))} was found.`, { ms: 60000, action: { label: 'Restore it…', run: () => getBackup(b.name).then(restoreFrom).catch(err => notice(`Not restored: ${err.message}`, { tone: 'warn' })) } });
+  });
+}
 // (looked at once when the page starts; nothing is changed without a click)
 if (!UITEST) setTimeout(() => { try { const n = checkData().length; if (n) notice(`${n} saved record${n === 1 ? '' : 's'} can't be read properly.`, { tone: 'warn', ms: 12000, action: { label: 'Repair', run: () => { const r = checkData({ repair: true }); reloadCollection(); notice(`Repaired: ${r.map(x => x.what).join('; ')}.`); } } }); } catch { /* storage blocked */ } }, 4000);
 window.addEventListener('ct-store', e => {

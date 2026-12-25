@@ -2,6 +2,8 @@
 
 Watch four AI pilots play a game of Magic: The Gathering Commander in real time, or take a seat and play against them.
 
+**Unofficial:** Spellbook Table is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. It is free and has no shop, adverts or tracking. Guides for installing, developing, known issues, versions and licences are in [`docs`](docs/README.md).
+
 Spellbook Table was called Commander Table until 1.68.0 (the GitHub repository was `commander-table`; that address forwards to the new one). Replays and challenge codes saved under the old name still load. It is not connected to Commander Spellbook, the combo database it reads combos from. If you update an older copy, start `Spellbook Table.exe` from then on; the old `Commander Table.exe` can be deleted. Your decks, settings and saves stay in `data/`.
 
 ## Run it
@@ -38,7 +40,7 @@ It uses the C# compiler that comes with Windows, so nothing needs installing.
 The whole game lives in this one folder, so you can move or copy it anywhere: another folder, a USB stick, a cloud drive, or another computer. Nothing is installed, and nothing outside the folder is needed.
 
 - **What the other PC needs:** Windows 10 or 11 (which includes .NET Framework 4, the only other thing the program needs), a web browser other than Microsoft Edge (such as Chrome, Firefox or Brave), and an internet connection for card images and deck imports.
-- **To move it:** copy the whole `MTG AI Arena` folder, or use the ready-made zip, `Spellbook Table (portable).zip`, next to it in Downloads. Extract the zip first (right-click it, then **Extract All…**), then open `Spellbook Table.exe` inside the extracted folder. Running the .exe from inside the zip doesn't work.
+- **To move it:** copy the whole game folder, or use the ready-made zip, `Spellbook Table (portable).zip`, next to it in Downloads. Extract the zip first (right-click it, then **Extract All…**), then open `Spellbook Table.exe` inside the extracted folder. Running the .exe from inside the zip doesn't work.
 - **Keep the folder together.** `Spellbook Table.exe` needs `public` and `cache` beside it. To start it from the desktop, make a shortcut instead of moving the .exe.
 - **Your settings travel with it.** The app keeps its window settings (seats, decks, theme) and the internet-play tool in a `data` folder inside this one. Copy the folder with `data` to bring them along. Leave `data` out, as the zip does, to start fresh or to share the game with a friend.
 - **On a new PC,** Windows shows "Windows protected your PC" once: click **More info**, then **Run anyway**. If the folder came from a download, you can also right-click the zip, choose **Properties** and tick **Unblock** before extracting.
@@ -104,6 +106,43 @@ For the official versions, use the project's GitHub releases address, which alwa
 **Report a problem** (on the timeline while a game is open, and at the foot of the start menu) saves one file to your Downloads: this game as a replay, its log, the version, your browser and the last errors, with a sentence from you. Player names become seat numbers, and anything that looks like a home folder, an email or an IP address is masked. Nothing is sent anywhere: share the file by hand if you want to.
 - It has one printing per card, so searches that depend on rarity or paper availability can find slightly fewer cards than Scryfall would.
 - **Turn off and remove** in Updates deletes it.
+
+## Backup and recovery
+
+**By itself:** when your decks, history, collection or settings change, the game keeps a copy in `data\backups`: one for each day, the newest ten. Updates lists them under **Backup**, each with **Restore…**. Untick **Back up by itself** there to stop it.
+
+**By hand:** **Save a backup** in Updates saves one file to your Downloads. Keep it on another PC or a USB stick: the automatic copies are on the same disk as the game.
+
+| What happened | What to do |
+|---|---|
+| Your decks and progress are gone (another default browser, cleared browser data, a damaged profile) | Start the game. It finds the newest backup and offers **Restore it…**. Later: Updates → Backup |
+| You restored the wrong backup | What was there before is in the list as "(before a restore)" |
+| The game closed in the middle of a game | Start it again and choose **Resume** |
+| "Saved records can't be read properly" | **Repair** in that message, or **Check my saved data** in Updates |
+| An update went wrong | Copy the files from `data\update\backup-<date>` over the game folder |
+| A new PC | Copy the whole folder with `data`, or restore a backup file there |
+
+A restore replaces settings, history, statistics, achievements and collection. Decks are added; one with the same name keeps its earlier list under History. Not in a backup: card data and pictures (fetched again), links to friends' tables, and the game in progress (**Save replay** keeps that).
+
+## Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| "Windows protected your PC" | **More info**, then **Run anyway**. The program is not signed |
+| Nothing opens, or "the public folder wasn't found" | Extract the whole zip first, and keep the .exe beside `public` |
+| No window, only a tray icon | Install a browser other than Microsoft Edge, or open http://localhost:8777 in one |
+| It opens empty, without your decks and games | See Backup and recovery. The port may also have changed: free 8777 and start again |
+| The table is slow or jerky | Settings → Graphics: a lower quality, or 3D table off |
+| The table is flat, not 3D | The browser has no WebGL 2. Turn on hardware acceleration in its settings, or play the flat table |
+| No sound | Click the page once (browsers wait for that), then look at Settings → Sound |
+| Card pictures are missing | They load from Scryfall the first time. Offline, a card shows its text |
+| A deck link does not load | The site may be down or the deck private. Copy the list and paste it |
+| A card does nothing | The deck viewer says which cards are only partly played |
+| A friend can't join | Same network: allow the game through the firewall. Elsewhere: use **Play over the internet**, and send the new link each time |
+| The game waits for a friend | **Seats** shows who is away; you can give the seat to the AI |
+| "The browser could not save" | Its storage is full: Updates → Storage, clear a cache |
+
+Still stuck? **Problems** in Updates shows what went wrong lately, and **Save a problem report** puts it in one file, without personal details. Nothing is sent by itself.
 
 ## Privacy and sharing
 
@@ -505,6 +544,7 @@ From version 1.108.0 (Round 12, `MANAFOLD-STUDY.md`).
 - **Big moments** (3D table, from version 1.114.0): a commander being cast, a spell of mana value 7 or more, a board wipe, a combo, a player going out, the winning blow and the ending each get a short scene, one at a time. **Esc** ends one early, and a question to you ends it by itself. *Display → Animation speed* sets how fast the pictures run; the game keeps its own speed.
 - **Sound and music** (from version 1.115.0): the music changes with where you are (start menu, deck builder, table, the last duel, a win, a loss) and grows with the fight. *Display* has a master volume and one each for music, effects and ambience, *Weather* (rain, wind or a far storm on some battlefields) and *Soften loud moments*. Everything is made by the game itself; there are no sound files.
 - **Settings, search and combat** (from version 1.116.0): *Display* is now called *Settings*: seven sections with a search. **Ctrl+K** finds any screen, setting, deck, card or help topic. Blocks are planned on one panel that shows what each block would do, five or more alike creatures are one chip with a number, and *Interface size* (Settings → Comfort and access) makes menus and windows up to 150% as large.
+- **Automatic backups** (Updates → Backup), an offer to restore them when a browser starts empty, and a record of problems that stays on your PC
 - **Rules 66**: the legend rule asks you which copy to keep; Toxic Deluge, Animate Dead and Dance of the Dead work; creatures you stole or copied give you their death triggers. Saved games and replays play as they did
 - **Your profile, collection and backups** (from version 1.121.0): Progress opens on your profile, with full statistics (by format, AI level, commander, deck, color and card) and 29 achievements. **Collection…** lists your cards with search, filters, counts, stars, tags and the decks they are in. **Updates → Backup** saves everything you made or earned in one file and puts it back, here or on another PC; **Check my saved data** finds damaged records and repairs them when you say so. Library decks have **Copy** and **Export**.
 - **Formats of your own** (from version 1.120.0): "Make your own…" beside Format sets life, opening hands, 2 to 6 players, deck size, copies, a ban list, cards allowed anyway and lands already in play. Vintage is in the list too, with its restricted cards. Learn to play has 13 lessons, now with the stack, priority, triggers and commander damage.

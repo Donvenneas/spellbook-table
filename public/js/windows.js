@@ -92,6 +92,7 @@ setTimeout(() => showWhatsNew(true), 1500);
 const STORAGE_GROUPS = [
   { label: 'Card data caches (fetched again when needed)', keys: ['ct.otags2', 'ct.precons', 'ct.preconList', 'ct.rulings', 'ct.cedh', 'ct.sets', 'ct.i18nCards2', 'ct.cardsStaleBefore', 'ct.metaTrend'], cache: true },
   { label: 'Unfinished game (Resume)', keys: ['ct.autosave'], cache: true },
+  { label: 'Record of problems', keys: ['ct.errors'], cache: true },
   { label: 'Deck library versions', keys: ['ct.libVersions'] },
   { label: 'Deck learning and mastery', keys: ['ct.learn'] },
   { label: 'Learned threat (who is about to win)', keys: ['ct.threat'] },

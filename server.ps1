@@ -588,6 +588,45 @@ try {
           Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes('{}'))
         } else { Send-Text $ctx 405 'Use GET, POST or DELETE.' }
       }
+      elseif ($path -eq '/api/backups') {
+        # (Round 15, Phase 11) Automatic backups the page makes, in data\backups (same as the .exe). The names are the
+        # page's own pattern, so nothing else can be read or written here
+        $dir = Join-Path $PSScriptRoot 'data\backups'
+        $name = "$($req.QueryString['name'])"
+        $file = Join-Path $dir "$name.json"
+        if (($name -or $req.HttpMethod -ne 'GET') -and $name -cnotmatch '\A(auto|before)-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]{4}\z') {
+          Send-Text $ctx 400 "That isn't the name of a backup."
+        } elseif ($req.HttpMethod -eq 'GET') {
+          if ($name) {
+            if (Test-Path -LiteralPath $file) { Send-Response $ctx 200 'application/json' ([IO.File]::ReadAllBytes($file)) } else { Send-Text $ctx 404 'Not found' }
+          } else {
+            $items = @(if (Test-Path $dir) { Get-ChildItem -LiteralPath $dir -Filter '*.json' | Sort-Object LastWriteTimeUtc -Descending | ForEach-Object { @{ name = $_.BaseName; bytes = $_.Length; modified = $_.LastWriteTimeUtc.ToString('o') } } })
+            $json = if ($items.Count) { ConvertTo-Json -InputObject @($items) -Compress } else { '[]' }
+            Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes($json))
+          }
+        } elseif ($req.Headers['X-Spellbook-Table'] -ne 'backups') {
+          Send-Text $ctx 400 'Use Backup in the app.'
+        } elseif ($req.HttpMethod -eq 'POST') {
+          if ($req.ContentLength64 -gt 60MB) { Send-Text $ctx 413 'That backup is too big.' }
+          else {
+            $body = (New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+            if (-not ($body.StartsWith('{') -and $body.EndsWith('}'))) { Send-Text $ctx 400 'That backup is cut off, so it was not saved.' }
+            else {
+              if (-not (Test-Path $dir)) { New-Item -ItemType Directory $dir | Out-Null }
+              $tmp = "$file.tmp"
+              [IO.File]::WriteAllText($tmp, $body, (New-Object Text.UTF8Encoding($false)))
+              if (Test-Path -LiteralPath $file) { [IO.File]::Replace($tmp, $file, [NullString]::Value) } else { [IO.File]::Move($tmp, $file) }
+              foreach ($k in @(@('auto', 10), @('before', 3))) {
+                Get-ChildItem -LiteralPath $dir -Filter "$($k[0])-*.json" | Sort-Object LastWriteTimeUtc -Descending | Select-Object -Skip $k[1] | Remove-Item
+              }
+              Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ name = $name } -Compress)))
+            }
+          }
+        } elseif ($req.HttpMethod -eq 'DELETE') {
+          if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
+          Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes('{}'))
+        } else { Send-Text $ctx 405 'Use GET, POST or DELETE.' }
+      }
       elseif ($path -eq '/api/update') {
         # Updates, only when asked (same as the .exe): download a zip from the address the user chose and
         # copy its files over this folder, never touching data\, backing up every replaced file first

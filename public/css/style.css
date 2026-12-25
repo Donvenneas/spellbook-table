@@ -3059,3 +3059,7 @@ body.ui-scaled .find-card { max-height: calc(70vh / var(--ui)); }
 .coll-acts { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: flex-end; max-width: 110px; } .coll-step { display: inline-flex; gap: 4px; align-items: center; } .coll-n { min-width: 22px; text-align: center; }
 .coll-pages { display: flex; gap: 8px; justify-content: center; margin: 12px 0; } .coll-import { margin: 14px 0; } #collectionBrowse, .coll-import { padding: 0 24px; } .stat-row + .stat-row { margin-top: 8px; } .stat-row .stat-l { white-space: normal; }
 @media (max-width: 700px) { #collectionBrowse, .coll-import { padding: 0 16px; }  .stat-table td { overflow-wrap: anywhere; } .stat-table :is(th, td):last-child { display: none; } .coll-rows { grid-template-columns: 1fr; } } .coll-import summary { cursor: pointer; padding: 8px 0; }
+/* (Phase 11) automatic backups and the error record in Updates */
+.auto-backups, .error-list { max-height: 220px; overflow: auto; padding-left: 1.1em; }
+.auto-backups li { margin: 6px 0; }
+.error-list li { margin: 6px 0; overflow-wrap: anywhere; }

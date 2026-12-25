@@ -757,6 +757,12 @@
       <p class="muted">One file with everything you made or earned: settings, decks, collection, history, statistics, achievements and custom formats. Keep it somewhere safe; it holds the player names you typed.</p>
       <p><button class="btn" id="btnBackup">Save a backup</button> <button class="btn" id="btnRestore">Restore a backup…</button> <button class="btn ghost" id="btnCheckData">Check my saved data</button><input type="file" id="backupFile" accept=".json,application/json" aria-label="Backup file" hidden></p>
       <div id="backupStatus" class="muted" role="status"></div>
+      <p><label class="muted"><input type="checkbox" id="autoBackupOn"> Back up by itself when something changed</label> <span class="muted">(kept on this PC in data\backups; the newest ten)</span></p>
+      <div id="autoBackups" class="muted"></div>
+      <h3>Problems</h3>
+      <p class="muted">What went wrong lately in this browser: errors, failed requests, stalls and sudden ends. It stays on this PC and is never sent anywhere. A problem report includes it.</p>
+      <div id="errorBody" class="muted"></div>
+      <p><button class="btn" id="btnErrReport">Save a problem report</button> <button class="btn ghost" id="btnErrClear" hidden>Clear</button></p>
       <h3>Card images</h3>
       <p class="muted">Card pictures are kept in this folder (data\images) after they are first shown, so the table has its art offline. The oldest go when the folder is over its cap.</p>
       <div id="imgBody" class="muted"></div>
@@ -947,7 +953,7 @@
     <p class="muted" id="goodbyeMsg">To play again, open Spellbook Table (or run start.bat).</p>
   </div>
 
-  <footer class="credit" aria-label="Credits">Card images and data © Wizards of the Coast, provided by Scryfall. Comprehensive Rules © Wizards of the Coast. This fan-made tool isn't affiliated with or endorsed by Wizards of the Coast.</footer>
+  <footer class="credit" aria-label="Credits">Spellbook Table is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and pictures by Scryfall; zone icons by game-icons.net (CC BY 3.0).</footer>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

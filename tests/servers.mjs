@@ -42,6 +42,25 @@ await test('The deck library saves, overwrites and deletes a deck, with no tempo
   eq((await lib()).filter(d => d.name.startsWith(name)).length, 0, 'deleted');
 });
 
+// (Round 15, Phase 11) Automatic backups: only the page's own names, whole files only. The names here are of the year 1999
+// and are removed again; how many are kept is tested on a fresh copy (tests/release.mjs), never beside a player's own.
+await test('Automatic backups: saved, listed, read back, deleted; other names, cut-off files and other pages refused', async () => {
+  const name = 'before-1999-01-01-test', at = n => `${base}/api/backups${n ? `?name=${encodeURIComponent(n)}` : ''}`;
+  const list = () => fetch(at('')).then(r => r.json());
+  if ((await list()).filter(x => x.name.startsWith('before-')).length >= 3) return 'not run here: three backups made before a restore exist already';
+  const post = (n, body, h = { 'X-Spellbook-Table': 'backups' }) => fetch(at(n), { method: 'POST', headers: h, body }).then(r => r.status);
+  try {
+    const big = JSON.stringify({ a: 'é'.repeat(3e6) });
+    eq(await post(name, big), 200, 'a backup of 6 MB');
+    ok(await fetch(at(name)).then(r => r.text()) === big, 'it comes back whole');
+    ok((await list()).some(x => x.name === name && x.bytes === Buffer.byteLength(big)), 'it is listed');
+    eq([await post(name, '{"a":1'), await post(name, '{}', {}), await post('../decks/x', '{}'), await post('auto-1999-01-01-TEST', '{}'), await post(name + '\n', '{}'), await post('', '{}')], [400, 400, 400, 400, 400, 400], 'refused');
+    ok(await fetch(at(name)).then(r => r.text()) === big, 'a refused save leaves the last one');
+    eq([(await fetch(at('auto-1999-01-01-none'))).status, (await fetch(at(''), { headers: { Origin: 'https://example.com' } })).status], [404, 403], 'missing, and another site');
+  } finally { await fetch(at(name), { method: 'DELETE', headers: { 'X-Spellbook-Table': 'backups' } }); }
+  ok(!(await list()).some(x => x.name === name), 'deleted');
+});
+
 // (item 203, S-5) An update must match the "<address>.sha256" published next to it: a missing or different checksum is
 // refused before anything is saved. A small server on 127.0.0.1 (the one plain-http address the servers accept for
 // updates) serves the test zips; an empty zip with the right checksum gets past the check and is then refused as "not

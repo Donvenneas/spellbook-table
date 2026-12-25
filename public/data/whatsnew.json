@@ -1,7 +1,13 @@
 {
- "version": "1.122.0",
+ "version": "1.123.0",
  "round": "Round 15: the 11-phase program",
  "items": [
+  {
+   "n": 2711,
+   "section": "",
+   "title": "Phase 11: ready for release.",
+   "done": "automatic backups in `data\\backups` with Restore in Updates and an offer when a browser starts empty; a record of problems that stays on this PC; guides in `docs`, Backup and Troubleshooting in Help; the zip is checked when it is built (`to"
+  },
   {
    "n": 2710,
    "section": "",

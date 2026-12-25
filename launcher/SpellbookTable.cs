@@ -329,6 +329,7 @@ static class SpellbookTable
             else if (path == "/api/img") CardImage(ctx);
             else if (path == "/api/imgcache") ImageCacheInfo(ctx);
             else if (path == "/api/library") Library(ctx);
+            else if (path == "/api/backups") Backups(ctx);
             else if (path == "/api/update") Update(ctx);
             else if (path == "/api/edhtop16" && req.HttpMethod == "POST")
             {
@@ -395,6 +396,55 @@ static class SpellbookTable
         int status; string type;
         var body = GetRemote(u.AbsoluteUri, out status, out type, true);
         Send(ctx, status, type, body, "X-Upstream-Status", status.ToString());
+    }
+
+    // (Round 15, Phase 11) Automatic backups the page makes, in data\backups: GET lists them, GET ?name= gives one,
+    // POST ?name= saves, DELETE ?name= removes. The names are the page's own pattern, so nothing else can be read or written here.
+    const int BackupMax = 60 * 1024 * 1024;
+    static void Backups(HttpListenerContext ctx)
+    {
+        var dir = Path.Combine(DataDir, "backups");
+        var req = ctx.Request;
+        var name = req.QueryString["name"] ?? "";
+        if ((name != "" || req.HttpMethod != "GET") && !Regex.IsMatch(name, @"\A(auto|before)-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]{4}\z")) { SendText(ctx, 400, "That isn't the name of a backup."); return; }
+        var file = Path.Combine(dir, name + ".json");
+        lock (LibraryLock)
+        {
+            if (req.HttpMethod == "GET")
+            {
+                if (name != "") { if (File.Exists(file)) Send(ctx, 200, "application/json", File.ReadAllBytes(file)); else SendText(ctx, 404, "Not found"); return; }
+                var parts = new List<string>();
+                if (Directory.Exists(dir))
+                {
+                    var files = new DirectoryInfo(dir).GetFiles("*.json");
+                    Array.Sort(files, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+                    foreach (var f in files) parts.Add("{\"name\":" + Js(Path.GetFileNameWithoutExtension(f.Name)) + ",\"bytes\":" + f.Length + ",\"modified\":" + Js(f.LastWriteTimeUtc.ToString("o")) + "}");
+                }
+                Send(ctx, 200, "application/json", Encoding.UTF8.GetBytes("[" + string.Join(",", parts) + "]"));
+                return;
+            }
+            if (req.Headers["X-Spellbook-Table"] != "backups") { SendText(ctx, 400, "Use Backup in the app."); return; }
+            if (req.HttpMethod == "POST")
+            {
+                if (req.ContentLength64 > BackupMax) { SendText(ctx, 413, "That backup is too big."); return; }
+                var body = ReadBody(req.InputStream, req.ContentLength64);
+                if (!body.StartsWith("{", StringComparison.Ordinal) || !body.EndsWith("}", StringComparison.Ordinal)) { SendText(ctx, 400, "That backup is cut off, so it was not saved."); return; }
+                Directory.CreateDirectory(dir);
+                var tmp = file + ".tmp";
+                File.WriteAllText(tmp, body, new UTF8Encoding(false));
+                if (File.Exists(file)) File.Replace(tmp, file, null); else File.Move(tmp, file);
+                foreach (var kind in new[] { "auto", "before" })
+                {
+                    var old = new DirectoryInfo(dir).GetFiles(kind + "-*.json");
+                    Array.Sort(old, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+                    for (int i = kind == "auto" ? 10 : 3; i < old.Length; i++) old[i].Delete();
+                }
+                Send(ctx, 200, "application/json", Encoding.UTF8.GetBytes("{\"name\":" + Js(name) + "}"));
+                return;
+            }
+            if (req.HttpMethod == "DELETE") { if (File.Exists(file)) File.Delete(file); Send(ctx, 200, "application/json", Encoding.UTF8.GetBytes("{}")); return; }
+        }
+        SendText(ctx, 405, "Use GET, POST or DELETE.");
     }
 
     // Deck library: plain-text decklists in data\decks, one file per deck, so they travel with the folder.

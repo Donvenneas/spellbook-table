@@ -25,7 +25,8 @@ if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'public\cards\default-
 
 $root = $PSScriptRoot
 $zip  = Join-Path (Split-Path $root -Parent) 'Spellbook Table (portable).zip'
-$top  = Split-Path $root -Leaf
+# (Phase 11: always the game's own name, whatever this folder is called)
+$top  = 'Spellbook Table'
 
 $files = Get-ChildItem -LiteralPath $root -Recurse -File -Force | Where-Object {
   $rel = $_.FullName.Substring($root.Length + 1)
@@ -55,3 +56,9 @@ foreach ($f in $files) {
 }
 $archive.Dispose(); $fs.Dispose()
 Write-Host "Built $zip ($($files.Count) files, $([Math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 2)) MB). No personal details found." -ForegroundColor Green
+
+# (Phase 11) the finished zip is checked: whole, complete, right version, nothing in it that shouldn't be
+if (Get-Command node -ErrorAction SilentlyContinue) {
+  & node (Join-Path $root 'tools\check-build.mjs') $zip
+  if ($LASTEXITCODE -ne 0) { throw 'The zip did not pass its check.' }
+}

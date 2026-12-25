@@ -197,6 +197,29 @@ await test('A backup holds no room keys, unfinished game or card caches', () => 
   for (const k of ['ct.joined', 'ct.tables', 'ct.autosave', 'ct.spellbook']) store(k, { secret: 'zebra' });
   ok(!JSON.stringify(B.makeBackup([])).includes('zebra'), 'found one');
 });
+await test('Automatic backups: only when something changed, never of an empty profile, offered to an empty one, "before" copies apart', async () => {
+  const K = await import('../public/js/keepsafe.js'), sent = /** @type {any[]} */ ([]), real = globalThis.fetch;
+  LS.clear(); C.reloadCollection();
+  globalThis.fetch = /** @type {any} */ (async (/** @type {string} */ u, /** @type {any} */ o) => { if (o?.method === 'POST') sent.push([u, o.body]); return { ok: up, status: 200, json: async () => [] }; }); let up = true;
+  try {
+    const none = async () => [], list = [{ name: 'before-2026-01-02-abcd', bytes: 1, modified: '' }, { name: 'auto-2026-01-01-abcd', bytes: 1, modified: '' }];
+    store('ct.prefs', { sound: false }); store('ct.challenges', { day: 'x' });
+    eq([await K.autoBackup(none), K.backupToOffer(list)?.name, K.backupToOffer([])], ['', 'auto-2026-01-01-abcd', null], 'an empty profile');
+    many(2); C.setOwned('Sol Ring', 2);
+    eq(K.backupToOffer(list), null, 'nothing is offered over a player\'s own data');
+    up = false; eq(await K.autoBackup(none), '', 'the server refused'); up = true;
+    const a = await K.autoBackup(none); ok(/^auto-\d{4}-\d\d-\d\d-[a-z0-9]{4}$/.test(a), `name ${a}`);
+    eq([await K.autoBackup(none), sent.length], ['', 2], 'nothing changed');
+    eq(await K.autoBackup(async () => { throw new Error('away'); }), '', 'a library that can\'t be read is not saved as empty');
+    ok(/^before-/.test(await K.autoBackup(none, { kind: 'before', force: true })), 'before a restore'); eq(B.readBackup(sent.at(-1)[1]).changed, false, 'a whole backup');
+  } finally { globalThis.fetch = real; }
+});
+await test('The record of problems: counted, limited, without personal details', async () => {
+  const K = await import('../public/js/keepsafe.js'); K.clearErrors();
+  K.noteError('error', 'at C:\\Users\\somebody\\x.js by a.b@example.com from 192.168.1.20 /api/room?code=SECRET&seat=1', 5); K.noteError('error', 'at C:\\Users\\somebody\\x.js by a.b@example.com from 192.168.1.20 /api/room?code=SECRET&seat=1', 9);
+  const [e] = K.errorList(); eq([e.n, e.first, e.at], [2, 5, 9], 'counted'); ok(!/somebody|example|192|SECRET/.test(e.text), e.text);
+  for (let i = 0; i < 90; i++) K.noteError('warning', `w${i}`); eq([K.errorList().length, K.errorList().some(x => x.kind === 'error')], [K.MAX_ERRORS, true], 'an error outlasts warnings'); K.clearErrors(); eq(K.errorList(), [], 'cleared');
+});
 await test('Bad backup files are refused, with the reason, and change nothing', () => {
   fill(); const was = JSON.stringify([...LS]), good = JSON.stringify(B.makeBackup([]));
   refuses(() => B.readBackup(good.slice(0, 200)), /cut off/); refuses(() => B.readBackup('{"a":1}'), /isn't a Spellbook/); refuses(() => B.readBackup('null'), /isn't a Spellbook/); refuses(() => B.readBackup(good.replace('"v":1', '"v":99')), /newer version/);
