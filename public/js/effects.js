@@ -33,7 +33,7 @@ function each64type(on) {
 }
 /** (rules 64, Sprint 9) What "… for each <what>" counts, as a mana.js dynValue amount, or null when not known
  * @param {string} what @returns {any} */
-function each64(what) {
+export function each64(what) {
   let m;
   if (what === 'opponent who drew a card this way') return { dyn: 'oppsDrewWay64' };
   if (what === 'card discarded this way') return { dyn: 'wayCount', from: 'hand', what: 'card' };
@@ -3682,7 +3682,7 @@ export function describeFx(fx) {
   if (fx.onOppSecondDraw) out.push(`when an opponent draws their second card each turn: ${list(fx.onOppSecondDraw)}`);
   if (fx.flashGrant) out.push(`${fx.flashGrant === 'noncreature' ? 'noncreature spells' : 'spells'} as though they had flash`);
   if (fx.lifeCost) out.push(`costs ${fx.lifeCost} life extra`);
-  if (fx.fetch) out.push('fetches a land when played');
+  if (fx.fetch) out.push('searches for a land');
   if (fx.entersTapped) out.push('enters tapped');
   if (fx.entersCounters) out.push(`enters with ${fx.entersCounters} +1/+1 counters`);
   if (fx.spell.length) out.push(list(fx.spell));

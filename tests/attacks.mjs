@@ -179,7 +179,8 @@ await test('the AI defenders block and attack triggers resolve (Hero of Bladehol
   expect(tokens.length === 2, `${tokens.length} Soldier tokens`);
   const log = logText(g);
   expect(/battle cry/.test(log) && /attack trigger/.test(log), 'battle cry or the attack trigger did not resolve');
-  expect(P(g, 2).life === 37, `P3 at ${P(g, 2).life} (Hero alone: 37)`);
+  // (rules 65: the two Soldiers enter tapped and attacking the same player; before, they stayed home and P3 was at 37)
+  expect(P(g, 2).life === 35, `P3 at ${P(g, 2).life} (Hero and two Soldiers: 35)`);
   // the Bears are 3/2 with battle cry: the AI's Hill Giant blocks and both die, or P2 takes 3
   const blocked = /Hill Giant blocks Grizzly Bears/.test(log);
   expect(blocked ? bear.zone !== 'battlefield' : P(g, 1).life === 37, `blocked ${blocked}, P2 ${P(g, 1).life}`);

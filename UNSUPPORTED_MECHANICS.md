@@ -9,7 +9,6 @@ mechanics still play: the reader reports the lines it can't read ("not read" in 
 
 | Mechanic | Rule | Why it is missing | Work needed | Batch |
 |---|---|---|---|---|
-| Prowl, Freerunning, Web-slinging, Assist | 702.76, 702.173, 702.188, 702.132 | alternative costs that need "dealt combat damage this turn with …" tracked per player (prowl, freerunning), a tapped creature returned as a cost (web-slinging), or another player paying (assist) | the tracking in combat.js, then castMode alternatives like emerge33 | 6 |
 | Level Up, Squad, Haunt, Epic, Offering, Surge, Collect Evidence, Chroma, Kinship, Augment and Host, Sneak | 702.87, 702.157, 702.55, 702.50, 702.48, 702.117, 701.59, 702.?, 702.?, 702.149, 702.190 | no card among the 3,500 most-played Commander cards; nothing reads or handles them (checked in batch 5) | each its own reading and engine rule (ROADMAP item 717) | 6+ |
 | Fateseal, Detain, Behold, Time Travel, Villainous Choice | 701.29, 701.35, 701.4, 701.56, 701.55 | keyword actions with few or no snapshot cards | each a reader pattern and an effect; villainous choice is the opponent's choice | 15 |
 | Ability words with no reading | 207.2c | celebration, descend, battalion, spell mastery, formidable, adamant, eerie, craft (a keyword: 702.167) have no condition reading by those words | a condition in `effects.js` `parseCond` for each, or the card's line stays "not read" | 17 |
@@ -154,3 +153,14 @@ random card database pick saved in the replay, like Momir Basic.
 | Mana burn | removed from the rules in 2010; the table plays current rules |
 | Ongoing schemes (Archenemy) | the table offers Commander, constructed and limited formats, not Archenemy |
 | Attractions, Contraptions, Stickers, Tickets | Un-set pieces; ROADMAP 708 and 714 keep them at the lowest priority |
+
+## Found in Phase 7 (rules 65), not done
+
+| What | Now |
+|---|---|
+| Dredge for a person | Never offered: the draw does not wait for an answer. The AI uses it |
+| Devour | Chosen as the creature enters, as a trigger, not as a replacement; the AI eats only tokens |
+| Clones | Copy only when cast (not when put onto the battlefield by an effect); added types (Phantasmal Image, Glasspool Mimic) are not kept |
+| Loyalty abilities of 17 planeswalkers | At least one ability of each does nothing; most are ultimates and emblems |
+| Voting between named choices (Expropriate), parley amounts (Selvala) | Read in part |
+| Fatal Push | A creature above the limit can't be targeted (in print it can, with no effect) |

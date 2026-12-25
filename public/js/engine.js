@@ -19,6 +19,7 @@ import * as comboplay from './comboplay.js';
 import * as S from './stack.js';
 import { formatOf } from './formats.js';
 import { withOverride } from './overrides.js';
+import * as C65 from './cards65.js';
 import { forbids } from './forbids.js';
 import { costProblems } from './costs.js';
 import { switched52 } from './layers.js';
@@ -179,7 +180,9 @@ export const PHASES = [
 // (rules 64, Sprint 9) the ten misread families of the second unbiased sample ("+N/+N for each" on Auras and Equipment,
 // "draw a card for each", counters on each <type>, up to X basic lands, untap limits, legendary sorceries, tapped Treasures,
 // tutor mana value limits, spell mana "for each"), Ertai Resurrected and Allosaurus Shepherd. Replays at 4-63 play as before)
-export const RULES = 64;
+// (rules 65, program Phase 7) tokens have the colors and card types they are created with (111.3), and the misreadings the
+// word check of tests/coverage.mjs finds: cards65.js. Replays at 4-64 play as before)
+export const RULES = 65;
 
 
 
@@ -218,6 +221,7 @@ export class Game {
     /** (a recognised loop is played without the clock's waits; the steps stay the same) */ this.loopFast = false;
     /** (how many flushTriggers calls are running, nested: the chain of triggers is over when the outermost ends) */ this._flushDepth = 0;
     /** @type {number | undefined} (rules 12: Phyrexian symbols the payer chose to pay with life, while a plan is made: mana.js) */ this.payLife = undefined;
+    /** @type {any} (rules 65: which combat of the turn this is) */ this.combats65 = null;
     /** @type {any} (rules 16: the spell or ability whose targets are being chosen, for protection: Game.canTarget) */ this.targetSrc = undefined;
     /** @type {Set<any> | undefined} (rules 16: attackers and blockers with first or double strike as the first combat damage step began: combat.js) */ this.firstStruck = undefined;
     /** @type {any[]} (what the loop watcher found and decided, one entry per loop: triggers.loopWatch) */ this.loopLog = [];
@@ -238,6 +242,7 @@ export class Game {
     /** set as the game goes (left undefined until then, as before the split of item 176) @type {any} */ this.winners = undefined;
     /** @type {any} */ this.winReason = undefined;
     /** @type {any} */ this.diedTurn = undefined;
+    /** @type {any} (rules 65: how many creatures died this turn) */ this.died65 = undefined;
     // (rules 34, gravestorm: permanents put into a graveyard from the battlefield this turn, { turn, n })
     /** @type {any} */ this.gyBf34 = null;
     /** @type {any} */ this.inThief = undefined;
@@ -407,7 +412,7 @@ export class Game {
     // nothing happened, so nothing triggers (119.7, 119.8)
     // (rules 50) Everybody Lives!: players can't lose life this turn (the loss is undone, as for a life total that can't change)
     if (ev === 'life' && d.d < 0 && C50.everybody50(this)) { this.players[d.p].life -= d.d; this.log(`${this.pn(this.players[d.p])} can't lose life this turn`, { kind: 'minor', rule: '119.8' }); return; }
-    if (ev === 'life' && d.d && this.rules >= 13 && this.players[d.p]?.lifeLock) {
+    if (ev === 'life' && d.d && this.rules >= 13 && (this.players[d.p]?.lifeLock || this.players[d.p]?.lifeStill65 === this.turn)) {
       const q = this.players[d.p];
       q.life -= d.d;
       this.log(`${this.pn(q)}'s life total can't change`, { kind: 'minor', rule: '119.7' });
@@ -504,8 +509,7 @@ export class Game {
     try { return f(); } finally { this._ev = null; }
   }
   evalMemo(key, f) { const ev = this._ev; if (!ev) return f(); if (!ev.memo.has(key)) ev.memo.set(key, f()); return ev.memo.get(key); }
-  anthemApplies(s, o) {
-    const an = s.fx.anthem;
+  anthemApplies(s, o, an = s.fx.anthem) {
     if (!o.fx.type.creature || (an.other && s === o)) return false;
     // "Attacking creatures you control have deathtouch" (Ohran Frostfang)
     if (an.cond) {
@@ -515,6 +519,8 @@ export class Game {
     }
     if (an.tribe === 'attacking') return o.attacking != null;
     if (an.tribe === 'token') return !!o.token;
+    // (rules 65) "Other untapped creatures you control have hexproof" (Saryth): a state, not a creature type
+    if (this.rules >= 65 && (an.tribe === 'tapped' || an.tribe === 'untapped')) return !!o.tapped === (an.tribe === 'tapped');
     if (an.what && !this.fits(o, an.what)) return false;
     if (an.desc) return this.fits(o, null, an.desc);
     if (an.tribe === 'chosenColor') return !!s.chosenColor && (o.card.colors || []).includes(s.chosenColor);
@@ -537,6 +543,11 @@ export class Game {
       p += an.p + k + kp; t += an.t + k;
 
     }
+    // (rules 65) a card's further "creatures you control get …" lines (Jetmir, Flowering of the White Tree), and Elspeth's emblem
+    if (this.rules >= 65) {
+      for (const s of (sf ? sf.anthem.get(o.controller) || [] : this.players[o.controller].battlefield)) if (s.fx.anthems65 && s.zone === 'battlefield' && !this.abilitiesOff(s)) for (const an of s.fx.anthems65) if (this.anthemApplies(s, o, an)) { p += an.p; t += an.t; }
+      if (o.fx.type.creature) for (const id of this.players[o.controller].emblems65 || []) if (id === 'elspeth') { p += 2; t += 2; }
+    }
     // (rules 54, Vanguard) the avatar's anthem, from the command zone (902.7)
     if (this.vg54) { const s = this.players[o.controller].vanguard54; if (s?.fx.anthem && this.anthemApplies(s, o)) { p += s.fx.anthem.p; t += s.fx.anthem.t; } }
     for (const a of this.attachments(o)) {
@@ -553,6 +564,7 @@ export class Game {
     }
     const cb = this.condBuff(o);
     if (cb) { p += cb.p; t += cb.t; }
+    if (o.fx.condBuffs65) for (const c of o.fx.condBuffs65) if (this.condBuff(o, c)) { p += c.p; t += c.t; }
     // Elesh Norn-style: opponents' creatures get -N/-N
     if (!sf || sf.oppAnthem) for (const q of this.opponents(this.players[o.controller])) for (const s of q.battlefield) if (s.fx.oppAnthem && o.fx.type.creature) { p += s.fx.oppAnthem.p; t += s.fx.oppAnthem.t; }
     // "~ gets +1/+0 for each artifact you control"
@@ -571,8 +583,7 @@ export class Game {
     return { p, t };
   }
   // "As long as …, ~ gets +1/+1": checked whenever it's looked at (a condition about power can't recurse)
-  condBuff(o) {
-    const cb = o.fx.condBuff;
+  condBuff(o, cb = o.fx.condBuff) {
     if (!cb || o.zone !== 'battlefield' || this.inCond) return null;
     this.inCond = true;
     try { return this.evalCond(this.players[o.controller], o, cb.cond, {}) ? cb : null; } finally { this.inCond = false; }
@@ -692,6 +703,12 @@ export class Game {
     for (const s of this.players[o.controller].battlefield) if (s.fx.anthem?.kw.includes(kw) && this.anthemApplies(s, o)) return true;
     // (rules 54, Vanguard) keywords the avatar gives your creatures from the command zone (902.7)
     if (this.vg54) { const s = this.players[o.controller].vanguard54; if (s?.fx.anthem?.kw.includes(kw) && this.anthemApplies(s, o)) return true; }
+    if (this.rules >= 65) {
+      for (const s of this.players[o.controller].battlefield) if (s.fx.anthems65?.some((/** @type {any} */ an) => an.kw.includes(kw) && this.anthemApplies(s, o, an)) && !this.abilitiesOff(s)) return true;
+      if (kw === 'flying' && o.fx.type.creature && this.players[o.controller].emblems65?.includes('elspeth')) return true;
+      if (kw === 'first strike' && C65.sting65(this, o)) return true;
+      if (o.fx.condBuffs65?.some((/** @type {any} */ c) => c.kw.includes(kw) && this.condBuff(o, c))) return true;
+    }
     return !!o.fx.condBuff?.kw.includes(kw) && !!this.condBuff(o);
   }
   /** (rules 64, Sprint 9) How many things an Aura or Equipment's "+N/+N for each …" counts (effects.js attachPer64):
@@ -823,9 +840,11 @@ export class Game {
   // (rules 16) Protection (702.16): the qualities a permanent has protection from: printed (fx.prot colors, fx.protQ)
   // and granted until end of turn (o.tempProt). A quality is a color letter, 'everything', 'multicolored',
   // 'monocolored', 'colorless' or a card type ('creature', 'instant'…).
-  protQualities(o) {
+  protQualities(o, src = undefined) {
     if (this.rules < 16 || !o?.fx) return [];
     const q = [...(o.fx.prot || []), ...(o.fx.protQ || [])];
+    // (rules 65) given by an Aura, an Equipment or an anthem (the Swords, Spirit Mantle, Akroma's Memorial)
+    if (this.rules >= 65) q.push(...C65.protGiven65(this, o, src));
     if (o.tempProt?.turn === this.turn) q.push(...o.tempProt.q);
     return q;
   }
@@ -833,11 +852,11 @@ export class Game {
   // Blocked or Targeted by a source with that quality. Before rules 16 only printed colors stop damage and blocking.
   protectedFrom(o, src) {
     if (this.rules < 16 || !o || !src?.fx || o === src) return false;
-    const qs = this.protQualities(o);
+    const qs = this.protQualities(o, src);
     if (!qs.length) return false;
     const cols = this.colorsOf(src);
     return qs.some(q => q === 'everything' || (q.length === 1 && cols.includes(q)) || (q === 'multicolored' && cols.length > 1)
-      || (q === 'monocolored' && cols.length === 1) || (q === 'colorless' && !cols.length) || (q.length > 1 && !!src.fx.type?.[q]));
+      || (q === 'monocolored' && cols.length === 1) || (q === 'colorless' && !cols.length) || (q.length > 1 && !!src.fx.type?.[q]) || (q.startsWith('sub:') && this.isA(src, q.slice(4))));
   }
   // Theros gods: not a creature until their controller's devotion is high enough
   dormant(o) {
@@ -1108,6 +1127,10 @@ export class Game {
   discard(p, cards, why = '') { return zones.discard(this, p, cards, why); }
   // Exile and return (blink): a new object with fresh ETB triggers, no counters, auras fall off
   blink(o) { return zones.blink(this, o); }
+  // (rules 65) cards65.js: a library shuffled, the reading of a card without abilities, a named artifact token
+  shuffle65(p) { shuffle(p.library, this.rand); }
+  plainFx65(card) { return zones.tokenFx(card); }
+  createNamedArtifact65(p, name, text, src) { return zones.createNamedArtifact65(this, p, name, text, src); }
   createToken(p, e, src) { return zones.createToken(this, p, e, src); }
   // (rules 51) a token's reading, shared like the other tokens' (cards51.js Urza's Saga Construct)
   tokenFxOf(card) { return zones.tokenFx(card); }
@@ -1255,7 +1278,9 @@ export class Game {
     this.fire('landPlay', { o, p: p.idx });
     C51.played51(this, p, o);
     await this.beat(0.6);
-    if (o.fx.fetch) {
+    // (rules 65) a fetch land is a permanent with an ability like any other: its player pays the life and sacrifices it when
+    // they want (below for the AI). Before, playing it sacrificed it at once, and the 1 life was never paid
+    if (o.fx.fetch && this.rules < 65) {
       this.move(o, 'graveyard');
       this.log(`${this.pn(p)} sacrifices ${this.cn(o)} to search for a land`, { kind: 'minor' });
       // (Polluted Delta: "an Island or Swamp card"; Evolving Wilds: "a basic land card")
@@ -1265,7 +1290,14 @@ export class Game {
     }
     this.trigger(o, 'etb');
     await this.sba();
+    if (this.rules >= 65 && o.fx.fetch) await this.crack65(p, o);
     return true;
+  }
+  // (rules 65) the AI uses a fetch land as soon as it can (a person does it by hand), keeping its last two life
+  async crack65(p, o) {
+    if (p.agent.human || this.over || p.lost || o.zone !== 'battlefield' || o.tapped) return;
+    const ab = o.fx.abilities.find((/** @type {any} */ a) => a.effects[0]?.k === 'rampLand');
+    if (ab && p.life > (ab.life || 0) + 2) await this.activate(p, o, ab);
   }
 
   async cast(p, o, choice = {}) {
@@ -1845,12 +1877,16 @@ export class Game {
       }
       // Clones enter as a copy of the best matching permanent on the battlefield
       if (o.fx.clone) {
-        const wanted = { creature: x => x.fx.type.creature, artifact: x => x.fx.type.artifact, enchantment: x => x.fx.type.enchantment, equipment: x => x.fx.type.equipment, 'artifact or enchantment': x => x.fx.type.artifact || x.fx.type.enchantment, 'nonland permanent': x => !x.fx.type.land, land: x => x.fx.type.land }[o.fx.clone] || (x => x.fx.type.creature);
-        const model = p.agent.pickBest(this, this.alive().flatMap(q => q.battlefield).filter(x => x !== o && !x.token && wanted(x) && !x.fx.clone));
+        const wanted = { creature: x => x.fx.type.creature, artifact: x => x.fx.type.artifact, enchantment: x => x.fx.type.enchantment, equipment: x => x.fx.type.equipment, 'artifact or enchantment': x => x.fx.type.artifact || x.fx.type.enchantment, 'nonland permanent': x => !x.fx.type.land, land: x => x.fx.type.land, 'artifact or creature': x => x.fx.type.artifact || x.fx.type.creature }[o.fx.clone] || (x => x.fx.type.creature);
+        // (rules 65) cards65.js cloneModel65: a person chooses (or copies nothing), tokens count, "you control" is kept
+        const model = this.rules >= 65 ? await C65.cloneModel65(this, p, o, wanted) : p.agent.pickBest(this, this.alive().flatMap(q => q.battlefield).filter(x => x !== o && !x.token && wanted(x) && !x.fx.clone));
+        const except = o.fx.clone65;
         if (model) {
           o.baseCard = o.card;
-          o.card = model.card;
+          o.card = model.token && this.rules >= 65 ? { ...model.card, isToken: false } : model.card;
           o.fx = model.card.fx;
+          // (rules 65) "except it's an artifact / a Bird with flying" (Phyrexian Metamorph, Mockingbird)
+          if (this.rules >= 65 && except) C65.except65(o, except);
           this.log(`${this.cn(o)} enters as a copy of ${esc(model.card.name)}`, { kind: 'minor', rule: '707.2' });
         }
       }
@@ -1927,13 +1963,14 @@ export class Game {
     // (rules 41, 702.60a) ripple N: a cast trigger
     if (this.rules >= 41 && o.fx.ripple41 && !o.spellCopy) this.queue.push({ o, effects: [{ k: 'ripple41', n: o.fx.ripple41 }], label: 'ripple', p });
     let extort = 0;
-    for (const s of p.battlefield) {
+    // (rules 65) eminence: Edgar Markov triggers from the command zone too
+    for (const s of this.rules >= 65 ? [...p.battlefield, ...p.command.filter((/** @type {any} */ c) => c.fx.onCast?.eminence65)] : p.battlefield) {
       // (rules 16) Prowess is a triggered ability (702.108a): it goes on the stack above the spell and can be responded
       // to; prowess granted by another permanent counts too
       if (this.rules >= 16) { if (!t.creature && s.fx.type.creature && this.has(s, 'prowess')) this.queue.push({ o: s, effects: [{ k: 'pumpSelf', p: 1, t: 1, kw: [] }], label: 'prowess', p, trig: { o, p: p.idx } }); }
       else if (s.fx.kw.has('prowess') && !t.creature) { s.tempP++; s.tempT++; this.log(`${this.cn(s)} gets +1/+1 (prowess)`, { kind: 'minor', rule: '702.108a' }); }
       // (Phase 2F-1, rules 27: a card's earlier 'whenever you cast' lines too, fx.onCast27, in printed order)
-      for (const oc of [...(this.rules >= 27 ? s.fx.onCast27 || [] : []), s.fx.onCast]) if (oc && (!oc.notHand || o.castFrom !== 'hand') && (!oc.fromHand || o.castFrom === 'hand') && (!oc.minPower || this.basePower(o.card) >= oc.minPower) && (oc.what === 'chosen' ? !!s.chosenType && this.isA(o, s.chosenType) && (!oc.creature57 || !!o.fx.type.creature) : matches[oc.what] ?? this.spellIs(o, oc.what)) && s !== o && (!oc.turnOnce9 || this.onceOk(s, 'cast'))) this.queue.push({ o: s, effects: oc.effects, label: `${o.card.name} was cast`, p, trig: { o, p: p.idx } });
+      for (const oc of [...(this.rules >= 27 ? s.fx.onCast27 || [] : []), s.fx.onCast]) if (oc && (!oc.nth65 || this.castThisTurn(p).length === oc.nth65) && (!oc.mv65 || C65.mvFits65(this, oc.mv65, o, s)) && (!oc.notHand || o.castFrom !== 'hand') && (!oc.fromHand || o.castFrom === 'hand') && (!oc.minPower || this.basePower(o.card) >= oc.minPower) && (oc.what === 'chosen' ? !!s.chosenType && this.isA(o, s.chosenType) && (!oc.creature57 || !!o.fx.type.creature) : matches[oc.what] ?? this.spellIs(o, oc.what)) && s !== o && (!oc.turnOnce9 || this.onceOk(s, 'cast'))) this.queue.push({ o: s, effects: oc.effects, label: `${o.card.name} was cast`, p, trig: { o, p: p.idx } });
       if (s.fx.kw.has('extort')) extort++;
     }
     // (rules 61, Sprint 6, 603.7) "When you next cast an instant or sorcery spell this turn, copy that spell" (Galvanic
@@ -3080,9 +3117,9 @@ export class Game {
     if (this.rules >= 51) this.trail = costTrail51;
     try { await this.payCosts(p, o, ab.costs || { life: ab.life || 0, discard: ab.discard ? { n: ab.discard, types: [] } : null, sacSelf: !!ab.sacSelf }); } finally { if (this.rules >= 51) this.trail = prevTrail51; }
     let effs1 = effs0;
-    if (this.rules >= 51 && effs0.some((/** @type {any} */ e) => e.k === 'c51' && e.needSac)) {
+    if (this.rules >= 51 && effs0.some((/** @type {any} */ e) => (e.k === 'c51' && e.needSac) || (e.fit65 && /^sac/.test(e.fit65.is ?? e.fit65.max ?? '')))) {
       const sac = costTrail51.find((/** @type {any} */ m) => m.from === 'battlefield' && m.to === 'graveyard');
-      effs1 = effs0.map((/** @type {any} */ e) => (e.k === 'c51' && e.needSac ? { ...e, sacMv: sac ? sac.o.card.cmc || 0 : null } : e));
+      effs1 = effs0.map((/** @type {any} */ e) => ((e.k === 'c51' && e.needSac) || e.fit65 ? { ...e, sacMv: sac ? sac.o.card.cmc || 0 : null } : e));
     }
     // (rules 61, Sprint 6, 605.3b) a mana ability the reader marks (ab.mana61: Three Tree City's {2} line) doesn't use the
     // stack: it resolves at once, and nothing can respond or copy it
@@ -3123,6 +3160,13 @@ export class Game {
         }
       }
       for (const w of ws) {
+        if (w.sac) {
+          // (rules 65) the least valuable permanent that pays for it, when the player has one
+          const [x] = p.battlefield.filter(q => q !== src && w.sac.split(' or ').some((/** @type {string} */ t) => this.spellIs(q, t))).sort((a, b) => p.agent.value(this, a) - p.agent.value(this, b) || a.iid - b.iid);
+          if (x) { this.sacrifice(p, x, ' for ward'); continue; }
+          this.log(`${this.cn(src)} is countered by ${this.cn(o)}'s ward`, { kind: 'removal', rule: '702.21a' });
+          return false;
+        }
         if (!w.n && !w.life) continue;
         const plan = w.n ? this.planPayment(p, { generic: w.n, pips: [], x: 0 }) : true;
         if (plan && (!w.life || p.life > w.life + 5)) {

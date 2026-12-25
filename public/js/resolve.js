@@ -4,6 +4,7 @@
 import { parseCost, COLORS } from './basics.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
+import * as C65 from './cards65.js';
 import { needsTarget, needsTargetIn, condText } from './effects.js';
 import { shuffle, esc } from './util.js';
 import * as K from './kingdomsPlay.js';
@@ -234,6 +235,10 @@ function protFits61(g, o, w) {
   return true;
 }
 export function targetFits(g, p, e, o, src) {
+  // (rules 65) "target creature that player controls": the player the trigger was about, while the target is chosen
+  // (rules 65) Fatal Push: "if it has mana value 2 or less" (a bigger creature could be targeted, with no effect)
+  if (e.maxMv65 != null && (o.card.cmc || 0) > e.maxMv65) return false;
+  if (e.that65 && g.trig59 && o.zone === 'battlefield' && o.controller !== (g.trig59.target ?? g.trig59.p)) return false;
   // (item 389: a copy's restrictions are read from rules 24, e.tr24)
   const r = e.tr || (g.rules >= 24 ? e.tr24 : null);
   if (r && g.rules >= 17 && !wordsFit(g, p, r, o, src)) return false;
@@ -306,6 +311,7 @@ export function tutorFits(g, e, o) {
   if (e.fit51 && g.rules >= 51 && !C51.fits51(e, o)) return false;
   // (rules 64, Sprint 9) the mana value limit and different names (worked out in the tutor case from e.mv64)
   if (e.mvMax64 != null && g.rules >= 64 && (o.card.cmc || 0) > e.mvMax64) return false;
+  if (e.lim65 && !C65.tutorFits65(g, e.lim65, o)) return false;
   if (e.notNames64 && g.rules >= 64 && e.notNames64.includes(o.card.name)) return false;
   if (g.rules < 26 || !e.subs26) return true;
   const COL = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
@@ -369,6 +375,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
   if (e.nPer29 && g.rules >= 29) e = { ...e, n: e.nPer29 };
   // (rules 64, Sprint 9) "draw a card for each …", Smuggler's Share's Treasures: counted now (effects.js each64)
   if (e.nPer64 && g.rules >= 64) e = { ...e, n: e.nPer64 };
+  // (rules 65) the same for every other kind (cards65.js forEach65)
+  if (e.per65) e = C65.per65(e, X);
   // (rules 6: a second reading of the same words does nothing; see readRiders in effects.js)
   if (e.dup && g.rules >= 6) return;
   // (an effect read from rules 16 on: older games and their replays play without it)
@@ -888,6 +896,10 @@ export async function doEffect(g, p, src, e, ctx, i) {
           const made = await tokens14(g, q, [{ kind: 'creature', n: X(e.n), spec: { ...e, p: X(e.p), t: X(e.t) } }], src);
           for (const m of made) {
             if (e.attacking && src.attacking != null) Object.assign(m, { tapped: true, attacking: src.attacking, blockedBy: [], blocked: false });
+            // (rules 65) "create a tapped …", "that's tapped and attacking" (Hero of Bladehold, Adeline: attWho65)
+            if (e.tapped65) m.tapped = true;
+            if (e.att65) { const at = e.attWho65 ?? C65.attackedBy65(g, q, src); m.tapped = true; if (at != null && g.phase === 'combat' && g.active === q.idx) Object.assign(m, { attacking: at, blockedBy: [], blocked: false }); }
+            if (g.rules >= 65) (ctx.made65 ||= []).push(m);
             if (e.temp || (e.temp25 && g.rules >= 25)) (g.endSac ||= []).push(m);
           }
         }
@@ -917,6 +929,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
         const lim = e.mv64.max ?? X(e.mv64.d);
         e = { ...e, mvMax64: e.mv64.lt ? lim - 1 : lim, ...(e.mv64.diffName ? { notNames64: p.battlefield.filter((/** @type {any} */ o) => g.isA(o, e.mv64.diffName)).map((/** @type {any} */ o) => o.card.name) } : {}) };
       }
+      // (rules 65) a limit on the mana value, power or toughness (cards65.js: Chord of Calling, Recruiter of the Guard)
+      if (e.fit65) e = { ...e, lim65: C65.tutorLimit65(p, e, X) };
       g.fire('search', { p: p.idx });
       // Transmute: a card with the same mana value
       let c = e.sameMv ? (await g.pickCards(p, p.library.filter(x => (x.card.cmc || 0) === (src.card.cmc || 0) && (!e.transfig37 || x.fx.type.creature)), 1, `${S}: choose a card with mana value ${src.card.cmc || 0}`))[0]
@@ -1054,6 +1068,7 @@ async function compensate(g, q, src, comp, pow) {
 function tokenCopyRiders(g, copy, e) {
   if (e.haste) copy.permKw = new Set([...(copy.permKw || []), 'haste']);
   if (e.notLegend) { copy.card = { ...copy.card, typeLine: (copy.card.typeLine || '').replace(/\bLegendary /, '') }; copy.fx = { ...copy.fx, type: { ...copy.fx.type, legendary: false } }; }
+  if (e.rid65) C65.except65(copy, e.rid65);
   if (e.temp) { if (e.temp === 'exile') copy.endExile = true; (g.endSac ||= []).push(copy); }
 }
 // (rules 6) "Exile target <type> card from a graveyard": an opponent's card first (Deathrite Shaman)
@@ -2748,7 +2763,9 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     }
     case 'devour': {
       // Devour: eat our own creature tokens as it enters, for +1/+1 counters
-      const food = p.battlefield.filter(o => o !== src && o.fx.type.creature && o.token);
+      // (rules 65: a person chooses any number of their creatures, tokens or not; 702.82a)
+      const mine = p.battlefield.filter(o => o !== src && o.fx.type.creature);
+      const food = g.rules >= 65 && p.agent.human ? (mine.length ? await g.pickCards(p, mine, mine.length, `${S}: choose creatures to sacrifice (devour ${e.n}), or none`) : []) : mine.filter(o => o.token);
       for (const o of food) g.sacrifice(p, o, ' (devoured)');
       if (food.length && src.zone === 'battlefield') { src.counters += g.moreCounters(src, e.n * food.length); g.log(`${S} devours ${food.length} creature${food.length === 1 ? '' : 's'}`, { kind: 'minor', rule: '702.82a' }); }
       break;

@@ -804,6 +804,25 @@ async function suite() {
 
   // Item 744: the puzzle editor builds a board by clicks (search, Add here, tapped, counters, life, remove), saves it
   // as a file and opens it again, fits a phone screen, and "Try it" starts exactly that board
+  await check('2707. A fetch land stays until you use it: click it, pay 1 life, get the land', async () => {
+    await puzzle([{ name: 'You', commander: KENRITH, battlefield: ['Swamp'], hand: ['Wooded Foothills'], library: ['Forest', 'Mountain', 'Forest', 'Grizzly Bears'] }, { name: 'Opponent', commander: KENRITH, life: 20, battlefield: ['Plains'] }]);
+    const f = find(0, 'Wooded Foothills', 'hand'), me = g().players[0], life = me.life;
+    clickCard(f);
+    await waitFor(() => f.zone === 'battlefield', 'the engine to play Wooded Foothills');
+    await waitAsk(/main phase/i, 'the next question');
+    expect(f.zone === 'battlefield' && me.life === life, 'the land was sacrificed by itself');
+    await settle();
+    clickCard(f);
+    await waitAsk(/search your library/i, 'the search question');
+    clickButton(/^Forest/);
+    await waitFor(() => me.battlefield.some(o => o.card.name === 'Forest'), 'the Forest to enter');
+    expect(me.battlefield.some(o => /^(Forest|Mountain)$/.test(o.card.name)), 'no land was found');
+    expect(f.zone === 'graveyard' && me.life === life - 1, `the fetch land is in the ${f.zone}, life ${me.life} from ${life}`);
+    await settle();
+    synced();
+    return 'kept, clicked, 1 life paid, land found';
+  });
+
   await check('744. Puzzle editor: a board built by clicks is saved, opened again and played as built', async () => {
     if (!D.getElementById('results').hidden) D.getElementById('results').hidden = true;
     W.localStorage.removeItem('ct.puzzleDraft');

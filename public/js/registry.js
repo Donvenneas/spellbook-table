@@ -8,10 +8,11 @@
 //   resolve    async (g, p, src, e, ctx, tgt, X) => void   X(v) turns 'X' or a counted amount into a number
 //   targets    (g, p, e, src) => { objs?, players?, spells? }   what it may target (only when the effect targets)
 //   describe   (e) => string   one line for the card's reading (describeFx, the card window)
+//   aiTarget   (g, p, e, objs) => object | null   which of the legal objects the AI targets (else its most valuable own one)
 //   aiWorth    (g, p, e, src, tgt) => number   rough value of resolving it now, for the AI's sequencing (ai.js)
 // Card overrides (overrides.js) and later effect kinds register here.
 
-/** @typedef {{ since?: number, resolve?: Function, targets?: Function, describe?: Function, aiWorth?: Function }} EffectDef */
+/** @typedef {{ since?: number, resolve?: Function, targets?: Function, describe?: Function, aiWorth?: Function, aiTarget?: Function }} EffectDef */
 
 /** @type {Map<string, EffectDef>} */
 const REG = new Map();

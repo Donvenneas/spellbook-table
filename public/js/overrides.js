@@ -13,6 +13,7 @@
 
 import { registerEffect } from './registry.js';
 import { analyzeCard } from './effects.js';
+import { refine65 } from './cards65.js';
 import { wipeWhere57, wipeWorth57 } from './cards51.js';
 import { pactPayable59 } from './mana.js';
 
@@ -335,6 +336,16 @@ const READ = new WeakMap();
 /** The card with its overridden reading (cached per card and entry), or the card itself
  * @param {any} card @param {number} rules */
 export function withOverride(card, rules) {
+  const v = withOverride0(card, rules);
+  if (rules < 65) return v;
+  // (rules 65) then the corrections of cards65.js, cached like the entries
+  let r = REFINED.get(v);
+  if (!r) REFINED.set(v, r = refine65(v));
+  return r;
+}
+const REFINED = new WeakMap();
+/** @param {any} card @param {number} rules */
+function withOverride0(card, rules) {
   const ov = overrideFor(card, rules);
   if (!ov) return card;
   let byOv = READ.get(card);

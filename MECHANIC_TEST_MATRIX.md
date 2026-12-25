@@ -35,6 +35,15 @@ are on each run. Nothing is marked complete without a passing test that names it
 | selftest.html (browser, local server) | 19/19 on 2026-11-23 (IMPROVE-ROADMAP baseline) | all 19 checks passed: 50 games with 0 simulator errors, rules check clean, look-ahead 6/6, determinism 6/6, Kingdoms 10/10 | all 19 checks passed again (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10; 6.3 games a second) | all 19 checks passed (50 games, 0 simulator errors; rules check clean; look-ahead 6/6; determinism 6/6; Kingdoms 10/10) | pass, same counts | pass, same counts | pass, same counts | pass, same counts | pass, same counts | pass, same counts | pass, same counts |
 | uitest.html (browser) | 20 passed, 1 not run by design (2026-11-23) | not run: batch 1 changes no page or interface code | 20 passed, 0 failed, 1 not run by design (ui.js gained counter badges and player chips) | 20 passed, 0 failed, 1 not run by design (human.js card list labels changed) | not run: no interface code changed | not run: no interface code changed (casualty asks through the existing card list) | not run: no interface code changed (the new choices use the existing card list and button prompts) | not run: no interface code changed (the new choices use the existing card list and button prompts) | 20 passed, 0 failed, 1 not run (online seats, by design); human.js changed for saddle | 20 passed, 0 failed, 1 not run (online seats, by design); human.js changed for banding | 20 passed, 0 failed, 1 not run (online seats, by design); human.js changed for unleash, graft and tiered | 20 passed, 0 failed, 1 not run (online seats, by design); human.js changed for the splice list | 20 passed, 0 failed, 1 not run (online seats, by design); human.js changed for the gift prompt | not run: no interface code changed | 20 passed, 0 failed, 1 not run (online seats, by design) | pass, same counts | pass, same counts | pass, same counts | pass, same counts | pass, same counts | pass, same counts | pass, same counts |
 
+## Phase 7 tests (rules 65, version 1.119.0, 2026-12-25), in `tests/interactions.mjs`
+
+Suite results: all 47 runs of `node tests/all.mjs` passed; golden games at rules 4 to 64 unchanged, 6 rules 65 games recorded;
+interactions 825 of 825. 35 tests start with "P7" (each with its rules 64 result), and 29 more play mechanics that the inventory
+had marked "implemented, no test names it": amass, revolt, ferocious, alliance, constellation, enrage, evolve, devour, dethrone,
+melee, mobilize, monstrosity, populate, exploit, dredge, transmute, cumulative upkeep, wither, extort, delirium, eerie, paradox,
+surveil, the initiative, the Ring, eminence, survival, connive, afterlife, decayed. "No trigger waits for a word that nothing can
+match" checks every snapshot card.
+
 ## Batch 1 tests (rules 28), all in `tests/interactions.mjs`
 
 | Mechanic | Basic | Invalid or no-op case | Older rules | Interaction | Multiplayer | UI |
@@ -265,71 +274,71 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| creature | yes | 19 files | yes | not measured |
-| artifact | yes | 10 files | yes | not measured |
-| enchantment | yes | 5 files | yes | not measured |
-| instant | yes | 8 files | yes | not measured |
-| sorcery | yes | 6 files | yes | not measured |
+| creature | yes | 29 files | yes | not measured |
+| artifact | yes | 12 files | yes | not measured |
+| enchantment | yes | 6 files | yes | not measured |
+| instant | yes | 11 files | yes | not measured |
+| sorcery | yes | 8 files | yes | not measured |
 | planeswalker | yes | 4 files | yes | not measured |
-| battle | yes | 19 files | yes | not measured |
-| land | yes | 17 files | yes | not measured |
-| legendary | yes | 9 files | yes | not measured |
-| equipment | yes | 3 files | yes | not measured |
-| aura | yes | 5 files | yes | not measured |
+| battle | yes | 33 files | yes | not measured |
+| land | yes | 28 files | yes | not measured |
+| legendary | yes | 11 files | yes | not measured |
+| equipment | yes | 6 files | yes | not measured |
+| aura | yes | 6 files | yes | not measured |
 | vehicle | yes | 1 file | yes | not measured |
-| token | yes | 13 files | yes | not measured |
-| copy of a permanent | yes | 3 files | yes | not measured |
+| token | yes | 23 files | yes | not measured |
+| copy of a permanent | yes | 7 files | yes | not measured |
 | copy of a spell | yes | no | no | not measured |
 | modal double-faced | yes | 1 file | no | not measured |
-| transform | yes, some cards misread | 3 files | yes | not measured |
-| split card | yes | 27 files | yes | not measured |
-| adventure | yes | 2 files | yes | not measured |
-| prototype | yes | 9 files | yes | not measured |
+| transform | yes, some cards misread | 4 files | yes | not measured |
+| split card | yes | 40 files | yes | not measured |
+| adventure | yes | 3 files | yes | not measured |
+| prototype | yes | 10 files | yes | not measured |
 | mutate | yes | 1 file | no | not measured |
 | class | yes | no | no | not measured |
-| saga | yes | 1 file | yes | not measured |
-| room | yes | 4 files | yes | not measured |
-| case | yes | 12 files | yes | not measured |
-| ongoing scheme | n/a | 2 files | yes | not measured |
-| meld | yes | 1 file | no | not measured |
-| flip card | yes | 4 files | yes | not measured |
+| saga | yes | 2 files | yes | not measured |
+| room | yes | 12 files | yes | not measured |
+| case | yes | 14 files | yes | not measured |
+| ongoing scheme | n/a | 3 files | yes | not measured |
+| meld | yes | 2 files | yes | not measured |
+| flip card | yes | 7 files | yes | not measured |
 
 ### B1. Combat keywords
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| flying | yes | 10 files | yes | not measured |
-| reach | yes | 10 files | yes | not measured |
+| flying | yes | 11 files | yes | not measured |
+| reach | yes | 17 files | yes | not measured |
 | first strike | yes | 5 files | yes | not measured |
 | double strike | yes | 5 files | yes | not measured |
 | deathtouch | yes | 6 files | yes | not measured |
-| lifelink | yes, some cards misread | 5 files | yes | not measured |
-| trample | yes | 5 files | yes | not measured |
+| lifelink | yes | 6 files | yes | not measured |
+| trample | yes | 6 files | yes | not measured |
 | vigilance | yes | 6 files | yes | not measured |
 | menace | yes, some cards misread | 4 files | yes | not measured |
-| haste | yes | 6 files | yes | not measured |
-| defender | yes | 5 files | yes | not measured |
+| haste | yes | 10 files | yes | not measured |
+| defender | yes | 6 files | yes | not measured |
 | fear | yes | 2 files | yes | not measured |
 | intimidate | yes | 1 file | yes | not measured |
-| shadow | yes | 1 file | yes | not measured |
+| shadow | yes | 3 files | yes | not measured |
 | horsemanship | yes | 1 file | yes | not measured |
 | skulk | yes | 1 file | yes | not measured |
 | flanking | yes | no | no | not measured |
 | bushido | yes | 1 file | no | not measured |
 | rampage | yes | no | no | not measured |
 | banding | partly | 1 file | yes | not measured |
-| protection | partly | 5 files | yes | not measured |
+| protection | yes | 5 files | yes | not measured |
 | landwalk | partly | 1 file | no | not measured |
-| exalted | yes | no | no | not measured |
+| exalted | yes | 1 file | no | not measured |
 | annihilator | yes | 1 file | no | not measured |
 | infect | yes | 1 file | yes | not measured |
-| wither | yes | no | no | not measured |
+| wither | yes | 1 file | yes | not measured |
 | toxic | yes | 1 file | no | not measured |
-| afflict | yes | 1 file | no | not measured |
-| melee | yes | no | no | not measured |
-| myriad | yes | no | no | not measured |
+| afflict | yes | 2 files | yes | not measured |
+| melee | yes | 1 file | yes | not measured |
+| myriad | yes | 1 file | yes | not measured |
 | battle cry | yes | 1 file | yes | not measured |
-| dethrone | yes | no | no | not measured |
+| dethrone | yes | 1 file | yes | not measured |
 | provoke | yes | 1 file | yes | not measured |
 | frenzy | yes | 1 file | yes | not measured |
 | renown | yes | 1 file | yes | not measured |
@@ -341,37 +350,37 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| indestructible | yes | 4 files | yes | not measured |
-| hexproof | yes | 6 files | yes | not measured |
-| shroud | yes | 1 file | yes | not measured |
-| ward | yes | 4 files | yes | not measured |
-| flash | yes, some cards misread | 5 files | yes | not measured |
-| changeling | yes | 1 file | no | not measured |
+| indestructible | yes | 5 files | yes | not measured |
+| hexproof | yes | 9 files | yes | not measured |
+| shroud | yes | 2 files | yes | not measured |
+| ward | yes | 5 files | yes | not measured |
+| flash | yes | 7 files | yes | not measured |
+| changeling | yes | 2 files | yes | not measured |
 | persist | yes | 2 files | yes | not measured |
 | undying | yes | 3 files | yes | not measured |
 | modular | yes | 1 file | no | not measured |
 | graft | yes | 1 file | yes | not measured |
-| evolve | yes | no | no | not measured |
+| evolve | yes | 1 file | yes | not measured |
 | adapt | yes, some cards misread | no | no | not measured |
-| monstrosity | yes | no | no | not measured |
+| monstrosity | yes | 1 file | yes | not measured |
 | regenerate | yes | 3 files | yes | not measured |
-| umbra armor / totem armor | yes | no | no | not measured |
+| umbra armor / totem armor | yes | 2 files | yes | not measured |
 | bestow | yes, some cards misread | 1 file | no | not measured |
-| equip | yes | 4 files | yes | not measured |
+| equip | yes | 7 files | yes | not measured |
 | reconfigure | yes | 1 file | no | not measured |
 | crew | yes, some cards misread | 1 file | no | not measured |
 | fortify | yes | 1 file | yes | not measured |
-| living weapon | yes | 1 file | no | not measured |
+| living weapon | yes, some cards misread | 1 file | no | not measured |
 | for mirrodin | yes | 1 file | no | not measured |
-| soulbond | yes | no | no | not measured |
+| soulbond | yes | 1 file | yes | not measured |
 | level up | no | no | no | not measured |
 | outlast | yes | 1 file | no | not measured |
 | fabricate | yes | 1 file | no | not measured |
 | backup | yes | 1 file | no | not measured |
 | training | yes | no | no | not measured |
-| mentor | yes | 1 file | yes | not measured |
-| riot | yes | no | no | not measured |
-| decayed | yes | no | no | not measured |
+| mentor | yes | 2 files | yes | not measured |
+| riot | yes | 2 files | yes | not measured |
+| decayed | yes | 1 file | yes | not measured |
 | unleash | yes | 1 file | yes | not measured |
 | reinforce | yes | 1 file | yes | not measured |
 | sunburst | yes | 1 file | yes | not measured |
@@ -384,15 +393,15 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 | ingest | yes | 1 file | yes | not measured |
 | ripple | yes | 1 file | yes | not measured |
 | demonstrate | yes | 1 file | yes | not measured |
-| forecast | yes | 1 file | yes | not measured |
+| forecast | yes | 2 files | yes | not measured |
 | hidden agenda | no (plain text) | no | no | not measured |
-| devour | yes | no | no | not measured |
-| exploit | yes | no | no | not measured |
-| tribute | yes | no | no | not measured |
-| cumulative upkeep | yes | no | no | not measured |
-| echo | yes | no | no | not measured |
+| devour | yes | 1 file | yes | not measured |
+| exploit | yes | 1 file | yes | not measured |
+| tribute | yes | 1 file | yes | not measured |
+| cumulative upkeep | yes | 1 file | yes | not measured |
+| echo | yes | 1 file | yes | not measured |
 | vanishing | yes | no | no | not measured |
-| fading | yes | 1 file | no | not measured |
+| fading | yes | 2 files | yes | not measured |
 | phasing | yes | 1 file | yes | not measured |
 | station | yes | no | no | not measured |
 | exhaust | yes | 1 file | yes | not measured |
@@ -407,36 +416,36 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| flashback | yes | 3 files | yes | not measured |
+| flashback | yes | 4 files | yes | not measured |
 | retrace | yes | 1 file | yes | not measured |
-| escape | yes | 3 files | yes | not measured |
-| madness | yes | 1 file | no | not measured |
-| suspend | yes | 4 files | yes | not measured |
+| escape | yes | 5 files | yes | not measured |
+| madness | yes | 2 files | yes | not measured |
+| suspend | yes | 5 files | yes | not measured |
 | foretell | yes | 1 file | no | not measured |
 | plot | partly | 1 file | no | not measured |
 | miracle | yes, some cards misread | no | no | not measured |
-| overload | partly | no | no | not measured |
+| overload | yes, some cards misread | no | no | not measured |
 | buyback | yes | 1 file | no | not measured |
 | kicker | partly | 3 files | yes | not measured |
 | multikicker | yes | 1 file | no | not measured |
 | replicate | yes | 1 file | yes | not measured |
-| storm | yes | 6 files | yes | not measured |
-| cascade | yes | 1 file | no | not measured |
-| discover | partly | 1 file | yes | not measured |
-| convoke | yes | 2 files | yes | not measured |
+| storm | yes | 8 files | yes | not measured |
+| cascade | yes | 2 files | yes | not measured |
+| discover | partly | 2 files | yes | not measured |
+| convoke | yes | 3 files | yes | not measured |
 | delve | yes | 3 files | yes | not measured |
 | improvise | yes | no | no | not measured |
 | affinity | yes | 2 files | yes | not measured |
 | surge | no | 1 file | yes | not measured |
 | prowl | yes | 1 file | yes | not measured |
 | offering | no | no | no | not measured |
-| splice | yes | 7 files | yes | not measured |
+| splice | yes | 13 files | yes | not measured |
 | fuse | yes | 1 file | yes | not measured |
 | entwine | yes | no | no | not measured |
 | escalate | yes | 1 file | yes | not measured |
 | spree | partly | no | no | not measured |
 | evoke | yes | 1 file | no | not measured |
-| dash | yes | 1 file | no | not measured |
+| dash | yes | 3 files | yes | not measured |
 | blitz | yes | 1 file | no | not measured |
 | emerge | yes | 1 file | yes | not measured |
 | spectacle | yes | no | no | not measured |
@@ -451,25 +460,25 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 | disturb | partly | 1 file | yes | not measured |
 | casualty | partly | 1 file | yes | not measured |
 | squad | no | no | no | not measured |
-| cleave | yes | no | no | not measured |
+| cleave | yes | 1 file | yes | not measured |
 | bargain | yes | 1 file | yes | not measured |
-| gift | yes | 2 files | yes | not measured |
+| gift | yes | 3 files | yes | not measured |
 | impending | partly | no | no | not measured |
-| warp | yes | 1 file | yes | not measured |
+| warp | yes | 4 files | yes | not measured |
 | conspire | yes | 1 file | yes | not measured |
 | assist | partly | 1 file | yes | not measured |
 | undaunted | yes | 1 file | yes | not measured |
-| harmonize | partly | 2 files | yes | not measured |
+| harmonize | partly | 3 files | yes | not measured |
 | sneak | no | 1 file | yes | not measured |
 | mayhem | partly | 1 file | yes | not measured |
 | web-slinging | yes | 1 file | yes | not measured |
 | freerunning | yes | 1 file | yes | not measured |
-| channel | yes | 2 files | yes | not measured |
-| transmute | yes | no | no | not measured |
-| dredge | yes | no | no | not measured |
+| channel | yes | 3 files | yes | not measured |
+| transmute | yes | 1 file | yes | not measured |
+| dredge | yes | 1 file | yes | not measured |
 | hideaway | yes | 1 file | yes | not measured |
 | companion | yes | 1 file | no | not measured |
-| recover | partly | 1 file | yes | not measured |
+| recover | partly | 2 files | yes | not measured |
 | scavenge | yes | 1 file | yes | not measured |
 | soulshift | yes | 1 file | yes | not measured |
 | gravestorm | yes | 1 file | yes | not measured |
@@ -492,26 +501,26 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 | cloak | yes | no | no | not measured |
 | manifest | yes | 1 file | yes | not measured |
 | manifest dread | yes | no | no | not measured |
-| explore | yes | no | no | not measured |
+| explore | yes | 1 file | no | not measured |
 | investigate | partly | no | no | not measured |
-| connive | yes | no | no | not measured |
-| surveil | yes | no | no | not measured |
-| scry | yes | 12 files | yes | not measured |
-| mill | yes, some cards misread | 5 files | yes | not measured |
-| populate | yes | no | no | not measured |
+| connive | yes | 1 file | yes | not measured |
+| surveil | yes | 1 file | yes | not measured |
+| scry | yes | 18 files | yes | not measured |
+| mill | yes | 8 files | yes | not measured |
+| populate | yes | 1 file | yes | not measured |
 | proliferate | yes | 1 file | yes | not measured |
-| amass | yes | no | no | not measured |
-| goad | partly | 1 file | yes | not measured |
+| amass | yes | 1 file | yes | not measured |
+| goad | partly | 2 files | yes | not measured |
 | monarch | yes | 2 files | yes | not measured |
-| initiative | yes | no | no | not measured |
-| dungeon / venture | yes | 2 files | yes | not measured |
+| initiative | yes | 1 file | yes | not measured |
+| dungeon / venture | yes | 3 files | yes | not measured |
 | day and night | yes | no | no | not measured |
-| fight | partly | 6 files | yes | not measured |
+| fight | yes, some cards misread | 9 files | yes | not measured |
 | incubate | yes | 1 file | yes | not measured |
 | forage | yes | no | no | not measured |
 | offspring | yes | 1 file | no | not measured |
 | collect evidence | no | no | no | not measured |
-| the ring tempts you | yes | no | no | not measured |
+| the ring tempts you | yes | 1 file | yes | not measured |
 | villainous choice | partly | 1 file | yes | not measured |
 | time travel | yes | 1 file | yes | not measured |
 | fateseal | yes | 1 file | yes | not measured |
@@ -525,13 +534,13 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 | airbend | yes, some cards misread | no | no | not measured |
 | waterbend | yes, some cards misread | no | no | not measured |
 | endure | yes | 1 file | yes | not measured |
-| role token | yes, some cards misread | no | no | not measured |
+| role token | partly | 3 files | yes | not measured |
 | clue | yes | no | no | not measured |
 | food | yes | 3 files | yes | not measured |
-| treasure | yes | 6 files | yes | not measured |
-| blood token | yes | 10 files | yes | not measured |
+| treasure | yes | 9 files | yes | not measured |
+| blood token | yes | 12 files | yes | not measured |
 | map token | yes | no | no | not measured |
-| powerstone | yes | no | no | not measured |
+| powerstone | yes | 1 file | yes | not measured |
 | lander token | yes | 1 file | yes | not measured |
 | mutagen token | yes | 1 file | yes | not measured |
 | expend | yes | 1 file | yes | not measured |
@@ -544,20 +553,20 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| +1/+1 counter | yes | 5 files | yes | not measured |
+| +1/+1 counter | yes | 8 files | yes | not measured |
 | -1/-1 counter | yes | 3 files | yes | not measured |
-| loyalty counter | yes | no | no | not measured |
+| loyalty counter | yes | 1 file | yes | not measured |
 | charge counter | yes | 1 file | yes | not measured |
-| poison counter | yes | 2 files | yes | not measured |
+| poison counter | yes | 3 files | yes | not measured |
 | experience counter | yes | 1 file | yes | not measured |
-| energy counter | yes | 2 files | yes | not measured |
+| energy counter | yes | 1 file | yes | not measured |
 | rad counter | yes | 1 file | yes | not measured |
 | shield counter | yes | 1 file | yes | not measured |
 | stun counter | yes | 1 file | yes | not measured |
 | finality counter | yes | 1 file | yes | not measured |
 | hone counter | yes | 1 file | yes | not measured |
 | time counter | yes | 3 files | yes | not measured |
-| lore counter | yes | 5 files | yes | not measured |
+| lore counter | yes | 6 files | yes | not measured |
 | keyword counter | yes | 1 file | yes | not measured |
 | oil counter | yes | no | no | not measured |
 
@@ -565,28 +574,28 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| eerie | yes | no | no | not measured |
-| delirium | yes | no | no | not measured |
-| threshold | yes | no | no | not measured |
-| metalcraft | yes | no | no | not measured |
+| eerie | yes | 1 file | yes | not measured |
+| delirium | yes | 1 file | yes | not measured |
+| threshold | yes | 1 file | no | not measured |
+| metalcraft | yes | 1 file | yes | not measured |
 | domain | partly | no | no | not measured |
-| landfall | yes | 3 files | yes | not measured |
-| magecraft | partly | no | no | not measured |
+| landfall | yes | 4 files | yes | not measured |
+| magecraft | partly | 1 file | yes | not measured |
 | heroic | yes | 1 file | yes | not measured |
-| constellation | yes | no | no | not measured |
+| constellation | yes | 1 file | yes | not measured |
 | prowess | yes | 1 file | yes | not measured |
-| alliance | yes | no | no | not measured |
+| alliance | yes | 1 file | yes | not measured |
 | pack tactics | yes | 1 file | yes | not measured |
 | battalion | partly | no | no | not measured |
 | raid | yes | 1 file | yes | not measured |
 | morbid | yes | 1 file | yes | not measured |
-| revolt | yes | no | no | not measured |
-| ferocious | yes | no | no | not measured |
+| revolt | yes | 1 file | yes | not measured |
+| ferocious | yes | 1 file | yes | not measured |
 | coven | yes | no | no | not measured |
 | celebration | yes | 1 file | yes | not measured |
 | descend | yes | 1 file | yes | not measured |
 | craft | no | no | no | not measured |
-| enrage | yes | no | no | not measured |
+| enrage | yes | 1 file | yes | not measured |
 | ascend | yes | 2 files | yes | not measured |
 | max speed | yes | no | no | not measured |
 | valiant | yes | no | no | not measured |
@@ -596,7 +605,7 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 | spell mastery | partly | no | no | not measured |
 | formidable | partly | no | no | not measured |
 | kinship | no | no | no | not measured |
-| chroma | no | no | no | not measured |
+| chroma | no | 1 file | yes | not measured |
 | strive | partly | no | no | not measured |
 | addendum | yes | 1 file | yes | not measured |
 | battlefront | partly | no | no | not measured |
@@ -610,7 +619,7 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 | infusion | partly | no | no | not measured |
 | inspired | partly | no | no | not measured |
 | join forces | partly | no | no | not measured |
-| paradox | yes | no | no | not measured |
+| paradox | yes | 1 file | yes | not measured |
 | parley | yes | no | no | not measured |
 | radiance | partly | no | no | not measured |
 | rally | yes | no | no | not measured |
@@ -627,35 +636,35 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| tap abilities | yes | 4 files | yes | not measured |
-| untap symbol {Q} | yes | 1 file | yes | not measured |
+| tap abilities | yes | 8 files | yes | not measured |
+| untap symbol {Q} | yes | 2 files | yes | not measured |
 | mana abilities | yes | 5 files | yes | not measured |
-| sacrifice costs | yes | 1 file | yes | not measured |
+| sacrifice costs | yes | 3 files | yes | not measured |
 | discard costs | yes | no | no | not measured |
-| exile costs | yes | no | no | not measured |
-| life payment | yes | no | no | not measured |
-| counter removal costs | yes | no | no | not measured |
-| once each turn | yes | 2 files | yes | not measured |
-| sorcery-speed restriction | yes | no | no | not measured |
+| exile costs | yes | 2 files | yes | not measured |
+| life payment | yes | 1 file | no | not measured |
+| counter removal costs | yes | 1 file | yes | not measured |
+| once each turn | yes | 3 files | yes | not measured |
+| sorcery-speed restriction | yes | 1 file | no | not measured |
 | loyalty abilities | yes | 9 files | yes | not measured |
-| X in activated costs | yes | 5 files | no | not measured |
+| X in activated costs | yes | 9 files | yes | not measured |
 
 ### D. Triggered abilities
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| ETB triggers | yes | 6 files | yes | not measured |
-| leaves-the-battlefield triggers | yes | 10 files | yes | not measured |
-| dies triggers | yes | 12 files | yes | not measured |
-| cast triggers | yes | 3 files | yes | not measured |
-| attack triggers | yes | 8 files | yes | not measured |
-| block triggers | yes | 11 files | yes | not measured |
+| ETB triggers | yes | 10 files | yes | not measured |
+| leaves-the-battlefield triggers | yes | 15 files | yes | not measured |
+| dies triggers | yes | 15 files | yes | not measured |
+| cast triggers | yes | 4 files | yes | not measured |
+| attack triggers | yes | 9 files | yes | not measured |
+| block triggers | yes | 12 files | yes | not measured |
 | combat damage triggers | yes | 2 files | yes | not measured |
-| upkeep triggers | yes | 7 files | yes | not measured |
-| end step triggers | yes | 3 files | yes | not measured |
-| beginning of combat | yes | no | no | not measured |
-| end of combat | yes | 1 file | yes | not measured |
-| delayed triggers | yes | 5 files | yes | not measured |
+| upkeep triggers | yes | 10 files | yes | not measured |
+| end step triggers | yes | 4 files | yes | not measured |
+| beginning of combat | yes | 2 files | yes | not measured |
+| end of combat | yes | 2 files | yes | not measured |
+| delayed triggers | yes | 7 files | yes | not measured |
 | reflexive triggers | yes | no | no | not measured |
 | APNAP order | yes | 3 files | yes | not measured |
 | intervening if | yes | 1 file | yes | not measured |
@@ -664,14 +673,14 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| layer system | partly | 24 files | yes | not measured |
+| layer system | partly | 37 files | yes | not measured |
 | timestamps | yes | 1 file | yes | not measured |
-| dependency | partly | no | no | not measured |
+| dependency | partly | 1 file | yes | not measured |
 | control-changing | yes | 2 files | yes | not measured |
-| type-changing | yes | no | no | not measured |
+| type-changing | yes | 1 file | yes | not measured |
 | color-changing | yes | 1 file | yes | not measured |
-| cost reduction | yes | 3 files | yes | not measured |
-| cost increase | yes | 2 files | yes | not measured |
+| cost reduction | yes | 4 files | yes | not measured |
+| cost increase | yes | 4 files | yes | not measured |
 | characteristic-defining | yes | no | no | not measured |
 | counter doublers | yes | no | no | not measured |
 | extra turns | yes | no | no | not measured |
@@ -682,56 +691,56 @@ modes, attacks, blockers, the stack, loop counts) that every mechanic's choices 
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| priority loop | yes | 8 files | yes | not measured |
+| priority loop | yes | 9 files | yes | not measured |
 | split second | partly | 1 file | no | not measured |
 | copy spell | yes | no | no | not measured |
 | copy ability | yes | no | no | not measured |
-| retarget | yes | 1 file | yes | not measured |
-| fizzle on illegal targets | yes | 7 files | yes | not measured |
+| retarget | yes | 2 files | yes | not measured |
+| fizzle on illegal targets | yes | 8 files | yes | not measured |
 
 ### G. Combat
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
 | attack planeswalkers | yes | 1 file | yes | not measured |
-| attack battles | yes | 19 files | yes | not measured |
-| multiple defenders | yes | 5 files | yes | not measured |
-| damage assignment order | yes | 10 files | yes | not measured |
+| attack battles | yes | 33 files | yes | not measured |
+| multiple defenders | yes | 6 files | yes | not measured |
+| damage assignment order | yes | 11 files | yes | not measured |
 | damage prevention | partly | 7 files | yes | not measured |
-| damage redirection | yes | 4 files | yes | not measured |
-| damage doublers | yes | no | no | not measured |
+| damage redirection | yes | 5 files | yes | not measured |
+| damage doublers | yes | 1 file | yes | not measured |
 
 ### H. Mana
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| hybrid mana | yes | 1 file | no | not measured |
-| phyrexian mana | yes | 5 files | yes | not measured |
-| snow mana | yes | no | no | not measured |
-| mana pool and floating | yes | 11 files | yes | not measured |
-| spend restrictions | yes | 6 files | yes | not measured |
+| hybrid mana | yes | 2 files | no | not measured |
+| phyrexian mana | yes | 6 files | yes | not measured |
+| snow mana | yes | 2 files | yes | not measured |
+| mana pool and floating | yes | 15 files | yes | not measured |
+| spend restrictions | yes | 8 files | yes | not measured |
 | mana burn | n/a | no | no | not measured |
-| color identity | yes | 9 files | yes | not measured |
+| color identity | yes | 11 files | yes | not measured |
 
 ### I. Zones
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| command zone | yes | 17 files | yes | not measured |
+| command zone | yes | 30 files | yes | not measured |
 | face-down cards | yes | 3 files | yes | not measured |
-| outside the game | yes | 1 file | yes | not measured |
-| cast from exile | yes | 4 files | yes | not measured |
-| cast from graveyard | yes | 1 file | no | not measured |
+| outside the game | yes | 2 files | yes | not measured |
+| cast from exile | yes | 5 files | yes | not measured |
+| cast from graveyard | yes | 2 files | yes | not measured |
 
 ### K. Commander
 
 | Mechanic | Implemented | Tested | Interaction tested | UI checked |
 |---|---|---|---|---|
-| commander tax | yes | 7 files | yes | not measured |
-| commander damage | yes | 3 files | yes | not measured |
-| partner | partly | 4 files | yes | not measured |
+| commander tax | yes | 9 files | yes | not measured |
+| commander damage | yes | 5 files | yes | not measured |
+| partner | yes | 4 files | yes | not measured |
 | friends forever | yes | no | no | not measured |
-| background | yes | 1 file | no | not measured |
+| background | yes | 2 files | no | not measured |
 | doctor's companion | yes | no | no | not measured |
-| conceding | yes | 1 file | yes | not measured |
+| conceding | yes | 3 files | yes | not measured |
 | monarch | yes | 2 files | yes | not measured |

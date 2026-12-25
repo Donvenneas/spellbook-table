@@ -4,6 +4,7 @@
 import { parseCost, COLORS, Abort } from './basics.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
+import { tokenColors65 } from './cards65.js';
 import { analyzeCard, needsTarget, condText, droppedSentences } from './effects.js';
 import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './combos.js';
 import { shuffle, esc, makeRng } from './util.js';
@@ -159,7 +160,7 @@ export function move(g, o, to, opts = {}) {
       }
     }
   }
-  if (died) { g.diedTurn = g.turn; g.noteDeath(o, snap); }
+  if (died) { g.diedTurn = g.turn; if (o.fx.type.creature) g.died65 = { turn: g.turn, n: g.died65?.turn === g.turn ? g.died65.n + 1 : 1 }; g.noteDeath(o, snap); }
   // (rules 34, 702.59a) recover: a creature put into its owner's graveyard from the battlefield triggers the recover
   // cards already there
   if (died && g.rules >= 34) for (const c of p.graveyard) if (c !== o && c.fx.recover) g.queue.push({ o: c, effects: [{ k: 'recover34' }], label: 'recover', p });
@@ -258,10 +259,10 @@ export function move(g, o, to, opts = {}) {
     q.landsIn64 = { turn: g.turn, n: (q.landsIn64?.turn === g.turn ? q.landsIn64.n : 0) + 1 };
     for (const s of q.battlefield) {
       const effects = s.fx.landfallModes ? q.agent.chooseModes(g, q, s, s.fx.landfallModes) : s.fx.landfall;
-      if (effects?.length) g.queue.push({ o: s, effects, label: `landfall (${o.card.name})`, p: q });
+      if (effects?.length) g.queue.push({ o: s, effects, label: `landfall (${o.card.name})`, p: q, ...(g.rules >= 65 ? { land65: o } : {}) });
     }
     // Bloodghast-style landfall that brings the card back from the graveyard
-    for (const s of q.graveyard) if (s.fx.landfall.some(e => e.fromGy)) g.queue.push({ o: s, effects: s.fx.landfall, label: `landfall (${o.card.name})`, p: q });
+    for (const s of q.graveyard) if (s.fx.landfall.some(e => e.fromGy)) g.queue.push({ o: s, effects: s.fx.landfall, label: `landfall (${o.card.name})`, p: q, ...(g.rules >= 65 ? { land65: o } : {}) });
   }
   if (to === 'battlefield') {
     o.lore = 0;
@@ -269,6 +270,8 @@ export function move(g, o, to, opts = {}) {
     if (o.onceUsed) o.onceUsed = '';
     o.tapped = !!opts.tapped; o.sick = true; o.damage = 0; o.usedPW = false;
     o.counters = typeof o.fx.entersCounters === 'number' ? g.moreCounters(o, o.fx.entersCounters) : 0;
+    // (rules 65) "with a +1/+1 counter on it for each Zombie card in your graveyard" (Diregraf Colossus)
+    if (o.fx.entersDyn65) { const n = g.dynValue(g.players[o.controller], o.fx.entersDyn65, { src: o }); o.counters = n > 0 ? g.moreCounters(o, n) : 0; }
     o.enteredTurn = g.turn;
     const ctl = g.players[o.controller];
     // Amulet of Vigor-style "lands you control enter untapped"
@@ -709,19 +712,35 @@ export function blink(g, o) {
   g.trigger(o, 'etb');
   return o;
 }
+/** (rules 65, 111.3) the other types in a token's words: "colorless thopter artifact" is an artifact creature (before, only
+ * a creature) @param {string} desc */
+const types65 = desc => ['legendary', 'artifact', 'enchantment'].filter(w => (desc || '').split(' ').includes(w)).map(w => `${w[0].toUpperCase()}${w.slice(1)} `).join('');
+/** (rules 65) a colorless artifact token with a name and an ability (Weapons Manufacturing's Munitions)
+ * @param {import('./engine.js').Game} g @param {any} p @param {string} name @param {string} text @param {any} src */
+export function createNamedArtifact65(g, p, name, text, src) {
+  const card = { name, frontName: name, typeLine: 'Token Artifact', manaCost: '', cmc: 0, text, fullText: text, keywords: [], produced: [], art: src.card.art, isToken: true, colorIdentity: [], colors: [] };
+  card.fx = tokenFx(card);
+  const o = g.mk(card, p, { token: true });
+  o.zone = 'battlefield';
+  p.battlefield.push(o);
+  g.entered(o);
+  g.log(`${g.pn(p)} creates a ${esc(name)} token`, { kind: 'minor' });
+  return o;
+}
 /** @param {import('./engine.js').Game} g */
 export function createToken(g, p, e, src) {
   // Divine Visitation: creature tokens are 4/4 flying Angels instead
-  if (p.battlefield.some(s => s.fx.tokenAngel)) e = { ...e, p: 4, t: 4, desc: 'white angel', kw: ['flying'] };
+  if (p.battlefield.some(s => s.fx.tokenAngel)) e = { ...e, p: 4, t: 4, desc: 'white angel', kw: g.rules >= 65 ? ['flying', 'vigilance'] : ['flying'] };
   const kw = e.kw || [];
   const sub = (e.desc || '').split(' ').filter(w => w && !['white', 'blue', 'black', 'red', 'green', 'colorless', 'and', 'legendary', 'artifact', 'enchantment'].includes(w));
   const subName = sub.map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Token';
   // (Phase 2D-4, rules 25: a token "named Lightning Rager" has that name; its creature types stay those in its words)
   const name = g.rules >= 25 && e.name25 ? e.name25.split(' ').map((/** @type {string} */ w) => w[0].toUpperCase() + w.slice(1)).join(' ') : subName;
   const card = {
-    name, frontName: name, typeLine: `Token Creature — ${subName}`, manaCost: '', cmc: 0, text: g.rules >= 26 && e.text26 ? e.text26 : '',
+    name, frontName: name, typeLine: `Token ${g.rules >= 65 ? types65(e.desc) : ''}Creature — ${subName}`, manaCost: '', cmc: 0, text: g.rules >= 26 && e.text26 ? e.text26 : '',
     power: String(e.p), toughness: String(e.t), keywords: kw.map(k => k[0].toUpperCase() + k.slice(1)), produced: [],
-    art: src.card.art, colorIdentity: [], colors: [], isToken: true, fullText: kw.join(', '),
+    // (rules 65, 111.3) the token has the colors it is created with; before, every creature token was colorless
+    art: src.card.art, colorIdentity: [], colors: g.rules >= 65 ? tokenColors65(e.desc) : [], isToken: true, fullText: kw.join(', '),
   };
   card.fx = tokenFx(card);
   const o = g.mk(card, p, { token: true });

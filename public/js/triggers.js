@@ -1,5 +1,6 @@
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
+import * as C65 from './cards65.js';
 // Triggered abilities (603) and state-based actions (704), losing and winning.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
@@ -252,7 +253,7 @@ export function extraTriggers(g, t) {
     const d = s.fx.trigTwice;
     if (!d) continue;
     if (d.kind === 'enter') {
-      const entered = t.kind === 'etb' ? o : t.ev === 'enter' ? t.trig?.o : null;
+      const entered = t.kind === 'etb' ? o : t.ev === 'enter' ? t.trig?.o : t.land65 || null;
       if (entered && entered.controller === p.idx && g.spellIs(entered, d.what || 'permanent')) n++;
     } else if (d.kind === 'attack') { if (t.kind === 'attack' || t.ev === 'allyAttacks' || t.ev === 'youAttack') n++; }
     else if (d.kind === 'any') { if (o.zone === 'battlefield' && (!d.other || o !== s) && (!d.what || g.fits(o, d.what, d.with))) n++; }
@@ -406,7 +407,7 @@ export function watchMatches(g, w, s, q, info) {
       if (w.self) return true;
       return w.ctl === 'opp' ? info.by === q.idx && info.o.controller !== q.idx : info.o.controller === q.idx;
     case 'gyLeave': return info.p === q.idx && (!w.what || !!info.o.fx.type[w.what]);
-    case 'toGy': return g.whoOk(w, q, info.p) && (!w.what || !!info.o.fx.type[w.what]) && (!w.fromBf || info.from === 'battlefield');
+    case 'toGy': return g.whoOk(w, q, info.p) && (!w.what || !!info.o.fx.type[w.what]) && (!w.fromBf || info.from === 'battlefield') && !(w.notBf65 && info.from === 'battlefield');
     case 'selfGy': case 'cycled': case 'untapped': case 'level': return !w.n || info.n === w.n;
     case 'tapped': return w.self || (info.o.controller === q.idx && g.isA(info.o, w.what));
     case 'noncombat': return info.p === q.idx && info.target !== q.idx;
@@ -431,7 +432,7 @@ export function watchMatches(g, w, s, q, info) {
       if (w.noDie && info.to === 'graveyard' && o.fx.type.creature) return false;
       return g.fits(o, w.what);
     }
-    case 'sac': return (w.who === 'you' ? mine : w.who === 'opp' ? !mine : true) && g.isA(info.o, w.what === 'token' ? 'token' : w.what);
+    case 'sac': return (w.who === 'you' ? mine : w.who === 'opp' ? !mine : true) && (w.any65 ? w.any65.some((/** @type {string} */ x) => g.isA(info.o, x)) : g.isA(info.o, w.what === 'token' ? 'token' : w.what));
     case 'enter': {
       const o = info.o;
       if (w.other && o === s) return false;
@@ -458,6 +459,7 @@ export function watchMatches(g, w, s, q, info) {
       if (w.min && info.n < w.min) return false;
       if (w.selfAttacking && s.attacking == null) return false;
       if (w.atMe && !(info.os || []).some(o => o.attacking === q.idx)) return false;
+      if (w.atMe65 && (info.os || []).filter((/** @type {any} */ o) => o.attacking === q.idx).length < w.atMe65) return false;
       if (!w.what && !w.with) return true;
       const n = (info.os || []).filter(o => g.fits(o, w.what, w.with)).length;
       return n ? { ...info, n } : false;
@@ -475,6 +477,7 @@ export function watchMatches(g, w, s, q, info) {
       if (w.nth && info.nth !== w.nth) return false;
       if (w.ownTurn && g.active !== info.p) return false;
       if (w.notHand && info.from === 'hand') return false;
+      if (w.mv65 && !C65.mvFits65(g, w.mv65, info.o, s)) return false;
       return w.what === 'any' || g.spellIs(info.o, w.what);
     default: return true;
   }
@@ -490,6 +493,7 @@ export function evalCond(g, p, src, c, ctx = {}) {
     case 'gy': return p.graveyard.length >= c.n;
     // (rules 51) cards51.js conditions (Liberator's mana spent, Tataru Taru's "isn't that player's turn")
     case 'c51': return C51.cond51(g, p, src, c, ctx);
+    case 'f65': return C65.cond65(g, p, src, c, ctx);
     // (rules 49) activation conditions (effects.js cond49)
     case 'selfPower49': return !!src && g.power(src) >= c.n;
     case 'gyPermTypes49': return new Set(p.graveyard.flatMap(o => ['creature', 'artifact', 'enchantment', 'planeswalker', 'land', 'battle'].filter(t => o.fx.type[t]))).size >= c.n;
@@ -672,9 +676,14 @@ export async function modesNow59(g, p, src, effects, activated = false) {
   const out = [];
   for (const e of effects) {
     if (e?.k !== 'modal') { out.push(e); continue; }
-    const asked = p.agent.chooseModesAsync ? await p.agent.chooseModesAsync(g, p, src, e, activated) : undefined;
+    // (rules 65) "choose one that hasn't been chosen (this turn)": only the modes left
+    const m = e.once65 ? C65.modesLeft65(g, src, e) : e;
+    if (!m.modes.length) continue;
+    const asked = p.agent.chooseModesAsync ? await p.agent.chooseModesAsync(g, p, src, m, activated) : undefined;
     if (asked === null && activated) return null;
-    out.push(...(asked || p.agent.chooseModes(g, p, src, e)));
+    const got = asked || p.agent.chooseModes(g, p, src, m);
+    if (e.once65) C65.modesUsed65(g, src, e, got);
+    out.push(...got);
   }
   return out;
 }

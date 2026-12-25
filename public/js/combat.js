@@ -4,6 +4,7 @@
 import * as K from './kingdomsPlay.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
+import { myriad65 } from './cards65.js';
 import { parseCost } from './basics.js';
 import { esc } from './util.js';
 
@@ -12,6 +13,11 @@ export async function combat(g, p) {
   g.setPhase('combat');
   // (Round 12, item 2182) the combat step, for the phase strip only (nothing reads it)
   g.combatStep12 = 'attackers';
+  // (rules 65) which combat of the turn this is, for "if it's the first combat phase of the turn"; Auras that goad
+  if (g.rules >= 65) {
+    g.combats65 = { turn: g.turn, n: g.combats65?.turn === g.turn ? g.combats65.n + 1 : 1 };
+    for (const o of p.battlefield) { const a = g.attachments(o).find((/** @type {any} */ x) => x.fx.goadAttached65); if (a) o.goaded = { by: a.controller, until: g.turn }; }
+  }
   g.fire('begCombat', { p: p.idx });
   // (rules 51) Tezzeret, Cruel Captain's emblem
   C51.begCombat51(g, p);
@@ -99,12 +105,16 @@ export async function combat(g, p) {
   if (g.rules >= 36) await formBands36(g, p, decl);
   await g.beat(1.4);
   p.attackedTurn = g.turn;
+  // (rules 65) how often each creature attacked this turn ("whenever ~ attacks for the first time each turn": Aurelia)
+  if (g.rules >= 65) for (const d of decl) d.o.attacks65 = { turn: g.turn, n: d.o.attacks65?.turn === g.turn ? d.o.attacks65.n + 1 : 1 };
   // (Phase 2D-8: how many creatures attacked this turn, for Windbrisk Heights)
   if (p.attackCount25?.turn !== g.turn) p.attackCount25 = { turn: g.turn, n: 0 };
   p.attackCount25.n += decl.length;
   g.attackKeywords(p, decl);
   if (g.rules >= 35) await attackKeywords35(g, p, decl);
   if (g.rules >= 5) await g.enlist(p, decl);
+  // (rules 65) myriad (702.116): before, the word was read and nothing happened
+  if (g.rules >= 65) myriad65(g, p, decl.map(d => d.o));
   for (const d of decl) {
     g.trigger(d.o, 'attack');
     // (rules 35) "whenever ~ attacks while saddled"

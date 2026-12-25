@@ -72,6 +72,11 @@ const modesRead = (x, seen = new Set()) => {
   return Object.entries(x).reduce((n, [k, v]) => n + (k === 'modes' && Array.isArray(v) && v.every(Array.isArray) ? v.length : modesRead(v, seen)), 0);
 };
 const MISREAD = [
+  // (Phase 7, rules 65) what the Phase 7 samples found, as checks
+  { why: 'an amount "for each …" is played as one', test: (t, fx, j) => /(?:creates? an? [^."]*token|gains? \d+ life|loses? \d+ life|deals? \d+ damage|gets? [+-]\d+\/[+-]\d+|put an? \+1\/\+1 counter[^."]*) (?:until end of turn )?for each (?!opponent|player|of |other player|target|mode|time)/.test(t.replace(/"[^"]*"/g, '""')) && !/"vigor31"|"attachColors62"|"text26"/.test(j) && !/"per65"|"dyn"|"nPer|"n":"X"|Per\d*"|"per[A-Z]|"entersDyn65"|"k":"[a-z]\w*(?:5\d|6\d)"|[A-Za-z]Each|"id":|PerOpp|perOpp|countOf|"each/.test(j) },
+  { why: 'cards that go back on the library stay in hand', test: (t, fx, j) => /draw [^.]*cards?, then put [^.]*from your hand on (?:top|the bottom) of your library/.test(t) && !/putBack/.test(j) },
+  { why: 'a loyalty ability does nothing', test: (t, fx, j) => (fx.pw || []).some((/** @type {any} */ a) => !(a.effects || []).length && !a.c50 && !Object.keys(a).some(k => !['cost', 'effects', 'text'].includes(k))) },
+  { why: 'an unread amount', test: (t, fx, j) => /"dyn":"\?"/.test(j) },
   { why: '"target player / each player draws … and loses N life": the life loss (and the target) is not read', test: (t, fx) => /(?:target player|each player|target opponent) draws? [^.]* and loses? (?:\d+|x) life/.test(t) && ![...kindsIn(fx)].some(k => lifeKinds.has(k)) },
   { why: '"protection from colorless or from the color of your choice" is played as hexproof', test: (t, fx, j) => / or from the color of your choice/.test(t) && [...kindsIn(fx)].includes('protect') && !/"prot25":true/.test(j) },
   // (item 213, the 1.31.0 audit) Families where a line counts as read but a condition in it is not in the reading.

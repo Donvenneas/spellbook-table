@@ -708,7 +708,7 @@ export class Agent {
     const prevFit = this.fitNow;
     // (item 389, rules 24) another copy of "up to two target …": not what an earlier copy already took
     const taken = e.more && g.rules >= 24 ? new Set((g.pickedTargets || []).map((/** @type {any} */ x) => x?.obj).filter(Boolean)) : null;
-    const fits = g.rules >= 17 && (e.tr || (g.rules >= 24 && e.tr24) || (g.rules >= 25 && e.tr25)) ? (/** @type {any} */ o) => targetFits(g, p, e, o, src) : null;
+    const fits = g.rules >= 17 && (e.tr || (g.rules >= 24 && e.tr24) || (g.rules >= 25 && e.tr25) || e.that65 || e.maxMv65 != null) ? (/** @type {any} */ o) => targetFits(g, p, e, o, src) : null;
     this.fitNow = taken ? (/** @type {any} */ o) => !taken.has(o) && (!fits || fits(o)) : fits;
     try { t = this.chooseTarget0(g, p, withKinds(g, e), src); } finally { g.targetSrc = prev; this.fitNow = prevFit; }
     if (t?.obj && !targetFits(g, p, e, t.obj, src)) return null;
@@ -851,9 +851,11 @@ export class Agent {
         // (rules 62, rules-judge S7) an effect kind from the registry with its own targets (Jeska's Will's jeska62, Herd
         // Heirloom's heirloom62): an object of ours, the most valuable; an opponent, the one with the most cards in hand
         const d = g.rules >= 62 ? effectDef(e.k, g.rules) : null;
-        const t = d?.targets?.(g, p);
+        const t = g.rules >= 65 ? d?.targets?.(g, p, e, src) : d?.targets?.(g, p);
         if (!t) return null;
         const objs = (t.objs || []).filter((/** @type {any} */ o) => g.validTarget({ obj: o }, p, src));
+        // (rules 65) the kind says which target the AI wants (registry.js aiTarget); "up to one" may take none
+        if (d?.aiTarget) { const o = d.aiTarget(g, p, e, objs); return o ? { obj: o } : e.upTo ? { none: true } : null; }
         if (objs.length) {
           const mine = objs.filter((/** @type {any} */ o) => o.controller === p.idx);
           const pool = mine.length ? mine : objs;

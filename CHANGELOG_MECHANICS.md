@@ -4,6 +4,24 @@ Every mechanic implemented or fixed in the mechanics audit (asked for 2026-11-24
 rules version that gates it (older replays play the old way), the files changed, the tests added and what the suites
 showed. The project-wide history stays in `ROADMAP.md`.
 
+## Phase 7: cards that played wrong while counted "full" (rules 65, version 1.119.0, 2026-12-25)
+
+ROADMAP item 2707; report `program/PHASE-07-RULES.md`; code in `public/js/cards65.js` and hooks named `…65`.
+
+- Fetch lands stay until their ability is used and cost 1 life. Tokens have their printed colors, types and tapped or attacking
+  state. "For each …" is counted for every kind of effect. Myriad works (it did nothing). Amass grows one Army.
+- Protection from Equipment and Auras, clones that copy only what they may and add what they say, tutors with a mana value, power or
+  toughness limit, wheels that no longer draw twice, "choose one that hasn't been chosen", goading Auras, ward—sacrifice.
+- Trigger words: eminence from the command zone (Edgar Markov), "artifact or creature", the second spell each turn, landfall doubled
+  by Ancient Greenwarden and Traveling Chocobo.
+- 169 cards have an entry of their own, and the readings of 275 of the 3,500 snapshot cards changed.
+- Tests: 67 new. Golden games at rules 4 to 64 unchanged.
+
+## Rules 56 to 64 (versions 1.98.0 to 1.112.0)
+
+Not logged here at the time. Each is described in `ROADMAP.md` and in the code by its rules number: search `rules 56` to
+`rules 64` in `public/js/`, and the tests named after them in `tests/interactions.mjs`.
+
 ## Combat damage by toughness (rules 55, version 1.97.0, 2026-12-06)
 
 ROADMAP item 755, FORGE-CHECKLIST.md F468 (found by checking the Forge checklist).

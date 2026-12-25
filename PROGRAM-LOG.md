@@ -18,8 +18,8 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 | 4. Interface | done 2026-12-25 | 1.116.0 | "Phase 4" | `program/PHASE-04-INTERFACE.md` |
 | 5. AI | done 2026-12-25 | 1.117.0 | "Phase 5" | `program/PHASE-05-AI.md` |
 | 6. Multiplayer | done 2026-12-25 | 1.118.0 | "Phase 6" | `program/PHASE-06-MULTIPLAYER.md` |
-| 7. Rules and cards | in progress | | | |
-| 8. Game modes | not started | | | |
+| 7. Rules and cards | done 2026-12-25 | 1.119.0 | "Phase 7" | `program/PHASE-07-RULES.md` |
+| 8. Game modes | in progress | | | |
 | 9. Progression and collection | not started | | | |
 | 10. QA, performance, security | not started | | | |
 | 11. Release | not started | | | |
@@ -80,3 +80,13 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 - Tests: 47 of 47 Node runs (36 suites); 25 of 25 server checks on all three servers; 13 of 13 with two real pages; interface page 27 passed,
   0 failed, 1 not run and self-test 19 of 19, in Chrome and Firefox.
 - Left: not tried through a real tunnel, between two computers or on a phone; the new CI steps have not run.
+
+## Phase 7 (2026-12-25, 1.119.0, rules 65)
+
+- Found: the engine held up; the card readings did not. About a quarter of the cards counted "full" differed from print, among them fetch
+  lands, token colors, Orcish Bowmasters, Edgar Markov and Brainstorm. Myriad was listed as implemented and did nothing.
+- New: `cards65.js`, stricter coverage checks, a check for trigger words nothing matches, tests for 29 mechanics no test named.
+- Tests: 47 of 47 Node runs; 825 card interactions (757 before); rules 4 to 64 unchanged; interface page 28 passed, 0 failed, 1 not run and
+  self-test 19 of 19, in Chrome and Firefox.
+- Left: about one "full" card in six may still differ in a detail; 48 confirmed defects listed; 17 planeswalkers with a dead ability;
+  dredge not offered to people.

@@ -3,6 +3,7 @@
 // a one-line method that calls it, so nothing else changes.
 import { parseCost, COLORS } from './basics.js';
 import * as C50 from './cards50.js';
+import * as C65 from './cards65.js';
 import * as C51 from './cards51.js';
 import { lkiIs } from './basics.js';
 import { forbids } from './forbids.js';
@@ -820,6 +821,7 @@ export function dynValue(g, p, d, ctx = {}) {
   if (d.dyn === 'devotion') return p.battlefield.reduce((s, o) => s + parseCost(o.card.manaCost).pips.filter(pip => pip.includes(d.color)).length, 0);
   if (d.dyn === 'count') return p.battlefield.filter(o => o.fx.type[d.what]).length;
   if (d.dyn === 'hand') return p.hand.length;
+  if (d.dyn === 'f65') return C65.dyn65(g, p, d, ctx.src);
   if (d.dyn === 'gy') return p.graveyard.length;
   if (d.dyn === 'maxPower') return Math.max(0, ...p.battlefield.filter(o => o.fx.type.creature).map(o => g.power(o)));
   if (d.dyn === 'maxToughness') return Math.max(0, ...p.battlefield.filter(o => o.fx.type.creature).map(o => g.toughness(o)));
@@ -1123,7 +1125,8 @@ export function costOf(g, p, o) {
   // (The Ur-Dragon's eminence also works from the command zone)
   // (rules 54, Vanguard: and the avatar's, Hanna)
   for (const s of [...p.battlefield, ...(p.command || []).filter(x => x.fx.costReduce?.cmdZone), ...(g.vg54 && p.vanguard54 ? [p.vanguard54] : [])]) {
-    const r = s.fx.costReduce;
+    // (rules 65: a card with several such lines, Grand Arbiter Augustin IV)
+    for (const r of s.fx.costReduces65 || [s.fx.costReduce]) {
     if (!r || s === o || !(r.what === 'chosen' ? !!s.chosenType && o.fx.type.creature && o.fx.subtypes.includes(s.chosenType) : g.reduces(r.what, o))) continue;
     if (r.minPower && !(g.basePower(o.card) >= r.minPower)) continue;
     if (r.minMv && !((o.card.cmc || 0) >= r.minMv)) continue;
@@ -1133,6 +1136,7 @@ export function costOf(g, p, o) {
     // Alisaie: only the second spell each turn
     if (r.second && g.castThisTurn(p).length !== 1) continue;
     c.generic = Math.max(0, c.generic - r.n);
+    }
   }
   // Thalia, Sphere of Resistance: spells cost more
   for (const q of g.alive()) for (const s of q.battlefield) {
@@ -1245,6 +1249,8 @@ export function wardOf(g, o) {
 export function wardsOf62(g, o) {
   const out = [];
   if (o.fx.ward || o.fx.wardLife) out.push({ n: o.fx.ward || 0, life: o.fx.wardLife || 0, from: o });
+  // (rules 65) "Ward—Sacrifice a creature" (Vein Ripper, Sauron); before, it cost {2}
+  if (o.fx.wardSac65) out.push({ n: 0, life: 0, sac: o.fx.wardSac65, from: o });
   for (const s of g.players[o.controller].battlefield) {
     const w = s.fx.wardGrant;
     if (!w || (w.other && s === o)) continue;

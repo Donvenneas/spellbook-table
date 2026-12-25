@@ -55,3 +55,8 @@ left is listed in UNSUPPORTED_MECHANICS.md with its batch number. The most playe
 this turn, colors among permanents, differently named lands), voting between named choices, bloodrush, and the AI using
 cipher, ingest and Necropotence at instant speed. Pick one with `node tests/coverage.mjs` (how many snapshot cards each
 would fix) and plan it as batch 22.
+
+Update (Phase 7, rules 65, 2026-12-25): the most useful next work is no longer a missing mechanic but cards read wrong. Take, in this
+order: `tests/known-defects.json` (48 cards with the reason), the loyalty abilities that do nothing (17 cards, listed by
+`node tests/coverage.mjs` as "a loyalty ability does nothing"), then a fresh random sample of cards counted "full". Dredge is
+offered to the AI only (a person's draw can't wait for an answer yet).
