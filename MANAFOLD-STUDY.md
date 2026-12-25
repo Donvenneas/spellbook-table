@@ -1,4 +1,4 @@
-# Study of an online Commander table: 200 improvements (items 2104 to 2303)
+# Study of an online Commander table: 300 improvements (items 2104 to 2403)
 
 Asked for 2026-12-24: "what else can be studied and found for 100 improvements from manifold site and game play,
 effects, sounds, graphics, menus and gameplay". Round 12 in `ROADMAP.md` (items 2101 to 2103 are done in 1.107.0).
@@ -497,3 +497,138 @@ those.
 - Supporter tiers by month, sleeves for money and "double mana" weekends: a shop and a currency (hard rule).
 - A public bug-fix leaderboard and friends lists: need accounts on a hosted service (2279 keeps a local count).
 - Voice chat: a hosted service; 2257 links a voice room the host already uses.
+
+---
+
+# Fourth study: 100 more improvements (items 2304 to 2403)
+
+Asked for 2026-12-24: "next 100 ideas". A fourth visit as a guest (analytics cookie declined), to what the first three
+left out: the site on a phone-sized screen (the lobby, the "tilt your phone" offer, the Host a table sheet with its
+bracket and level slider, bot seats that give way to players), the Explore shelves of decks (trending player decks,
+the site's own lists, trending precons with a "shoestring" budget label), player levels beside names in the lobby, and
+the supporter rewards page (read only for what kinds of cosmetics exist; nothing here is sold). Same rules and tags as
+above: ideas only, our own words, code and art; no shop, no currency; **R** marks anything that changes outcomes.
+Nothing here is built yet.
+
+## W. Phones and touch (2304 to 2318)
+- [ ] 2304. **Tilt to bring cards to life** — an opt-in switch (asked once, "Not now" remembered) that leans the close-up and the hand with the device's tilt (DeviceOrientation); off under low motion. ext (2152 close-ups), S.
+- [ ] 2305. **Windows as bottom sheets on phones** — with a grab handle to drag down and close, and the main button fixed at the bottom. see DESIGN 365, M.
+- [ ] 2306. **One fixed main action** — on a phone the screen's main button (Host a table, Build my deck, Keep) stays above the thumb at the bottom. new, S.
+- [ ] 2307. **Seats as a 2×2 grid** on narrow screens in the lobby and table cards, each a tappable tile. ext (2244), S.
+- [ ] 2308. **"All filters" behind one button** on phones, with a count of the filters set. ext (2247), S.
+- [ ] 2309. **Swipe between opponents' boards** in focus view on a phone; dots show which one. ext (2137), M.
+- [ ] 2310. **Hand drawer** — on a phone in portrait the hand is a drawer that slides up; cards are tapped to read, tapped again to play. see 1759, M.
+- [ ] 2311. **Pinch to zoom a card** in the close-up and the card viewer. new, S.
+- [ ] 2312. **Long press for card actions** — on touch, press and hold a permanent for its menu (activate, details, ask about it). ext (2157), S.
+- [ ] 2313. **Vibration cues** — an opt-in short buzz when it's your call and when you're attacked (navigator.vibrate where supported). see 1030, S.
+- [ ] 2314. **Notch-safe layout** — the top bar and bottom buttons keep clear of rounded corners and notches (env(safe-area-inset-*)). new, S.
+- [ ] 2315. **Turn the phone sideways hint** — for the full table on a phone, a one-time hint that landscape shows more; never forced. new, S.
+- [ ] 2316. **Bigger tap targets** — every control on the table at least 44 px on touch screens, checked by the interface test. ext, S.
+- [ ] 2317. **Install as an app** — a web app manifest and icons so a friend's phone can add the join page to its home screen. see 1043, S.
+- [ ] 2318. **Phone-first friend page** — play.html laid out for portrait: your board and hand large, opponents as chips you tap to open. ext (remote.js), L.
+
+## X. Hosting a table (2319 to 2330)
+- [ ] 2319. **Host a table sheet** — a short form on the start screen (name, players 2/3/4, bracket, budget, table rules, chat) with "Good defaults are already set: change only what you care about", then Create table & sit down. ext (setup screen), M.
+- [ ] 2320. **Bracket and level slider** — one slider across Bracket 2 Low to Bracket 5, with a bar graph behind it of how strong the levels are, the chosen one named under it. ext (2245), M.
+- [ ] 2321. **Fill empty seats with bots** — one switch: start now, and each AI seat gives its place to a friend who joins (2114 at the start of the game too). ext, **R**, S.
+- [ ] 2322. **Players as segments** — 2 players, 3 players, 4 players as one control. ext, S.
+- [ ] 2323. **Sticky table summary** at the bottom of the sheet ("Bracket 3 Mid · Collector · Voice · 4 players") above the main button. ext (2110), S.
+- [ ] 2324. **"The power level you want opponents to bring"** under the bracket control, so a host knows it shapes friends' decks and the AI's. ext, S.
+- [ ] 2325. **Precons only locks the rest** — ticking it greys out budget and table rules with the reason ("locks to Bracket 2 · turns off budget"). ext (2108), S.
+- [ ] 2326. **Table rules with their weights in the filter too** — "Two-card combos · mind 80" in Find a table's filter list. ext (2112, 2247), S.
+- [ ] 2327. **Remember the last table** — the host sheet starts from your last table's settings, with Reset to defaults. new, S.
+- [ ] 2328. **Seat order before the game** — drag seats in the lobby to set who sits where (turn order still follows the d20 or the rules). ext, S.
+- [ ] 2329. **Host's welcome line** — one line the host writes ("Casual, no stax please") shown on the join card and the friend's lobby; filtered like chat. new, S.
+- [ ] 2330. **Close the table to new friends** — a lock on the Invite window; the links stop letting new people in, those seated stay. ext, S.
+
+## Y. Deck shelves (2331 to 2342)
+- [ ] 2331. **Explore shelves** — the Explore tab as horizontal shelves: built-in lists, official precons (newest first), cEDH lists, decks you kept, with See all. ext (2293), M.
+- [ ] 2332. **Deck tiles** — commander art, name, bracket with its level, Game Changer count, price estimate (when online) and how many games the deck has played here. ext (deckpick), M.
+- [ ] 2333. **"Shoestring" and other budget words** on tiles from the price estimate: Shoestring (under $100), Budget, Mid, Collector, Big spender; our own words, no prices kept. ext (2237), S.
+- [ ] 2334. **Most played here** — a shelf of the decks played most at this PC (game history), with wins. ext (records12), S.
+- [ ] 2335. **New precons first** — the precons shelf sorted by release, with the set's symbol and "new" for the last 60 days. ext (precons.js), S.
+- [ ] 2336. **Universes Beyond tag on precons** — crossover precons marked, and hidden when the Wizard's switch (2213) is off. ext, S.
+- [ ] 2337. **Deck tile actions** — Play (seat 1), Tune, Keep in Saved, from the tile itself. ext, S.
+- [ ] 2338. **Plays and wins on library rows** — how many games each deck played here and won, from the history. ext (library), S.
+- [ ] 2339. **"Built by" initials** — a deck kept from a friend's share link remembers the name they gave it with, shown as initials on its tile. ext (2292), S.
+- [ ] 2340. **See all** — each shelf opens as a full list with search, bracket and budget filters. new, S.
+- [ ] 2341. **Random deck of a shelf** — "Surprise me" picks one tile of the shelf into a seat. ext, S.
+- [ ] 2342. **Shelf counts** in the tab ("Explore 239" style) per shelf. ext (2293), S.
+
+## Z. Things earned by playing (2343 to 2354)
+- [ ] 2343. **Sleeves** — card backs for your deck in play, unlocked by levels and deck ranks; ours, drawn in SVG. see 1683, 1684, M.
+- [ ] 2344. **Holo finish on any one card you pick** — once a deck earns a finish (2202), choose one more card in it to wear it, not only the commander. ext (records12), S.
+- [ ] 2345. **A sigil beside your name** — a small mark at every table (lobby, seat, results), earned at levels 5, 10, 20, 40; chosen in Progress. new, M.
+- [ ] 2346. **Level beside names in the lobby** — the small level number on each seat's initials. ext (2276), S.
+- [ ] 2347. **Playmats** — a board background per deck from earned patterns, or the commander's art; see 1680 to 1682, M.
+- [ ] 2348. **Rank-up moment** — when a deck ranks up after a game, the results screen shows the new rank and what it unlocked. ext (2202), S.
+- [ ] 2349. **Unlock preview** — locked sleeves, finishes and sigils show what earns them and how far you are. ext (unlocks tab), S.
+- [ ] 2350. **Finish on the table** — a holo finish shows on the card while it's on the battlefield too, gently, off in performance mode. ext (2169), S.
+- [ ] 2351. **Wall of decks** — a page of your decks' commanders with their earned finishes, like a trophy wall, kept on this PC. new, S.
+- [ ] 2352. **Weekend bonus without currency** — an event weekend (2284) doubles deck mastery points for its theme (more toward ranks), never anything spendable. ext, S.
+- [ ] 2353. **Season marks** — finishing a ranked season gives a small season mark beside your sigil. ext (progress.js seasons), S.
+- [ ] 2354. **Cosmetics never in replays' outcomes** — sleeves, sigils and finishes travel in the replay as looks only and never change play; checked by a test. ext, S.
+
+## AA. In the game (2355 to 2369)
+- [ ] 2355. **Victory screen** — the winner's commander art large, how they won, the turn, then Rematch, Rewind, Save replay. see 1694, M.
+- [ ] 2356. **Card of the game** — the results name one card that mattered most (most damage, the combo's last piece, the biggest swing) with a line why. new, M.
+- [ ] 2357. **Life over the game** — a small line chart of every player's life by turn on the results screen. new, S.
+- [ ] 2358. **Who is ahead** — an optional bar in the top bar from the AI's own threat read (threat.js), for watching AI games; off by default. ext, S.
+- [ ] 2359. **Commander damage grid** — who has dealt how much commander damage to whom, as one small table. ext, S.
+- [ ] 2360. **Quick emote wheel** — hold a key or press and hold your avatar for six emotes, rate-limited. see 1530, S.
+- [ ] 2361. **Bots that wave** — AI seats send an emote at a few moments (a big play, being eliminated), off by default. see 1565, S.
+- [ ] 2362. **Player chips with their level and sigil** at the table, beside life. ext (2345, 2346), S.
+- [ ] 2363. **"Thinking…" on AI seats** — a small pulse on the seat while its AI decides, with how long. ext, S.
+- [ ] 2364. **Drop in from the table** — an online friend watching can take an AI seat by tapping its "Drop in" chip on their page, asking the host. ext (2114, 2248), **R**, M.
+- [ ] 2365. **Rematch with the same table** — after a game, one button keeps the seats, decks and table rules and shuffles up again. ext, S.
+- [ ] 2366. **Turn summary** — at the start of your turn, a one-line note of what changed since your last turn (cards played, life lost, eliminations). new, M.
+- [ ] 2367. **Mana you can make** — a small mana bar above your hand showing what your untapped sources can make right now. new, M.
+- [ ] 2368. **"Your call" on the friend's tab title** — the browser tab's title shows "● Your call" when a friend's page waits for them. ext (remote.js), S.
+- [ ] 2369. **Concede asks once, clearly** — one sheet: Concede (others play on), Leave (AI keeps your seat), Cancel. ext (2191, 2261), S.
+
+## AB. AI opponents at the table (2370 to 2378)
+- [ ] 2370. **AI seats as personalities** — each AI seat gets a name and one-word style chip (Aggressive, Combo, Careful) from its pilot. ext (pilots.js), S.
+- [ ] 2371. **Bot level** — an AI seat shows its strength on the same level scale as players (from its bracket and noise). ext, S.
+- [ ] 2372. **✦ for AI seats everywhere** — the same mark on seats, table cards, the log and results. ext, S.
+- [ ] 2373. **AI fills by bracket** — "Fill empty seats" picks AI decks of the table's bracket and level, not only its bracket. ext (2245), S.
+- [ ] 2374. **Explain an AI play on tap** — tap an AI's last spell in the log for the one-line reason it chose it (Explain already logs reasons). ext, S.
+- [ ] 2375. **AI takes over smoothly** — when a friend leaves or drops, the seat chip turns to ✦ with "AI playing" and back when they return. ext (2261), S.
+- [ ] 2376. **AI pace setting per table** — Quick, Natural (short pauses like a person), Slow for learning; outcomes unchanged. ext, S.
+- [ ] 2377. **Practice against your own deck** — one button seats your deck against three AI copies of it. new, S.
+- [ ] 2378. **AI table talk lines** — short, optional lines in the chat ("Holding up mana", "You're the threat") from the AI's own read; off by default. new, M.
+
+## AC. Comfort and access (2379 to 2388)
+- [ ] 2379. **"Not now" remembered** for every offer (tilt, notifications, tour, install), with one place in Settings to see and reset them. new, S.
+- [ ] 2380. **Reduce glare** — a dimmer table for night play, separate from the skin. ext, S.
+- [ ] 2381. **Color pips with letters** — mana symbols also show W U B R G as text when color-blind help is on. ext, S.
+- [ ] 2382. **Screen reader names for table cards** — each table card reads as one sentence (name, bracket, seats, status). ext (2244), S.
+- [ ] 2383. **Keyboard for the deck page** — arrows move through cards, M sets aside, S swaps, Enter opens. ext (deckwiz13.js), S.
+- [ ] 2384. **Focus rings in every new window** — the deck window, Find a table and the account menu checked by the interface test for focus and Escape. ext, S.
+- [ ] 2385. **Larger text on phones by default** — text size follows the phone's own setting. ext, S.
+- [ ] 2386. **Quiet hours** — no chime or notification between chosen hours. ext (2175, 2176), S.
+- [ ] 2387. **Plain-language toggle for brackets** — "Casual", "Upgraded", "Strong", "Tournament" beside the numbers for new players. ext, S.
+- [ ] 2388. **Undo for the last setting** — Settings shows "Changed: tilt on · Undo" for a few seconds after each change. new, S.
+
+## AD. Learning (2389 to 2396)
+- [ ] 2389. **Tour of Find a table** — four steps the first time it opens. ext (tour.js), S.
+- [ ] 2390. **Tour of the deck page** — read-outs, goals, suggestions, maybe pile. ext (2296), S.
+- [ ] 2391. **What a bracket level means** — tapping "Mid" explains Low / Mid / High inside a bracket in one sentence. ext (2245), S.
+- [ ] 2392. **"Why this card?"** — tapping a card's reason on the deck page opens a short explanation with the role or theme it fills. ext (2204), S.
+- [ ] 2393. **First game with friends checklist** — Invite window: link sent, friend joined, deck chosen, start, each ticked as it happens. ext, S.
+- [ ] 2394. **Example decks for each strategy** — the Wizard's strategy chips link to a built-in example list. ext, S.
+- [ ] 2395. **Glossary chips** — words like Game Changer, Rule 0, bracket and stax underlined where they appear, with a one-line meaning. new, M.
+- [ ] 2396. **"New since your last visit" dots** — a small dot on start-screen tiles for features added since the version you last opened. ext (What's new), S.
+
+## AE. Keeping it running (2397 to 2403)
+- [ ] 2397. **Version on the friend's page** — the friend's page says when the host is on a newer version and asks to reload between games. ext (2259), S.
+- [ ] 2398. **Reconnect banner** — a friend's page that loses the host shows "Reconnecting…" with a countdown and the seat kept. ext, S.
+- [ ] 2399. **Table health line** — the Invite window shows each friend's ping and last answer time. ext (connection check), S.
+- [ ] 2400. **Prices cached for the session with their age** — "prices from 3 minutes ago", and a Refresh, still never saved. ext (2237), S.
+- [ ] 2401. **Deck page offline** — the deck page opens without Scryfall: read-outs that need no prices still show, the rest say what's missing. ext, S.
+- [ ] 2402. **Saved-link check** — Find a table marks saved links older than a week as possibly stale (the host's address changes each start). ext (2244), S.
+- [ ] 2403. **Problem report from a friend's page** — the friend can save their own report file (their page, their browser) for the host. ext (2195), S.
+
+## Not taken from the fourth study
+- Monthly supporter tiers, monthly "mana" and paid sleeves or finishes: a shop and a currency (hard rule). 2343 to 2353 earn the same kinds of looks by playing.
+- A public supporter wall and public leaderboards: need accounts on a hosted service.
+- Joining strangers' bot tables: there is no shared table server (see 2244); 2364 and 2321 do it for friends.
