@@ -24,6 +24,7 @@ import { REPLAY_FORMAT, snapshotDecks, tableSpellbook, checkReplay, readingChang
 import { coverage } from './effects.js';
 import { TableView, installPreview, installDetails, installLifeHistory, foldTurn, Sound } from './ui.js';
 import { Music } from './music.js';
+import { table3d } from './table3d.js';
 import { HumanAgent, HumanUI, SeatUI, setYourMoveHook } from './human.js';
 import { Room, RemoteUI, snapshot, TURN_CLOCKS, DROP_POLICIES, askDraftPick } from './net.js';
 // (a friend's time bank counts down on their board while they decide)
@@ -621,7 +622,7 @@ function newGame(opts = {}) {
   game.on('roll12', r => {
     if (clock.ff) return;
     Sound.foley('dice');
-    clock.hold = showDice(r.rounds, game.players.map(p => ({ name: p.name, color: p.color, art: p.avatar || p.art })), { calm: document.body.classList.contains('calm') || !!prefs.lowMotion });
+    clock.hold = showDice(r.rounds, game.players.map(p => ({ name: p.name, color: p.color, art: p.avatar || p.art })), { calm: document.body.classList.contains('calm') || !!prefs.lowMotion, deep: table3d.on });
     const last = r.rounds[r.rounds.length - 1] || [];
     for (const rd of r.rounds) for (const x of rd) view?.boards[x.seat]?.el.setAttribute('data-roll', String((last.find(y => y.seat === x.seat) || x).roll));
   });
@@ -630,7 +631,7 @@ function newGame(opts = {}) {
     if (clock.ff || clock.speed >= 4) return;
     const p = game.players[d.p];
     Sound.foley('dice');
-    clock.hold = showDice([[{ seat: d.p, roll: d.r }]], game.players.map(q => ({ name: q.name, color: q.color, art: q.avatar || q.art })), { calm: document.body.classList.contains('calm') || !!prefs.lowMotion, quick: true, title: `${p?.name || 'A player'} rolls a d${d.d}`, sub: `Result: ${d.r}` });
+    clock.hold = showDice([[{ seat: d.p, roll: d.r }]], game.players.map(q => ({ name: q.name, color: q.color, art: q.avatar || q.art })), { calm: document.body.classList.contains('calm') || !!prefs.lowMotion, quick: true, deep: table3d.on, sides: d.d, title: `${p?.name || 'A player'} rolls a d${d.d}`, sub: `Result: ${d.r}` });
   });
   // (Round 12, item 2167) you're out while the others play on: the table darkens with the reason and the turn, and
   // Leave, Rewind (take back your last decision) or Stay and watch
@@ -1472,8 +1473,10 @@ const CB_COLORS = ['#E69F00', '#56B4E9', '#F0E442', '#CC79A7', '#009E73', '#D55E
 // (the system's "reduce motion" setting turns on Fewer animations until the player chooses otherwise)
 if (prefs.calm === undefined && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) prefs.calm = true;
 function applyDisplay(initial = false) {
-  // (Round 12) the table's look and motion (look12.js)
+  // (Round 12) the table's look and motion (look12.js), and the 3D table (table3d.js)
   applyLook(prefs);
+  table3d.pref = look(prefs, 'camera');
+  table3d.settings(prefs);
   document.body.dataset.bg = prefs.bg || 'art';
   document.body.classList.toggle('cb', !!prefs.cb);
   document.body.classList.toggle('big', !!prefs.big);
@@ -1561,7 +1564,7 @@ $('displayModal').addEventListener('change', () => {
 $('btnDisplayClose').addEventListener('click', () => { $('displayModal').hidden = true; });
 // (Round 12, items 2136 to 2170) Table and motion: each select and switch is saved and shown at once; the window lets
 // the table show through while a game is on (item 2144)
-const LOOK_SELECTS = ['view', 'camera', 'motion', 'closeup', 'cardText', 'entrance', 'loopPlay', 'res', 'bgGlass'];
+const LOOK_SELECTS = ['view', 'camera', 'motion', 'closeup', 'cardText', 'entrance', 'loopPlay', 'res', 'bgGlass', 'three', 'threeQ'];
 function syncLook() {
   for (const k of LOOK_SELECTS) /** @type {HTMLSelectElement} */ ($('look_' + k)).value = look(prefs, k);
   /** @type {HTMLInputElement} */ ($('look_glow')).checked = look(prefs, 'glow') === 'on';
@@ -1573,6 +1576,7 @@ function syncLook() {
   /** @type {HTMLInputElement} */ ($('lookReminder')).checked = prefs.reminderText !== false;
   const pr = prefs.lookAuto ? 'auto' : presetOf(prefs);
   $('lookPreset').querySelectorAll('[data-preset]').forEach(b => b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.preset === pr)));
+  $('threeSay').textContent = table3d.status();
   $('lookPresetSay').textContent = pr === 'custom' ? 'Custom: you changed a setting below. Pick a preset to start from it again.' : pr === 'auto' ? `Auto: ${PRESETS[prefs.lookAutoPick || 'balanced']?.label || ''}, from the device check.` : '';
 }
 $('look12').addEventListener('change', e => {
@@ -1588,7 +1592,7 @@ $('look12').addEventListener('change', e => {
   e.stopPropagation();
   if (PRESET_KEYS.some(k => t.id === 'look_' + k) || t.id === 'lookPerf') prefs.lookAuto = false;
   store('ct.prefs', prefs);
-  applyLook(prefs); syncLook(); view?.render();
+  applyDisplay(true); syncLook(); view?.render();
 });
 $('lookPreset').addEventListener('click', async e => {
   const b = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-preset]') : null);
@@ -1597,7 +1601,7 @@ $('lookPreset').addEventListener('click', async e => {
   prefs.lookAuto = k === 'auto';
   if (k === 'auto') { $('deviceSay').textContent = 'Measuring…'; const r = await measureFps(); $('deviceSay').textContent = r.say; prefs.lookAutoPick = r.suggest; k = r.suggest; }
   applyPreset(prefs, k);
-  store('ct.prefs', prefs); applyLook(prefs); syncLook(); view?.render();
+  store('ct.prefs', prefs); applyDisplay(true); syncLook(); view?.render();
 });
 $('btnDeviceCheck').addEventListener('click', async () => { $('deviceSay').textContent = 'Measuring…'; const r = await measureFps(); $('deviceSay').textContent = r.say; });
 $('btnDisplay').addEventListener('click', () => { syncLook(); $('displayModal').classList.toggle('see-table', !!game && !game.over && $('setup').hidden); });
@@ -2612,7 +2616,7 @@ $('soundMode').addEventListener('click', () => {
   setSound(false);
 });
 $('soundMute').addEventListener('click', () => setSound(!prefs.sound));
-$('volQuick').addEventListener('input', e => { prefs.volFx = +(/** @type {HTMLInputElement} */ (e.target)).value; store('ct.prefs', prefs); Sound.volume = prefs.volFx / 100; if (Sound.amb) Sound.amb.gain.gain.value = 0.05 * Sound.volume; syncSound(); });
+$('volQuick').addEventListener('input', e => { prefs.volFx = +(/** @type {HTMLInputElement} */ (e.target)).value; store('ct.prefs', prefs); Sound.volume = prefs.volFx / 100; syncSound(); });
 $('volQuick').addEventListener('change', () => Sound.play('cast'));
 syncSound();
 // (items 2175, 2176) a soft chime when a decision opens for you, and a notification when this window is hidden
@@ -4467,7 +4471,7 @@ Rules.load().then(() => {
 });
 
 installPreview(iid => game?.objects.get(iid));
-if (UITEST) /** @type {any} */ (window).ctTest = { startPuzzle, humanUI, prefs, applyDisplay: () => applyDisplay(), game: () => game, view: () => view, clock: () => clock, setup: () => setup, room: () => room };
+if (UITEST) /** @type {any} */ (window).ctTest = { startPuzzle, humanUI, prefs, applyDisplay: () => applyDisplay(), game: () => game, view: () => view, clock: () => clock, setup: () => setup, room: () => room, table3d };
 // (1.55.0) a card picture that fails to load is replaced by the card's face in words (the card is found by the data-iid
 // of the element holding the picture, or by the card the preview is showing)
 installImageFallback((host, img) => {

@@ -12,6 +12,8 @@ import { currentLang, cardInLanguage } from './i18n.js';
 import { roleChip } from './kingdomsPlay.js';
 import { bigEntrance } from './look12.js';
 import { handKind, suggestedOrder, prioStates } from './tableview12.js';
+import { Sfx, SOUNDS } from './sound3.js';
+import { table3d } from './table3d.js';
 
 const HIDPI = window.devicePixelRatio > 1.4;
 const ICON = {
@@ -50,7 +52,7 @@ export class TableView {
     // While fast-forwarding a replay, skip animations and sounds
     const live = () => !game.clock.ff;
     game.on('update', () => this.schedule());
-    game.on('log', e => { this.addLog(e); if (live()) Sound.forLog(e.kind); });
+    game.on('log', e => { this.addLog(e); if (live()) Sound.forLog(e.kind, this.panOf(e.p)); });
     game.on('life', d => { if (live()) this.floatLife(d); });
     game.on('hit', d => {
       const el = this.cards.get(d.iid);
@@ -76,7 +78,7 @@ export class TableView {
         if (el) Fx.burst(el, manaHex(o.card), 'land');
       }, 120);
     });
-    game.on('life', d => { if (live() && d.d > 0) Fx.burst(this.boards[d.p]?.life, '#3ecf8e', 'heal'); });
+    game.on('life', d => { if (live() && d.d > 0) { if (!table3d.on) Fx.burst(this.boards[d.p]?.life, '#3ecf8e', 'heal'); Sfx.play('heal', { pan: this.panOf(d.p) }); } });
     game.on('combo', d => { if (live() && d.stage === 'resolve') Fx.burst(els.table, d.p.color, 'combo'); });
     Fx.ambient(els.table.parentElement, true);
     game.on('move', d => { if (live() && this.g.clock.speed !== 4 && !motionOff()) this.animateMove(d); });
@@ -115,6 +117,14 @@ export class TableView {
     this.stackPanel.addEventListener('mouseover', ev => aimAt(ev, true));
     this.stackPanel.addEventListener('mouseleave', ev => aimAt(ev, false));
     this.render();
+    // (1.111.0) the 3D table draws this game when it is on (Display → 3D table)
+    table3d.bind(this);
+  }
+
+  /** Where a player's board is from left to right, -0.7 to 0.7, for their sounds. @param {number | undefined} i */
+  panOf(i) {
+    const el = i == null ? null : this.boards[i]?.el, all = this.els.table.clientWidth;
+    return el && all ? Math.max(-0.7, Math.min(0.7, ((el.offsetLeft + el.offsetWidth / 2) / all - 0.5) * 1.6)) : 0;
   }
 
   // Battle preview: every attacker with its blockers and what the combat simulation expects to happen.
@@ -169,7 +179,9 @@ export class TableView {
 
   // Draws slide a card back from the library count into the hand; deaths, exiles and discards leave a
   // fading copy where the card was, heading for its owner's graveyard or exile count
-  animateMove({ iid, owner, from, to, died }) {
+  animateMove(d) {
+    if (table3d.on) { table3d.moved(d); return; }
+    const { iid, owner, from, to, died } = d;
     const b = this.boards[owner];
     if (!b) return;
     const ghost = (fromRect, toRect, cls, html) => {
@@ -862,108 +874,33 @@ export class TableView {
   }
 }
 
-// ---------- sound effects, synthesized with Web Audio (no files to download)
+// ---------- sound effects: when each plays (sound3.js makes and plays them)
 export const Sound = {
-  enabled: false,
+  get enabled() { return Sfx.enabled; }, set enabled(on) { Sfx.enabled = on; },
   // Effects volume 0–1 (Display window; item 127), apart from the music's
-  volume: 1,
-  ctx: null,
-  last: 0,
-  // The skin's voice (items 461-462): its waveform and pitch for every effect, plus a click for buttons
+  get volume() { return Sfx.volume; }, set volume(v) { Sfx.setVolume(v); },
+  // The skin's voice (items 461-462): how high its cues ring
   /** @type {string} */
-  style: '',
-  voices: { nightspire: ['sine', 0.84], highkeep: ['sawtooth', 1], brass: ['square', 1.26], vellum: ['sine', 0.75] },
-  // (Round 12, item 2171) Full: every effect, table sounds and a quiet room tone; Simple: only the key cues
+  _style: '',
+  voices: { nightspire: 0.84, highkeep: 1, brass: 1.12, vellum: 0.9 },
+  get style() { return this._style; }, set style(s) { this._style = s; Sfx.pitch = this.voices[s] || 1; },
+  // (Round 12, item 2171) Full: every effect, table sounds and the hall's room tone; Simple: only the key cues
   /** @type {'full' | 'simple'} */
   mode: 'full',
   // The Sound switch turns the background music on and off with the effects
-  setEnabled(on) { this.enabled = on; if (on) Music.start(); else Music.stop(); this.ambience(on && this.mode === 'full'); },
-  setMode(m) { this.mode = m === 'simple' ? 'simple' : 'full'; this.ambience(this.enabled && this.mode === 'full'); },
-  // (only these play in Simple mode)
-  KEY_CUES: new Set(['yourTurn', 'win', 'loss', 'combo', 'priority', 'lowTime']),
+  setEnabled(on) { this.enabled = on; if (on) Music.start(); else Music.stop(); Sfx.room(on && this.mode === 'full'); },
+  setMode(m) { this.mode = m === 'simple' ? 'simple' : 'full'; Sfx.simple = this.mode === 'simple'; Sfx.room(this.enabled && this.mode === 'full'); },
   combat() { if (this.enabled) Music.battle(); },
-  tones: {
-    cast: [[520, 0.06], [780, 0.08]], land: [[180, 0.07]], combat: [[140, 0.12], [110, 0.12]], damage: [[90, 0.15]],
-    removal: [[400, 0.05], [260, 0.1]], death: [[220, 0.08], [150, 0.14]], combo: [[523, 0.08], [659, 0.08], [784, 0.08], [1047, 0.2]],
-    win: [[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.35]], loss: [[300, 0.15], [200, 0.25]], politics: [[660, 0.06], [660, 0.06]],
-    yourTurn: [[440, 0.09], [660, 0.16]], click: [[1200, 0.025]],
-    // (item 2175) a soft cue when the game waits on you, a sharper one when a clock runs low
-    priority: [[880, 0.05], [1175, 0.09]], lowTime: [[988, 0.07], [988, 0.07], [988, 0.12]],
+  /** The sound for a line of the game log. @param {string} kind @param {number} [pan] */
+  forLog(kind, pan = 0) {
+    // (on the 3D table a card's own flight, landing or breaking is heard instead, when it happens)
+    if (table3d.on && !motionOff() && (kind === 'land' || kind === 'death' || kind === 'damage')) return;
+    if (SOUNDS[kind]) Sfx.play(kind, { pan });
   },
-  // (item 2173) table sounds made from filtered noise (nothing recorded): [filter frequency, length, gain, sweep to]
-  foleys: {
-    land: [[180, 0.16, 0.5, 90]], cast: [[2400, 0.12, 0.22, 900]], draw: [[3000, 0.08, 0.16, 1600]], shuffle: [[2600, 0.05, 0.18, 1800], [2400, 0.05, 0.18, 1700], [2800, 0.05, 0.18, 1900], [2500, 0.05, 0.18, 1600], [2700, 0.07, 0.2, 1500]],
-    tap: [[1500, 0.04, 0.2, 1500]], dice: [[1800, 0.03, 0.25, 1800], [2200, 0.03, 0.22, 2200], [1600, 0.03, 0.2, 1600], [2000, 0.04, 0.18, 2000], [1400, 0.05, 0.16, 1400]],
-    death: [[400, 0.25, 0.3, 120]], damage: [[300, 0.12, 0.35, 140]],
-  },
-  forLog(kind) { if (this.tones[kind]) this.play(kind); if (this.foleys[kind]) this.foley(kind); },
   /** @param {string} kind */
-  foley(kind) {
-    if (!this.enabled || this.mode !== 'full' || !this.foleys[kind]) return;
-    try {
-      this.ctx ||= new AudioContext();
-      const ctx = this.ctx;
-      this.noise ||= (() => { const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; })();
-      let t = ctx.currentTime;
-      for (const [f, dur, g, to] of this.foleys[kind]) {
-        const src = ctx.createBufferSource(), filt = ctx.createBiquadFilter(), gain = ctx.createGain();
-        src.buffer = this.noise;
-        filt.type = 'bandpass'; filt.Q.value = 1.2;
-        filt.frequency.setValueAtTime(f, t); filt.frequency.exponentialRampToValueAtTime(Math.max(40, to), t + dur);
-        gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, g * 0.25 * this.volume), t + 0.008);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        src.connect(filt).connect(gain).connect(ctx.destination);
-        src.start(t, Math.random() * 0.5, dur + 0.05);
-        t += dur * 0.8;
-      }
-    } catch { /* audio unavailable */ }
-  },
-  // (item 2174) a quiet room tone under the music, Full mode only
-  /** @type {any} */ amb: null,
-  ambience(on) {
-    try {
-      if (!on) { this.amb?.stop(); this.amb = null; return; }
-      if (this.amb || typeof AudioContext === 'undefined') return;
-      this.ctx ||= new AudioContext();
-      const ctx = this.ctx;
-      const b = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), d = b.getChannelData(0);
-      let last = 0;
-      for (let i = 0; i < d.length; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
-      const src = ctx.createBufferSource(), filt = ctx.createBiquadFilter(), gain = ctx.createGain();
-      src.buffer = b; src.loop = true;
-      filt.type = 'lowpass'; filt.frequency.value = 320;
-      gain.gain.value = 0.05 * this.volume;
-      src.connect(filt).connect(gain).connect(ctx.destination);
-      src.start();
-      this.amb = { stop: () => { try { src.stop(); } catch { /* already stopped */ } }, gain };
-    } catch { /* audio unavailable */ }
-  },
-  play(kind) {
-    if (!this.enabled) return;
-    if (this.mode === 'simple' && !this.KEY_CUES.has(kind)) return;
-    const now = performance.now();
-    // Never more than a few sounds a second, even at top speed
-    if (now - this.last < (kind === 'click' ? 40 : 120) && kind !== 'win' && kind !== 'combo') return;
-    this.last = now;
-    try {
-      this.ctx ||= new AudioContext();
-      let t = this.ctx.currentTime;
-      for (const [freq, dur] of this.tones[kind] || []) {
-        const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
-        const sv = this.voices[this.style];
-        osc.type = sv && kind !== 'damage' && kind !== 'combat' ? /** @type {OscillatorType} */ (sv[0]) : kind === 'damage' || kind === 'combat' ? 'triangle' : 'sine';
-        osc.frequency.value = freq * (sv ? sv[1] : 1);
-        gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, (kind === 'click' ? 0.035 : sv && sv[0] !== 'sine' ? 0.06 : 0.12) * this.volume), t + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        osc.connect(gain).connect(this.ctx.destination);
-        osc.start(t);
-        osc.stop(t + dur + 0.02);
-        t += dur * 0.9;
-      }
-    } catch { /* audio unavailable */ }
-  },
+  foley(kind) { Sfx.play(kind); },
+  /** @param {string} kind */
+  play(kind) { Sfx.play(kind); },
 };
 
 // (Round 12, items 2105 and 2160) how your hand is shown: a filter (all, creature, land, other) and an order, kept on this PC

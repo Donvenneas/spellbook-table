@@ -3,6 +3,7 @@
 // of its whole log are kept in tests/golden-games.json. A change that alters how any of them plays fails here, so
 // changes to old replays are caught and a new rules version is made on purpose.
 //   node tests/golden.mjs            compare (exit 1 on any difference)
+//   node tests/golden.mjs --part 2/6 only every sixth game, starting with the second (run all six at once: faster)
 //   node tests/golden.mjs --update   accept the current results (after a deliberate change)
 //   node tests/golden.mjs --fetch    download the decks' card data into tests/golden-cards.json
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -15,6 +16,10 @@ import { CEDH_PRESETS } from '../public/js/presets.js';
 
 const CARDS = new URL('./golden-cards.json', import.meta.url), GOLD = new URL('./golden-games.json', import.meta.url);
 const args = new Set(process.argv.slice(2));
+const partArg = process.argv.indexOf('--part'), [part, parts] = partArg > 0 ? (process.argv[partArg + 1] || '').split('/').map(Number) : [1, 1];
+if (!(parts >= 1 && part >= 1 && part <= parts)) throw new Error('--part takes k/n, such as 2/6');
+if (parts > 1 && args.has('--update')) throw new Error('--update records every game: leave out --part');
+let turn = 0;
 const lists = CEDH_PRESETS.map(p => parseText(p.list));
 
 if (args.has('--fetch')) {
@@ -55,6 +60,7 @@ const styles = ['cedh', 'combo', 'balanced', 'aggressive', 'defensive'];
 const results = {};
 for (const rules of [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 58, 59, 60, 61, 62, 63, RULES]) {
   for (let i = 0; i < 6; i++) {
+    if (turn++ % parts !== part - 1) continue;
     const seed = 50000 + i;
     const g = new Game([0, 1, 2, 3].map(k => {
       const d = decks[(i + k) % 4];
@@ -70,7 +76,7 @@ for (const rules of [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 2
   }
 }
 
-if (args.has('--update') || !existsSync(GOLD)) {
+if (args.has('--update') || (parts === 1 && !existsSync(GOLD))) {
   writeFileSync(GOLD, JSON.stringify(results, null, 1) + '\n');
   console.log(`Golden games recorded: ${Object.keys(results).length}.`);
   process.exit(0);

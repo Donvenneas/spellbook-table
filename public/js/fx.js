@@ -71,9 +71,12 @@ function ring(x, y, rgb, r0, r1, life, lw = 3) {
 }
 
 export const Fx = {
+  /** the 3D table's own bursts (table3d.js), used instead while it is on: (target, color, kind) => shown */
+  /** @type {((target: any, color: string, kind: string) => boolean) | null} */ deep: null,
   // kind: cast · spell · land · clash · charge · hit · death · heal · combo
   burst(target, color, kind = 'cast') {
-    if (calm() || !ensure()) return;
+    if (!motionOff() && this.deep?.(target, color, kind)) return;
+    if (calm() || !target || !ensure()) return;
     const { x, y, w, h } = centerOf(target);
     const rgb = hexRgb(color).join(',');
     const rnd = (a, b) => a + Math.random() * (b - a);
@@ -119,7 +122,8 @@ export const Fx = {
 function drawAmbient() {
   const el = ambient.el;
   if (!el?.isConnected) { ambient = null; return; }
-  if (calm()) return;
+  // (the 3D table has its own dust)
+  if (calm() || document.body.classList.contains('three')) return;
   const r = el.getBoundingClientRect();
   const t = performance.now() / 1000;
   for (const m of ambient.motes) {

@@ -1,5 +1,5 @@
 {
- "version": "1.109.0",
+ "version": "1.111.0",
  "round": "Round 9",
  "items": [
   {
@@ -431,8 +431,26 @@
   {
    "n": 2103,
    "section": "Round 12: ideas from studying an online Commander table (asked for 2026-12-24: \"Study this site and gameplay fully, and then incorporate what you can into the game\", playmanafold.com)",
-   "title": "Take back the last decision from the results screen. The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any item; its \"Rules for every session\" and \"Suggested order\" come first). Tick the items there. When the first one is finished, start a \"## Round 8\" section above this one and add each finished item to it with its \"Done:\" note: the What's new window lists the newest \"## Round\" section, so an empty one would leave that window blank.",
+   "title": "Take back the last decision from the results screen.",
    "done": "1.109.0."
+  },
+  {
+   "n": 2501,
+   "section": "Round 13: the table in 3D (asked for 2026-12-24: \"Make Spelltable a 3d version with its graphics like many triple a games and use 3d effects for all animations with high-quality sounds\")",
+   "title": "The table as a real 3D scene.",
+   "done": "1.111.0."
+  },
+  {
+   "n": 2502,
+   "section": "Round 13: the table in 3D (asked for 2026-12-24: \"Make Spelltable a 3d version with its graphics like many triple a games and use 3d effects for all animations with high-quality sounds\")",
+   "title": "Every table animation in 3D.",
+   "done": "1.111.0."
+  },
+  {
+   "n": 2503,
+   "section": "Round 13: the table in 3D (asked for 2026-12-24: \"Make Spelltable a 3d version with its graphics like many triple a games and use 3d effects for all animations with high-quality sounds\")",
+   "title": "High-quality sounds. The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any item; its \"Rules for every session\" and \"Suggested order\" come first). Tick the items there. When the first one is finished, start a \"## Round 8\" section above this one and add each finished item to it with its \"Done:\" note: the What's new window lists the newest \"## Round\" section, so an empty one would leave that window blank.",
+   "done": "1.111.0."
   }
  ]
 }

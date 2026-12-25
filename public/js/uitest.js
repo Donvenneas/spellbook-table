@@ -69,7 +69,10 @@ async function openFrame(w = 1366, h = 768) {
   T = await waitFor(() => W.ctTest, 'the game page to start');
   return T;
 }
-function sizeFrame(w, h) { const f = $('frame'); f.width = w; f.height = h; return sleep(350); }
+// (browsers pause drawing in a frame that is scrolled out of view, so it is kept in view)
+function sizeFrame(w, h) { const f = $('frame'); f.width = w; f.height = h; f.scrollIntoView(); return sleep(350).then(drawn); }
+// (two frames of the page itself: a browser in the background draws only once a second)
+const drawn = () => Promise.race([sleep(4000), new Promise(r => { const w = W || window; w.requestAnimationFrame(() => w.requestAnimationFrame(r)); })]);
 const g = () => T.game();
 const view = () => T.view();
 const ui = () => T.humanUI;
@@ -336,7 +339,9 @@ async function suite() {
     const hawk = find(1, 'Vampire Nighthawk'), scout = find(1, 'Gladecover Scout');
     for (const o of [hawk, scout]) {
       const s = W.getComputedStyle(cardEl(o));
-      expect(!cardEl(o).classList.contains('pickable') && +s.opacity < 0.9, `${o.card.name} is not dimmed`);
+      // (1.111.0: on the 3D table the scene draws the card, so the scene dims it)
+      const light = D.body.classList.contains('three') ? T.table3d.actors.get(o.iid)?.dim : +s.opacity;
+      expect(!cardEl(o).classList.contains('pickable') && light < 0.9, `${o.card.name} is not dimmed`);
     }
     // clicking an illegal target answers nothing
     const before = ui().record.length;
@@ -627,7 +632,8 @@ async function suite() {
         pick(s);
         expect(de.dataset.skin === s, `${s}: the page shows "${de.dataset.skin || 'Grimoire'}"`);
         const frame = W.getComputedStyle(view().boards[0].el).borderImageSource;
-        if (['nightspire', 'highkeep', 'brass'].includes(s)) expect(/\.svg/.test(frame), `${s}: the boards have no frame (${frame})`);
+        // (the 3D table draws the frames itself, in the skin's metal)
+        if (['nightspire', 'highkeep', 'brass'].includes(s) && !D.body.classList.contains('three')) expect(/\.svg/.test(frame), `${s}: the boards have no frame (${frame})`);
         for (const [w, h] of [[1920, 1080], [1600, 900], [1366, 768], [1280, 720], [768, 1024], [375, 812]]) {
           await sizeFrame(w, h);
           view().render();
@@ -646,6 +652,41 @@ async function suite() {
       await sizeFrame(1366, 768);
     }
     return `${out.join(', ')} at 6 sizes; Grimoire restored`;
+  });
+
+  // (1.111.0) the 3D table: every card the page shows is in the scene and still takes the click where it is drawn; Off puts
+  // the flat table back exactly as it was
+  await check('3D table: switched on and off, each card drawn where it is clicked', async () => {
+    const sel = /** @type {HTMLSelectElement} */ (D.getElementById('look_three')), before = sel.value, three = T.table3d;
+    const pick = async v => { sel.value = v; sel.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(1200); };
+    try {
+      await sizeFrame(1600, 900);
+      await pick('auto');
+      if (!three.on) { expect(!D.querySelector('.three-back'), 'the 3D layer is there while it is off'); return `flat here: ${three.status()}`; }
+      expect(D.body.classList.contains('three') && D.querySelector('.three-back') && D.querySelector('.three-front'), 'its layers are missing');
+      let n = 0, apart = 0;
+      const measure = () => {
+        n = 0; apart = 0;
+        const q = view().els.table.parentElement.getBoundingClientRect();
+        for (const [iid, el] of view().cards) {
+          if (!el.isConnected || !el.offsetWidth || el.closest('.spot')) continue;
+          const a = three.actors.get(iid), r = el.getBoundingClientRect();
+          if (!a) return false;
+          const p = three.toScreen(a.p.x, a.p.y, 0);
+          apart = Math.max(apart, Math.hypot(p.x + q.left - r.left - r.width / 2, p.y + q.top - r.top - r.height / 2)); n++;
+        }
+        return n > 0 && apart < 4;
+      };
+      try { await waitFor(measure, 'the cards to come to rest', 8000); } catch { throw new Error(`${n} cards in the scene, one ${Math.round(apart)} px from where it is clicked`); }
+      expect(three.gl.getError() === 0, 'the graphics card reported an error');
+      synced();
+      const level = three.level;
+      await pick('off');
+      expect(!three.on && !D.body.classList.contains('three') && !D.querySelector('.three-back, .three-front'), 'Off leaves the 3D layers behind');
+      expect(!view().els.table.style.transform, 'Off leaves the camera on the table');
+      synced();
+      return `${n} cards within ${apart.toFixed(1)} px, ${level} quality; Off puts the flat table back`;
+    } finally { await pick(before); await sizeFrame(1366, 768); }
   });
 
   await check('24. Online seats stay in step with the host', async () => {

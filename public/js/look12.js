@@ -8,6 +8,7 @@ export const LOOK = {
   view: ['grid', 'focus'], camera: ['auto', 'tilted', 'flat'], motion: ['full', 'calm', 'still'],
   closeup: ['depth', 'tilt', 'flat'], cardText: ['off', 'table', 'all'], entrance: ['full', 'quick', 'off'],
   loopPlay: ['instant', 'quick', 'cinematic', 'full', 'calm'], glow: ['on', 'off'], depth: ['on', 'off'], res: ['auto', '100', '75', '50'], bgGlass: ['off', 'dark', 'glass'],
+  three: ['auto', 'on', 'off'], threeQ: ['auto', 'high', 'balanced', 'low'],
 };
 /** (item 2141) presets set several at once; changing one of those by hand makes the preset "custom" */
 export const PRESETS = {

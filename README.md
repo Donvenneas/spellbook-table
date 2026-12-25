@@ -501,6 +501,8 @@ From version 1.108.0 (Round 12, `MANAFOLD-STUDY.md`).
 
 **Look and sound** (Display → Table and motion, and the buttons beside the Sound switch):
 - Graphics presets (Auto, High, Balanced, Battery saver) and **Check this device**; performance mode; board view (every board, or yours large) and camera; card motion (Full, Calm, Still); card close-ups that turn with the pointer; larger card text; entrances (big arrivals for dragons and the like); how combo loops are shown; resolution; background glass; ambient glow; card depth; a fanned hand; a color-identity band; reminder text in card details. The table shows through the Display window while a game is on.
+- **3D table** (from version 1.111.0): the table is a real 3D scene, with cards that have weight and thickness, light, shadows and a hall that changes with the skin. **Auto** turns it on when this PC has a graphics card and the window is wide enough; **On** and **Off** choose for yourself, and Off is the flat table as before. **3D quality** (Auto, High, Balanced, Low) sets sharpness, shadows and how much flies about; Auto gets lighter by itself when frames slow down. High contrast always uses the flat table, and Fewer animations keeps the 3D table still.
+- Creatures strike, break apart and arrive in 3D, spells glow in their colors, and dice (d4, d6, d8, d12 and d20) are thrown as solid dice that land on the number rolled.
 - Sound: Full (with generated table sounds and a quiet room tone), Simple (only the key cues) or Muted, a quick volume slider, a chime when a decision opens, and desktop notifications when the window is hidden (🔔, stays on this PC).
 - Spells sparkle in their colors as they arrive, lands land in a ring of light, dice show for turn order and for cards that roll.
 

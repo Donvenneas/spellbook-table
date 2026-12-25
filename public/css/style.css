@@ -2693,3 +2693,71 @@ body.calm .sm-slide { animation: none; }
 .drag-hint12 { position: fixed; left: 50%; bottom: calc(var(--s6) * 3); transform: translateX(-50%); background: var(--deep); border: 1px solid var(--accent); border-radius: 999px; padding: 6px 16px; font-size: .9em; z-index: var(--z-tip); pointer-events: none; }
 .tables-rejoin { border: 1px solid var(--accent); border-radius: var(--r-md); padding: var(--s2) var(--s3); margin-bottom: var(--s3); display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; }
 .torder { margin: 0; font-size: .82em; }
+/* ---------- 1.111.0: the 3D table (table3d.js). The page keeps its layout, clicks and labels; the scene behind it draws
+   the boards, cards and piles, and the layer in front draws what flies. #table gets the camera's matrix each frame. */
+:root {
+  --t3-floor: #050406; --t3-text: #f3ecdb; --t3-muted: #c9bfa9; --t3-line: rgba(255, 235, 190, .16); --t3-line-2: rgba(255, 235, 190, .3); --t3-good: #4fc08d; --t3-bad: #ff7383; --t3-warn: #f0b659; --t3-panel: #17161d; --t3-panel-2: #1f1d26; --t3-overlay: rgba(12, 11, 15, .93); --t3-plate-1: rgba(6, 5, 9, .74); --t3-plate-2: rgba(6, 5, 9, .4); --t3-plate-3: rgba(6, 5, 9, .62); --t3-ink: #000; --t3-row: rgba(6, 5, 9, .2); --t3-inset: rgba(0, 0, 0, .5);
+}
+.three-back, .three-front { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.three-back { z-index: 0; }
+.three-front { z-index: calc(var(--z-spot) + 1); }
+body.three .table-wrap { overflow: hidden; background: var(--three-floor); }
+body.three .table-wrap::before, body.three .table-wrap::after { display: none; }
+body.three .table-wrap {
+  --three-floor: var(--t3-floor); --text: var(--t3-text); --muted: var(--t3-muted); --line: var(--t3-line); --line-2: var(--t3-line-2);
+  --good: var(--t3-good); --bad: var(--t3-bad); --warn: var(--t3-warn); --panel: var(--t3-panel); --panel-2: var(--t3-panel-2); --overlay: var(--t3-overlay); --board-bg: transparent; color: var(--text);
+}
+body.three[data-camera] .table { position: relative; z-index: 1; transform-origin: 0 0; perspective: none; will-change: transform; animation: none; padding: 40px 18px 10px; gap: 12px; }
+body.three .table .board.board.board, :root[data-skin] body.three .table .board.board.board { background: none; border: 0; box-shadow: none; outline-offset: 2px; transform: none; filter: none; backdrop-filter: none; animation: none; padding: 8px 9px; border-radius: 14px; }
+body.three .table .board::before, body.three .table .board::after { display: none; }
+body.three .table .bhead, :root[data-skin] body.three .table .bhead { background: linear-gradient(90deg, var(--t3-plate-1), var(--t3-plate-2) 70%, var(--t3-plate-3)); border: 0; border-radius: 9px; text-shadow: 0 1px 3px var(--t3-ink); }
+body.three .table .cmdzone, body.three .table .handrow, body.three .table .piles, body.three .table .handbar { background: none; border-color: transparent; }
+body.three .table .row.row:not(:empty), :root[data-skin] body.three .table .row.row:not(:empty) { background: var(--t3-row); box-shadow: inset 0 1px 5px var(--t3-inset); }
+body.three .table .zlabel, body.three .table .row:not(:empty)::before { text-shadow: 0 1px 2px var(--t3-ink), 0 0 4px var(--t3-ink); opacity: 1; }
+/* cards: the scene draws the card, the page keeps its marks (power and toughness, counters, swords and shields) */
+body.three .table .card, :root[data-skin] body.three .table .board .card.card.card { background: none; border-color: transparent; box-shadow: none; outline-color: transparent; animation: none; filter: none; opacity: 1; }
+body.three .table .card:not(.tapped), body.three .table .card:not(.tapped):hover, body.three .table .handrow .card:hover { transform: none; }
+body.three .table .card.tapped, body.three .table .card.tapped:hover { transform: rotate(90deg); }
+body.three .table .card > :is(img, .img-fallback, .tkn:not(.fd), .idb), body.three .table .card.holo::after { opacity: 0; }
+body.three .table .card > .tkn.fd { background: none; text-shadow: 0 1px 3px var(--t3-ink), 0 0 6px var(--t3-ink); }
+body.three .table .card.fly3 { opacity: 0; }
+body.three .table .card:focus-visible { outline: 3px solid var(--focus); }
+body.three.choosing .table .card:not(.pickable):not(.chosen) .badges { opacity: .55; }
+body.three .table .handrow .back { opacity: 0; }
+body.three:not(.cb) .table .avatar { opacity: 0; }
+body.three .table .pile, body.three .table .pile:hover { background: none; border-color: transparent; box-shadow: none; animation: none; overflow: visible; }
+body.three .table .pile .pimg { opacity: 0; }
+body.three .table .pile.empty { border: 1px dashed var(--line-2); }
+body.three .table .pile b { font-size: 15px; text-shadow: 0 0 3px var(--t3-ink), 0 0 5px var(--t3-ink), 0 1px 6px var(--t3-ink); }
+body.three .table .pile small { bottom: -8px; left: -3px; right: -3px; font-size: 6.5px; letter-spacing: -.01em; }
+body.three .table .row:not(:empty)::before { padding: 1px 6px; border-radius: 6px; background: var(--t3-plate-3); }
+body.three .spot, body.three .spot img { animation: none; }
+body.three .spot img { opacity: 0; box-shadow: none; }
+body.three :is(.combat-svg, .turn-banner, .move-ghost, .card-float), body.three .table .float { visibility: hidden; }
+body.three .battle-panel { left: auto; right: 14px; top: auto; bottom: 108px; width: min(430px, 40vw); max-height: 44vh; animation: none; transform: perspective(900px) rotateY(-9deg) scale(.86); transform-origin: 100% 100%; }
+body.three .battle-panel.closing { opacity: 0; transition: opacity .3s; }
+/* dice thrown as solids (dice3.js): the page keeps their places, names and spoken results */
+.dice3 { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
+.dice12.solid .d12-die, .dice12.solid .d12-die.high { background: radial-gradient(closest-side, var(--shade-5), transparent) center 116% / 90% 34% no-repeat; clip-path: none; animation: none; filter: none; transform: none; margin: 12px; }
+.dice12.solid .d12-die::after, .dice12.solid .d12-die > span { opacity: 0; }
+/* booster packs with depth: the pack leans towards you, its strip curls off, and each card turns over as it is dealt */
+body:not(.calm) .pack12-wrap, body:not(.calm) .cd12-grid.pod { perspective: 1100px; }
+body:not(.calm) .pack12 { transform-style: preserve-3d; transition: transform .35s cubic-bezier(.2, .8, .3, 1); transform: rotateX(8deg) rotateY(-12deg); }
+body:not(.calm) .pack12:hover { transform: rotateX(4deg) rotateY(9deg) translateZ(40px); }
+body:not(.calm) .pack12-top { transform-origin: 0 100%; }
+body:not(.calm) .pack12.torn .pack12-top { transform: translate3d(70px, -60px, 120px) rotateX(-160deg) rotateZ(16deg); }
+body:not(.calm) .pack12.torn { animation: packBurst3 .55s ease-in forwards; }
+body:not(.calm) .cd12-card-pick.deal { animation: deal3 .6s calc(var(--d) * 60ms) both cubic-bezier(.2, .8, .3, 1); }
+@keyframes packBurst3 { 40% { transform: rotateX(-10deg) rotateY(0) translateZ(90px) scale(1.06); opacity: 1; } 100% { transform: rotateX(50deg) translateZ(-260px) scale(.7); opacity: 0; } }
+@keyframes deal3 { from { opacity: 0; transform: translate3d(0, 120px, 320px) rotateX(28deg) rotateY(-180deg); } 45% { opacity: 1; } }
+
+/* a flatter name plate in 3D: the height it gives up goes to the cards */
+body.three .table .bhead.bhead { padding: 2px 10px; }
+body.three .table .bhead .life { padding: 1px 8px 2px; }
+body.three .table .bhead .life .lv { line-height: 1; }
+
+/* out of the game: the scene greys and cracks the mat itself; the winner's stays lit */
+body.three .table .elim { background: none; backdrop-filter: none; text-shadow: 0 2px 8px var(--t3-ink), 0 0 22px var(--t3-ink); font-size: 30px; }
+body.three .table .elim small { font-size: 14px; color: var(--text); }
+/* phones: the row of boards scrolls inside the table's area instead of widening the page */
+@media (max-width: 600px) { .table-wrap { min-width: 0; } }
