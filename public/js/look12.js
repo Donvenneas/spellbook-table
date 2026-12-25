@@ -8,7 +8,11 @@ export const LOOK = {
   view: ['grid', 'focus'], camera: ['auto', 'tilted', 'flat'], motion: ['full', 'calm', 'still'],
   closeup: ['depth', 'tilt', 'flat'], cardText: ['off', 'table', 'all'], entrance: ['full', 'quick', 'off'],
   loopPlay: ['instant', 'quick', 'cinematic', 'full', 'calm'], glow: ['on', 'off'], depth: ['on', 'off'], res: ['auto', '100', '75', '50'], bgGlass: ['off', 'dark', 'glass'],
-  three: ['auto', 'on', 'off'], threeQ: ['auto', 'high', 'balanced', 'low'],
+  three: ['auto', 'on', 'off'], threeQ: ['auto', 'ultra', 'high', 'medium', 'low'],
+  // (Round 14) the battlefield, the camera, how strong effects are, and single graphics settings over the level's own
+  threeArena: ['auto', 'random', 'hall', 'forest', 'volcano', 'ice', 'arcane', 'dark', 'celestial', 'sea', 'ruins'], threeCam: ['subtle', 'cinematic', 'off'], threeSense: ['normal', 'low', 'high'],
+  threeLife: ['full', 'calm', 'off'], threePower: ['full', 'calm', 'light'], threeFlash: ['full', 'less'], threeFps: ['0', '30', '60', '120'],
+  threeShadow: ['', 'sharp', 'soft', 'off'], threeBloom: ['', 'strong', 'soft', 'off'], threeParts: ['', 'many', 'some', 'few'], threeGlass: ['', 'on', 'off'], threeAA: ['', 'x8', 'x4', 'x2', 'off'], threeTex: ['', 'sharp', 'small'],
 };
 /** (item 2141) presets set several at once; changing one of those by hand makes the preset "custom" */
 export const PRESETS = {

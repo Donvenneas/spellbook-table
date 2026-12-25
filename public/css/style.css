@@ -1384,6 +1384,13 @@ details > summary { cursor: pointer; }
     radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,.5) 100%),
     var(--bg); }
 :root[data-theme="light"] .start-menu { background: radial-gradient(900px 520px at 50% -8%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 65%), radial-gradient(ellipse at center, transparent 50%, rgba(90,60,10,.16) 100%), var(--bg); }
+.menu3 { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: pageIn 1.2s var(--ease); }
+.start-menu.live3 { background: var(--bg); }
+:root[data-theme="light"] .menu3 { opacity: .28; }
+.live3 .sm-title h1 { filter: drop-shadow(0 2px 7px var(--bg)); }
+.live3 .sm-title p { color: var(--text); text-shadow: 0 1px 5px var(--bg), 0 0 12px var(--bg); }
+.live3 .sm-inner { position: relative; }
+.live3 .sm-panel, .live3 .sm-btn, .live3 .sm-strip { background: color-mix(in srgb, var(--panel) 90%, transparent); }
 .sm-inner { width: min(1120px, 100%); display: flex; flex-direction: column; gap: 22px; margin: auto 0; animation: pageIn .5s var(--ease); }
 .sm-title { text-align: center; position: relative; padding-top: 6px; }
 /* a slow ring of ticks turning behind the sigil */
@@ -2711,9 +2718,9 @@ body.three .table-wrap {
 body.three[data-camera] .table { position: relative; z-index: 1; transform-origin: 0 0; perspective: none; will-change: transform; animation: none; padding: 40px 18px 10px; gap: 12px; }
 body.three .table .board.board.board, :root[data-skin] body.three .table .board.board.board { background: none; border: 0; box-shadow: none; outline-offset: 2px; transform: none; filter: none; backdrop-filter: none; animation: none; padding: 8px 9px; border-radius: 14px; }
 body.three .table .board::before, body.three .table .board::after { display: none; }
-body.three .table .bhead, :root[data-skin] body.three .table .bhead { background: linear-gradient(90deg, var(--t3-plate-1), var(--t3-plate-2) 70%, var(--t3-plate-3)); border: 0; border-radius: 9px; text-shadow: 0 1px 3px var(--t3-ink); }
+body.three .table .bhead, :root[data-skin] body.three .table .bhead { background: linear-gradient(90deg, transparent 46px, var(--t3-plate-1) 62px, var(--t3-plate-2) 70%, var(--t3-plate-3)); border: 0; border-radius: 9px; text-shadow: 0 1px 3px var(--t3-ink); }
 body.three .table .cmdzone, body.three .table .handrow, body.three .table .piles, body.three .table .handbar { background: none; border-color: transparent; }
-body.three .table .row.row:not(:empty), :root[data-skin] body.three .table .row.row:not(:empty) { background: var(--t3-row); box-shadow: inset 0 1px 5px var(--t3-inset); }
+body.three .table .row.row:not(:empty), :root[data-skin] body.three .table .row.row:not(:empty) { background: none; box-shadow: inset 0 0 0 1px var(--t3-line); }
 body.three .table .zlabel, body.three .table .row:not(:empty)::before { text-shadow: 0 1px 2px var(--t3-ink), 0 0 4px var(--t3-ink); opacity: 1; }
 /* cards: the scene draws the card, the page keeps its marks (power and toughness, counters, swords and shields) */
 body.three .table .card, :root[data-skin] body.three .table .board .card.card.card { background: none; border-color: transparent; box-shadow: none; outline-color: transparent; animation: none; filter: none; opacity: 1; }
@@ -2731,7 +2738,17 @@ body.three .table .pile .pimg { opacity: 0; }
 body.three .table .pile.empty { border: 1px dashed var(--line-2); }
 body.three .table .pile b { font-size: 15px; text-shadow: 0 0 3px var(--t3-ink), 0 0 5px var(--t3-ink), 0 1px 6px var(--t3-ink); }
 body.three .table .pile small { bottom: -8px; left: -3px; right: -3px; font-size: 6.5px; letter-spacing: -.01em; }
-body.three .table .row:not(:empty)::before { padding: 1px 6px; border-radius: 6px; background: var(--t3-plate-3); }
+body.three .table .others.row:not(:empty)::before { content: 'Other · ' attr(data-count); }
+body.three .table .row:not(:empty)::before { padding: 1px 6px; border-radius: 6px; background: var(--t3-plate-3); left: auto; right: 5px; top: auto; bottom: 4px; font-size: 7.5px; }
+/* rows keep their full height, and the scene picks the largest cards that fit them (table3d.js, fitCards) */
+body.three .table .board.board.board { display: flex; flex-direction: column; }
+body.three .table .bbody { flex: 1 1 0; grid-template-rows: minmax(0, 1fr); }
+body.three .table .board > :not(.bbody) { flex: none; }
+body.three .table .field { --cw: var(--cw3, 60px); --ch: calc(var(--cw) * 1.396); flex-flow: row wrap; align-content: flex-start; align-items: stretch; padding: 4px 8px; scrollbar-color: var(--t3-line-2) transparent; }
+body.three .table .field .row.row { flex: 1 0 100%; padding: 2px 6px; min-height: 0; align-content: flex-start; }
+body.three .table .field .row:is(.others, .lands) { flex: var(--grow, 1) 1 0; min-width: calc(var(--cw) + 78px); }
+body.three .table .field .row:empty { display: none; }
+body.three .table .life, :root[data-theme] body.three .table .life { background: var(--t3-plate-3); }
 body.three .spot, body.three .spot img { animation: none; }
 body.three .spot img { opacity: 0; box-shadow: none; }
 body.three :is(.combat-svg, .turn-banner, .move-ghost, .card-float), body.three .table .float { visibility: hidden; }

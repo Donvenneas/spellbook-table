@@ -74,6 +74,12 @@ const GLASS = [[1, 1, 0.5], [2.76, 0.6, 0.35], [5.4, 0.4, 0.2], [8.9, 0.2, 0.12]
 const BELL = [[0.5, 0.35, 2.4], [1, 1, 2], [1.19, 0.35, 1.5], [1.5, 0.3, 1.2], [2, 0.6, 1.1], [2.74, 0.3, 0.7], [4.07, 0.2, 0.45]];
 const WOOD = [[1, 1, 0.12], [2.4, 0.5, 0.07], [3.9, 0.35, 0.05], [6.1, 0.15, 0.03]];
 const note = n => 440 * 2 ** ((n - 69) / 12); // MIDI numbers
+/** A rough voice whose note moves: f(k) in Hz, a(k) its loudness, grit how much it tears (beasts, wind in a cave, motors). */
+const rasp = (t, f, sec, a, grit = 0.5) => { const n = Math.floor(sec * t.rate), d = new Float32Array(n); let p = 0, j = 0; for (let i = 0; i < n; i++) { const k = i / n; j += ((t.r() * 2 - 1) - j) * 0.02; p += TAU * f(k) * (1 + j * grit * 0.9) / t.rate; const x = Math.sin(p) + grit * (0.5 * Math.sin(2 * p + 0.3) + 0.4 * Math.sin(3 * p) + 0.25 * Math.sin(5 * p + 1)); d[i] = Math.tanh(x * (1 + grit)) * a(k); } return d; };
+/** One bubble: a short note that rises. */
+const bubble = (t, f) => rasp(t, k => f * (1 + 0.7 * k), 0.08, k => bell(k, 0.2) * 0.5, 0);
+/** Twelve seconds of wind or water: its tone wanders round a whole number of times, so it loops. */
+const slow = (t, f, by, turns, q = 1.2) => t.air(12, k => f + by * Math.sin(k * TAU * turns), k => 0.6 + 0.4 * Math.sin(k * TAU * (turns + 1) + 1), q);
 const paper = (t, sec, hi = 4200) => t.air(sec, k => hi * (1 - 0.45 * k), k => fall(k, 5) + 0.35 * bell(k, 0.7), 0.9);
 
 /**
@@ -114,6 +120,34 @@ export const SOUNDS = {
   spellG: { sec: 1.9, peak: 0.48, wet: 0.4, takes: 2, make: t => { [50, 57, 62, 66].forEach((n, i) => t.add(t.pluck(note(n), 1.6, 0.35), i * 0.06, 0.7, i * 0.4 - 0.6)); t.grains(0.9, 22, () => t.strike(t.rnd(190, 620), WOOD.map(([r, g, s]) => [r, g * t.rnd(0.1, 0.4), s]), 0.12), 0.8, 1.2); t.add(t.air(1.5, k => 2600 + 1200 * Math.sin(k * 20), k => bell(k, 0.35) * 0.3, 0.8)); } },
   spellC: { sec: 1.6, peak: 0.42, wet: 0.45, takes: 2, make: t => { t.add(t.strike(note(57), STEEL.map(([r, g, s]) => [r, g * 0.5, s * 1.2]), 1.5), 0, 0.6, -0.2); t.add(t.strike(note(64), STEEL.map(([r, g, s]) => [r, g * 0.4, s]), 1.3), 0.07, 0.5, 0.3); t.grains(0.4, 9, () => t.tick(t.rnd(1800, 3200), 0.05, 0.2)); t.add(t.boom(130, 50, 0.5), 0, 0.5); } },
   heal: { sec: 1.4, peak: 0.34, wet: 0.5, takes: 2, make: t => { [69, 73, 76, 81].forEach((n, i) => t.add(t.strike(note(n), BELL.map(([r, g, s]) => [r, g * 0.25, s * 0.6]), 1.1), i * 0.08, 1, i * 0.4 - 0.6)); t.add(t.voice(note(57), 1.3, k => bell(k, 0.4) * 0.2, 0.2)); } },
+  // ---- Round 14: what each kind of creature and each school of magic sounds like (creatures3.js, director3.js)
+  roar: { sec: 1.7, peak: 0.6, wet: 0.4, takes: 3, make: t => { const f = t.rnd(62, 78); for (const [r, p] of [[1, -0.2], [1.5, 0.3], [2.02, 0]]) t.add(rasp(t, k => f * r * (1 + 0.5 * bell(k, 0.25) - 0.3 * k), 1.5, k => bell(k, 0.22) * 0.5, 0.9), 0, 1, p); t.add(t.air(1.5, k => 380 + 900 * bell(k, 0.25), k => bell(k, 0.25) * 0.9, 1.1), 0, 1, 0.1); t.add(t.boom(95, 34, 1.1, 0.2), 0.05, 0.6); } },
+  growl: { sec: 0.95, peak: 0.42, wet: 0.2, takes: 3, make: t => { const f = t.rnd(82, 112); t.add(rasp(t, k => f * (1 + 0.25 * bell(k, 0.4)), 0.85, k => bell(k, 0.35) * 0.6, 0.8), 0, 1, -0.1); t.add(t.air(0.8, k => 520 + 420 * bell(k, 0.4), k => bell(k, 0.35) * 0.4 * (0.6 + 0.4 * Math.sin(k * 160)), 1.6), 0, 1, 0.2); } },
+  choir: { sec: 2.2, peak: 0.42, wet: 0.6, takes: 2, make: t => { [62, 69, 74, 78, 81].forEach((n, i) => { for (const w of [0.997, 1.004]) t.add(t.voice(note(n) * w, 2.1, k => bell(k, 0.3) * 0.16, 0.45), 0, 1, i * 0.35 - 0.7); }); t.add(t.air(1.8, () => 5200, k => bell(k, 0.4) * 0.12, 1.4), 0, 1); } },
+  surge: { sec: 1.1, peak: 0.44, wet: 0.35, takes: 3, make: t => { t.add(t.air(1, k => 260 + 2400 * bell(k, 0.55), k => bell(k, 0.5) * (0.8 + 0.2 * Math.sin(k * 70)), 1.5), 0, 1, -0.2); t.add(rasp(t, k => 110 + 90 * k, 0.9, k => bell(k, 0.5) * 0.25, 0.4), 0, 1, 0.3); } },
+  ghost: { sec: 1.8, peak: 0.34, wet: 0.65, takes: 2, make: t => { const n = t.rnd(66, 70); for (const [r, p] of [[1, -0.5], [1.19, 0.5]]) { const f = note(n) * r; t.add(rasp(t, k => f * (1 + 0.12 * Math.sin(k * 5) - 0.18 * k), 1.7, k => bell(k, 0.35) * 0.22, 0.05), 0, 1, p); } t.add(t.air(1.6, k => 900 + 700 * Math.sin(k * 6) ** 2, k => bell(k, 0.4) * 0.5, 3), 0, 1); } },
+  undead: { sec: 1.5, peak: 0.42, wet: 0.4, takes: 3, make: t => { const f = t.rnd(68, 88); t.add(rasp(t, k => f * (1.25 - 0.45 * k), 1.4, k => bell(k, 0.3) * 0.5 * (0.75 + 0.25 * Math.sin(k * 95)), 0.7), 0, 1); t.grains(0.8, 9, () => t.strike(t.rnd(500, 1400), WOOD.map(([r, g, s]) => [r, g * 0.35, s * 0.6]), 0.07)); } },
+  servo: { sec: 0.95, peak: 0.36, wet: 0.22, takes: 3, make: t => { t.add(rasp(t, k => 140 + 260 * Math.min(1, k * 1.8), 0.6, k => bell(k, 0.3) * 0.24, 0.6), 0, 1, -0.2); for (let i = 0; i < 5; i++) t.add(t.strike(t.rnd(900, 1500), STEEL.map(([r, g, s]) => [r, g * 0.4, s * 0.12]), 0.12), i * 0.11, 0.7, i % 2 ? 0.4 : -0.4); t.add(t.strike(210, STEEL.map(([r, g, s]) => [r, g, s * 0.3]), 0.3), 0.6, 0.8); } },
+  wave: { sec: 1.9, peak: 0.44, wet: 0.35, takes: 2, make: t => { t.add(t.air(1.8, k => 300 + 1500 * bell(k, 0.45), k => bell(k, 0.42), 0.8), 0, 1, -0.4); t.add(t.air(1.6, k => 900 + 2600 * bell(k, 0.5), k => bell(k, 0.55) * 0.5, 0.8), 0.15, 1, 0.4); t.grains(1.5, 16, () => bubble(t, t.rnd(400, 1100)), 0.8, 1); } },
+  vines: { sec: 1.2, peak: 0.36, wet: 0.22, takes: 3, make: t => { t.grains(1, 46, () => t.strike(t.rnd(160, 520), WOOD.map(([r, g, s]) => [r, g * t.rnd(0.15, 0.5), s * 0.7]), 0.08), 0.6, 1); t.add(rasp(t, k => 90 + 50 * Math.sin(k * 7), 1, k => bell(k, 0.5) * 0.2, 0.5), 0, 1); t.add(t.air(1, k => 3000 + 900 * Math.sin(k * 12), k => bell(k, 0.5) * 0.35, 1.2), 0, 1, 0.2); } },
+  wings: { sec: 0.9, peak: 0.36, wet: 0.22, takes: 3, make: t => { for (let i = 0; i < 3; i++) { t.add(t.air(0.24, k => 260 + 700 * bell(k, 0.4), k => bell(k, 0.4), 1), i * 0.23 + t.rnd(0, 0.03), 1 - i * 0.2, i % 2 ? 0.35 : -0.35); t.add(t.boom(90, 55, 0.16), i * 0.23 + 0.05, 0.35); } } },
+  skitter: { sec: 0.75, peak: 0.27, wet: 0.16, takes: 3, make: t => { for (let i = 0; i < 26; i++) t.add(t.tick(t.rnd(1700, 4200), 0.025, t.rnd(0.2, 0.7)), 0.02 + i * 0.024 + t.rnd(0, 0.012), 1, Math.sin(i * 1.7) * 0.6); t.add(t.air(0.6, () => 5200, k => bell(k, 0.4) * 0.2 * (0.5 + 0.5 * Math.sin(k * 120)), 2), 0, 1); } },
+  portal: { sec: 1.8, peak: 0.44, wet: 0.55, takes: 2, make: t => { t.add(t.air(1.7, k => 240 + 1700 * (0.5 + 0.5 * Math.sin(k * 26 * (0.4 + k))), k => bell(k, 0.45), 3), 0, 1, -0.4); t.add(t.air(1.7, k => 260 + 1500 * (0.5 + 0.5 * Math.cos(k * 26 * (0.4 + k))), k => bell(k, 0.5), 3), 0, 1, 0.4); t.add(rasp(t, k => 48 + 34 * k, 1.6, k => bell(k, 0.55) * 0.35, 0.3), 0, 1); } },
+  ability: { sec: 0.85, peak: 0.28, wet: 0.4, takes: 3, make: t => { [69, 76].forEach((n, i) => t.add(t.pluck(note(n), 0.7, 0.6), i * 0.06, 0.6, i ? 0.3 : -0.3)); t.add(t.air(0.6, k => 1300 + 1900 * k, k => bell(k, 0.35) * 0.35, 1.8), 0, 1); } },
+  trigger: { sec: 0.6, peak: 0.22, wet: 0.38, takes: 3, make: t => { t.add(t.strike(note(t.r() < 0.5 ? 81 : 86), BELL.map(([r, g, s]) => [r, g * 0.4, s * 0.25]), 0.55), 0, 1, t.rnd(-0.3, 0.3)); t.add(t.air(0.25, k => 2800 + 1600 * k, k => bell(k, 0.3) * 0.2, 1.6), 0, 1); } },
+  steel: { sec: 0.75, peak: 0.32, wet: 0.26, takes: 3, make: t => { t.add(t.air(0.35, k => 2600 + 3800 * k, k => bell(k, 0.6) * 0.6, 3), 0, 1, -0.2); t.add(t.strike(t.rnd(1100, 1400), STEEL.map(([r, g, s]) => [r, g * 0.4, s * 0.5]), 0.6), 0.16, 0.7, 0.2); } },
+  fire: { sec: 1.2, peak: 0.52, wet: 0.24, takes: 3, make: t => { t.add(t.boom(150, 48, 0.6, 0.06), 0, 0.8); t.add(t.air(1.1, k => 1100 * (1 - 0.6 * k) + 200, k => fall(k, 3.5) * (0.8 + 0.2 * Math.sin(k * 75)), 0.7), 0, 1.2); t.grains(1, 34, () => t.air(0.012, () => t.rnd(1800, 5200), k => fall(k, 5) * t.rnd(0.2, 0.8), 1), 0.7, 1.2); } },
+  thunder: { sec: 1.9, peak: 0.66, wet: 0.45, takes: 3, make: t => { t.add(t.air(0.09, () => 5200, k => fall(k, 4), 0.6), 0, 1.4); for (let i = 0; i < 9; i++) t.add(t.air(0.05, () => t.rnd(1500, 5000), k => fall(k, 5), 0.8), 0.03 + i * 0.022 + t.rnd(0, 0.015), 0.8 - i * 0.06, t.rnd(-0.6, 0.6)); t.add(t.boom(130, 32, 1.4, 0.14), 0.05, 1); t.add(t.air(1.7, k => 260 - 130 * k, k => fall(k, 3) * (0.7 + 0.3 * Math.sin(k * 31)), 0.8), 0.06, 1.5); } },
+  ice: { sec: 1.25, peak: 0.4, wet: 0.42, takes: 3, make: t => { t.add(t.air(0.3, k => 3600 + 2600 * k, k => bell(k, 0.7) * 0.6, 1.4), 0, 1); t.grains(0.9, 26, () => t.strike(t.rnd(1900, 5400), GLASS.map(([r, g, s]) => [r, g * t.rnd(0.06, 0.25), s * t.rnd(0.3, 0.9)]), 0.4), 0.8, 1.7); t.add(t.strike(740, GLASS, 0.6), 0.02, 0.35); } },
+  beam: { sec: 1.3, peak: 0.44, wet: 0.48, takes: 2, make: t => { for (const [n, p] of [[69, -0.4], [76, 0.4], [81, 0]]) t.add(rasp(t, () => note(n), 1.2, k => bell(k, 0.12) * 0.2, 0.25), 0, 1, p); t.add(t.air(1.1, k => 6400 - 3400 * k, k => bell(k, 0.12) * 0.5, 1.4), 0, 1); t.add(t.boom(160, 60, 0.5), 0, 0.4); } },
+  tendril: { sec: 1.3, peak: 0.4, wet: 0.4, takes: 3, make: t => { t.add(t.air(1.2, k => 220 + 420 * Math.sin(k * 9) ** 2, k => bell(k, 0.45), 2.6), 0, 1, -0.3); t.add(rasp(t, k => 60 + 26 * Math.sin(k * 11), 1.2, k => bell(k, 0.5) * 0.35, 0.8), 0, 1, 0.3); } },
+  barrier: { sec: 1.4, peak: 0.4, wet: 0.5, takes: 2, make: t => { [57, 64, 69, 76].forEach((n, i) => t.add(t.strike(note(n), GLASS.map(([r, g, s]) => [r, g * 0.4, s * 2.4]), 1.3), i * 0.025, 1, i * 0.4 - 0.6)); t.add(t.voice(note(57), 1.2, k => bell(k, 0.15) * 0.22, 0.4)); t.add(t.boom(170, 80, 0.3), 0, 0.4); } },
+  quake: { sec: 1.9, peak: 0.62, wet: 0.35, takes: 2, make: t => { t.add(t.boom(80, 28, 1.7, 0.3), 0, 1.2); t.add(t.air(1.7, k => 190 - 70 * k, k => bell(k, 0.2) * (0.65 + 0.35 * Math.sin(k * 60)), 0.8), 0, 1.6); t.grains(1.5, 60, () => t.air(0.04, () => t.rnd(220, 1500), k => fall(k, 5) * t.rnd(0.1, 0.5), 1.1), 0.8, 1.2); } },
+  // ---- Round 14: small table sounds
+  tick: { sec: 0.12, peak: 0.16, wet: 0.08, takes: 3, make: t => { t.add(t.tick(t.rnd(1900, 2300), 0.06, 0.6)); t.add(t.strike(620, WOOD, 0.05), 0, 0.4); } },
+  hover: { sec: 0.09, peak: 0.07, wet: 0.03, takes: 4, make: t => { t.add(paper(t, 0.07, t.rnd(4200, 5600)), 0, 0.8); } },
+  phase: { sec: 0.4, peak: 0.13, wet: 0.3, takes: 2, make: t => { t.add(t.strike(note(74), GLASS.map(([r, g, s]) => [r, g * 0.5, s * 0.6]), 0.35), 0, 1); } },
+  elimination: { sec: 2.9, peak: 0.7, wet: 0.55, make: t => { t.add(t.boom(150, 28, 2.1, 0.12), 0, 1.2); for (const [n, p] of [[38, -0.4], [41, 0.4], [44, 0], [50, 0.2]]) t.add(t.voice(note(n), 2.6, k => bell(k, 0.08) * 0.32, 0.9), 0, 1, p); t.grains(1.5, 40, () => t.strike(t.rnd(400, 2600), GLASS.map(([r, g, s]) => [r, g * t.rnd(0.04, 0.2), s]), 0.35), 0.8, 1.6); t.add(t.strike(note(45), BELL, 2.4), 0.25, 0.45); } },
   // ---- the big moments
   land: { sec: 0.9, peak: 0.38, wet: 0.24, takes: 2, make: t => { SOUNDS.landCard.make(t); } },
   combo: { sec: 3.4, peak: 0.72, wet: 0.55, key: true, make: t => { t.add(t.air(1.5, k => 300 + 5200 * k * k, k => k * k * (k > 0.97 ? (1 - k) / 0.03 : 1), 1.4), 0, 0.8); [50, 57, 62, 66, 69, 74, 78, 81, 86].forEach((n, i) => t.add(t.pluck(note(n), 1.6, 0.9), i * 0.13, 0.4, Math.sin(i * 1.4) * 0.7)); t.add(t.boom(200, 32, 1.8, 0.09), 1.42, 1.2); [50, 57, 62, 66, 74].forEach((n, i) => t.add(t.voice(note(n), 1.9, k => bell(k, 0.08) * 0.24, 0.9), 1.42, 1, i * 0.35 - 0.7)); t.add(t.strike(note(86), BELL.map(([r, g, s]) => [r, g * 0.4, s]), 1.9), 1.42, 1); } },
@@ -144,11 +178,24 @@ export function hall(rate, sec = 2.6) {
   });
   return out;
 }
-/** Twelve seconds of the hall itself, to loop: a low room tone, wind far off, candles crackling now and then. */
-export function roomTone(rate) {
+/** What each battlefield adds to its loop (arenas3.js): wind in leaves, a crater's rumble, bubbles, drips. */
+const AIRS = {
+  forest: t => { t.add(slow(t, 3200, 900, 2), 0, 0.1, -0.3); t.add(slow(t, 2400, 700, 3), 0, 0.1, 0.4); for (let i = 0; i < 9; i++) { const f = t.rnd(2300, 4300), at = t.rnd(0.3, 11), p = t.rnd(-0.9, 0.9); for (let j = 0; j < 3; j++) t.add(rasp(t, k => f * (1 + 0.18 * Math.sin(k * 9 + j)), 0.07, k => bell(k, 0.4) * 0.03, 0), at + j * 0.12, 1, p); } },
+  volcano: t => { t.add(slow(t, 130, 50, 2), 0, 1.1); t.add(slow(t, 420, 160, 5), 0, 0.2, 0.4); for (let i = 0; i < 90; i++) t.add(t.air(0.014, () => t.rnd(900, 4200), k => fall(k, 5) * t.rnd(0.03, 0.16), 1), t.rnd(0.1, 11.8), 1, t.rnd(-0.9, 0.9)); },
+  ice: t => { t.add(slow(t, 900, 480, 3, 3), 0, 0.34, -0.4); t.add(slow(t, 1500, 700, 2, 3), 0, 0.22, 0.4); for (let i = 0; i < 10; i++) t.add(t.strike(t.rnd(2400, 5200), GLASS.map(([r, g, s]) => [r, g * 0.03, s]), 0.4), t.rnd(0.2, 11), 1, t.rnd(-0.9, 0.9)); },
+  arcane: t => { for (const [n, p] of [[38, 0], [45, -0.5], [50, 0.5]]) t.add(t.voice(note(n), 12, k => 0.05 * (1 + 0.5 * Math.sin(k * TAU * 2 + n)), 0.5), 0, 1, p); for (let i = 0; i < 14; i++) t.add(t.strike(note([74, 81, 86, 88][i % 4]), BELL.map(([r, g, s]) => [r, g * 0.018, s * 0.5]), 0.9), t.rnd(0.2, 10.5), 1, t.rnd(-0.9, 0.9)); },
+  dark: t => { for (const [n, p] of [[33, 0], [34, -0.5], [40, 0.5]]) t.add(t.voice(note(n), 12, k => 0.07 * (1 + 0.6 * Math.sin(k * TAU * 2 + n)), 0.9), 0, 1, p); for (let i = 0; i < 7; i++) t.add(t.air(1.2, k => 1700 + 900 * Math.sin(k * 20), k => bell(k, 0.5) * 0.035, 3), t.rnd(0.2, 10), 1, t.rnd(-0.9, 0.9)); },
+  celestial: t => { for (const [n, p] of [[50, 0], [57, -0.6], [62, 0.6], [66, 0.2]]) t.add(t.voice(note(n), 12, k => 0.032 * (1 + 0.6 * Math.sin(k * TAU * 2 + n)), 0.25), 0, 1, p); t.add(slow(t, 2100, 600, 2), 0, 0.05); },
+  sea: t => { t.add(slow(t, 240, 110, 3), 0, 0.7); t.add(slow(t, 520, 260, 2), 0, 0.22, 0.4); for (let i = 0; i < 34; i++) t.add(bubble(t, t.rnd(300, 900)), t.rnd(0.1, 11.6), 0.14, t.rnd(-0.9, 0.9)); },
+  ruins: t => { t.add(slow(t, 520, 240, 2, 2), 0, 0.36, -0.3); t.add(slow(t, 1100, 420, 3, 2), 0, 0.12, 0.4); for (let i = 0; i < 6; i++) { const at = t.rnd(0.3, 11), p = t.rnd(-0.9, 0.9); t.add(bubble(t, 900), at, 0.12, p); t.add(bubble(t, 1250), at + 0.16, 0.07, p); } },
+};
+/** Twelve seconds of the hall itself, to loop: a low room tone, wind far off, candles crackling now and then, and what the battlefield adds. @param {number} rate @param {string} [arena] */
+export function roomTone(rate, arena = '') {
   const t = new Take(12, rate, 5), n = t.n;
   for (const [d, c] of /** @type {[Float32Array, number][]} */ ([[t.L, 0], [t.R, 1]])) { let a = 0, b = 0; for (let i = 0; i < n; i++) { const k = i / n * TAU; a += ((t.r() * 2 - 1) - a) * 0.018; b += (a - b) * 0.05; d[i] = b * (2.2 + 0.9 * Math.sin(k * 2 + c) + 0.5 * Math.sin(k * 5 + c * 2)); } }
   for (let i = 0; i < 70; i++) t.add(t.air(0.012, () => t.rnd(1500, 5200), k => fall(k, 5) * t.rnd(0.02, 0.1), 1), t.rnd(0.2, 11.7), 1, t.r() < 0.5 ? t.rnd(-0.9, -0.5) : t.rnd(0.5, 0.9));
+  AIRS[arena]?.(t);
+  for (const d of [t.L, t.R]) for (let i = 0; i < n; i++) d[i] = Math.tanh(d[i]);
   // (the end is folded over the start, so the loop has no seam)
   const f = Math.floor(rate * 0.5), m = n - f, l = t.L.slice(0, m), r = t.R.slice(0, m);
   for (let i = 0; i < f; i++) { const k = i / f; l[i] = l[i] * Math.sqrt(k) + t.L[m + i] * Math.sqrt(1 - k); r[i] = r[i] * Math.sqrt(k) + t.R[m + i] * Math.sqrt(1 - k); }
@@ -205,15 +252,18 @@ export const Sfx = {
       src.start();
     } catch { /* audio unavailable */ }
   },
+  /** The battlefield the hall stands in (table3d.js): its own air fades over. @param {string} arena */
+  place(arena) { if (arena === this.arena) return; this.arena = arena; if (!this.tone) return; const old = this.tone; this.tone = null; try { old.g.gain.setTargetAtTime(0, /** @type {AudioContext} */ (this.ctx).currentTime, 0.6); old.src.stop(/** @type {AudioContext} */ (this.ctx).currentTime + 3); } catch { /* already stopped */ } this.room(true); },
+  arena: '',
   /** The hall's own sound under everything, on or off. @param {boolean} on */
   room(on) {
     try {
       if (!on) { this.tone?.src.stop(); this.tone = null; return; }
       if (this.tone || typeof AudioContext === 'undefined') return;
-      const ctx = this.start(), t = roomTone(ctx.sampleRate), b = ctx.createBuffer(2, t.l.length, t.rate), src = ctx.createBufferSource(), g = ctx.createGain();
+      const ctx = this.start(), t = roomTone(ctx.sampleRate, this.arena), b = ctx.createBuffer(2, t.l.length, t.rate), src = ctx.createBufferSource(), g = ctx.createGain();
       b.getChannelData(0).set(t.l); b.getChannelData(1).set(t.r);
-      src.buffer = b; src.loop = true; g.gain.value = 0.5 * this.volume; src.connect(g).connect(this.bus.out); src.start(); this.tone = { src, g };
+      src.buffer = b; src.loop = true; g.gain.value = 0; g.gain.setTargetAtTime(0.5 * this.volume, ctx.currentTime, 0.7); src.connect(g).connect(this.bus.out); src.start(); this.tone = { src, g };
     } catch { /* audio unavailable */ }
   },
-  setVolume(v) { this.volume = v; if (this.tone) this.tone.g.gain.value = 0.5 * v; },
+  setVolume(v) { this.volume = v; if (this.tone) this.tone.g.gain.setTargetAtTime(0.5 * v, /** @type {AudioContext} */ (this.ctx).currentTime, 0.05); },
 };

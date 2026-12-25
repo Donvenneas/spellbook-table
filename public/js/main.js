@@ -40,7 +40,8 @@ import { tableLine, deckSummary as tableDeckSummary, fitsTable, builtVsPlays } f
 import { openDeckPicker, fixToFit } from './deckpick.js';
 import { boards, board, numberOne, playerLevel, eventNow, countdown as countdownTo0, FINISHES, earnedFinishes, deckRank, finishFor } from './records12.js';
 import { commanderPack, commanderPool, makePack as cmdPack, aiKeep, fitScore, popularity, roleOf, deckPanel, finishList, rng as draftRng, PACKS, KEEP, SYNERGY_RANGE, THEME_NAMES } from './cmddraft.js';
-import { look, applyLook, presetOf, applyPreset, PRESETS, PRESET_KEYS, measureFps, watchFrames, installTilt } from './look12.js';
+import { MenuScene } from './menu3.js';
+import { LOOK, look, applyLook, presetOf, applyPreset, PRESETS, PRESET_KEYS, measureFps, watchFrames, installTilt } from './look12.js';
 import { showDice, firstBanner } from './dice12.js';
 // One choice for how well the AI seats play (setup screen): mistakes on purpose (noise) and look-ahead together.
 // 'auto' keeps the bracket's noise and the look-ahead switch. Ladder ratings go by strength when one is chosen.
@@ -1527,11 +1528,14 @@ sayRange($('speed'), `Speed: ${SPEED_NAMES[+$('speed').value]}`);
 const CB_COLORS = ['#E69F00', '#56B4E9', '#F0E442', '#CC79A7', '#009E73', '#D55E00', '#0072B2', '#999999', '#FFFFFF'];
 // (the system's "reduce motion" setting turns on Fewer animations until the player chooses otherwise)
 if (prefs.calm === undefined && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) prefs.calm = true;
+/** @type {MenuScene | null} */ let menuScene = null;
 function applyDisplay(initial = false) {
+  if (prefs.look_threeQ === 'balanced') prefs.look_threeQ = 'medium'; // (named so before 1.112.0)
   // (Round 12) the table's look and motion (look12.js), and the 3D table (table3d.js)
   applyLook(prefs);
   table3d.pref = look(prefs, 'camera');
   table3d.settings(prefs);
+  menuScene?.check();
   document.body.dataset.bg = prefs.bg || 'art';
   document.body.classList.toggle('cb', !!prefs.cb);
   document.body.classList.toggle('big', !!prefs.big);
@@ -1621,7 +1625,7 @@ $('displayModal').addEventListener('change', () => {
 $('btnDisplayClose').addEventListener('click', () => { $('displayModal').hidden = true; });
 // (Round 12, items 2136 to 2170) Table and motion: each select and switch is saved and shown at once; the window lets
 // the table show through while a game is on (item 2144)
-const LOOK_SELECTS = ['view', 'camera', 'motion', 'closeup', 'cardText', 'entrance', 'loopPlay', 'res', 'bgGlass', 'three', 'threeQ'];
+const LOOK_SELECTS = ['view', 'camera', 'motion', 'closeup', 'cardText', 'entrance', 'loopPlay', 'res', 'bgGlass', ...Object.keys(LOOK).filter(k => k.startsWith('three'))];
 function syncLook() {
   for (const k of LOOK_SELECTS) /** @type {HTMLSelectElement} */ ($('look_' + k)).value = look(prefs, k);
   /** @type {HTMLInputElement} */ ($('look_glow')).checked = look(prefs, 'glow') === 'on';
@@ -4538,6 +4542,7 @@ document.addEventListener('keydown', e => {
   // the turn when the game asks you something and offers it
   const plainKey = !e.ctrlKey && !e.metaKey && !e.altKey;
   if (plainKey && e.key.toLowerCase() === 'h' && !$('abButtons').querySelector('button')) { e.preventDefault(); prefs.stopHold = !prefs.stopHold; store('ct.prefs', prefs); notice(`Hold priority ${prefs.stopHold ? 'on' : 'off'}, from the next game.`, { ms: 2200 }); return; }
+  if (e.altKey && e.key === '0' && table3d.on) { e.preventDefault(); table3d.resetView(); return; }
   if (plainKey && e.key.toLowerCase() === 'v') { e.preventDefault(); toggleBoardView(); return; }
   if (plainKey && e.key.toLowerCase() === 's' && view && game) { e.preventDefault(); view.toggleStack(); return; }
   if (plainKey && e.key.toLowerCase() === 'm') { e.preventDefault(); setSound(!prefs.sound); return; }
@@ -5130,6 +5135,8 @@ const SHORTCUTS = [
     ['G, X, L', 'Open your graveyard, exile or library'],
     ['?', 'This list'],
     ['Shift+K', 'Change the look: Grimoire dark, Grimoire light, then each skin'],
+    ['Alt+wheel, Alt+drag', 'On the 3D table: come nearer, and move the view while near'],
+    ['Alt+0', 'On the 3D table: back to the whole table'],
     ['Drag ⠿ on the action bar', 'Move the bar off your cards (double-click ⠿ to put it back)'],
   ]],
   ['When the game asks you something', [
@@ -5379,6 +5386,7 @@ setInterval(async () => {
 }, 5 * 60 * 1000);
 // A challenge link goes straight to the setup screen; otherwise the menu greets you
 if (!$('setup').hidden || openedChallenge) $('startMenu').hidden = true;
+menuScene = new MenuScene($('startMenu'), () => prefs);
 
 // First-run choices (design items 362 and 434): on the very first start on this device, before the dashboard:
 // language, skin, theme, text size and "new to Magic?". Everything here is also in Display. Not shown to tests.

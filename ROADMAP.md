@@ -1967,6 +1967,36 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
 - [x] 2304 to 2403. A fourth study (asked 2026-12-24: "next 100 ideas") of the site on a phone, hosting a table, deck shelves and things earned by playing lists 100 more in `MANAFOLD-STUDY.md`, sections W to AE (phones and touch, hosting, deck shelves, earned looks, in the game, AI opponents, comfort and access, learning, keeping it running). Tick them there.
   - Done: 1.110.0. All 100 built (asked 2026-12-24: "start building items 2304 to 2403"); each item's Done note is in `MANAFOLD-STUDY.md`. New modules: touch14.js (tilt, sheets, long press, pinch, swipe), host14.js and hostsheet14.js (Host a table), shelves14.js (Explore shelves), looks14.js (sleeves, sigils, playmats), play14.js (card of the game, life chart, commander damage grid, turn summary, mana you can make, AI seat chips), help14.js (offers, quiet hours, glossary, checklist), extras14.js (the page side). Looks and help only: RULES stays 64, golden games unchanged; the AI pace is timing only. Tests: tests/tablehelp.mjs (56 tests).
 
+### Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)
+- [x] 2601. Audit of the graphics, a benchmark, and the plan.
+  Done: `GRAPHICS.md`, `tests/bench3d.mjs`.
+- [x] 2602. One list of events for picture and sound.
+  Done: `stage3.js`, `director3.js`; games are identical with and without it (`tests/stage.mjs`).
+- [x] 2603. Reading a card for its look.
+  Done: `cardlook3.js`: colors, school of spell, kind of creature.
+- [x] 2604. Spell effects by school and color.
+  Done: `spells3.js`; thrown spells travel to what they hit.
+- [x] 2605. Card materials.
+  Done: Bevelled edges, holographic, etched and foil finishes, art that moves.
+- [x] 2606. Creatures by kind.
+  Done: `creatures3.js`: 16 kinds with their own idle, attack, arrival and fall.
+- [x] 2607. Combat.
+  Done: Keyword marks, knockback, trample, unblocked power over each player.
+- [x] 2608. Eight battlefields.
+  Done: `arenas3.js`: forest, volcano, ice, arcane, dark, celestial, sea, ruins; they take on the color of spells.
+- [x] 2609. Camera.
+  Done: Subtle, Cinematic or Off; Alt+wheel, Alt+drag, Alt+0.
+- [x] 2610. Finishing.
+  Done: Light shafts, haze, reflections, rings that bend the picture, a Reduced flashes setting.
+- [x] 2611. Quality levels and settings.
+  Done: Ultra to Low, and twelve single settings in Display.
+- [x] 2612. Interface (start menu and board rows; the other screens keep their page design).
+  Done: A battlefield behind the start menu (`menu3.js`); board rows in 3D fit their cards without overlapping.
+- [x] 2613. Sounds matched to effects.
+  Done: 26 new sounds and a background for each battlefield.
+- [x] 2614. Tests, benchmark, documentation.
+  Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
+
 ### Round 13: the table in 3D (asked for 2026-12-24: "Make Spelltable a 3d version with its graphics like many triple a games and use 3d effects for all animations with high-quality sounds")
 - [x] 2501. The table as a real 3D scene.
   - Done: 1.111.0. `table3d.js` (with gl3.js, shaders3.js, fx3.js) draws the table in WebGL 2 behind the page: cards with thickness that bend as they fly, playmats in metal frames, piles as tall as their cards, soft shadows, lamps, reflections, glow and a hall per skin. The page keeps its layout, clicks, keyboard and screen-reader text under the same camera, so a card is clicked exactly where it is drawn. Display → 3D table (Auto, On, Off) and 3D quality; Auto falls back to the flat table without a graphics card, in a narrow window, in Performance mode, with High contrast and with the Plain skin, and lowers the quality when frames slow down. Presentation only: games and replays are unchanged.

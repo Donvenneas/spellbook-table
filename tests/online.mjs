@@ -92,7 +92,8 @@ try {
     const did = await guest.evaluate(`(() => {
       if (document.getElementById('actionBar').hidden) return null;
       const land = document.querySelector('.card.pickable[data-iid="${ids.forest}"]');
-      if (land) { land.click(); return 'land'; }
+      // (once: on the battlefield a click taps it for mana and the next takes the mana back, without end)
+      if (land && !${played}) { land.click(); return 'land'; }
       const b = document.querySelector('#abButtons .btn.primary') || document.querySelector('#abButtons [data-b]');
       if (b) { b.click(); return 'button'; }
       return null; })()`);

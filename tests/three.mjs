@@ -7,6 +7,13 @@ import { Effects, MAGIC, magicOf, linear, arc, jagged, SHAPE } from '../public/j
 import { SOUNDS, render, hall, roomTone } from '../public/js/sound3.js';
 import { solid, dieFaces, facing, thrown, about } from '../public/js/dice3.js';
 import { SHADERS } from '../public/js/shaders3.js';
+import { readFileSync } from 'node:fs';
+import { normalize } from '../public/js/scryfall.js';
+import { lookOf, SCHOOL_NAMES, KIND_NAMES } from '../public/js/cardlook3.js';
+import { gather, hurl, sweep, doom, unmake, unfold, grave, pulse } from '../public/js/spells3.js';
+import { WAYS, MARKS, idle, strikePose, strikeTrail, strikeLands, summon, fall, marks, CONTACT } from '../public/js/creatures3.js';
+import { ARENAS, ARENA_CHOICES, arenaFor, propsFor, GROUND, VISTA } from '../public/js/arenas3.js';
+import { LOOK } from '../public/js/look12.js';
 
 const filter = process.argv[2]?.toLowerCase();
 let passed = 0, failed = 0;
@@ -59,6 +66,57 @@ test('effects: each recipe is finite, within its budget and over in the end', ()
   }
   ok(most > 100, 'hardly any particles');
 });
+/** Runs an effect to its end: finite all the way, within its budget, and over. */
+function plays(name, run, longest = 6) {
+  const f = new Effects({ max: 1200 }), out = new Float32Array(1200 * 16); run(f); let t = 0, most = 0, n = 0;
+  while (f.alive && t < longest + 1) {
+    f.step(1 / 60); t += 1 / 60; most = Math.max(most, n = f.fill(out)); for (let i = 0; i < n * 16; i++) if (!Number.isFinite(out[i])) throw new Error(`${name}: a particle is not finite`);
+    for (const l of [f.decals, f.lights, f.waves, f.domes]) for (const x of l) if (![x.x, x.y, x.r].every(Number.isFinite)) throw new Error(`${name}: a mark is not finite`);
+    for (const r of f.rays) if (!r.path.every(p => [p.x, p.y, p.z].every(Number.isFinite))) throw new Error(`${name}: a ray is not finite`);
+  }
+  ok(t <= longest, `${name} takes longer than ${longest} seconds`); ok(t > 0.15, `${name} shows nothing`); return most;
+}
+const SPOT = { x: 300, y: 200, z: 10 }, FAR = { x: 1100, y: 600, z: 14 }, sketch = (h, school, more = {}) => ({ hues: h, school, kind: '', shape: 'sorcery', finish: '', big: false, legend: false, types: { sorcery: true }, bolt: '', ...more });
+test('spells: every school in every color plays through and ends, and thrown spells arrive', () => {
+  let n = 0; const o = { from: { x: 700, y: 400, z: 150 }, home: SPOT, field: { x: 20, y: 60, w: 700, h: 300 }, library: SPOT, graveyard: FAR, hand: SPOT, mid: { x: 700, y: 400, z: 3 }, span: 850 };
+  for (const h of [['W'], ['U'], ['B'], ['R'], ['G'], ['C'], ['U', 'R'], ['W', 'U', 'B', 'R', 'G']]) {
+    for (const s of SCHOOL_NAMES) for (const room of [1, 0.15]) { plays(`${s} ${h.join('')} ${room}`, f => unfold(f, sketch(h, s), o, room)); n++; }
+    plays(`gather ${h}`, f => gather(f, SPOT, sketch(h, 'burn'), 1)); plays(`pulse ${h}`, f => pulse(f, SPOT, 60, sketch(h, 'arcane'), true, 1)); plays(`grave ${h}`, f => grave(f, SPOT, h[0], 1));
+    for (const way of ['destroy', 'exile', 'return']) plays(`${way} ${h}`, f => { const w = doom(f, o.from, FAR, 60, sketch(h, 'removal'), way, 1); ok(w >= 0 && w < 1.5, `${way} arrives after ${w} s`); });
+    for (const bolt of ['', 'fire', 'lightning', 'ice', 'light', 'shadow', 'thorns', 'metal']) { let hit = 0; plays(`${bolt} ${h}`, f => { const w = hurl(f, o.from, FAR, sketch(h, 'burn', { bolt }), 1, () => hit++); ok(w >= 0 && w < 1.5, `${bolt} arrives after ${w} s`); }); ok(hit === 1, `${bolt} ${h} landed ${hit} times`); n++; }
+    plays(`sweep ${h}`, f => { const wait = sweep(f, o.mid, 860, sketch(h, 'wipe'), 1); ok(wait(o.mid) <= wait(FAR) && wait(FAR) < 1.5, 'the wave does not travel outwards'); });
+  }
+  plays('unmake', f => unmake(f, SPOT, 120, 1)); return `${n} spells`;
+});
+test('creatures: each kind breathes, strikes and comes home, arrives and falls', () => {
+  ok(KIND_NAMES.every(k => WAYS[k]), `no way for ${KIND_NAMES.filter(k => !WAYS[k])}`);
+  const seen = new Set();
+  for (const k of Object.keys(WAYS)) {
+    for (let t = 0; t < 40; t += 0.13) for (const v of Object.values(idle(k, t, 2, t % 2 > 1))) ok(Number.isFinite(v) && Math.abs(v) < 40, `${k} idles at ${v}`);
+    ok(idle(k, 3, 1, false).x === 0 && idle(k, 3, 1, false).y === 0, `${k} drifts from where it is clicked`);
+    for (let q = 0; q <= 1.0001; q += 0.02) for (const v of Object.values(strikePose(k, q, SPOT, FAR, 0.86))) ok(Number.isFinite(v), `${k} strikes at ${v}`);
+    const end = strikePose(k, 1, SPOT, FAR, 0.86), hit = strikePose(k, CONTACT, SPOT, FAR, 0.86); near(end.x, 0, 0.5, `${k} home`); near(end.y, 0, 0.5, `${k} home`); ok(Object.values(hit).some(v => Math.abs(v) > 0.01), `${k} never strikes`);
+    plays(`${k} trail`, f => { strikeTrail(f, k, SPOT, FAR, 'R', 0.7, 1); strikeLands(f, k, FAR, 'R', [1, 0.3, 0.2], 5, 1); }); plays(`${k} arrives`, f => summon(f, k, SPOT, 60, 'G', 0.8, 1));
+    // (a plain shatter is the broken card itself, which table3d.js draws)
+    plays(`${k} falls`, f => { if (WAYS[k].dies === 'shatter') f.sparks(SPOT, [1, 1, 1]); const h = fall(f, k, SPOT, 60, 'B', 1); ok([0, 1, 2].includes(h.mode) && h.glow.length === 3 && h.life > 0, `${k} falls oddly`); }); seen.add(WAYS[k].strike + WAYS[k].dies + WAYS[k].cry);
+  }
+  plays('marks', f => { for (let i = 0; i < 60; i++) marks(f, new Set(MARKS), SPOT, 60, i / 60, 1, 1 / 60); }); return `${Object.keys(WAYS).length} kinds, ${seen.size} different`;
+});
+test('cards: every card in the snapshot gets a color, a school, a kind and a shape', () => {
+  const all = JSON.parse(readFileSync(new URL('./cards-snapshot.json', import.meta.url), 'utf8')), kinds = {}; let n = 0;
+  for (const raw of all) { const l = lookOf(normalize({ ...raw, legalities: {}, image_uris: {} })); n++; ok(l.hues.length && l.hues.every(h => MAGIC[h]), `${raw.name}: ${l.hues}`); ok(SCHOOL_NAMES.includes(l.school), `${raw.name}: ${l.school}`); ok(!l.kind || WAYS[l.kind], `${raw.name}: ${l.kind}`); if (l.kind) kinds[l.kind] = (kinds[l.kind] || 0) + 1; }
+  ok(Object.keys(kinds).length >= 14, 'few kinds'); ok(lookOf(null).hues[0] === 'C' && lookOf({}).hues[0] === 'C', 'no card'); return `${n} cards, ${Object.keys(kinds).length} kinds`;
+});
+test('battlefields: each has its ground, its view and things around it, and the same decks meet in the same place', () => {
+  const nums = new Set(); for (const [k, A] of Object.entries(ARENAS)) { nums.add(A.n); const { props, flames } = propsFor(k, 1400, [0.3, 0.5, 1]); ok(props.length > 4 && props.length < 60, `${k}: ${props.length} things`); ok(props.every(p => [p.x, p.y, ...p.s].every(Number.isFinite)) && flames.length <= 12, k); }
+  ok(nums.size === 8, 'numbers repeat'); for (let i = 1; i <= 7; i++) ok(new RegExp(`uArena==${i}\\b`).test(GROUND) && new RegExp(`n==${i}\\b`).test(VISTA), `no ground or view for ${i}`);
+  for (const c of [['W'], ['U'], ['B'], ['R'], ['G'], [], ['U', 'R'], ['W', 'U', 'B', 'R', 'G']]) for (let s = 0; s < 9; s++) { const a = arenaFor('auto', c, s); ok(ARENAS[a], `${c}: ${a}`); ok(a === arenaFor('auto', c, s), 'not the same twice'); }
+  ok(arenaFor('hall', ['R']) === '' && arenaFor('sea', ['R']) === 'sea', 'a choice is not kept'); ok(ARENA_CHOICES.every(a => LOOK.threeArena.includes(a)) && LOOK.threeArena.length === ARENA_CHOICES.length, 'Display offers other places');
+});
+test('settings: Display offers exactly the choices each 3D setting knows', () => {
+  const page = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  for (const [k, list] of Object.entries(LOOK).filter(([k]) => k.startsWith('three'))) { const m = page.match(new RegExp(`id="look_${k}"[^>]*>(.*?)</select>`)); ok(m, `no select for ${k}`); const got = [...m[1].matchAll(/value="([^"]*)"/g)].map(x => x[1]); ok(got.length === list.length && got.every(v => list.includes(v)), `${k}: ${got} and ${list}`); }
+});
 test('effects: fewer particles when the quality is lower', () => {
   const n = k => { const f = new Effects(); f.amount = k; f.magic({ x: 0, y: 0, z: 0 }, 'R', 80, 1); for (let i = 0; i < 12; i++) f.step(1 / 60); return f.parts.length; };
   ok(n(0.4) < n(1), `${n(0.4)} and ${n(1)}`);
@@ -89,8 +147,11 @@ test('sounds: takes differ, and the same take is always the same', () => {
 test('sounds: the hall dies away and the room tone loops without a seam', () => {
   const h = hall(44100)[0], part = (a, b) => { let m = 0; for (let i = Math.floor(h.length * a); i < h.length * b; i++) m = Math.max(m, Math.abs(h[i])); return m; };
   ok(part(0, 0.2) > part(0.7, 1) * 10, 'the hall does not die away');
-  const t = roomTone(22050); let step = 0; for (let i = 1; i < t.l.length; i++) step = Math.max(step, Math.abs(t.l[i] - t.l[i - 1]));
+  for (const a of ['', ...Object.keys(ARENAS)]) {
+  const t = roomTone(22050, a); let step = 0; for (let i = 1; i < t.l.length; i++) step = Math.max(step, Math.abs(t.l[i] - t.l[i - 1]));
   ok(Math.abs(t.l[0] - t.l[t.l.length - 1]) <= step, 'a jump where the loop starts again');
+    let top = 0, sum = 0; for (const v of t.l) { ok(Math.abs(v) < 1, `${a} clips`); top = Math.max(top, Math.abs(v)); sum += v * v; } ok(top > 0.1 && Math.sqrt(sum / t.l.length) < 0.2, `${a}: too loud or silent`);
+  }
 });
 
 test('dice: every solid has each number once, and opposite faces add up', () => {

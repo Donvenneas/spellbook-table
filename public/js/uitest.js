@@ -681,6 +681,15 @@ async function suite() {
       expect(three.gl.getError() === 0, 'the graphics card reported an error');
       synced();
       const level = three.level;
+      // (Round 14) every quality level and every battlefield draws without an error, and the settings reach the scene
+      const set = async (k, v) => { const x = /** @type {HTMLSelectElement} */ (D.getElementById('look_' + k)), was = x.value; x.value = v; x.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(260); return was; };
+      const was = {};
+      for (const [k, list] of [['threeQ', ['ultra', 'high', 'medium', 'low']], ['threeArena', ['hall', 'forest', 'volcano', 'ice', 'arcane', 'dark', 'celestial', 'sea', 'ruins']], ['threeShadow', ['off', 'sharp']], ['threeAA', ['off', 'x8']], ['threeCam', ['cinematic', 'off']]]) for (const v of list) {
+        const old = await set(k, v); was[k] ??= old;
+        expect(three.on && !three.broken && three.gl.getError() === 0, `${k} ${v}: ${three.broken || 'the graphics card reported an error'}`);
+        if (k === 'threeQ') expect(three.level === v, `quality ${v} shows ${three.level}`); if (k === 'threeArena') expect(three.arena === (v === 'hall' ? '' : v), `battlefield ${v} shows ${three.arena}`);
+      }
+      for (const [k, v] of Object.entries(was)) await set(k, v);
       await pick('off');
       expect(!three.on && !D.body.classList.contains('three') && !D.querySelector('.three-back, .three-front'), 'Off leaves the 3D layers behind');
       expect(!view().els.table.style.transform, 'Off leaves the camera on the table');

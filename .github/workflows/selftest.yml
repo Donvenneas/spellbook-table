@@ -91,8 +91,10 @@ jobs:
         run: node tests/forge.mjs
       - name: Momir Basic (random creatures saved in replays)
         run: node tests/momir.mjs
-      - name: 3D table (camera, effects, sounds, dice)
+      - name: 3D table (camera, spells, creatures, battlefields, sounds, dice)
         run: node tests/three.mjs
+      - name: 3D table events (games are the same with and without them)
+        run: node tests/stage.mjs
       - name: Table helpers (hand read, table rules, deals and d20, deck chooser, Commander Draft, records)
         run: node tests/tablehelp.mjs
       - name: Vanguard (avatars, hand and life modifiers, abilities from the command zone)

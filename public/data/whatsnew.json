@@ -1,5 +1,5 @@
 {
- "version": "1.111.0",
+ "version": "1.112.0",
  "round": "Round 9",
  "items": [
   {
@@ -433,6 +433,90 @@
    "section": "Round 12: ideas from studying an online Commander table (asked for 2026-12-24: \"Study this site and gameplay fully, and then incorporate what you can into the game\", playmanafold.com)",
    "title": "Take back the last decision from the results screen.",
    "done": "1.110.0."
+  },
+  {
+   "n": 2601,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Audit of the graphics, a benchmark, and the plan. Done: `GRAPHICS.md`, `tests/bench3d.mjs`.",
+   "done": ""
+  },
+  {
+   "n": 2602,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "One list of events for picture and sound. Done: `stage3.js`, `director3.js`; games are identical with and without it (`tests/stage.mjs`).",
+   "done": ""
+  },
+  {
+   "n": 2603,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Reading a card for its look. Done: `cardlook3.js`: colors, school of spell, kind of creature.",
+   "done": ""
+  },
+  {
+   "n": 2604,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Spell effects by school and color. Done: `spells3.js`; thrown spells travel to what they hit.",
+   "done": ""
+  },
+  {
+   "n": 2605,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Card materials. Done: Bevelled edges, holographic, etched and foil finishes, art that moves.",
+   "done": ""
+  },
+  {
+   "n": 2606,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Creatures by kind. Done: `creatures3.js`: 16 kinds with their own idle, attack, arrival and fall.",
+   "done": ""
+  },
+  {
+   "n": 2607,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Combat. Done: Keyword marks, knockback, trample, unblocked power over each player.",
+   "done": ""
+  },
+  {
+   "n": 2608,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Eight battlefields. Done: `arenas3.js`: forest, volcano, ice, arcane, dark, celestial, sea, ruins; they take on the color of spells.",
+   "done": ""
+  },
+  {
+   "n": 2609,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Camera. Done: Subtle, Cinematic or Off; Alt+wheel, Alt+drag, Alt+0.",
+   "done": ""
+  },
+  {
+   "n": 2610,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Finishing. Done: Light shafts, haze, reflections, rings that bend the picture, a Reduced flashes setting.",
+   "done": ""
+  },
+  {
+   "n": 2611,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Quality levels and settings. Done: Ultra to Low, and twelve single settings in Display.",
+   "done": ""
+  },
+  {
+   "n": 2612,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Interface (start menu and board rows; the other screens keep their page design). Done: A battlefield behind the start menu (`menu3.js`); board rows in 3D fit their cards without overlapping.",
+   "done": ""
+  },
+  {
+   "n": 2613,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Sounds matched to effects. Done: 26 new sounds and a background for each battlefield.",
+   "done": ""
+  },
+  {
+   "n": 2614,
+   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
+   "title": "Tests, benchmark, documentation. Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.",
+   "done": ""
   },
   {
    "n": 2501,

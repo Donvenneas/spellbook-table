@@ -2,13 +2,17 @@
 // lights, raised numbers and broken cards. Only numbers here: table3d.js draws them. Nothing in this file touches a
 // game, and Math.random is used on purpose (never the game's own dice), so replays are unaffected.
 
+import { huesOf } from './cardlook3.js';
+
 const TAU = Math.PI * 2;
-const rnd = (a, b) => a + Math.random() * (b - a);
-const pick = a => a[Math.floor(Math.random() * a.length)];
+export const rnd = (a, b) => a + Math.random() * (b - a);
+export const pick = a => a[Math.floor(Math.random() * a.length)];
 /** Particle shapes (shaders3.js, "spark"). */
-export const SHAPE = { glow: 0, streak: 1, smoke: 2, flame: 3, glint: 4, leaf: 5, drop: 6, chip: 7, rune: 8 };
+export const SHAPE = { glow: 0, streak: 1, smoke: 2, flame: 3, glint: 4, leaf: 5, drop: 6, chip: 7, rune: 8, shard: 9, feather: 10, gear: 11, bubble: 12, card: 13, flake: 14, soul: 15 };
 /** Shapes of light on the table (shaders3.js, "decal"). */
-export const DECAL = { ring: 0, circle: 1, halo: 2, ripple: 3, crack: 4, portal: 5, pool: 6, vines: 7 };
+export const DECAL = { ring: 0, circle: 1, halo: 2, ripple: 3, crack: 4, portal: 5, pool: 6, vines: 7, frost: 8, clock: 9, ward: 10, sun: 11, curse: 12, lava: 13, gear: 14, shade: 15, target: 16, claws: 17 };
+/** Bands of light between two points (shaders3.js, "ribbon"). */
+export const RAY = { bolt: 4, beam: 5, tendril: 6, vine: 7, slash: 8, stream: 9 };
 
 /** '#rrggbb' as linear light, 0 to 1. @param {string} c @returns {[number, number, number]} */
 export function linear(c) {
@@ -17,7 +21,8 @@ export function linear(c) {
   const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   return [f(n >> 16), f((n >> 8) & 255), f(n & 255)];
 }
-const lift = (c, k) => /** @type {[number, number, number]} */ (c.map(v => v * k));
+const WHITE = [1, 1, 1];
+export const lift = (c, k) => /** @type {[number, number, number]} */ (c.map(v => v * k));
 
 // How each color of magic looks: its light, a second color, and what flies about
 export const MAGIC = {
@@ -28,14 +33,8 @@ export const MAGIC = {
   G: { c: [0.16, 0.8, 0.18], c2: [0.75, 1, 0.3], decal: DECAL.vines },
   C: { c: [0.62, 0.66, 0.8], c2: [1, 0.95, 0.85], decal: DECAL.circle },
 };
-/** The colors of a card's magic, colorless when it has none. @param {any} card @returns {(keyof typeof MAGIC)[]} */
-export function magicOf(card) {
-  const has = l => (l || []).filter(c => 'WUBRG'.includes(c) && c.length === 1);
-  const own = has(card?.colors);
-  if (own.length) return own;
-  const made = card?.fx?.type?.land ? has(card.fx.mana?.colors || card.colorIdentity) : [];
-  return made.length ? made : ['C'];
-}
+/** The colors of a card's magic, colorless when it has none. */
+export const magicOf = huesOf;
 
 /** @typedef {{ x: number, y: number, z: number }} P3 */
 export class Effects {
@@ -50,40 +49,67 @@ export class Effects {
     /** @type {any[]} */ this.words = [];
     /** @type {any[]} */ this.shards = [];
     /** @type {any[]} */ this.bolts = [];
+    /** @type {any[]} */ this.rays = [];
+    /** @type {any[]} */ this.domes = [];
+    /** rings that bend the picture as they pass. @type {any[]} */ this.waves = [];
+    /** things flying from one place to another. @type {any[]} */ this.movers = [];
+    /** spent particles, used again. @type {any[]} */ this.spare = [];
+    /** how strong flashes of light may be: 1, or less with "Fewer flashes" */ this.flash = 1; this.shakes = 1;
     /** @type {{ at: number, f: () => void }[]} */ this.later = [];
     this.now = 0;
     /** how hard the camera shakes, falling back to 0 */
     this.shake = 0;
   }
   /** anything flying over the boards (drawn in front of the words on the table)? */
-  get busy() { return this.parts.length > 0 || this.words.length > 0 || this.shards.length > 0 || this.bolts.length > 0; }
-  get alive() { return this.busy || this.decals.length > 0 || this.lights.length > 0 || this.later.length > 0 || this.shake > 0.05; }
-  clear() { this.parts = []; this.decals = []; this.lights = []; this.words = []; this.shards = []; this.bolts = []; this.later = []; this.shake = 0; }
+  get busy() { return this.parts.length > 0 || this.words.length > 0 || this.shards.length > 0 || this.bolts.length > 0 || this.rays.length > 0 || this.domes.length > 0 || this.movers.length > 0; }
+  get alive() { return this.busy || this.decals.length > 0 || this.lights.length > 0 || this.later.length > 0 || this.waves.length > 0 || this.shake > 0.05; }
+  clear() { this.parts = []; this.decals = []; this.lights = []; this.words = []; this.shards = []; this.bolts = []; this.rays = []; this.domes = []; this.waves = []; this.movers = []; this.later = []; this.shake = 0; }
   /** run f in s seconds of the table's time */
   after(s, f) { this.later.push({ at: this.now + s, f }); }
 
   /** @param {any} p */
   part(p) {
     if (this.parts.length >= this.max) return;
-    this.parts.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 6, s1: null, c: [1, 1, 1], a: 1, shape: 0, rot: rnd(0, TAU), spin: 0, seed: Math.random(), add: 1, stretch: 0, drag: 1.5, g: 0, bounce: 0, swirl: 0, life: 1, t: 0, ...p });
+    const q = this.spare.pop() || {};
+    q.x = 0; q.y = 0; q.z = 0; q.vx = 0; q.vy = 0; q.vz = 0; q.s = 6; q.s1 = null; q.c = WHITE; q.a = 1; q.shape = 0; q.rot = rnd(0, TAU); q.spin = 0; q.seed = Math.random(); q.add = 1; q.stretch = 0; q.drag = 1.5; q.g = 0; q.bounce = 0; q.swirl = 0; q.pull = 0; q.cx = 0; q.cy = 0; q.life = 1; q.t = 0;
+    this.parts.push(Object.assign(q, p));
   }
-  many(n, f) { for (let i = 0, m = Math.max(1, Math.round(n * this.amount)); i < m; i++) this.part(f(i, m)); }
+  /** n particles, fewer on lower quality and while the air is already full */
+  many(n, f) { const m = Math.max(1, Math.round(n * this.amount * Math.max(0.2, 1 - this.parts.length / this.max))); for (let i = 0; i < m; i++) this.part(f(i, m)); }
   /** @param {any} d */
   decal(d) { this.decals.push({ x: 0, y: 0, z: 0.6, r: 100, kind: 0, c: [1, 1, 1], power: 1, rot: 0, seed: Math.random(), life: 1, t: 0, ...d }); if (this.decals.length > 60) this.decals.shift(); }
   /** @param {any} l */
-  light(l) { this.lights.push({ x: 0, y: 0, z: 60, r: 400, c: [1, 1, 1], life: 0.6, t: 0, ...l }); }
+  light(l) { const q = { x: 0, y: 0, z: 60, r: 400, c: [1, 1, 1], life: 0.6, t: 0, ...l }; if (this.flash < 1) { q.c = q.c.map(v => v * this.flash); q.life = Math.max(q.life, 0.9); } this.lights.push(q); if (this.lights.length > 40) this.lights.shift(); }
+  /** a ring that bends the picture as it spreads. @param {any} w */
+  wave(w) { if (this.waves.length < 6) this.waves.push({ x: 0, y: 0, z: 10, r: 260, k: 1, life: 0.6, t: 0, ...w }); }
+  /** a band of light along a path of points. @param {any} r */
+  ray(r) { this.rays.push({ path: [], w: 10, kind: RAY.beam, c: [1, 1, 1], life: 0.5, grow: 0, power: 1, t: 0, ...r }); if (this.rays.length > 60) this.rays.shift(); }
+  /** a dome of light over something. @param {any} d */
+  dome(d) { this.domes.push({ x: 0, y: 0, z: 0, r: 60, c: [1, 1, 1], kind: 0, life: 1.2, t: 0, ...d }); if (this.domes.length > 24) this.domes.shift(); }
+  /** something flying from a to b: step(p, k, dt) each frame draws it, hit(b) when it is there.
+   * @param {{ a: P3, b: P3, h?: number, side?: number, life?: number, ease?: number, t?: number, step: (p: P3, k: number, dt: number) => void, hit?: (p: P3) => void }} m */
+  mover(m) { if (this.movers.length < 80) this.movers.push({ h: 60, side: 0, life: 0.4, ease: 1.6, t: 0, ...m }); else m.hit?.(m.b); }
   /** @param {any} w */
   word(w) { this.words.push({ x: 0, y: 0, z: 40, size: 40, c: [1, 1, 1], life: 1.4, t: 0, rise: 90, kind: 'number', ...w }); }
-  jolt(k) { this.shake = Math.min(14, Math.max(this.shake, k)); }
+  jolt(k) { this.shake = Math.min(14, Math.max(this.shake, k * this.shakes)); }
 
   /** @param {number} dt seconds */
   step(dt) {
     this.now += dt;
     if (this.later.length) { const due = this.later.filter(x => x.at <= this.now); if (due.length) { this.later = this.later.filter(x => x.at > this.now); for (const x of due) x.f(); } }
     this.shake *= Math.exp(-dt * 6.5); if (this.shake < 0.05) this.shake = 0;
+    if (this.movers.length) {
+      const all = this.movers; this.movers = [];
+      for (const m of all) {
+        m.t += dt; if (m.t < 0) { this.movers.push(m); continue; }
+        const k = Math.min(1, m.t / m.life) ** m.ease, dx = m.b.x - m.a.x, dy = m.b.y - m.a.y, l = Math.hypot(dx, dy) || 1, s = Math.sin(Math.PI * k) * m.side;
+        m.step({ x: m.a.x + dx * k - dy / l * s, y: m.a.y + dy * k + dx / l * s, z: m.a.z + (m.b.z - m.a.z) * k + m.h * 4 * k * (1 - k) }, k, dt);
+        if (m.t >= m.life) m.hit?.(m.b); else this.movers.push(m);
+      }
+    }
     let n = 0;
     for (const p of this.parts) {
-      p.t += dt; if (p.t >= p.life) continue;
+      p.t += dt; if (p.t >= p.life) { if (this.spare.length < this.max) this.spare.push(p); continue; }
       this.parts[n++] = p;
       if (p.t < 0) continue;
       const k = Math.exp(-p.drag * dt);
@@ -93,7 +119,7 @@ export class Effects {
       if (p.z < 1 && p.vz < 0) { if (p.bounce) { p.z = 1; p.vz *= -p.bounce; p.vx *= 0.7; p.vy *= 0.7; } else if (p.g) { p.z = 1; p.vz = 0; p.vx *= 0.9; p.vy *= 0.9; } }
     }
     this.parts.length = n;
-    for (const k of ['decals', 'lights', 'words', 'shards', 'bolts']) this[k] = this[k].filter(x => (x.t += dt) < x.life);
+    for (const k of ['decals', 'lights', 'words', 'shards', 'bolts', 'rays', 'domes', 'waves']) this[k] = this[k].filter(x => (x.t += dt) < x.life);
   }
 
   /** Sixteen numbers a particle, for the instance buffer; returns how many were written. @param {Float32Array} out */
@@ -189,7 +215,7 @@ export class Effects {
     this.decal({ ...p, z: 1, r: r * 1.25, kind: DECAL.circle, c: lift(c, 1.2), life: 3.4 });
     this.many(170, i => { const a = i / 170 * TAU * 7, d = r * rnd(0.55, 1.05); return { cx: p.x, cy: p.y, x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, z: rnd(0, 24), vz: rnd(60, 230), swirl: rnd(2.4, 4.4), pull: 0.65, s: rnd(4, 11), c: lift(i % 4 ? c : [1, 0.8, 0.35], 2.2), shape: i % 9 ? SHAPE.glow : SHAPE.rune, life: rnd(1.4, 2.7), t: -i * 0.008 }; });
     for (let i = 0; i < 6; i++) this.after(0.4 + i * 0.32, () => { const a = rnd(0, TAU), q = { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r, z: 4 }; this.bolt({ ...p, z: 170 }, q, lift(c, 1.4)); this.sparks(q, c, 14, 300); this.light({ ...q, z: 50, r: 420, c: lift(c, 6), life: 0.3 }); this.jolt(3); });
-    this.light({ ...p, z: 130, r: 1100, c: lift(c, 9), life: 3 });
+    this.light({ ...p, z: 130, r: 1100, c: lift(c, 9), life: 3 }); this.wave({ ...p, r: r * 1.8, k: 1.4, life: 1.1, t: -1.2 });
   }
   /** Fireworks for the winner. @param {P3} p */
   firework(p) {
@@ -198,9 +224,10 @@ export class Effects {
     this.many(80, () => { const u = rnd(-1, 1), a = rnd(0, TAU), q = Math.sqrt(1 - u * u), v = rnd(200, 300); return { ...p, vx: q * Math.cos(a) * v, vy: q * Math.sin(a) * v, vz: u * v, s: rnd(2.4, 4), c: lift(c, rnd(2, 4)), shape: SHAPE.streak, stretch: 0.03, g: 110, drag: 1.5, life: rnd(0.9, 1.7) }; });
     this.many(24, () => ({ ...p, vx: rnd(-200, 200), vy: rnd(-200, 200), vz: rnd(-60, 160), s: rnd(5, 9), c: [1, 0.75, 0.25], shape: SHAPE.chip, add: 0, spin: rnd(-9, 9), g: 170, drag: 1.4, life: rnd(1.6, 2.8) }));
   }
-  /** Dust turning in the lamplight (for an Effects of its own): called every frame, it keeps about n of it in the air. */
-  motes(w, h, n = 46) {
-    if (this.parts.length < n && Math.random() < 0.35) this.part({ x: rnd(0, w), y: rnd(0, h), z: rnd(20, 200), vx: rnd(-7, 7), vy: rnd(-7, 7), vz: rnd(1, 7), s: rnd(1.3, 3.2), c: Math.random() < 0.6 ? [1, 0.75, 0.4] : [0.5, 0.65, 1], a: rnd(0.15, 0.5), drag: 0, life: rnd(5, 11) });
+  /** Dust turning in the lamplight (for an Effects of its own), or what the place has in its air: called every frame, it keeps about n of it.
+   * @param {number} w @param {number} h @param {number} [n] @param {((w: number, h: number) => any) | null} [make] */
+  motes(w, h, n = 46, make = null) {
+    if (this.parts.length < n && Math.random() < 0.35) this.part(make ? make(w, h) : { x: rnd(0, w), y: rnd(0, h), z: rnd(20, 200), vx: rnd(-7, 7), vy: rnd(-7, 7), vz: rnd(1, 7), s: rnd(1.3, 3.2), c: Math.random() < 0.6 ? [1, 0.75, 0.4] : [0.5, 0.65, 1], a: rnd(0.15, 0.5), drag: 0, life: rnd(5, 11) });
   }
 }
 

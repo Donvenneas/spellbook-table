@@ -180,7 +180,7 @@ export class TableView {
   // Draws slide a card back from the library count into the hand; deaths, exiles and discards leave a
   // fading copy where the card was, heading for its owner's graveyard or exile count
   animateMove(d) {
-    if (table3d.on) { table3d.moved(d); return; }
+    if (table3d.on) return; // (the 3D table shows it: director3.js)
     const { iid, owner, from, to, died } = d;
     const b = this.boards[owner];
     if (!b) return;

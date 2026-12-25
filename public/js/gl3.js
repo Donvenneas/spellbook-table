@@ -11,6 +11,9 @@ export const smooth = k => { k = clamp(k); return k * k * (3 - 2 * k); };
 /** Slows down into place, going a little past it first. */
 export const backOut = (k, s = 1.4) => { k = clamp(k) - 1; return k * k * ((s + 1) * k + s) + 1; };
 
+/** The angle b, turned whole circles to lie nearest a. */
+export const near = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d; };
+
 /** a × b @param {Mat} a @param {Mat} b */
 export function mul(a, b) {
   const o = new Array(16);
@@ -98,9 +101,10 @@ const halfWidth = (y, rx, ry) => { const d = Math.abs(y) - (0.5 - ry); return d 
 
 /**
  * A playing card: 1 wide, 1 tall, 1 thick (scaled to size when drawn), rounded corners, and enough rows to bend.
- * extra.x says which part a corner belongs to: 0 the face, 1 the back, 2 the edge.
+ * extra.x says which part a corner belongs to: 0 the face, 1 the back, 2 the edge. bevel: how far the faces are set in
+ * from the edge, as a part of the width, so the edge is rounded off and catches the light.
  */
-export function cardGeo(radius = 0.055, ratio = 1.396) {
+export function cardGeo(radius = 0.055, ratio = 1.396, bevel = 0) {
   const g = geo(), ry = radius / ratio, ys = [];
   for (let i = 0; i <= 7; i++) ys.push(-0.5 + ry * (1 - Math.cos(i / 7 * Math.PI / 2)));
   for (let i = 1; i < 12; i++) ys.push(-0.5 + ry + (1 - 2 * ry) * i / 12);
@@ -108,7 +112,7 @@ export function cardGeo(radius = 0.055, ratio = 1.396) {
   const cols = 6;
   for (const side of [0, 1]) {
     const start = g.pos.length / 3, z = side ? -0.5 : 0.5;
-    for (const y of ys) { const w = halfWidth(y, radius, ry); for (let c = 0; c <= cols; c++) { const x = -w + 2 * w * c / cols; vert(g, x, y, z, 0, 0, side ? -1 : 1, side ? 0.5 - x : x + 0.5, y + 0.5, side); } }
+    for (const y of ys) { const w = halfWidth(y, radius, ry); for (let c = 0; c <= cols; c++) { const x = (-w + 2 * w * c / cols) * (1 - 2 * bevel), q = y * (1 - 2 * bevel / ratio); vert(g, x, q, z, 0, 0, side ? -1 : 1, side ? 0.5 - x : x + 0.5, q + 0.5, side); } }
     for (let r = 0; r < ys.length - 1; r++) for (let c = 0; c < cols; c++) { const a = start + r * (cols + 1) + c, b = a + cols + 1; g.idx.push(a, a + 1, b, b, a + 1, b + 1); }
   }
   // the edge, walked once around
@@ -117,9 +121,11 @@ export function cardGeo(radius = 0.055, ratio = 1.396) {
   ring.forEach(([x, y], i) => {
     const [px, py] = ring[(i + ring.length - 1) % ring.length], [qx, qy] = ring[(i + 1) % ring.length];
     let nx = qy - py, ny = -(qx - px); const l = Math.hypot(nx, ny) || 1; nx /= l; ny /= l;
-    vert(g, x, y, 0.5, nx, ny, 0, x + 0.5, y + 0.5, 2); vert(g, x, y, -0.5, nx, ny, 0, x + 0.5, y + 0.5, 2);
+    const bx = x * (1 - 2 * bevel), by = y * (1 - 2 * bevel / ratio), h = Math.SQRT1_2;
+    for (const [px2, py2, z, k] of bevel ? [[bx, by, 0.5, h], [x, y, 0.18, 0], [x, y, -0.18, 0], [bx, by, -0.5, -h]] : [[x, y, 0.5, 0], [x, y, -0.5, 0]]) vert(g, px2, py2, z, k ? nx * h : nx, k ? ny * h : ny, k, px2 + 0.5, py2 + 0.5, 2);
   });
-  for (let i = 0; i < ring.length; i++) { const a = s + i * 2, b = s + ((i + 1) % ring.length) * 2; g.idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const rows = bevel ? 4 : 2;
+  for (let i = 0; i < ring.length; i++) for (let k = 0; k < rows - 1; k++) { const a = s + i * rows + k, b = s + ((i + 1) % ring.length) * rows + k; g.idx.push(a, a + 1, b, b, a + 1, b + 1); }
   return g;
 }
 
@@ -195,11 +201,26 @@ export function mesh(gl, g) {
   gl.bindVertexArray(vao);
   /** @type {[number[], number][]} */
   const parts = [[g.pos, 3], [g.nor, 3], [g.uv, 2], [g.ex, 4]];
-  parts.forEach(([data, n], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0); });
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  const bufs = parts.map(() => gl.createBuffer()), index = gl.createBuffer();
+  parts.forEach(([data, n], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, bufs[i]); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 0, 0); });
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(g.idx), gl.STATIC_DRAW);
   gl.bindVertexArray(null);
-  return { draw() { gl.bindVertexArray(vao); gl.drawElements(gl.TRIANGLES, g.idx.length, gl.UNSIGNED_SHORT, 0); } };
+  let many = null;
+  return {
+    draw() { gl.bindVertexArray(vao); gl.drawElements(gl.TRIANGLES, g.idx.length, gl.UNSIGNED_SHORT, 0); },
+    /** Draws n of it at once; buf holds 24 numbers each: a matrix, then two sets of four (shaders3.js, "depth"). */
+    drawMany(buf, n) {
+      if (!n) return;
+      if (!many) {
+        many = gl.createVertexArray(); gl.bindVertexArray(many);
+        parts.forEach(([, size], i) => { gl.bindBuffer(gl.ARRAY_BUFFER, bufs[i]); gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 0, 0); });
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        for (let i = 0; i < 6; i++) { gl.enableVertexAttribArray(4 + i); gl.vertexAttribPointer(4 + i, 4, gl.FLOAT, false, 96, i * 16); gl.vertexAttribDivisor(4 + i, 1); }
+      }
+      gl.bindVertexArray(many); gl.drawElementsInstanced(gl.TRIANGLES, g.idx.length, gl.UNSIGNED_SHORT, 0, n);
+    },
+  };
 }
 
 // ---------- textures
