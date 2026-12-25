@@ -1,6 +1,6 @@
 import { Game, Abort, RULES } from './engine.js';
 import { deckHealth, healthSuggestions, HEALTH_TEMPLATE } from './dechealth.js';
-import { preconList } from './precons.js';
+import { preconList, preconText } from './precons.js';
 import { sampleHands, goldfishRuns, atLeast } from './goldfish.js';
 import { dekXml, arenaText, checklistText } from './deckexport.js';
 import { importCollection, clearCollection, summary as collectionSummary, missingCards, hasCollection } from './collection.js';
@@ -37,7 +37,7 @@ import { TABLE_RULES, RULE_KEYS, cleanRules, deckBreaks, breaksText } from './ta
 import { DEALS, DEAL_KEYS, cleanStart } from './opening12.js';
 import { tableLine, deckSummary as tableDeckSummary, fitsTable, builtVsPlays } from './table12.js';
 import { openDeckPicker, fixToFit } from './deckpick.js';
-import { boards, FINISHES, earnedFinishes, deckRank, finishFor } from './records12.js';
+import { boards, board, numberOne, playerLevel, eventNow, countdown as countdownTo0, FINISHES, earnedFinishes, deckRank, finishFor } from './records12.js';
 import { commanderPack, commanderPool, makePack as cmdPack, aiKeep, fitScore, popularity, roleOf, deckPanel, finishList, rng as draftRng, PACKS, KEEP, SYNERGY_RANGE, THEME_NAMES } from './cmddraft.js';
 import { look, applyLook, presetOf, applyPreset, PRESETS, PRESET_KEYS, measureFps, watchFrames, installTilt } from './look12.js';
 import { showDice, firstBanner } from './dice12.js';
@@ -65,6 +65,10 @@ import { CHAPTERS, storyDone, markChapter, chapterOpen, chapterPuzzle } from './
 import { DIFFICULTY, NODE, runState, stats, startRun, abandonRun, yourDeck, rivalDeck, fightLife, currentChoices, rewardChoices, fightOver, takeReward, eventFor, resolveEvent, actName, MODIFIERS, runCode, parseRunCode } from './campaign.js';
 import { encodeChallenge, decodeChallenge, challengeLink } from './challenge.js';
 import { openBuilder } from './builder.js';
+import { openDeckWizard, readingAs } from './deckwiz13.js';
+import { unpackDeck, deckFromHash } from './share13.js';
+import { tableCard, packTable, versionNote, cleanTableName } from './lobby13.js';
+import { openTables } from './tables13.js';
 import { startModals, modalOpen, askUser, notice, loadingRows, emptyState, errorBox } from './dialogs.js';
 import { lineChart, statTiles, curveChart, pipChart, typeChart, countSources, bracketScale } from './deckcharts.js';
 import { Tabletop, renderTabletop } from './manual.js';
@@ -468,6 +472,8 @@ function newGame(opts = {}) {
       replayOnly: !!opts.remoteDecisions && !opts.resumeOnline,
       // (a resumed online game reopens its room with the same seat keys, so friends' links still work: item 140)
       roomKeys: opts.roomKeys || null,
+      // (Round 12, item 2270) seats playing a deck drafted in the Commander Draft just before (for Records; changes nothing in play)
+      draft12: [...draftSeats].filter(([i, t]) => seats[i]?.source === t).map(([i]) => i),
       // Each deck's learned card bonuses as they were when the game started (replays use the same)
       learned: opts.learned || null,
       noLearning: !!opts.noLearning,
@@ -731,7 +737,34 @@ async function openRoom(seatList = [...setup.remote, -1, -2]) {
   if (ok) showInvite();
   return ok;
 }
+// (Round 12, third study, items 2244 to 2266) the table you host, as a card: its name, bracket with Low / Mid / High,
+// seats with their status, table rules, budget, chat. Sent to friends' lobbies and carried in every join link.
+const BUDGET_WORDS = { casual: 'Casual budget', mid: 'Mid budget', collector: 'Collector budget', pauper: 'Pauper', noRL: 'No Reserved List' };
+function myTable() {
+  const live = !!(game && setup && !setup.replayOnly);
+  if (!room.code && !seats.some(s => s.style === 'remote') && !(live && setup.remote.length)) return null;
+  const list = live ? setup.seats : seats;
+  const powers = seats.map(s => { if (s.deck && !s.lobbySummary) lobbyLook(s); return s.lobbySummary?.power; }).filter(n => Number.isFinite(n));
+  const st = room.presence || {};
+  return {
+    name: prefs.tableName || '', host: list.find(x => x.style === 'human')?.name || '',
+    bracket: +(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || null, power: powers.length ? Math.round(powers.reduce((a, b) => a + b, 0) / powers.length) : null,
+    rules: cleanRules(prefs.tableRules).map(k => TABLE_RULES[k].label), budget: BUDGET_WORDS[prefs.budget] || '', strict: !!prefs.strictBracket,
+    chat: prefs.tableChat === 'voice' ? 'voice' : 'text', voice: prefs.tableVoice || '',
+    started: live, over: !!game?.over, turn: game?.turn || 0, drafting: draftRunning,
+    order: live && game.turnRoll12 ? game.players.map((_, k) => game.players[(game.turnRoll12.first + k) % game.players.length].name) : null,
+    seats: list.map((x, i) => {
+      const p = live ? game.players[i] : null;
+      const friend = x.style === 'remote' || (live && (setup.joins || []).some(j => j.seat === i));
+      const away = friend && !(st[i]?.seen >= 0);
+      return { name: x.name, color: x.color, who: x.style === 'human' ? 'host' : friend ? (away && !live ? 'open' : 'friend') : 'AI',
+        commander: (seats[i]?.deck?.commanders || []).map(c => c.name).join(' + '), deck: !!(seats[i]?.deck || seats[i]?.lobbyChoice), lost: !!p?.lost, conceded: !!p?.conceded, lossReason: p?.lossReason || '',
+        joinedAt: live && (setup.joins || []).some(j => j.seat === i) ? 1 : null };
+    }),
+  };
+}
 function showInvite() {
+  { const t = myTable(); room.frag = t ? packTable(t) : ''; }
   const link = (u, label) => `<div class="invite-link"><span class="invite-kind">${label}</span><input class="input" readonly value="${esc(u)}"><button class="btn small" data-copy="${esc(u)}">Copy</button></div>`;
   $('inviteBody').innerHTML = `
     <div class="internet-box">
@@ -742,6 +775,12 @@ function showInvite() {
     </div>
     <div class="conn-check"><button class="btn small" id="btnConnCheck">Check the connection</button> <span id="connCheck" class="muted">Tests each friend address from this PC, and the internet link through Cloudflare.</span></div>
     ${game && !game.over && setup && !setup.replayOnly && !setup.ranked ? (() => { const ai = setup.seats.map((x, i) => i).filter(i => !setup.humans.includes(i) && !setup.remote.includes(i) && !game.players[i].lost); return ai.length ? `<div class="decision-time"><b>Open an AI seat to a friend</b> <span class="muted">(the AI plays it until their page connects, then they take over; the switch is saved with the game)</span><br>${ai.map(i => `<button class="btn small" data-join12="${i}" style="border-color:${setup.seats[i].color}" ${setup.joinWanted === i ? 'disabled' : ''}>${esc(setup.seats[i].name)}${setup.joinWanted === i ? ' (waiting for them)' : ''}</button>`).join(' ')}</div>` : ''; })() : ''}
+    <div class="decision-time table-own"><b>Your table</b>
+      <label>Name <input class="input" id="tableName12" maxlength="40" placeholder="${esc((setup?.seats || seats).find(x => x.style === 'human')?.name || 'Your')}'s table" value="${esc(prefs.tableName || '')}"></label>
+      <label>Chat <select class="input" id="tableChat12"><option value="text" ${prefs.tableChat !== 'voice' ? 'selected' : ''}>Text in the game</option><option value="voice" ${prefs.tableChat === 'voice' ? 'selected' : ''}>Voice elsewhere</option></select></label>
+      ${prefs.tableChat === 'voice' ? `<label>Voice room link <input class="input" id="tableVoice12" placeholder="https://… (your own voice room)" value="${esc(prefs.tableVoice || '')}"></label>` : ''}
+      <span class="muted">${prefs.strictBracket ? 'Strict bracket: decks above it are turned away.' : 'Mismatch OK: decks outside the bracket may sit down.'} The name, bracket and rules travel in each link, so friends can keep it in Find a table.</span>
+      ${game && !game.over && setup?.remote.length ? '<button class="btn small" id="btnHandOver" title="Save this game for another person to host: they open the file with Load replay…, and friends rejoin with the same join codes at the new address">Hand the table over…</button>' : ''}</div>
     <label class="decision-time"><input type="checkbox" id="allowSpectators" ${prefs.noSpectators ? '' : 'checked'}> Allow spectators <span class="muted">(watch and streamer links; from the next room)</span></label>
     <label class="decision-time">Time for each decision
       <select id="decisionTime" class="input">${[30, 60, 120, 300, 600].map(s => `<option value="${s}" ${(prefs.decisionTime || 120) === s ? 'selected' : ''}>${s < 120 ? `${s} seconds` : `${s / 60} minutes`}</option>`).join('')}</select>
@@ -857,6 +896,9 @@ $('inviteBody').addEventListener('click', async e => {
 $('inviteBody').addEventListener('change', e => {
   if (e.target.id === 'turnClock') { prefs.turnClock = e.target.value; store('ct.prefs', prefs); return; }
   if (e.target.id === 'allowSpectators') { prefs.noSpectators = !e.target.checked; store('ct.prefs', prefs); return; }
+  if (e.target.id === 'tableName12') { prefs.tableName = cleanTableName(e.target.value); store('ct.prefs', prefs); showInvite(); lobbyOpen && lobbyState(); return; }
+  if (e.target.id === 'tableChat12') { prefs.tableChat = e.target.value; store('ct.prefs', prefs); showInvite(); lobbyOpen && lobbyState(); return; }
+  if (e.target.id === 'tableVoice12') { const v = e.target.value.trim(); prefs.tableVoice = /^https:\/\/[^\s"'<>]{4,200}$/.test(v) ? v : ''; if (v && !prefs.tableVoice) notice('A voice room link has to start with https://', { tone: 'warn' }); store('ct.prefs', prefs); showInvite(); return; }
   if (e.target.id === 'dropPolicy') { prefs.dropPolicy = e.target.value; store('ct.prefs', prefs); remoteUIs.forEach(u => { u.drop = prefs.dropPolicy; }); return; }
   if (e.target.id !== 'decisionTime') return;
   prefs.decisionTime = +e.target.value;
@@ -864,6 +906,12 @@ $('inviteBody').addEventListener('change', e => {
   remoteUIs.forEach(u => { u.timeout = prefs.decisionTime; });
 });
 $('btnInviteClose').addEventListener('click', () => { $('inviteModal').hidden = true; });
+$('inviteBody').addEventListener('click', e => {
+  if (!(e.target instanceof Element) || e.target.id !== 'btnHandOver' || !game || !setup) return;
+  const keys = Object.fromEntries(setup.remote.map(i => [i, room.keys[i]]));
+  download(`table-${stamp()}.json`, JSON.stringify({ ...replayData(), roomKeys: keys, steps: game.steps, handover: true, at: Date.now() }));
+  notice('Saved. The new host opens it with Load replay… in Spellbook Table; the game resumes there and friends rejoin with the same join codes at the new host\'s address. Close this game here when they have it.', { ms: 20000 });
+});
 $('tlInvite').addEventListener('click', async () => {
   if (room.code) return showInvite();
   if (!game) return;
@@ -926,13 +974,14 @@ $('btnDealSend').addEventListener('click', () => {
 $('chatBox').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b && reactionAllowed()) hostSay(b.dataset.say); });
 
 // ---------- lobby: friends join before the game starts and send their own decks
-let lobbyOpen = false;
+let lobbyOpen = false, lobbyHere = '';
 async function lobbyState() {
   const library = await listDecks().then(l => l.map(d => d.name)).catch(() => []);
   // (Round 12, items 2106 and 2113) the table in one line, and what each loaded deck shows the table (never its cards)
   const table = { line: $('tableLine')?.textContent || '', bracket: +(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || null, strict: !!prefs.strictBracket };
   for (const s of seats) if (s.deck && !s.lobbySummary) lobbyLook(s);
   const shown = seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, who: s.style === 'remote' ? 'friend' : s.style === 'human' ? 'host' : 'AI', summary: s.lobbySummary || null }));
+  { const t = myTable(); if (t) table.card = tableCard(t); room.frag = t ? packTable(t) : ''; }
   for (const i of room.seats) if (i >= 0) room.state(i, { lobby: true, seat: i, name: seats[i].name, color: seats[i].color, library, chosen: seats[i].lobbyChoice || null, host: setup?.seats?.find(s => s.style === 'human')?.name || '', table, seats: shown, fit: seats[i].lobbyFit || null });
 }
 // (items 2106, 2113) a friend's deck: loaded once, summed up for the table, and checked against its bracket and rules
@@ -991,6 +1040,9 @@ setInterval(async () => {
     if (deal) { queueDeal(m.seat, +deal[1], deal[2], deal[3] ?? 2); continue; }
     // A friend concedes from their own page (the server knows the seat by its key: nobody can concede for another seat)
     if (m.seat >= 0 && m.text === '/concede') { remoteUIs.get(m.seat)?.concede(); continue; }
+    // (Round 12, item 2261) a friend leaves the table: the AI keeps their seat from now on (its answers are recorded as theirs)
+    if (m.seat >= 0 && m.text === '/leave') { remoteUIs.get(m.seat)?.leave?.(); continue; }
+    if (/^\/leave\b/.test(m.text)) continue;
     if (/^\/concede\b/.test(m.text)) continue;
     say(m.seat, m.seat >= 0 ? (game?.players[m.seat]?.name || m.name) : `${m.name || 'Spectator'} (watching)`, m.text);
   }
@@ -999,6 +1051,8 @@ setInterval(async () => {
   remoteUIs.forEach(u => { if (u.seat !== setup?.joinWanted) u.presence(); });
   // Lobby: a friend sent a deck
   if (lobbyOpen) for (const [seat, s] of Object.entries(st)) if (s.deck) await lobbyDeck(+seat);
+  // (Round 12, item 2249) someone joined or left: the lobby card's seat statuses change
+  if (lobbyOpen) { const here = Object.entries(st).map(([k, v]) => `${k}:${v.seen >= 0 && v.seen < 10 ? 1 : 0}`).join(','); if (here !== lobbyHere) { lobbyHere = here; await lobbyState(); } }
   // A friend asked to undo their last decision
   for (const [seat, s] of Object.entries(st)) {
     if (!(s.undo >= 0) || $('undoAsk').dataset.seat === seat) continue;
@@ -1165,7 +1219,7 @@ $('replayFile').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  try { await loadReplayData(JSON.parse(await file.text())); } catch (err) { $('setupStatus').textContent = `Couldn't load the replay: ${err.message}`; }
+  try { const data = JSON.parse(await file.text()); await loadReplayData(data, { resume: data?.handover === true && !!data.remoteDecisions }); } catch (err) { $('setupStatus').textContent = `Couldn't load the replay: ${err.message}`; }
 });
 async function loadReplayData(data, { resume = false } = {}) {
   {
@@ -1664,7 +1718,9 @@ $('btnReloadKeep').addEventListener('click', () => {
 }
 
 // ---------- Commander Draft (Round 12, items 2168 and 2196 to 2200; cmddraft.js)
+let draftRunning = false;
 async function startCommanderDraft() {
+  draftRunning = true;
   document.getElementById('cmdDraft')?.remove();
   const el = document.createElement('div');
   el.id = 'cmdDraft';
@@ -1675,7 +1731,7 @@ async function startCommanderDraft() {
   requestAnimationFrame(() => { el.hidden = false; });
   const q = id => /** @type {HTMLElement} */ (el.querySelector('#' + id));
   let left = false;
-  q('cdClose').addEventListener('click', () => { left = true; el.hidden = true; setTimeout(() => el.remove(), 0); showMenu(); });
+  q('cdClose').addEventListener('click', () => { left = true; draftRunning = false; el.hidden = true; setTimeout(() => el.remove(), 0); showMenu(); });
   const main = q('cdMain'), step = q('cdStep'), panel = q('cdPanel');
   const say = t => { main.innerHTML = `<p class="muted cd12-say">${esc(t)}</p>`; };
   const deps = { sf, normalize };
@@ -1707,8 +1763,22 @@ async function startCommanderDraft() {
       main.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => res(pack[+(/** @type {HTMLElement} */ (b).dataset.i || 0)])));
     });
     if (left) return;
-    const others = pack.filter(x => x !== mine).sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9)).slice(0, 3);
-    const pod = [mine, ...others];
+    // (Round 12, items 2267, 2268, 2273) friends in the open lobby draft too, on their own page: each chooses a commander
+    // from what's left, then keeps five of every pack; a pick not made in time is the best fit. AI drafters fill the rest.
+    const friends = lobbyOpen && room.code ? room.seats.filter(i => i > 0 && i < 4 && seats[i]?.style === 'remote') : [];
+    const pickTime = prefs.draftPickTime || 60;
+    const rest = pack.filter(x => x !== mine);
+    /** @type {any[]} */ const pod = [mine, null, null, null];
+    for (const fs of friends) {
+      step.textContent = `${seats[fs].name} is choosing a commander`;
+      say(`${seats[fs].name} is choosing a commander on their page…`);
+      const c = await askDraftPick(room, fs, rest.map(x => x.card), [], 'Commander Draft: choose your commander', pickTime);
+      const x = rest.find(y => y.card === c) || [...rest].sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9))[0];
+      rest.splice(rest.indexOf(x), 1);
+      pod[fs] = x;
+      if (left) return;
+    }
+    for (let i = 1; i < 4; i++) if (!pod[i]) { const x = [...rest].sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9))[0]; rest.splice(rest.indexOf(x), 1); pod[i] = x; }
     step.textContent = 'Your pod';
     main.innerHTML = `<h3>Four commanders, four drafts</h3><p class="muted">Each player now opens ${PACKS} packs made only for their commander.</p><div class="cd12-grid pod">${pod.map((x, i) => `<div class="cd12-card-pick deal" style="--d:${i}"><img src="${esc(pic(x.card))}" alt="${esc(x.card.name)}"><span>${i ? 'AI drafter' : '<b>You</b>'}</span></div>`).join('')}</div><p class="muted cd12-say" id="cdPoolSay">Building the packs…</p>`;
     const states = [];
@@ -1733,8 +1803,22 @@ async function startCommanderDraft() {
     renderPanel();
     for (let k = 0; k < PACKS; k++) {
       if (left) return;
-      // the AI drafters keep their five from their own packs
-      for (const st of states.slice(1)) { const pk = cmdPack(st, k, r); st.picks.push(...aiKeep(pk, st.cmd, st.picks, st.themes)); }
+      // the AI drafters keep their five from their own packs; friends keep theirs on their own page, at the same time
+      const friendPicks = [];
+      for (const [i, st] of states.entries()) {
+        if (i === 0) continue;
+        const pk = cmdPack(st, k, r);
+        if (!friends.includes(i)) { st.picks.push(...aiKeep(pk, st.cmd, st.picks, st.themes)); continue; }
+        friendPicks.push((async () => {
+          const left5 = pk.cards.map(x => x.card), kept = [];
+          for (let n = 0; n < KEEP && left5.length; n++) {
+            const c = await askDraftPick(room, i, left5, [...st.picks, ...kept], `Pack ${k + 1} of ${PACKS} (${pk.theme.name}): keep ${KEEP - n} more`, pickTime);
+            const take = c && left5.includes(c) ? c : aiKeep({ cards: left5.map(card => ({ card, rank: pk.cards.find(x => x.card === card)?.rank ?? null })) }, st.cmd, [...st.picks, ...kept], st.themes)[0];
+            left5.splice(left5.indexOf(take), 1); kept.push(take);
+          }
+          st.picks.push(...kept);
+        })());
+      }
       /** @type {any} */ const pk = cmdPack(me, k, r);
       step.textContent = `Pack ${k + 1} of ${PACKS} · ${pk.theme.name}`;
       await openPack(pk.theme.name, `Pack ${k + 1} of ${PACKS} · ${pk.cards.length} cards for ${me.cmd.name}`);
@@ -1753,6 +1837,7 @@ async function startCommanderDraft() {
       });
       me.picks.push(...kept);
       renderPanel();
+      if (friendPicks.length) { say('Waiting for friends to finish this pack…'); await Promise.all(friendPicks); }
     }
     if (left) return;
     // lands: a few of the most played nonbasic lands in each deck's colors, then basics
@@ -1766,18 +1851,39 @@ async function startCommanderDraft() {
       lists.push(finishList(st.cmd, st.picks, lands));
     }
     el.hidden = true; setTimeout(() => el.remove(), 0);
+    draftRunning = false;
     setFormat('commander', { quiet: true });
-    lists.forEach((text, i) => Object.assign(seats[i], { source: text, deck: null, style: i === 0 ? 'human' : 'auto', bracket: null }));
+    lists.forEach((text, i) => Object.assign(seats[i], { source: text, deck: null, style: i === 0 ? 'human' : friends.includes(i) ? 'remote' : 'auto', bracket: null }));
+    // (item 2274) drafted decks go on the library's Drafts shelf, tagged so Records can count them (item 2270)
+    lists.forEach((text, i) => { if (i === 0 || friends.includes(i)) saveDeck(`${states[i].cmd.name.split(',')[0]} draft ${dayText(Date.now())}`.replace(/[\\/:*?"<>|]/g, '-'), withMeta(text, { folder: 'Drafts', tags: ['draft'], colors: '', bracket: null, notes: `Commander Draft${i ? `, drafted by ${seats[i].name}` : ''}` })).catch(() => {}); });
+    draftSeats = new Map(lists.map((t, i) => /** @type {[number, string]} */ ([i, t])).filter(([i]) => i === 0 || friends.includes(i)));
     persist();
     $('setup').hidden = false;
     renderSeats();
     $('setupStatus').textContent = 'Commander Draft: your deck is in seat 1 and the AI drafters\' decks in the others. Shuffling up…';
     loadAll();
   } catch (err) {
+    draftRunning = false;
     say(`The draft couldn't continue: ${err.message}. Commander Draft asks Scryfall for cards, so it needs to be online.`);
   }
 }
 
+const countdownTo = at => countdownTo0(at, new Date(), true);
+// (Round 12, item 2275) numbers that roll up like an odometer when they're drawn; still under Fewer animations
+function rollNumbers(root) {
+  if (document.body.classList.contains("calm") || prefs.lowMotion || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll('[data-roll]').forEach(el => {
+    const to = +(/** @type {HTMLElement} */ (el).dataset.roll || 0);
+    if (!Number.isFinite(to) || to <= 0 || to > 99999) return;
+    const t0 = performance.now(), dur = Math.min(900, 300 + to * 20);
+    el.classList.add('rolling');
+    const step = now => { const k = Math.min(1, (now - t0) / dur), v = Math.round(to * (1 - Math.pow(1 - k, 3))); el.textContent = String(v); if (k < 1) requestAnimationFrame(step); else el.classList.remove('rolling'); };
+    requestAnimationFrame(step);
+  });
+}
+// (item 2270) which seats played decks drafted in the last Commander Draft (for Records)
+/** @type {Map<number, string>} seat → the list drafted for it (a seat still holding that list counts as drafted) */
+let draftSeats = new Map();
 // (item 2167) the elimination screen
 function showElimination(me) {
   document.querySelector('.elim12')?.remove();
@@ -1968,6 +2074,7 @@ function recordProgress(g) {
   const c = recordChallenges({
     won, format: setup.format, seats: n, rounds: g.round, spells: me.stats.spells, damage: me.stats.damage,
     colors: deckColors(setup.seats[h].deck), matchWon, oneVsOne: n === 2,
+    draft: (setup.draft12 || []).includes(h), bracket: setup.seats[h].bracket ?? (+(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || null),
   });
   for (const t of c.done) note.lines.push(`✔ Challenge complete: ${esc(t)}`);
   // Badges, including deck mastery (the deck you played)
@@ -1993,7 +2100,7 @@ function addHistory(g) {
   list.unshift({
     at: Date.now(), rounds: g.round, reason: g.winReason || '', winner: g.winner?.idx ?? null,
     online: setup.remote.length > 0,
-    seats: g.players.map((p, i) => ({ name: p.name, deck: p.deckName, style: setup.seats[i].style, place: p.place || (g.winner === p ? 1 : null), you: setup.humans.includes(i), friend: setup.remote.includes(i), bracket: setup.seats[i].bracket, spells: p.stats.spells, dealt: p.stats.damage, taken: p.stats.taken || 0 })),
+    seats: g.players.map((p, i) => ({ name: p.name, deck: p.deckName, cmd: (p.commanders || []).map(c => c.name).join(' + '), art: (p.commanders || [])[0]?.art || '', draft: (setup.draft12 || []).includes(i), style: setup.seats[i].style, place: p.place || (g.winner === p ? 1 : null), you: setup.humans.includes(i), friend: setup.remote.includes(i), bracket: setup.seats[i].bracket, spells: p.stats.spells, dealt: p.stats.damage, taken: p.stats.taken || 0 })),
   });
   store(HISTORY, list.slice(0, 500));
 }
@@ -2096,7 +2203,8 @@ function renderProgress() {
     const c = challenges();
     const row = x => `<li class="${x.done ? 'ch-done' : ''}">${x.done ? '✔' : '○'} ${esc(x.text)} <span class="muted">${x.done ? 'done' : `${x.n}/${x.need}`}</span></li>`;
     body.innerHTML = `<p><b>Streak:</b> ${c.streak.count} day${c.streak.count === 1 ? '' : 's'} in a row (best ${c.streak.best}) · ${c.completed} challenge${c.completed === 1 ? '' : 's'} completed in all</p>
-      <h3>Today</h3><ul class="ch-list">${c.daily.map(row).join('')}</ul>
+      ${c.event ? `<h3>${esc(c.event.name)} <span class="muted">${esc(c.event.countdown)}</span></h3><ul class="ch-list">${row(c.event)}</ul>` : c.next ? `<p class="muted">Next event: <b>${esc(c.next.name)}</b> · ${esc(c.next.countdown)} (Friday to Sunday, one extra challenge; nothing to buy).</p>` : ''}
+      <h3>Today <span class="muted">${esc(countdownTo(new Date(new Date().setHours(24, 0, 0, 0))))}</span></h3><ul class="ch-list">${c.daily.map(row).join('')}</ul>
       <h3>This week <span class="muted">(from Monday ${esc(c.week)})</span></h3><ul class="ch-list">${c.weekly.map(row).join('')}</ul>
       <p class="muted">Challenges count games where you play one seat yourself (not puzzles, loaded replays or games with friends online). New daily challenges come each day and weekly ones each Monday. Doing at least one daily challenge a day keeps your streak going. They're just for fun: the only rewards are badges.</p>`;
   } else if (progressTab === 'badges') {
@@ -2104,15 +2212,32 @@ function renderProgress() {
     body.innerHTML = `<div class="badge-grid">${BADGE_LIST.map(b => `<div class="badge ${got[b.id] ? 'got' : ''}"><div class="badge-medal">${got[b.id] ? '🏅' : '🔒'}</div><b>${esc(b.name)}</b><span class="muted">${esc(b.text)}</span>${got[b.id] ? `<small class="muted">${esc(dayText(got[b.id]))}</small>` : ''}</div>`).join('')}</div>
       <p class="muted">${Object.keys(got).length} of ${BADGE_LIST.length} earned. Badges are only for show.</p>`;
   } else if (progressTab === 'records') {
-    // (Round 12, item 2201) your own boards, from the games kept on this PC
-    const r = boards(store(HISTORY) || []);
-    const table = (title, rows, cell) => `<h3>${title}</h3>${rows.length ? `<ol class="rec-list">${rows.map(d => `<li><b>${esc(d.deck)}</b> <span class="muted">${cell(d)}</span></li>`).join('')}</ol>` : '<p class="muted">Not yet.</p>'}`;
-    body.innerHTML = `<div class="stat-row">${[['Games', r.games], ['Wins', r.wins], ['Best streak', r.bestStreak]].map(([l, v]) => `<div class="stat"><b class="stat-v">${v}</b><span class="stat-l">${l}</span></div>`).join('')}</div>
-      ${table('Most wins', r.byWins, d => `${d.wins} win${d.wins === 1 ? '' : 's'} in ${d.games} game${d.games === 1 ? '' : 's'}`)}
-      ${table('Best win rate (3 games or more)', r.byRate, d => `${Math.round(d.rate * 100)}% of ${d.games}`)}
-      ${table('Quickest wins', r.fastest, d => `round ${d.fastest}`)}
-      ${table('Most played', r.mostPlayed, d => `${d.games} game${d.games === 1 ? '' : 's'}`)}
-      <p class="muted">Made from your game history on this PC: games where you played a seat. Nothing is online.</p>`;
+    // (Round 12, items 2201, 2270, 2276 to 2280) your own boards, from the games kept on this PC: Games, Draft or
+    // Puzzles; the top ten, then 11 to 100, each with the deck's commander; your level; problem reports saved
+    const hist = store(HISTORY) || [];
+    const kind = prefs.recordsBoard || 'games';
+    const lv = playerLevel(hist, Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length);
+    const r = boards(hist);
+    const reports = +(store('ct.reports12') || 0) || 0;
+    const seg = `<div class="seg" role="group" aria-label="Which board">${[['games', 'Games'], ['draft', 'Draft'], ['puzzles', 'Puzzles']].map(([k, l]) => `<button class="${kind === k ? 'on' : ''}" data-board="${k}">${l}</button>`).join('')}</div>`;
+    const line = (d, i) => `<li class="rec-row"><span class="rec-n">${i + 1}</span>${d.art ? `<img src="${esc(imgUrl(d.art))}" alt="" loading="lazy">` : '<span class="rec-noart" aria-hidden="true"></span>'}<span><b>${esc(d.deck)}</b>${d.cmd ? `<small class="muted">${esc(d.cmd)}</small>` : ''}</span><span class="rec-v"><b data-roll="${d.wins}">${d.wins}</b> win${d.wins === 1 ? '' : 's'} <small class="muted">of ${d.games}${d.fastest ? ` · round ${d.fastest}` : ''}</small></span></li>`;
+    let main = '';
+    if (kind === 'puzzles') {
+      const days = Object.entries(store('ct.daily') || {}).filter(([, v]) => v === 'solved').map(([d]) => +d).sort((a, b) => b - a);
+      main = `<p>Puzzles of the day solved: <b data-roll="${days.length}">${days.length}</b>.</p>${days.length ? `<p class="muted">Most recent: day ${days.slice(0, 10).join(', ')}</p>` : '<p class="muted">Not yet: Puzzles → Puzzle of the day.</p>'}`;
+    } else {
+      const b = board(hist, kind);
+      main = `<p class="muted">${kind === 'draft' ? 'Games you played with a deck you drafted in Commander Draft.' : 'Every game you played a seat in.'} ${b.games} game${b.games === 1 ? '' : 's'}, ${b.wins} win${b.wins === 1 ? '' : 's'}.</p>
+        <h3>The top ten</h3>${b.top.length ? `<ol class="rec-board">${b.top.map(line).join('')}</ol>` : '<p class="muted">Not yet.</p>'}
+        ${b.rest.length ? `<details><summary>11 to ${10 + b.rest.length}</summary><ol class="rec-board" start="11">${b.rest.map((d, i) => line(d, i + 10)).join('')}</ol></details>` : ''}`;
+    }
+    body.innerHTML = `<div class="rec-level"><span class="lv-ring" style="--p:${Math.round(lv.share * 100)}"><b data-roll="${lv.level}">${lv.level}</b></span><span><b>Level ${lv.level}</b><small class="muted">${lv.into} of ${lv.need} points to level ${lv.level + 1}. Points come from games played and won, and puzzles solved; they can't be spent.</small></span></div>
+      <div class="stat-row">${[['Games', r.games], ['Wins', r.wins], ['Best streak', r.bestStreak], ['Reports saved', reports]].map(([l, v]) => `<div class="stat"><b class="stat-v" data-roll="${v}">${v}</b><span class="stat-l">${l}</span></div>`).join('')}</div>
+      ${reports ? `<p class="rec-badge">🛠 <b>Bug hunter</b> <span class="muted">You saved ${reports} problem report${reports === 1 ? '' : 's'} (Start menu → Report a problem). Thank you: send them with your report. Kept only as a count on this PC.</span></p>` : ''}
+      ${seg}${main}
+      <p class="muted">Made from your game history on this PC. Nothing is online.</p>`;
+    body.querySelectorAll('[data-board]').forEach(b => b.addEventListener('click', () => { prefs.recordsBoard = /** @type {HTMLElement} */ (b).dataset.board; store('ct.prefs', prefs); renderProgress(); }));
+    rollNumbers(body);
   } else if (progressTab === 'finishes') {
     // (items 2169, 2202) each deck's rank from its mastery, and the holo finishes it has earned for its commander
     const keys = Object.keys(store('ct.learn') || {}).filter(k => !k.startsWith('#'));
@@ -2528,7 +2653,14 @@ $('btnDecks').addEventListener('click', () => {
   $('setup').hidden = false;
 });
 $('btnCloseSetup').addEventListener('click', () => { $('setup').hidden = true; });
-$('btnLoad').addEventListener('click', loadAll);
+// (Round 12, item 2265) friends can sit first and choose their deck after; the table waits for every seat to be Ready
+$('btnLoad').addEventListener('click', async () => {
+  if (lobbyOpen) {
+    const choosing = seats.filter(s => s.style === 'remote' && !s.lobbyChoice && !s.source.trim());
+    if (choosing.length && !(await askUser(`${choosing.map(s => s.name).join(', ')} ${choosing.length === 1 ? 'is' : 'are'} still choosing a commander. Start anyway? They get random decks.`, { title: 'Not everyone is ready', confirm: 'Start anyway', cancel: 'Wait' }))) return;
+  }
+  loadAll();
+});
 // ---------- brackets for the whole table
 $('tableBracket').innerHTML = bracketOptions(null).replace('Any bracket', 'Choose…');
 $('tableBracket').addEventListener('change', e => {
@@ -3392,25 +3524,87 @@ async function renderLibrary() {
   }
   // Folders, tags, notes, colors and bracket (item 148) come from each list's About section
   for (const d of libraryDecks) { d.meta = deckMeta(d.text); d.cmdrs = commandersOf(d.text); }
+  // (Round 12, items 2274, 2292, 2293) the tabs and their counts: your decks, the built-in Explore shelf, drafted decks, saved
+  const explore = await exploreEntries();
+  $('libTabMine').textContent = String(libraryDecks.length);
+  $('libTabExplore').textContent = String(explore.length);
+  $('libTabDrafts').textContent = String(libraryDecks.filter(d => d.meta.folder === 'Drafts').length);
+  $('libTabSaved').textContent = String(savedDecks().length);
+  document.querySelectorAll('#libTabs [data-lt]').forEach(b => b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.lt === libTab));
+  if (libTab === 'explore' || libTab === 'saved') { renderLibShelf(libTab === 'explore' ? explore : savedDecks().map(x => ({ name: x.name, source: x.text, note: x.from ? `from ${x.from}` : '', saved: true }))); return; }
   const folders = [...new Set(libraryDecks.map(d => d.meta.folder).filter(Boolean))].sort();
   const fsel = $('libFolder'), keep = fsel.value;
   fsel.innerHTML = `<option value="">All folders</option>${folders.map(f => `<option value="${esc(f)}" ${f === keep ? 'selected' : ''}>${esc(f)}</option>`).join('')}<option value="-" ${keep === '-' ? 'selected' : ''}>No folder</option>`;
   const q = $('librarySearch').value.trim().toLowerCase();
   // (search: name, commander, tags, notes, folder, colors like "wub", "bracket 3" or "b3", or any card)
   const hay = d => `${d.name} ${d.cmdrs.join(' ')} ${d.meta.tags.join(' ')} ${d.meta.notes} ${d.meta.folder} ${d.meta.colors.toLowerCase()} ${d.meta.bracket ? `bracket ${d.meta.bracket} b${d.meta.bracket}` : ''} ${d.text}`.toLowerCase();
-  const rows = libraryDecks.filter(d => (!fsel.value || (fsel.value === '-' ? !d.meta.folder : d.meta.folder === fsel.value)) && (!q || q.split(/\s+/).every(w => hay(d).includes(w) || sameColors(w, d.meta.colors))));
+  const rows = (libTab === 'drafts' ? libraryDecks.filter(d => d.meta.folder === 'Drafts') : libraryDecks).filter(d => (!fsel.value || (fsel.value === '-' ? !d.meta.folder : d.meta.folder === fsel.value)) && (!q || q.split(/\s+/).every(w => hay(d).includes(w) || sameColors(w, d.meta.colors))));
+  // (Round 12, item 2291) by name, or the most recently edited first
+  if (/** @type {HTMLSelectElement} */ ($('libSort')).value === 'recent') rows.sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime());
   $('libraryStatus').textContent = `${libraryDecks.length} saved deck${libraryDecks.length === 1 ? '' : 's'}`;
   body.innerHTML = rows.length ? `<table class="libtable"><thead><tr><th>Deck</th><th>Folder</th><th>Commander</th><th>Colors</th><th class="num">Bracket</th><th class="num">Cards</th><th>Saved</th><th>Load into seat</th><th></th></tr></thead><tbody>
     ${rows.map(d => `<tr data-name="${esc(d.name)}"><td><b>${esc(d.name)}</b>${d.meta.tags.map(t => ` <span class="libtag">${esc(t)}</span>`).join('')}${d.meta.notes ? `<div class="muted small">${esc(d.meta.notes)}</div>` : ''}</td>
       <td>${esc(d.meta.folder)}</td><td>${esc(d.cmdrs.join(' + '))}</td><td>${d.meta.colors ? symbolize([...d.meta.colors].map(x => `{${x}}`).join('')) : ''}</td><td class="num">${d.meta.bracket || ''}</td>
       <td class="num">${parseText(d.text).entries.filter(e => !e.side).reduce((a, e) => a + e.qty, 0)}</td><td>${esc(dayText(d.modified))}</td>
       <td class="seatpicks">${seats.map((s, i) => `<button class="btn small libseat" data-name="${esc(d.name)}" data-seat="${i}" style="--pc:${s.color}">${i + 1}</button>`).join('')}</td>
-      <td class="libacts"><button class="btn small libinfo" data-name="${esc(d.name)}">Info</button><button class="btn small libhist" data-name="${esc(d.name)}" title="Earlier versions saved on this PC">History (${versions(d.name).length})</button><button class="btn small ghost libdel" data-name="${esc(d.name)}">Delete</button></td></tr>`).join('')}</tbody></table>`
+      <td class="libacts"><button class="btn small libinfo" data-name="${esc(d.name)}">Info</button>${d.cmdrs.length ? `<button class="btn small libtune" data-name="${esc(d.name)}" title="Open on the deck page: suggestions, goals, prices and read-outs">Tune</button>` : ''}<button class="btn small libhist" data-name="${esc(d.name)}" title="Earlier versions saved on this PC">History (${versions(d.name).length})</button><button class="btn small ghost libdel" data-name="${esc(d.name)}">Delete</button></td></tr>`).join('')}</tbody></table>`
     : libraryDecks.length ? emptyState('No decks match', 'Try fewer words, or choose All folders.') : emptyState('No saved decks yet', 'Build one in the deck builder, or use Edit on a loaded seat, then Save to library.');
 }
+// (Round 12, items 2292, 2293) Explore: the built-in decks (cEDH lists and official precons); Saved: decks you looked at and
+// kept for later without copying them into your library (kept in the browser profile, at most 60)
+let libTab = 'mine';
+const SAVED12 = 'ct.savedDecks';
+const savedDecks = () => (store(SAVED12) || []).filter(x => x && typeof x.text === 'string' && typeof x.name === 'string');
+function keepSaved(name, text, from = '') { const l = savedDecks().filter(x => x.name !== name); l.unshift({ name: String(name).slice(0, 80), text: String(text).slice(0, 60000), from, at: Date.now() }); store(SAVED12, l.slice(0, 60)); }
+let exploreCache = null;
+async function exploreEntries() {
+  if (exploreCache) return exploreCache;
+  const out = CEDH_PRESETS.map(p => ({ name: p.name, source: p.list, note: 'cEDH list · bracket 5' }));
+  for (const d of (await preconList().catch(() => [])).slice(0, 200)) out.push({ name: d.name, source: `precon:${d.file}`, note: 'Official precon · bracket 2' });
+  return (exploreCache = out);
+}
+function renderLibShelf(list) {
+  const q = $('librarySearch').value.trim().toLowerCase();
+  const rows = list.filter(d => !q || `${d.name} ${d.note}`.toLowerCase().includes(q));
+  $('libraryStatus').textContent = `${rows.length} deck${rows.length === 1 ? '' : 's'}`;
+  $('libraryBody').innerHTML = rows.length ? `<table class="libtable"><thead><tr><th>Deck</th><th>About</th><th>Load into seat</th><th></th></tr></thead><tbody>${rows.map((d, i) => `<tr><td><b>${esc(d.name)}</b></td><td class="muted">${esc(d.note || '')}</td>
+    <td class="seatpicks">${seats.map((s, k) => `<button class="btn small" data-shelf-seat="${k}" data-i="${i}" style="--pc:${s.color}">${k + 1}</button>`).join('')}</td>
+    <td class="libacts"><button class="btn small" data-shelf="tune" data-i="${i}">Tune</button>${d.saved ? `<button class="btn small" data-shelf="copy" data-i="${i}" title="Save a copy in your library">Save to library</button><button class="btn small ghost" data-shelf="forget" data-i="${i}">Forget</button>` : `<button class="btn small ghost" data-shelf="keep" data-i="${i}" title="Keep it in Saved without copying it">Keep in Saved</button>`}</td></tr>`).join('')}</tbody></table>`
+    : emptyState(libTab === 'saved' ? 'Nothing saved yet' : 'No decks match', libTab === 'saved' ? 'Decks you open from a share link, or keep from Explore, show here without being copied into your library.' : 'Try other words.');
+  $('libraryBody').onclick = async e => {
+    const b = /** @type {HTMLElement} */ (e.target).closest('[data-shelf], [data-shelf-seat]');
+    if (!b) return;
+    const d = rows[+(b.dataset.i || 0)];
+    if (!d) return;
+    if (b.dataset.shelfSeat != null) { const k = +b.dataset.shelfSeat; Object.assign(seats[k], { source: d.source, deck: null }); persist(); renderSeats(); $('libraryStatus').textContent = `${d.name} is in seat ${k + 1}.`; return; }
+    const act = b.dataset.shelf;
+    if (act === 'keep') { const text = d.source.startsWith('precon:') ? await preconText(d.source.slice(7)).catch(() => d.source) : d.source; keepSaved(d.name, text, 'Explore'); renderLibrary(); }
+    else if (act === 'forget') { store(SAVED12, savedDecks().filter(x => x.name !== d.name)); renderLibrary(); }
+    else if (act === 'copy') { try { const n = await saveDeck(d.name, d.source); $('libraryStatus').textContent = `Saved "${n}" to your library.`; } catch (err) { $('libraryStatus').textContent = `Couldn't save: ${err.message}`; } }
+    else if (act === 'tune') { try { const deck = await loadDeck(d.source, () => {}, { format: 'commander' }); deck.deckName = d.name; wizard(deck); } catch (err) { $('libraryStatus').textContent = `Couldn't open it: ${err.message}`; } }
+  };
+}
+$('libTabs').addEventListener('click', e => { const b = /** @type {HTMLElement} */ (e.target).closest('[data-lt]'); if (!b) return; libTab = b.dataset.lt || 'mine'; $('libraryBody').onclick = null; renderLibrary(); });
+$('libSort').addEventListener('change', () => renderLibrary());
+// (item 2290) several lists at once: split on "Name: …" lines or "---", each read ("reading this as …") and saved
+const splitLists = text => { const parts = []; let cur = { name: '', lines: [] }; for (const l of String(text).split(/\r?\n/)) { const m = l.match(/^\s*name\s*:\s*(.+)$/i); if (m || /^\s*-{3,}\s*$/.test(l)) { if (cur.lines.some(x => x.trim())) parts.push(cur); cur = { name: m ? m[1].trim().slice(0, 60) : '', lines: [] }; continue; } cur.lines.push(l); } if (cur.lines.some(x => x.trim())) parts.push(cur); return parts.map((p, i) => ({ name: p.name || `Imported deck ${i + 1}`, text: p.lines.join('\n').trim() })); };
+$('btnBulkImport').addEventListener('click', () => { $('libBulk').hidden = !$('libBulk').hidden; });
+$('libBulkText').addEventListener('input', () => {
+  const parts = splitLists(/** @type {HTMLTextAreaElement} */ ($('libBulkText')).value);
+  $('libBulkRead').innerHTML = parts.map(p => `<div><b>${esc(p.name)}</b>: ${readingAs(p.text)}</div>`).join('') || '';
+});
+$('btnBulkSave').addEventListener('click', async () => {
+  const parts = splitLists(/** @type {HTMLTextAreaElement} */ ($('libBulkText')).value);
+  let n = 0;
+  for (const p of parts) { try { await saveDeck(p.name, p.text); n++; } catch (err) { $('libraryStatus').textContent = `Couldn't save ${p.name}: ${err.message}`; } }
+  $('libraryStatus').textContent = `Saved ${n} of ${parts.length} list${parts.length === 1 ? '' : 's'}.`;
+  if (n) { /** @type {HTMLTextAreaElement} */ ($('libBulkText')).value = ''; $('libBulkRead').innerHTML = ''; $('libBulk').hidden = true; renderLibrary(); }
+});
 // (colors in any order: "gw" finds a WG deck)
 const sameColors = (w, colors) => /^[wubrgc]{1,5}$/.test(w) && !!colors && [...w].sort().join('') === [...colors.toLowerCase()].sort().join('');
 // The Info panel under a library row: folder, tags, bracket, notes, and colors and bracket worked out from the cards
+// (item 2222) the Maybeboard section of a saved list: names set aside, which games skip
+const maybeOf = text => { const out = []; let on = false; for (const l of String(text).split(/\r?\n/)) { const t = l.trim(); if (/^(maybeboard|maybe)\b/i.test(t)) { on = true; continue; } if (on && /^(deck|commander|sideboard|companion|main|about)\b/i.test(t)) on = false; else if (on && t) out.push(t.replace(/^\d+x?\s+/, '')); } return out; };
 function libPanel(tr, html) {
   tr.parentElement.querySelectorAll('.libpanel').forEach(x => x.remove());
   tr.insertAdjacentHTML('afterend', `<tr class="libpanel"><td colspan="9">${html}</td></tr>`);
@@ -3572,6 +3766,15 @@ function showArchFolder(f) {
   });
 }
 $('libraryBody').addEventListener('click', async e => {
+  const tune = e.target.closest('.libtune');
+  if (tune) {
+    const d = libraryDecks.find(x => x.name === tune.dataset.name);
+    if (!d) return;
+    tune.disabled = true;
+    try { const deck = await loadDeck(d.text, () => {}, { format: 'commander' }); deck.deckName = d.name; deck.maybe = maybeOf(d.text); wizard(deck); } catch (err) { $('libraryStatus').textContent = `Couldn't open it: ${err.message}`; }
+    tune.disabled = false;
+    return;
+  }
   const seat = e.target.closest('.libseat'), del = e.target.closest('.libdel');
   const info = e.target.closest('.libinfo, .libhist');
   if (info) {
@@ -4503,6 +4706,30 @@ function builder(i = 0, deck = null) {
   });
 }
 $('btnBuilder').addEventListener('click', () => builder(0));
+// ---------- Build a deck (Round 12, third study: deckwiz13.js): the Wizard, tuning and the deck read-outs
+function wizard(deck = null) {
+  openDeckWizard({
+    deck, seats: seats.map(s => s.name), avoid: cleanRules(prefs.tableRules),
+    seen: libraryDecks.map(d => ({ commander: (d.cmdrs || commandersOf(d.text))[0] || '', bracket: (d.meta || deckMeta(d.text)).bracket })).filter(x => x.commander && x.bracket), help: topic => openHelp(topic), tour: () => startTour(() => {}, 'wizard'),
+    loadDeck: text => loadDeck(text, () => {}, { format: 'commander' }),
+    openBuilder: d => builder(0, d),
+    keep: (text, name) => { keepSaved(name, text, 'the deck page'); notice(`Kept "${name}" in Library → Saved.`, { tone: 'good' }); },
+    onUse: (text, name, seat) => { Object.assign(seats[seat], { source: text, deck: null }); persist(); renderSeats(); notice(`${name || 'The deck'} is in ${seats[seat].name}'s seat.`, { tone: 'good' }); },
+    onSave: async (text, name) => { try { const n = await saveDeck(name, text); notice(`Saved "${n}" to the deck library.`, { tone: 'good' }); if (!$('startMenu').hidden) renderRecentDecks(); return n; } catch (err) { notice(`Couldn't save: ${err.message}`, { tone: 'bad' }); return null; } },
+  });
+}
+// (item 2294) a share link opens the deck on the deck page
+async function openSharedDeck() {
+  const packed = deckFromHash(location.hash);
+  if (!packed) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const got = await unpackDeck(packed);
+  if (!got) { notice("That deck link is damaged or from a newer version.", { tone: 'warn' }); return; }
+  try { const d = await loadDeck(got.text, () => {}, { format: 'commander' }); if (got.name) d.deckName = got.name; keepSaved(d.deckName || 'Shared deck', got.text, 'a share link'); wizard(d); }
+  catch (err) { notice(`Couldn't open the shared deck: ${err.message}`, { tone: 'bad' }); }
+}
+setTimeout(openSharedDeck, 600);
+window.addEventListener('hashchange', openSharedDeck);
 $('seats').addEventListener('click', e => { const b = e.target.closest('.sbuild'); if (b) builder(+b.dataset.i); });
 
 // ---------- Tabletop (manual.js): fully manual, 2–9 players (Kingdoms 5–9 with secret roles).
@@ -4659,6 +4886,8 @@ async function saveReport() {
     replay: replay ? JSON.parse(scrub(JSON.stringify(replay))) : null,
   };
   download(`spellbook-table-report-${stamp()}.json`, JSON.stringify(report, null, 1));
+  // (Round 12, item 2279) how many problem reports you saved, for a badge in Records; only a count, kept on this PC
+  store('ct.reports12', (+(store('ct.reports12') || 0) || 0) + 1);
   notice('The report is in your Downloads folder. Nothing was sent anywhere: share it by hand if you want to.', { tone: 'good' });
 }
 $('btnReport').addEventListener('click', saveReport);
@@ -4808,8 +5037,66 @@ function renderMenu(news = menuNews) {
   $('smContinue').hidden = !cont.length;
   $('smContinue').innerHTML = cont.length ? `<span class="muted">Continue</span>${cont.map(([go, text]) => `<button class="btn small" data-go="${go}">${esc(text)}</button>`).join('')}` : '';
   renderRecentDecks();
+  renderStrip(news);
+  renderAccount();
   $('smUpdates').textContent = news?.added?.length ? `${news.added.length} new set${news.added.length > 1 ? 's' : ''}!` : 'New card sets, game updates';
 }
+// (Round 12, items 2281, 2283 to 2285) the updates strip: your number one deck, the event weekend with its countdown,
+// Commander Draft, the deck Wizard, what's new and a tip; one at a time, with previous / next and dots
+let stripAt = 0, stripTimer = 0;
+const TIPS = ['Press ? anywhere for every keyboard key.', 'Find a table lists the tables you were invited to: paste a join link there.', 'Tune on a library deck opens it with suggestions, goals and prices.', 'Space passes priority; P holds it.'];
+function stripSlides(news) {
+  const hist = store(HISTORY) || [];
+  const one = numberOne(hist), ev = eventNow();
+  const out = [];
+  if (one) out.push({ k: 'one', html: `${one.art ? `<img src="${esc(imgUrl(one.art))}" alt="">` : ''}<span><small>Your number one</small><b>${esc(one.deck)}</b><span class="muted">${one.wins} win${one.wins === 1 ? '' : 's'} in ${one.games} game${one.games === 1 ? '' : 's'}${one.cmd ? ` · ${esc(one.cmd)}` : ''}</span><button class="btn small" data-go="progress">See your records</button></span>` });
+  out.push({ k: 'event', html: `<span><small>${ev.live ? 'This weekend' : 'Coming up'}</small><b>${esc(ev.name)}</b><span class="muted">${esc(ev.text)} · ${esc(ev.countdown)}</span><button class="btn small" data-go="progress">Challenges</button></span>` });
+  out.push({ k: 'draft', html: '<span><small>Commander Draft</small><b>Pick a commander, draft its deck</b><span class="muted">Thirteen packs made for your commander, alone or with friends in your lobby.</span><button class="btn small" data-go="cmddraft">Draft now</button></span>' });
+  out.push({ k: 'wizard', html: '<span><small>Build a deck</small><b>A full 100 around a commander</b><span class="muted">Strategies, playstyle, bracket and budget; every card with its reason.</span><button class="btn small" data-go="wizard">Start the Wizard</button></span>' });
+  if (news?.added?.length) out.push({ k: 'sets', html: `<span><small>New cards</small><b>${esc(news.added.map(x => x.name).slice(0, 2).join(', '))}</b><button class="btn small" data-go="updates">Updates</button></span>` });
+  out.push({ k: 'tip', html: `<span><small>Tip</small><b>${esc(TIPS[Math.floor(Date.now() / 864e5) % TIPS.length])}</b></span>` });
+  return out;
+}
+function renderStrip(news = menuNews) {
+  const slides = stripSlides(news);
+  stripAt = ((stripAt % slides.length) + slides.length) % slides.length;
+  $('smSlides').innerHTML = slides.map((x, i) => `<div class="sm-slide ${i === stripAt ? 'on' : ''}" data-k="${x.k}" ${i === stripAt ? '' : 'hidden'}>${x.html}</div>`).join('');
+  $('smDots').innerHTML = slides.map((x, i) => `<button class="sm-dot ${i === stripAt ? 'on' : ''}" data-dot="${i}" aria-label="Show update ${i + 1} of ${slides.length}" aria-current="${i === stripAt}"></button>`).join('');
+  clearTimeout(stripTimer);
+  if (!document.body.classList.contains('calm') && !prefs.lowMotion && !UITEST) stripTimer = setTimeout(() => { if (!$('startMenu').hidden && !$('smStrip').matches(':hover, :focus-within')) { stripAt++; renderStrip(); } else renderStrip(); }, 9000);
+}
+$('smPrev').addEventListener('click', () => { stripAt--; renderStrip(); });
+$('smNext').addEventListener('click', () => { stripAt++; renderStrip(); });
+$('smDots').addEventListener('click', e => { const b = /** @type {HTMLElement} */ (e.target).closest('[data-dot]'); if (b) { stripAt = +(b.dataset.dot || 0); renderStrip(); } });
+// (items 2276, 2282, 2287, 2288) the account menu with no account: your name, level ring, and the places and switches
+function renderAccount() {
+  const hist = store(HISTORY) || [];
+  const lv = playerLevel(hist, Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length);
+  const name = seats.find(x => x.style === 'human')?.name || 'You';
+  $('smAcctName').textContent = `${name} · level ${lv.level}`;
+  $('smAcctInit').textContent = String(lv.level);
+  /** @type {HTMLElement} */ ($('smAcctRing')).style.setProperty('--p', String(Math.round(lv.share * 100)));
+  $('smAcctRing').title = `Level ${lv.level}: ${lv.into} of ${lv.need} points to the next`;
+  $('smAcctSound').textContent = `Sound: ${!prefs.sound ? 'Muted' : prefs.soundMode === 'simple' ? 'Simple' : 'Full'}`;
+  $('smAcctMute').textContent = prefs.sound ? 'Mute sounds' : 'Turn sounds on';
+  const on = !!prefs.notify && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  $('smBell').innerHTML = on ? SND_ICON.bell : SND_ICON.bellOff;
+  $('smBell').setAttribute('aria-pressed', String(on));
+  $('smBell').title = on ? 'Game notifications are on' : 'Game notifications are off';
+  $('smBell').classList.toggle('on', on);
+}
+$('smAcct').addEventListener('click', () => { const m = $('smAcctMenu'); m.hidden = !m.hidden; $('smAcct').setAttribute('aria-expanded', String(!m.hidden)); });
+document.addEventListener('click', e => { if (!/** @type {HTMLElement} */ (e.target).closest?.('.sm-acct-wrap')) { $('smAcctMenu').hidden = true; $('smAcct').setAttribute('aria-expanded', 'false'); } });
+$('smAcctMenu').addEventListener('click', e => {
+  const b = /** @type {HTMLElement} */ (e.target).closest('[data-acct]');
+  if (!b) return;
+  const k = b.dataset.acct;
+  if (k === 'sound') $('soundMode').click();
+  else if (k === 'mute') $('soundMute').click();
+  else if (k === 'reload') location.reload();
+  renderAccount();
+});
+$('smBell').addEventListener('click', async () => { $('btnNotify').click(); setTimeout(renderAccount, 400); setTimeout(renderAccount, 3000); });
 // The newest decks in the library, with their commander and colors; a click opens the library on that deck
 const SPINE = { W: 'var(--mana-w)', U: 'var(--mana-u)', B: 'var(--mana-b)', R: 'var(--mana-r)', G: 'var(--mana-g)' };
 // Play, Edit and View on a recent deck. Play only seats the list; Edit and View need the cards, so they load the deck first.
@@ -4828,7 +5115,7 @@ async function recentDeckAct(what, name, btn) {
   btn.disabled = true; btn.innerHTML = '<span class="rune" aria-hidden="true"></span>';
   try {
     const deck = await loadDeck(d.text, () => {}, { format: formatKey });
-    if (what === 'edit') builder(0, deck); else showDeck({ deck });
+    if (what === 'edit') builder(0, deck); else if (what === 'tune') wizard(deck); else showDeck({ deck });
   } catch (err) { notice(`Couldn't load "${d.name}" as a ${formatOf(formatKey).name} deck: ${err.message}`, { tone: 'bad' }); }
   btn.disabled = false; btn.textContent = label;
 }
@@ -4840,7 +5127,7 @@ async function renderRecentDecks() {
   box.innerHTML = list.sort((x, y) => new Date(y.modified).getTime() - new Date(x.modified).getTime()).slice(0, 4).map(d => {
     const meta = deckMeta(d.text), cmd = commandersOf(d.text), cols = [...(meta.colors || '').toUpperCase()].filter(c => SPINE[c]);
     const spine = cols.length > 1 ? `linear-gradient(180deg, ${cols.map(c => SPINE[c]).join(', ')})` : cols.length ? SPINE[cols[0]] : 'var(--mana-c)';
-    return `<div class="sm-deck"><span class="spine" style="--spine:${spine}"></span><button class="sm-deck-main" data-deck="${esc(d.name)}" title="Open the deck library on this deck"><b>${esc(d.name)}</b><small>${esc(cmd.join(' + ') || 'No commander')} · ${esc(dayText(d.modified))}</small></button><span class="sm-deck-meta">${cols.length ? symbolize(cols.map(c => `{${c}}`).join('')) : ''}</span><span class="sm-deck-acts"><button class="btn small primary" data-deck-act="play" data-name="${esc(d.name)}" title="Put this deck in seat 1 and open the setup screen">Play</button><button class="btn small" data-deck-act="edit" data-name="${esc(d.name)}" title="Open this deck in the deck builder">Edit</button><button class="btn small" data-deck-act="view" data-name="${esc(d.name)}" title="Charts, combos and checks for this deck">View</button></span></div>`;
+    return `<div class="sm-deck"><span class="spine" style="--spine:${spine}"></span><button class="sm-deck-main" data-deck="${esc(d.name)}" title="Open the deck library on this deck"><b>${esc(d.name)}</b><small>${esc(cmd.join(' + ') || 'No commander')} · ${esc(dayText(d.modified))}</small></button><span class="sm-deck-meta">${cols.length ? symbolize(cols.map(c => `{${c}}`).join('')) : ''}</span><span class="sm-deck-acts"><button class="btn small primary" data-deck-act="play" data-name="${esc(d.name)}" title="Put this deck in seat 1 and open the setup screen">Play</button><button class="btn small" data-deck-act="edit" data-name="${esc(d.name)}" title="Open this deck in the deck builder">Edit</button><button class="btn small" data-deck-act="view" data-name="${esc(d.name)}" title="Charts, combos and checks for this deck">View</button><button class="btn small ghost" data-deck-act="tune" data-name="${esc(d.name)}" title="Suggestions, goals and read-outs for this deck">Tune</button></span></div>`;
   }).join('');
 }
 $('startMenu').addEventListener('click', e => {
@@ -4871,6 +5158,15 @@ $('startMenu').addEventListener('click', e => {
     case 'tabletop': toSetup(); setFormat('manual', { quiet: true }); $('setupStatus').textContent = 'Manual tabletop: choose how many players, seat the decks (any seat can be a friend online), then click "Load decks & shuffle up".'; break;
     case 'kingdoms': toSetup(); setFormat('kingdoms', { quiet: true }); $('setupStatus').textContent = `Kingdoms: choose 5 to 9 players, then set each seat to you, a friend online or an AI bot (an AI style), seat Commander decks and click "Load decks & shuffle up". Roles are dealt at the table. (Table: Manual tabletop plays with no automation, people only.)`; break;
     case 'builder': builder(0); break;
+    case 'wizard': wizard(); break;
+    case 'tables': openTables({
+      mine: myTable, rejoin: () => { const a = store(AUTOSAVE); return a?.roomKeys && !room.code ? { names: a.names || [], turn: a.turn || 1 } : null; }, draft: () => { hide(); startCommanderDraft(); }, onRejoin: () => { hide(); loadReplayData(store(AUTOSAVE), { resume: true }).catch(err => { $('setup').hidden = false; $('setupStatus').textContent = `Couldn't resume: ${err.message}`; }); }, online: () => Object.values(room.presence || {}).filter((/** @type {any} */ x) => x?.seen >= 0 && x.seen < 10).length + (room.code ? 1 : 0),
+      fit: c => (seats[0]?.deck && formatKey === 'commander' ? fitsTable(seats[0].deck, { bracket: c.bracket && !c.mismatch ? c.bracket : null, rules: RULE_KEYS.filter(k => c.rules.includes(TABLE_RULES[k].label)) }, estimateBracket, cs => combosIn(cs, seats[0].deck.spellbook)) : null),
+      rules: RULE_KEYS.map(k => TABLE_RULES[k].label),
+      host: () => { hide(); $('setup').hidden = false; $('setupStatus').textContent = 'Set a seat to "A friend plays this seat (online)", then Open the lobby.'; },
+      invite: () => { if (room.code) showInvite(); else { hide(); $('setup').hidden = false; } },
+      dropIn: seat => { showInvite(); setTimeout(() => /** @type {HTMLElement | null} */ (document.querySelector(`[data-join12="${seat}"]`))?.click(), 50); },
+    }); break;
     case 'library': $('btnLibrary').click(); break;
     case 'progress': $('btnProgress').click(); break;
     case 'help': openHelp(); break;
@@ -4885,7 +5181,18 @@ $('startMenu').addEventListener('click', e => {
 });
 $('btnMenu').addEventListener('click', showMenu);
 $('btnSetupMenu').addEventListener('click', showMenu);
-fetch('/api/update').then(r => r.json()).then(j => { $('smVersion').textContent = `Version ${j.version}`; }).catch(() => {});
+fetch('/api/update').then(r => r.json()).then(j => { $('smVersion').textContent = `Version ${j.version}`; loadedVersion = j.version; }).catch(() => {});
+// (Round 12, item 2259) a newer version in the game folder: offered as a reload, but a game in progress finishes on the
+// version it started on (its rules and cards stay the same to the end)
+let loadedVersion = '', versionSaid = '';
+setInterval(async () => {
+  if (!loadedVersion || UITEST) return;
+  const j = await fetch('/api/update').then(r => r.json()).catch(() => null);
+  const note = versionNote(loadedVersion, j?.version, !!(game && !game.over && !setup?.replayOnly));
+  if (!note || versionSaid === note.text) return;
+  versionSaid = note.text;
+  notice(note.text, { ms: 30000, ...(note.reload ? { action: { label: 'Reload', run: () => location.reload() } } : {}) });
+}, 5 * 60 * 1000);
 // A challenge link goes straight to the setup screen; otherwise the menu greets you
 if (!$('setup').hidden || openedChallenge) $('startMenu').hidden = true;
 

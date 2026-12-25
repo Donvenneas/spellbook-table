@@ -45,10 +45,15 @@ function renderHelp(focus = null) {
   $('helpToc').querySelectorAll('.help-link').forEach(b => b.classList.toggle('active', +(/** @type {HTMLElement} */ (b)).dataset.h === show));
   $('helpBody').scrollTop = 0;
 }
-export async function openHelp() {
+// (Round 12, item 2303) topic: open on the section whose title has these words (the (?) buttons beside new panels)
+export async function openHelp(topic = '') {
   try { help ||= await (await fetch('data/help.json', { cache: 'no-store' })).json(); } catch { return; }
   $('helpModal').hidden = false;
-  renderHelp();
+  const want = String(topic || '').toLowerCase();
+  const at = want ? help.sections.findIndex(x => x.title.toLowerCase() === want) : -1;
+  const near = want && at < 0 ? help.sections.findIndex(x => x.title.toLowerCase().includes(want)) : at;
+  if (want) $('helpSearch').value = '';
+  renderHelp(near >= 0 ? near : null);
   setTimeout(() => $('helpSearch').focus(), 0);
 }
 $('btnHelpClose').addEventListener('click', () => { $('helpModal').hidden = true; });

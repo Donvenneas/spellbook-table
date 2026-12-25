@@ -510,6 +510,34 @@ From version 1.108.0 (Round 12, `MANAFOLD-STUDY.md`).
 
 Start menu → **Commander Draft**. Tear open a commander pack (drag across the top, or click) and choose your commander from six; three AI drafters take three of the rest. Each player then opens 13 packs made for their own commander, each around one of its themes (or interaction, ramp or staples), and keeps 5 of the 12 cards. Every card shows how popular it is in Commander, its role and how well it fits; **Pick for me** keeps the AI's choice. A panel follows your deck: picks, mana curve, themes against 12–30 and roles against their targets. The table rules you chose leave their cards out of every pack. Lands fill each list to 100, then the four decks are seated (you in seat 1) and the game starts. It needs Scryfall online.
 
+With friends: set seats 2 to 4 to "A friend plays this seat (online)" and open the lobby first. Each friend chooses a commander from what is left of the pack and keeps five of every pack on their own page, at the same time as you; a pick not made in time (a minute) is the best fit. AI drafters fill the empty places. Drafted decks are saved to the library's **Drafts** tab, and Progress → Records has a **Draft** board.
+
+## Deck Wizard
+
+From version 1.109.0 (Round 12, third study, `MANAFOLD-STUDY.md` sections M to V). Start menu → **Build a deck**, or **Tune** on a deck in the library or the recent decks.
+
+**1 Commander.** Search by words: colors ("esper", "mono red", "wub"), themes ("tokens", "lifegain"), a playstyle ("control"), a bracket ("b3") and a budget ("$150"); each part becomes a chip you can remove. Or pick from the most played and newest commanders, start from a combo (the build puts its pieces in and finds commanders that can play it), paste a list ("Reading this as …" says what it understood), start an empty 99, or import the public decks of an Archidekt user (Moxfield blocks automated downloads: paste those).
+
+**2 Wizard.** Name the deck, pick its strategies (the commander's creature types and themes, each with how many cards in its pool fit), how much of the deck they take (Light, Balanced, Heavy), the playstyle (win plan, pace, table presence), the bracket target (with what it allows; it warns before a card pushes past it), a budget for the whole list (Scryfall's price estimate, asked when you build; nothing about prices is saved), the mana base (Basic, Good, Optimized: it steps down by itself for the budget), the card pool (Legal → Rule 0 → Anything), Universes Beyond cards, and the lean from staples to theme cards. **Build my deck** makes a full 100 with the reason each card is in.
+
+**3 Your deck.** The deck page:
+- **Wins by turn**: Measure plays the deck 20 times alone and gives its average winning turn.
+- The bracket ladder (B2 to B5 with Low / Mid / High; "plays like a low 4" when it sits above the target), chips (speed, tutors, Game Changers, combos), the price against the ceiling with **Fix for me**, the mana curve (pointing at a suggestion shows what it would change), and the mana the lands and rocks make against the pips the spells need.
+- **Goals**: bracket, budget, strategies and the roles against their ranges, with the suggested land count and why. Moving a goal suggests swaps beside the deck; the list stays as it is until you accept one.
+- **Suggested**: cards to add, each with the card it would replace (⇅) and why. **Optimize** applies the best swaps as one change you can undo. **Maybe** holds cards set aside (saved as a Maybeboard section, which games skip): drag them, or use ⇣.
+- Search the deck in plain words ("ramp under 3 mana", "sac outlets under $5"), sort it **For you** (best fit first, with a fit tag: our own synergy score), and switch between Cards, List and Combos.
+- Undo and redo (Ctrl+Z, Ctrl+Y), the save state, **Save**, and ⋯: put it in a seat, open it in the deck builder, keep it in Saved, copy a share link (the list rides after # in the link, so it never reaches a server), save the page as a picture, copy as text.
+
+**Library tabs:** My decks (sort by name or recently edited; **Import several lists** at once), Explore (the built-in cEDH lists and official precons), Drafts, and Saved (decks you opened from a share link or kept from Explore, not copied into your library).
+
+## Find a table
+
+Start menu → **Find a table**. Every table runs on its host's PC (there is no shared server), so this lists the tables you know: the one you host, live, and the ones whose join links you pasted. Join links from 1.109.0 carry the table's card after #: its name, bracket with Low / Mid / High, seats and what each is doing ("Choosing a commander", "Here from the beginning", "Down to 0 life", AI seats with **Drop in**), table rules, budget and chat. Group the tables by bracket, filter by bracket, budget, disliked plays and chat, and open a table to see whether your seat-1 deck fits before you **Sit down**. An unfinished online game you hosted can be rejoined from here.
+
+In the Invite window: name your table, say whether chat is text in the game or voice elsewhere (with a link to your own voice room), and **Hand the table over…** saves the game for another person to host; they open it with Load replay…, and friends rejoin with the same join codes at the new address. Friends can **Leave the table** from their page: the AI keeps their seat. A friend dropping in during a game gets a short recap. When a newer version is put in the game folder, the game says so; a game in progress finishes on the version it started on.
+
+**Start screen:** Play, My decks and Draft along the top, the notification bell, and your menu (level, progress, decks, settings, sound, reload: no account). The updates strip shows your number one deck, the event weekend (one extra challenge from Friday to Sunday, with a countdown; nothing to buy), Commander Draft, the Wizard, new sets and a tip. Progress → Records has your level (from games played and won and puzzles solved; points can't be spent), Games, Draft and Puzzles boards with the top ten and 11 to 100, and how many problem reports you saved.
+
 ## Brackets
 
 Every seat has a **bracket** menu, using Wizards' Commander Brackets. **Bracket for every seat** on the setup screen sets all four at once.

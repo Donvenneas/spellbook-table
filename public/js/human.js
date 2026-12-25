@@ -91,6 +91,17 @@ export class HumanUI {
       const o = card && this.pending?.objs.get(+card.dataset.iid);
       play = o && o.zone === 'hand' && /main phase|Respond|you may (cast|play)/i.test(this.text.textContent || '') ? { iid: o.iid, x: e.clientX, y: e.clientY } : null;
     }, true);
+    // (Round 12, item 2300) a card picked up says how to drop it, and that dropping it anywhere else puts it back
+    let hint = /** @type {HTMLElement | null} */ (null);
+    document.addEventListener('pointermove', e => {
+      if (!play || Math.hypot(e.clientX - play.x, e.clientY - play.y) < 40) return;
+      if (!hint) { hint = document.createElement('div'); hint.className = 'drag-hint12'; hint.setAttribute('role', 'status'); document.body.append(hint); }
+      const at = document.elementFromPoint(e.clientX, e.clientY);
+      const onTable = !!at && !at.closest('.handrow') && !!at.closest('.table');
+      hint.textContent = onTable ? 'Let go to play it here.' : 'Drop it on the table to play it. Let go anywhere else to put it back.';
+      hint.hidden = false;
+    }, true);
+    document.addEventListener('pointerup', () => { if (hint) hint.hidden = true; }, true);
     document.addEventListener('pointerup', e => {
       const d = play; play = null;
       if (!d || !this.pending || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 40) return;

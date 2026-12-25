@@ -5,6 +5,7 @@ import { esc, symbolize, store, installImageFallback, outShort, reactionAllowed 
 import { startI18n } from './i18n.js';
 import { startModals, askUser } from './dialogs.js';
 import { renderTabletop } from './manual.js';
+import { recap } from './lobby13.js';
 
 /** @type {(id: string) => any} */
 const $ = id => document.getElementById(id);
@@ -114,7 +115,13 @@ function renderLobbyTable() {
   const sum = x => x ? `<span class="lt-sum">${esc(x.commander || '')}${x.colors ? ` · ${symbolize([...x.colors].map(c => `{${c}}`).join(''))}` : ''} · Bracket ${x.bracket} ${esc(x.bracketName || '')} · ${x.changers} Game Changer${x.changers === 1 ? '' : 's'}${x.combos?.length ? ` · combos: ${x.combos.map(esc).join(', ')}` : ''}${x.chips?.length ? ` · ${x.chips.map(esc).join(', ')}` : ''} · power ${x.power}</span>` : '<span class="muted">no deck yet</span>';
   const fit = l.fit ? (l.fit.fits ? '<p class="lt-fit ok">✓ Your deck fits this table.</p>' : `<p class="lt-fit bad">✗ Your deck doesn't fit this table: ${l.fit.why.map(esc).join(', ')}.${l.table?.strict ? ' The host only seats decks that fit.' : ''}</p>`) : '';
   const html = `${l.table?.line ? `<p class="muted">Table: ${esc(l.table.line)}</p>` : ''}${fit}${(l.seats || []).length ? `<ul class="lt-seats">${l.seats.map(x => `<li style="--pc:${esc(x.color)}"><b>${esc(x.name)}</b> <small class="muted">${esc(x.who)}</small> ${sum(x.summary)}</li>`).join('')}</ul><p class="muted small">Opponents see each deck's bracket, Game Changer count, colors and combos by what they do, never its cards.</p>` : ''}`;
-  if (box.dataset.v !== html) { box.dataset.v = html; box.innerHTML = html; }
+  // (Round 12, items 2249, 2250, 2255, 2256, 2257, 2260) the table as a card: name, bracket level, each seat's status
+  const c = l.table?.card;
+  const card = c ? `<div class="lt-card"><b>${esc(c.name)}</b> <span class="muted">${esc(c.label)} · ${esc(c.taken)}${c.botLine ? ` · ${esc(c.botLine)}` : ''}</span>
+    <ul class="tseats">${c.seats.map(x => `<li style="${x.color ? `--pc:${esc(x.color)}` : ''}"><span class="tav" aria-hidden="true">${esc(x.ai ? '✦' : x.initials)}</span><span><b>${esc(x.name)}</b>${x.host ? ' <span class="thost">Host</span>' : ''}<small>${esc([x.commander, x.status].filter(Boolean).join(' · '))}</small></span></li>`).join('')}</ul>
+    <p>${c.mismatch ? '<span class="ttag">Mismatch OK</span>' : '<span class="ttag">Strict bracket</span>'} <span class="ttag">${esc(c.chat)}</span>${c.voice ? ` <a href="${esc(c.voice)}" target="_blank" rel="noopener noreferrer">Join the host's voice room</a>` : ''}</p></div>` : '';
+  const all = card + html;
+  if (box.dataset.v !== all) { box.dataset.v = all; box.innerHTML = all; }
 }
 // The lobby before the game: choose your deck (paste a list, or one from the host's library)
 function renderLobby() {
@@ -177,6 +184,9 @@ function render() {
   if ($('table').dataset.lobby === '1') { $('table').dataset.lobby = ''; $('table').innerHTML = ''; boardHtml.clear(); }
   const me = snap.players[seat];
   $('btnConcede').hidden = watching || snap.over || !me || me.lost || me.conceded;
+  $('btnLeave12').hidden = watching || snap.over || !me || me.lost || me.conceded || left12;
+  // (Round 12, item 2263) dropping in during a game: a short recap of what happened so far, once
+  if (!recapShown && !snap.over && (snap.turn || 0) > 1) { recapShown = true; const r = recap(snap); if (r) showRecap(r); }
   $('turnLabel').textContent = snap.over ? (snap.draw ? 'The game is a draw' : snap.winners?.length > 1 ? `${snap.winners.map(i => snap.players[i].name).join(', ')} win` : snap.winner != null ? `${snap.players[snap.winner].name} wins` : 'Game over')
     : snap.turn ? `Turn ${snap.turn} · Round ${snap.round} · ${snap.players[snap.active].name} · ${PHASES[snap.phase] || ''}` : 'Shuffling up…';
   const table = $('table');
@@ -288,6 +298,25 @@ function undoReply(r) {
   setTimeout(() => { $('btnAskUndo').textContent = 'Undo my last decision'; }, 4000);
 }
 
+// ---------- (Round 12, item 2261) leaving the table: the AI keeps playing your seat; not conceding
+let left12 = false, recapShown = false;
+$('btnLeave12').addEventListener('click', async () => {
+  if (!(await askUser('The AI plays your seat for the rest of the game. You can still watch from this page.', { title: 'Leave the table?', confirm: 'Leave' }))) return;
+  await sendChat('/leave');
+  left12 = true;
+  $('btnLeave12').hidden = true;
+});
+function showRecap(r) {
+  const box = document.createElement('div');
+  box.className = 'recap12';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'The game so far');
+  box.innerHTML = `<b>The game so far · ${esc(r.title)}</b><ul>${r.life.map(p => `<li style="--pc:${esc(p.color || '')}"${p.lost ? ' class="out"' : ''}><span>${esc(p.name)}</span><b>${p.lost ? 'out' : p.life}</b></li>`).join('')}</ul>
+    ${r.lines.length ? `<p class="muted">Lately:</p><ol>${r.lines.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}<button class="btn small primary">Got it</button>`;
+  box.querySelector('button').addEventListener('click', () => box.remove());
+  document.body.append(box);
+  setTimeout(() => box.remove(), 30000);
+}
 // ---------- conceding (104.3a): the host's game takes your seat out at your next decision
 $('btnConcede').addEventListener('click', async () => {
   if (!(await askUser('Your seat leaves the game and the others play on.', { title: 'Concede this game?', confirm: 'Concede', danger: true }))) return;

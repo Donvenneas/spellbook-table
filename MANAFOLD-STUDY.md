@@ -1,4 +1,4 @@
-# Study of an online Commander table: 100 improvements (items 2104 to 2203)
+# Study of an online Commander table: 200 improvements (items 2104 to 2303)
 
 Asked for 2026-12-24: "what else can be studied and found for 100 improvements from manifold site and game play,
 effects, sounds, graphics, menus and gameplay". Round 12 in `ROADMAP.md` (items 2101 to 2103 are done in 1.107.0).
@@ -255,3 +255,245 @@ Commander Draft. The items below aim at those.
 - Supporter tiers, monthly rewards and a "mana" currency with bonus weekends: a shop and a currency (hard rule: none).
 - Analytics and crash reports sent to a server: no trackers (2195 keeps reports local).
 - Their names, art, pack designs, card frames and sounds: build our own.
+
+---
+
+# Third study: 100 more improvements (items 2204 to 2303)
+
+Asked for 2026-12-24: "next 100 ideas". A third visit as a guest (analytics cookie declined) to the parts the first
+two left out: the deck Wizard (commander, strategies, playstyle, bracket, budget, mana base, card pool) and the deck
+page it builds (suggestions with reasons, goals, tuning, speed estimate, mana made against pips, prices by type), the
+lobby (table list and bracket view, filters by bracket, budget, disliked plays and chat, drop-in seats, seat
+statuses), the draft lobby, the leaderboards and the updates strip on the start screen. Same rules and tags as above.
+All 100 built in 1.109.0 (asked 2026-12-24: "start building items 2204 to 2303"); each Done note says how and what is left.
+
+**Already here:** a deck builder with Scryfall search, deck health against a template (dechealth.js), deck charts,
+goldfish runs and draw odds (goldfish.js), random decks by bracket and budget, a first-run tour, a ranked ladder,
+badges, mastery and cosmetics earned by playing, friend tournaments. The items below are what the study showed beyond
+those.
+
+## M. Build a deck around a commander (2204 to 2218)
+- [x] 2204. **Deck from a commander in one step** — pick a commander and a short brief; get a full 100 with a reason on every card ("ramp", "fits Tokens", "Game Changer"), a bracket check and a mana base. ext (random decks build this already, without the brief), L.
+  - Done: 1.109.0. Start menu → Build a deck (deckwiz13.js, wizard13.js assemble): the commander's pool in its colors (three pages in EDHREC order, plus its named creature types), role targets first, then strategies; every card carries its reason, the bracket target is kept (wouldPush), lands come from the mana base and pips. Needs Scryfall online.
+- [x] 2205. **Commander search by words** — one box that reads colors, a theme, a bracket and a budget ("Esper control B3 **Commander search by words** — one box that reads colors, a theme, a bracket and a budget ("Esper control B3 $150") into Scryfall filters, shown as chips you can remove. new, M.50") into Scryfall filters, shown as chips you can remove. new, M.
+  - Done: 1.109.0. parseQuery reads colors (guilds, shards, wedges, mono, wubrg), themes, a playstyle, b1-b5, $budget and other words into a Scryfall query; each part is a chip with ✕ (dropChip).
+- [x] 2206. **Strategies with counts** — after the commander, its themes from synergy.js tags as toggles, each with how many cards in the pool fit it; pick any number, at least one. ext (synergy.js), M.
+  - Done: 1.109.0. strategiesFor: the commander's creature types (the ones its text names first) and synergy themes, each with how many pool cards fit; pick any number, at least one.
+- [x] 2207. **Strategy coverage** — "Vampires: about 12 cards" under the toggles, live as they change, with Light / Balanced / Heavy for how much of the deck each theme takes. new, S.
+  - Done: 1.109.0. Coverage line under the toggles ("Vampires · about 12 cards") with Light / Balanced / Heavy.
+- [x] 2208. **Playstyle sliders** — win plan (combat, combo, control), pace (fast, midrange, slow) and table presence (low key, straight up, threatening); they set the curve, the land count and how much interaction goes in. new, M.
+  - Done: 1.109.0. Win plan, pace and table presence set roleTargets (ramp, draw, removal, wipes, tutors, creatures), the curve cap and the land count.
+- [x] 2209. **Bracket target with its meaning** — the chosen bracket's plain rules under it ("up to three Game Changers, no early two-card infinites") and a warning before a card would push the list past it. ext (brackets.js), S.
+  - Done: 1.109.0. The bracket's plain rules (BRACKET_RULES) under the choice; wouldPush names the reason a card would push past it (Game Changers, land denial, chained extra turns, early two-card combos), and the build leaves such cards out.
+- [x] 2210. **Budget for the whole list** — a ceiling for the deck's total at Scryfall's free price estimate, as well as per card (2107); the build steps down where it must and says where. ext (budget), M.
+  - Done: 1.109.0. A whole-list ceiling (**Budget for the whole list** — a ceiling for the deck's total at Scryfall's free price estimate, as well as per card (2107); the build steps down where it must and says where. ext (budget), M.00 to $2,000 or none) at Scryfall's price estimate, asked when you build (pricesFor, kept in memory only); assemble swaps the dearest cards for cheaper ones in the same role, then steps the mana base down, and says each step.
+- [x] 2211. **Mana base quality** — Basic, Good (duals and pain lands), Optimized (fetches, shocks, triomes); it steps down by itself when the budget needs it and says so. ext (random decks' land search), S.
+  - Done: 1.109.0. Basic, Good, Optimized (by price band from Scryfall's nonbasic lands in EDHREC order); steps down by itself for the budget.
+- [x] 2212. **Card pool steps** — Legal, Unlimited (allow reprint-only and older cards), Anything (with Rule 0, 2109); each step adds to the one before, shown in one line. ext, S.
+  - Done: 1.109.0. Legal → Rule 0 (banned allowed) → Anything (acorn and joke cards too), one line under More options.
+- [x] 2213. **Universes Beyond switch** — leave crossover cards out of a build or a random deck, using the card data's set information. new, S.
+  - Done: 1.109.0. Universes Beyond switch: the triangle security stamp (Scryfall's stamp:triangle and security_stamp), for the Wizard's pool and its commander shelf.
+- [x] 2214. **Name suggested from the brief** — "Edgar Markov Vampires", renamed any time. new, S.
+  - Done: 1.109.0. suggestName: "Edgar Markov Vampires", follows the strategies until you rename it.
+- [x] 2215. **Trending commanders shelf** — commanders new in the last sets and the most-played ones (Scryfall's EDHREC rank), as picture tiles with deck counts where known; works from the bundled data offline. ext (Explore decks, 2123), M.
+  - Done: 1.109.0. Most played and Newest commander shelves (Scryfall's EDHREC order and release order; the bundled card file answers when it can). Deck counts aren't shown: Scryfall has none.
+- [x] 2216. **Start from a combo** — pick a Commander Spellbook combo; the build puts its pieces in and picks a commander that fits them. ext (combos.js), M.
+  - Done: 1.109.0. Start from a combo: the built-in combos, filterable; picks commanders whose colors cover the pieces, and the build puts the pieces in (noting any bracket they break).
+- [x] 2217. **Paste or open blank from the same screen** — three ways to start on one screen: build from a commander, an empty 99 with suggestions, paste a list. ext (builder), S.
+  - Done: 1.109.0. The Commander step has the Wizard, paste a list, an empty 99 (suggestions fill the side), and import from a username.
+- [x] 2218. **"Reading this as …" under a pasted list** — while you paste, a line says which commander and format the list reads as and how many cards were understood. ext (decks.js parseText), S.
+  - Done: 1.109.0. "Reading this as: X leads, N cards understood" under the paste box and under each list in Import several lists (decks.js parseText).
+
+## N. Tuning a deck (2219 to 2233)
+- [x] 2219. **Suggestions with a reason** — beside the deck, cards to add, each with why ("a closer fit for your commander", "fills ramp, 8 of 10"); the 100 never changes until you accept. ext (dechealth suggestions), M.
+  - Done: 1.109.0. Suggested (tune13.js suggestSwaps): cards to add with a reason (fills a short role, fits a strategy the cut doesn't, a closer fit, played more in these colors); the list changes only when you accept.
+- [x] 2220. **Swap pairs** — each suggestion names the card it would replace (⇅), so a change keeps the count at 100. new, M.
+  - Done: 1.109.0. Each suggestion names the card it replaces (⇅), same role first, so the count stays at 100; an unfinished list gets plain adds.
+- [x] 2221. **Suggestion count chip** by the deck name ("2 suggestions") that opens them. new, S.
+  - Done: 1.109.0. "✦ N suggestions" chip by the deck name opens them.
+- [x] 2222. **Maybe pile** — set cards aside without counting them in the deck; drag back in. see 1953, S.
+  - Done: 1.109.0. Maybe pile on the deck page (drag or ⇣, Put back), saved as a Maybeboard section that games and loaders skip; Tune reads it back. The deck builder itself still has none (polish 1953).
+- [x] 2223. **Goals panel** — the bracket, budget, strategies and roles as goals; moving one proposes swaps that meet it, and the deck stays as saved until you save. new, L.
+  - Done: 1.109.0. Goals panel: bracket, budget, strategies, roles; moving one recomputes the suggestions and opens them; the list stays as saved.
+- [x] 2224. **Roles against ranges as bars** — theme counts and roles (ramp, draw, removal, wipes) each with its count and healthy range ("Ramp 10, 8–12"), over in amber, under in blue. ext (2118, dechealth), S.
+  - Done: 1.109.0. roleBars: strategies and ramp, draw, removal, wipes (and tutors for combo) as bars with the healthy range shaded; under and over in their colors.
+- [x] 2225. **Optimize button** — one click applies the best swaps toward the goals, shown as a diff to keep or undo. ext (Fix deck to fit, 2120), M.
+  - Done: 1.109.0. Optimize applies the best non-overlapping swaps as one change with a notice (Undo) listing them.
+- [x] 2226. **Fix for me on budget** — when the list is over its ceiling, swap the costliest cards for same-role cheaper ones until it fits. ext, M.
+  - Done: 1.109.0. Fix for me appears when the price is over the ceiling: fixBudget swaps the costliest cards for ones under a third of the price in the same role (lands for lands).
+- [x] 2227. **Undo and redo in the builder** with "All changes saved" / "No changes yet" status. ext (builder draft restore), S.
+  - Done: 1.109.0. Undo and redo (buttons, Ctrl+Z / Ctrl+Y) with Not saved yet / No changes yet / All changes saved / N changes not saved.
+- [x] 2228. **Sort by "for you"** — cards in each type section sorted by fit with the commander (synergy and role), then by mana value. ext, S.
+  - Done: 1.109.0. Sort: For you (fitOf: strategies and synergy with the commander), mana value, name, price.
+- [x] 2229. **Fit tag on each card** — a small "+64%" style lift: how much more this card is played with this kind of commander than in general, from our own synergy score (not EDHREC's numbers). ext (cmddraft fitScore), M.
+  - Done: 1.109.0. Fit tag "+N%": points above the pool's average fit, our own synergy score; no outside play statistics.
+- [x] 2230. **Search in plain words** — "sac outlets under $5" read into role and price filters. ext (builder search), M.
+  - Done: 1.109.0. plainSearch: roles, card types, sac outlets, Game Changers, under N mana, N mana, under $N, other words against name and text; the chips show what was read.
+- [x] 2231. **Wizard lean** — a slider from staples to theme cards: how much the build favours good-stuff over on-theme cards. new, S.
+  - Done: 1.109.0. Wizard lean slider from staples to theme cards (cardScore blends popularity and fit).
+- [x] 2232. **Land count with the reason** — the suggested land count from curve, ramp and pace, with a (?) that shows the sum. ext, S.
+  - Done: 1.109.0. landCount: pace base, curve and ramp, kept 30 to 40; (?) shows the sum.
+- [x] 2233. **Three views of the list** — Cards (pictures), List (text with costs), Combos (the deck's Commander Spellbook combos with their pieces lit). ext (builder), M.
+  - Done: 1.109.0. Cards, List and Combos views; Combos lights the pieces in the deck and lists combos one card away.
+
+## O. Reading a deck at a glance (2234 to 2243)
+- [x] 2234. **"Wins by turn" estimate** — the goldfish runs' average winning turn as a large number on the deck page, with "plays like" beside it. ext (goldfish.js), S.
+  - Done: 1.109.0. Wins by turn: Measure runs 20 goldfish games (goldfish.js) and shows the average winning turn large, with how many runs won.
+- [x] 2235. **Bracket ladder** — B2 to B5 as a vertical scale with the deck's estimate marked and "plays like a low 4" when it sits above its target. ext (2124), S.
+  - Done: 1.109.0. Bracket ladder B5 to B2 with the estimate (and its Low / Mid / High) and the target; "Plays like a low 4" above the target.
+- [x] 2236. **Mana made against pips** — for each color, the share of mana the lands and rocks make against the share of pips the spells need ("Black: 37% made, 73% needed"), with a warning when they are far apart. ext (deckcharts), S.
+  - Done: 1.109.0. manaVsPips: share of mana made by each color's sources against the share of pips, with a warning when a color is 15 points short.
+- [x] 2237. **Price by section** — each type section shows its card count and estimated total; the deck shows its total against its ceiling. ext, S.
+  - Done: 1.109.0. Each type section shows its count and price; the price tile shows the total against the ceiling and how many cards had no price.
+- [x] 2238. **Curve with changes** — the mana curve shows what a proposed change would do (1→0, 10→14) before you accept it. new, S.
+  - Done: 1.109.0. Pointing at a suggestion redraws the curve with it, and the numbers show 1→0 style changes.
+- [x] 2239. **Color pips by the name** — the deck's colors as small symbols beside its title everywhere it is listed. ext (2122), S.
+  - Done: 1.109.0. The commander's colors as mana symbols by the deck name.
+- [x] 2240. **"Can start quickly" / "Tutors for key pieces"** — plain-word tags for speed and consistency on the deck page, from the plan chips (2119). ext, S.
+  - Done: 1.109.0. deckChips: Wins quickly / Can start quickly, Tutors for key pieces.
+- [x] 2241. **Game Changer count chip** — "✦ 2 GC" by the bracket, opening the list of them. ext, S.
+  - Done: 1.109.0. "✦ N GC" chip with the Game Changers in its tooltip.
+- [x] 2242. **Combo count chip** — how many combos the deck holds and how early they can start. ext, S.
+  - Done: 1.109.0. Combo count chip with the pieces and how much mana the cheapest needs.
+- [x] 2243. **Deck page header** — commander art across the top, name, bracket, save state and suggestions in one band. ext (deck viewer), M.
+  - Done: 1.109.0. Deck page header: the commander's art behind the name, colors, bracket, save state, suggestions, undo/redo, Optimize, Save and ⋯.
+
+## P. The online lobby (2244 to 2258)
+- [x] 2244. **Table list** — every open room on a shared relay shown as a card: bracket with Low/Mid/High, seats taken ("3/4 · open" or "Turn 9"), each seat's player and commander, table rules, budget. Only for rooms the host made public; the free relay already in use, no new server. ext (online seats), L.
+  - Done: 1.109.0. Find a table (tables13.js): the table you host, live, and tables whose join links you pasted; join links now carry the table's card after # (lobby13.js packTable). There is no shared server or relay (each table runs on its host's PC and the game uses no hosted service), so strangers' tables can't be listed; the study's "relay already in use" was wrong.
+- [x] 2245. **Bracket sub-levels** — Low, Mid and High inside each bracket from the power estimate, shown on tables and decks. ext (deckScores), S.
+  - Done: 1.109.0. subLevel from the power estimate: Bracket 3 Low / Mid / High on tables, the deck page and the ladder.
+- [x] 2246. **Bracket view** — the same tables grouped under Bracket II Core, III Upgraded, IV Optimized, V cEDH, with counts. new, S.
+  - Done: 1.109.0. Brackets view: tables grouped under Bracket IV Optimized and so on, with counts.
+- [x] 2247. **Filters** — bracket, budget, disliked plays (with their weights, 2112), chat kind, and show all / mismatched / in progress / full. new, M.
+  - Done: 1.109.0. Filters: bracket, budget, keeps off (a table rule), chat (any, voice, text), show (all, mismatched welcome, in progress, full).
+- [x] 2248. **Drop in** — a game in progress with AI seats lists each as "Drop in", taking over that seat (2114) from the lobby. ext, M.
+  - Done: 1.109.0. AI seats on your running table say Drop in: it opens that seat to a friend (item 2114).
+- [x] 2249. **Seat statuses** — "Choosing a commander", "Here from the beginning", "Down to 0 life", "Open seat". ext (2192), S.
+  - Done: 1.109.0. seatStatus: Open seat, Choosing a commander, Ready, Seated, Here from the beginning, Joined during the game, Down to 0 life, Conceded, AI.
+- [x] 2250. **"Mismatch OK" tag** — a table that welcomes decks outside its bracket says so (the opposite of Strict bracket, 2113). ext, S.
+  - Done: 1.109.0. "Mismatch OK" (or Strict bracket) on table cards, the friend's lobby and the Invite window.
+- [x] 2251. **Table names** — the host names the table ("High power non-cEDH", "playtest"); filtered like chat. ext, S.
+  - Done: 1.109.0. Name your table in the Invite window; cleaned like chat (no control characters or angle brackets, 40 characters).
+- [x] 2252. **Pages of tables** — eight a page, with page numbers, and "Show 24" for a big screen. new, S.
+  - Done: 1.109.0. Eight tables a page with page numbers and Show 24 / Show 8.
+- [x] 2253. **Online count** — how many people are on the lobby now. new, S.
+  - Done: 1.109.0. "N people at your table now" from the room's presence.
+- [x] 2254. **Join card** — clicking a table shows its rules, budget, bracket and seats, and whether your chosen deck fits, before you sit. ext (2106), S.
+  - Done: 1.109.0. Opening a table shows its join card: rules, budget, bracket, whether decks outside it are welcome, whether your seat-1 deck fits, the voice room, then Sit down.
+- [x] 2255. **Seat avatar letters** — players with no avatar get their initials in their seat color. ext (cosmetics), S.
+  - Done: 1.109.0. Initials in the seat color for every seat (✦ for AI seats).
+- [x] 2256. **Host badge** on the host's seat. ext, S.
+  - Done: 1.109.0. Host badge on the host's seat.
+- [x] 2257. **Chat kind on the table** — text only, or "voice elsewhere" (the host links their own voice room); no voice service of our own. ext, S.
+  - Done: 1.109.0. Chat: text in the game, or voice elsewhere with a link to the host's own voice room (https only); no voice service of ours.
+- [x] 2258. **Rejoin your table** from the lobby after a reload or a closed tab, with the seat kept. ext (2194), M.
+  - Done: 1.109.0. Find a table offers "Rejoin your table" for an unfinished online game you hosted (the autosave keeps the room's keys, so friends' links work again).
+
+## Q. Online table life (2259 to 2266)
+- [x] 2259. **New version handover** — when a newer version is found, "New version ready: reload", while a game in progress finishes on the version it started on. see 1046, M.
+  - Done: 1.109.0. versionNote: every five minutes the page asks the local server for the version on disk; a newer one is offered as Reload, or, during a game, said to wait until it ends.
+- [x] 2260. **Bot seat count on the table card** — "Drop in · 2 bot seats". ext, S.
+  - Done: 1.109.0. "Drop in · N bot seats" on the table card.
+- [x] 2261. **Bots keep a left seat** — when a friend leaves, the AI takes the seat at once, recorded like a join (2114) in reverse. ext (net.js drop policies), **R**, M.
+  - Done: 1.109.0. Leave the table on the friend's page: RemoteUI.leave() makes the AI keep the seat for good (no waiting rule applies); its answers are recorded as the seat's, as for any away friend, so replays stay exact. No new setup field was needed.
+- [x] 2262. **Turn shown in the lobby** — tables in progress show their turn number, updated as it moves. ext, S.
+  - Done: 1.109.0. Your running table's card shows Turn N (or Finished).
+- [x] 2263. **Late joiners see a recap** — a friend who drops in gets a short summary of the game so far (life, eliminations, key plays). ext (game log), M.
+  - Done: 1.109.0. A friend whose page first opens after turn 1 gets a recap: life totals, who is out and how, and the last few things that happened (lobby13.js recap).
+- [x] 2264. **Seat order by roll in the lobby** — after the d20 roll, the lobby lists seats in turn order. ext (2130), S.
+  - Done: 1.109.0. After a d20 roll, the table card shows the turn order.
+- [x] 2265. **"Choosing a commander" while seated** — a friend can sit first and choose the deck after; the table waits for "Ready" on every seat. ext (2125), S.
+  - Done: 1.109.0. Load decks & shuffle up with an open lobby asks first when friends are still choosing a commander (Start anyway gives them random decks, or Wait).
+- [x] 2266. **Host leaves, table stays** — the host can hand the table to another person before leaving. ext (online seats), M.
+  - Done: 1.109.0. Hand the table over… in the Invite window saves the game with the room's keys; the new host opens it with Load replay… and it resumes there, friends rejoining with the same codes at the new address. The game itself can't move between PCs while running.
+
+## R. Draft rooms (2267 to 2274)
+- [x] 2267. **Draft lobby** — find or create a Commander Draft room for four, with friends or AI drafters. ext (Commander Draft, 2196), L.
+  - Done: 1.109.0. Commander Draft drafts with friends from your open lobby (seats 2 to 4 set to a friend); while it runs your table shows Drafting in Find a table. There is no shared list of strangers' draft rooms (no hosted service).
+- [x] 2268. **Pods of four online** — each drafter opens packs and passes them; AI drafters fill empty places. ext, L.
+  - Done: 1.109.0. Friends choose a commander from the rest of the pack and keep five of each pack on their own page (askDraftPick), in parallel with you; AI drafters fill the rest.
+- [x] 2269. **Draft then play** — after the last pack the pod goes straight to a game with the drafted decks. ext (Commander Draft already does this solo), M.
+  - Done: 1.109.0. After the last pack the pod is seated and the game starts; friends keep their online seats.
+- [x] 2270. **Draft records** — best drafted deck, wins with drafted decks, on the local boards (2201). ext, S.
+  - Done: 1.109.0. setup.draft12 marks seats playing a just-drafted list (by its text); history keeps it; Records → Draft board and the Draft weekend challenge use it.
+- [x] 2271. **"Go solo with AI drafters"** — the empty-lobby message offers solo straight away. ext, S.
+  - Done: 1.109.0. Find a table's empty list offers "Or draft solo with AI drafters", and the start-screen strip's Commander Draft slide starts it; with no friends in the lobby the draft is solo at once.
+- [x] 2272. **Draft filters** — open seats, bracket, house rules (2200). new, S.
+  - Done: 1.109.0. A table that is drafting shows Drafting on its card, and Find a table's Show filter has Commander Drafts, next to the bracket and keeps-off filters; the draft keeps its house rules (item 2200).
+- [x] 2273. **Pick timer** for online drafts, with auto-pick of the best fit when it runs out. new, S.
+  - Done: 1.109.0. Friends' picks time out after a minute (prefs.draftPickTime) and take the best fit (aiKeep).
+- [x] 2274. **Drafted decks shelf** — a "Draft" tab in the deck library for decks made in drafts. ext (library), S.
+  - Done: 1.109.0. Drafted decks are saved to the library in the Drafts folder, tagged draft; Library → Drafts lists them.
+
+## S. Records and numbers (2275 to 2282)
+- [x] 2275. **Rolling numbers** — counters (wins, level, life totals on the results screen) roll like an odometer when they change; still under Fewer animations. new, S.
+  - Done: 1.109.0. rollNumbers: Records numbers and your level roll up when drawn; off under Fewer animations, low motion or reduced motion.
+- [x] 2276. **Player level from play** — a level and points from games played and won, shown by your name; no currency, nothing to buy. ext (progress.js), M.
+  - Done: 1.109.0. playerLevel: points from games played, won (more for wins with drafted decks) and puzzles solved, on a rising curve; shown on the start screen and in Records. Points can't be spent.
+- [x] 2277. **Top ten and the rest** — Records boards split into the top ten and 11 to 100 (useful with many decks and pilots). ext (2201), S.
+  - Done: 1.109.0. Records boards list the top ten, then 11 to 100 under a fold.
+- [x] 2278. **Each record shows the commander** — the deck's commander name and art beside every board line. ext, S.
+  - Done: 1.109.0. History now keeps each seat's commander and its art; board lines show them.
+- [x] 2279. **Bug reports count** — a local count of problem reports you saved (2195), as a badge, never sent anywhere. ext, S.
+  - Done: 1.109.0. Saving a problem report counts it (ct.reports12, a number only); Records shows it and a Bug hunter note.
+- [x] 2280. **Board switcher** — Games / Draft / Puzzles boards as one control. ext, S.
+  - Done: 1.109.0. Games / Draft / Puzzles switch on the Records tab.
+- [x] 2281. **Number one card** — the top line of a board shown large on the start screen ("Take the throne" in our own words), from your own records. new, S.
+  - Done: 1.109.0. "Your number one" slide on the start screen from your own Records.
+- [x] 2282. **Level ring on the avatar** — your level drawn around your avatar on the seat card. ext (cosmetics), S.
+  - Done: 1.109.0. Your level ring on the start screen's account button.
+
+## T. The start screen (2283 to 2288)
+- [x] 2283. **Updates strip** — a slide strip on the start screen: records, Commander Draft, what's new, a tip; with previous/next and dots. ext (What's new), M.
+  - Done: 1.109.0. Updates strip on the start screen: number one, the event weekend, Commander Draft, the Wizard, new sets, a tip; previous / next, dots, turns every nine seconds unless pointed at (still under Fewer animations).
+- [x] 2284. **Event weekends without currency** — "Draft weekend" or "Bracket 2 weekend" from the local calendar that only change the challenges (progress.js), never rewards for money. ext, S.
+  - Done: 1.109.0. eventNow: Draft weekend, Bracket 2 weekend, Quick-play weekend in turn by week, Friday to Sunday by the calendar; each only adds one challenge (progress.js). No currency or rewards.
+- [x] 2285. **Countdown on a timed challenge** — "Starts in 22 h", "Ends in 3 h". ext, S.
+  - Done: 1.109.0. Countdowns: the event (Starts in / Ends in) and today's challenges (Ends in).
+- [x] 2286. **Sections in the top bar** — Play, My decks, Draft as the three main places, with the current one underlined. ext, M.
+  - Done: 1.109.0. Play, My decks, Draft across the top of the start screen.
+- [x] 2287. **Notification bell state in the top bar** — on/off shown on the bell itself (2176). ext, S.
+  - Done: 1.109.0. The start screen's bell shows on or off and switches game notifications (item 2176).
+- [x] 2288. **Account menu without an account** — one menu for profile, decks, draft, settings, sound mode, mute and reload. ext, S.
+  - Done: 1.109.0. Your menu (no account): progress, decks, Commander Draft, settings, sound mode, mute, reload.
+
+## U. Importing and sharing decks (2289 to 2295)
+- [x] 2289. **Import every public deck of a user** — from an Archidekt or Moxfield username, list their public decks and pick which to import. ext (archidektFolder), M.
+  - Done: 1.109.0. Import from a username: lists an Archidekt user's public, listed decks (through the local server's fetch) to tick and save; Moxfield blocks automated downloads and says so.
+- [x] 2290. **Import into the library in bulk** — several pasted lists at once, each with its own "reading this as". ext, S.
+  - Done: 1.109.0. Library → Import several lists: split on Name: lines or ---, each with Reading this as, saved as separate decks.
+- [x] 2291. **Recently edited** sort in the library. ext, S.
+  - Done: 1.109.0. Library sort: by name or recently edited.
+- [x] 2292. **Saved decks from others** — a "Saved" tab for decks you looked at (shared links, Explore) without copying them. ext, S.
+  - Done: 1.109.0. Library → Saved: decks opened from share links or kept from Explore or the deck page, without copying them into the library (at most 60, in the browser profile).
+- [x] 2293. **Explore count** — "Explore 239" on the library tab, so the built-in shelf is found. ext (2123), S.
+  - Done: 1.109.0. Library tabs show counts: My decks, Explore (cEDH lists and official precons), Drafts, Saved.
+- [x] 2294. **Share a deck as a link** — the list packed into a link (as replays are), opened into the builder. ext (replayexport), M.
+  - Done: 1.109.0. Copy a share link: the list deflated into the part after #, which never reaches a server (share13.js); opening it loads the deck on the deck page and keeps it in Saved. Damaged links are refused.
+- [x] 2295. **Deck page as a picture** — save the deck page (commander, stats, curve) as an image to share; made on the PC. new, M.
+  - Done: 1.109.0. Save the deck page as a picture: a PNG drawn on this PC (art when the picture allows, name, bracket, chips, curve, roles).
+
+## V. Learning the screens (2296 to 2303)
+- [x] 2296. **One-minute tour of the builder** — "New here? Take the one-minute tour" on the first visit to the deck screens. see DESIGN 358, S.
+  - Done: 1.109.0. "New here? Take the one-minute tour" on the deck window's first visit: five steps (tour.js, a second tour).
+- [x] 2297. **Steps across the top** — Commander, Wizard, Your deck as numbered steps you can go back to. new, S.
+  - Done: 1.109.0. Commander, Wizard, Your deck as numbered steps; you can go back to any step you have reached.
+- [x] 2298. **Recommended label** on the easiest path ("Build with the Wizard"). ext, S.
+  - Done: 1.109.0. "Recommended" over Build with the Wizard.
+- [x] 2299. **Example under every search box** — "e.g. Esper control B3 **Example under every search box** — "e.g. Esper control B3 $150". ext, S.50". ext, S.
+  - Done: 1.109.0. Examples under the commander search and the library search; the deck search has one in its box.
+- [x] 2300. **"Click anywhere to put it back"** — a card picked up shows how to drop it. ext (2188), S.
+  - Done: 1.109.0. Dragging a card on the deck page or from your hand at the table says how to drop it, and that letting go elsewhere puts it back.
+- [x] 2301. **Live tuning note** — "Moves suggest swaps beside your deck. Your 100 stays put." under the goals, so nobody fears losing the list. new, S.
+  - Done: 1.109.0. "Moving a goal suggests swaps beside your deck. Your list stays as it is until you accept them."
+- [x] 2302. **Popular bracket hint** — "Most decks with this commander play Bracket 3" from our own random-deck builds and Explore decks, not outside data. new, S.
+  - Done: 1.109.0. Most of your decks with this commander sit in bracket N, from your library's About sections and decks you built here, never outside data.
+- [x] 2303. **Help links beside each new panel** — a (?) on the goals, coverage, mana-vs-pips and bracket ladder, opening the right Help page. ext (help.json), S.
+  - Done: 1.109.0. (?) beside Strategy, Bracket, Wins by turn, Mana made against pips and Goals opens Help on its section (openHelp(topic); README Deck Wizard and Find a table).
+
+## Not taken from the third study
+- Per-commander inclusion percentages copied from EDHREC: 2229 and 2302 use our own scores instead.
+- Supporter tiers by month, sleeves for money and "double mana" weekends: a shop and a currency (hard rule).
+- A public bug-fix leaderboard and friends lists: need accounts on a hosted service (2279 keeps a local count).
+- Voice chat: a hosted service; 2257 links a voice room the host already uses.

@@ -583,3 +583,26 @@ export async function randomConstructed(onStatus, f, rand = Math.random) {
     warnings: [],
   };
 }
+
+// (Round 12, items 2210, 2226, 2237) Estimated prices for a deck page: Scryfall's free price field, asked at the moment
+// (75 names a request) and kept in memory for this session only; nothing about prices is saved. A card Scryfall gives
+// no price for stays null (unknown), never a guess. Needs Scryfall online.
+/** @type {Map<string, number | null>} */
+const PRICES = new Map();
+/** @param {{ usd?: string | null, usd_foil?: string | null } | undefined} p */
+export const priceOfRaw = p => { const v = parseFloat(p?.usd ?? p?.usd_foil ?? ''); return Number.isFinite(v) ? v : null; };
+/** @param {string[]} names @returns {Promise<Map<string, number | null>>} */
+export async function pricesFor(names) {
+  const todo = [...new Set(names)].filter(n => n && !PRICES.has(n));
+  for (let i = 0; i < todo.length; i += 75) {
+    const chunk = todo.slice(i, i + 75);
+    try {
+      const j = await sf('/cards/collection', { method: 'POST', body: JSON.stringify({ identifiers: chunk.map(name => ({ name: name.split(' // ')[0] })) }) });
+      for (const raw of j.data || []) { const p = priceOfRaw(raw.prices); PRICES.set(raw.name, p); PRICES.set(String(raw.name).split(' // ')[0], p); }
+      for (const n of chunk) if (!PRICES.has(n)) PRICES.set(n, null);
+    } catch { /* offline: unknown now, asked again next time */ }
+  }
+  return new Map(names.map(n => [n, PRICES.get(n) ?? PRICES.get(n.split(' // ')[0]) ?? null]));
+}
+/** remember prices that came with search results (the Wizard's pool), so they aren't asked for again */
+export function notePrice(name, prices) { const p = priceOfRaw(prices); if (name && p != null && !PRICES.has(name)) PRICES.set(name, p); }

@@ -21,6 +21,12 @@ import { boards, earnedFinishes, finishFor, deckRank } from '../public/js/record
 import { prioStates, suggestedOrder } from '../public/js/tableview12.js';
 import { outShort, reactionAllowed } from '../public/js/util.js';
 import { look, presetOf, applyPreset } from '../public/js/look12.js';
+import { parseQuery, dropChip, strategiesFor, coverage, roleTargets, landCount, wouldPush, assemble, asDeck, suggestName, tribesOf, fitsStrategy, poolLine, isUB, popularBracket, comboColors } from '../public/js/wizard13.js';
+import { fitOf, liftTag, sortForYou, roleBars, suggestSwaps, applySwaps, optimize, fixBudget, curveDelta, plainSearch, saveState } from '../public/js/tune13.js';
+import { subLevel, playsLike, manaVsPips, priceBySection, deckChips, winsByTurn, typeOf } from '../public/js/deckread13.js';
+import { tableCard, groupByBracket, filterTables, paginate, packTable, unpackTable, tableFromLink, seatStatus, initials, cleanTableName, versionNote, recap } from '../public/js/lobby13.js';
+import { packDeck, unpackDeck, deckFromHash } from '../public/js/share13.js';
+import { board, numberOne, playerLevel, eventNow, countdown } from '../public/js/records12.js';
 
 const ok = (cond, what) => { if (!cond) throw new Error(what); };
 const filter = (process.argv[2] || '').toLowerCase();
@@ -298,6 +304,154 @@ test('small helpers: how a player went out, reaction limits, look presets', () =
   pr.look_glow = 'on';
   ok(presetOf(pr) === 'custom', 'changing one by hand is custom');
   ok(look({ look_view: 'nonsense' }, 'view') === 'grid', 'unknown saved values fall back');
+});
+
+// ---------- third study (MANAFOLD-STUDY sections M to V, items 2204 to 2303)
+const cmd = card('Edgar Markov');
+const poolOf = names => names.map((n, i) => ({ card: card(n), rank: i + 1, price: null }));
+test('commander search by words: colors, themes, bracket, budget and other words become chips and a query', () => {
+  const q = parseQuery('esper control b3 $150 vampires');
+  ok(q.colors === 'WUB' && q.playstyle === 'control' && q.bracket === 3 && q.budget === 150 && q.words.includes('vampires'), JSON.stringify(q));
+  ok(q.query.includes('id=wub') && q.query.includes('usd<=15') && q.query.includes('t:vampire'), q.query);
+  const d = dropChip(q, 'colors');
+  ok(d.colors === null && !d.query.includes('id=') && !d.chips.some(c => c.k === 'colors'), 'a removed chip leaves the query');
+  ok(parseQuery('mono red tokens').colors === 'R' && parseQuery('mono red tokens').themes[0] === 'tokens', 'mono and a theme');
+});
+test('strategies: the creature types a commander names come first, with how many pool cards fit', () => {
+  ok(tribesOf(cmd).includes('Vampire'), 'Edgar is a Vampire');
+  const pool = poolOf(['Blood Artist', 'Cordial Vampire', 'Viscera Seer', 'Vampire Nighthawk', 'Bloodline Keeper', 'Captivating Vampire', 'Sol Ring', 'Swords to Plowshares']);
+  const st = strategiesFor(cmd, pool);
+  ok(st[0].key === 'tribe:Vampire' && st[0].count === 6 && st[0].named, JSON.stringify(st.slice(0, 2)));
+  ok(fitsStrategy('tribe:Vampire', card('Cordial Vampire')) && !fitsStrategy('tribe:Vampire', card('Sol Ring')), 'fit by type');
+  ok(coverage([{ key: 'tribe:Vampire', count: 30 }], 'heavy')[0].text === 'Vampires · about 22 cards', 'coverage line');
+});
+test('playstyle sets role targets and the land count shows its sum', () => {
+  const c = roleTargets({ plan: 'control', pace: 'slow', presence: 'lowkey' });
+  ok(c.removal > roleTargets({}).removal && c.wipe > roleTargets({}).wipe, 'control asks for more answers');
+  const l = landCount({ pace: 'fast' }, 2.4, 13);
+  ok(l.n === 33 - 1 - 1 && l.why.length >= 2 && /lands/.test(l.text), l.text);
+  ok(landCount({ pace: 'slow' }, 5, 10).n === 40, 'kept between 30 and 40');
+});
+test('bracket target: Game Changers, land denial and two-card combos are pointed out before they go in', () => {
+  ok(/Game Changer/.test(wouldPush([cmd], card('Rhystic Study'), 2)), 'no Game Changers in bracket 2');
+  ok(wouldPush([cmd, card('Demonic Consultation')], card("Thassa's Oracle"), 3, combosIn).includes('two-card combo'), 'early combo in 3');
+  ok(wouldPush([cmd], card('Rhystic Study'), 4) === '', 'anything goes in 4');
+});
+test('the build: 99 cards around the commander, each with a reason, roles first, inside the bracket', () => {
+  const names = ['Sol Ring', 'Arcane Signet', 'Cultivate', "Night's Whisper", 'Swords to Plowshares', 'Lightning Bolt', 'Wrath of God', 'Blood Artist', 'Cordial Vampire', 'Viscera Seer', 'Vampire Nighthawk', 'Bloodline Keeper', 'Captivating Vampire', 'Rhystic Study', 'Smothering Tithe', 'Demonic Tutor', 'Mana Crypt', 'Anointed Procession'];
+  const basics = { W: card('Plains'), B: card('Swamp'), R: card('Mountain'), C: card('Plains') };
+  const r = assemble({ cmd, strategies: ['tribe:Vampire'], plan: 'combat', pace: 'midrange', presence: 'straight', bracket: 2, budget: 0, manaBase: 'good', lean: 0.6 }, poolOf(names), [{ card: card('Godless Shrine'), price: 15 }, { card: card('Command Tower'), price: 0.3 }], basics, { combosIn });
+  const n = r.entries.reduce((a, e) => a + e.qty, 0);
+  ok(n === 99, `99 cards, got ${n}`);
+  ok(r.entries.every(e => e.reason), 'every card has a reason');
+  ok(!r.entries.some(e => e.card.gameChanger), 'bracket 2: no Game Changers');
+  ok(r.entries.find(e => e.card.name === 'Sol Ring')?.reason.startsWith('Ramp'), 'ramp is named');
+  ok(r.entries.find(e => e.card.name === 'Blood Artist')?.reason.includes('Vampires'), 'theme is named');
+  ok(!r.entries.some(e => e.card.name === 'Godless Shrine'), 'good mana base: no $15 shock');
+  const { text, deck } = asDeck(cmd, r.entries, 'T');
+  ok(text.startsWith('Commander\n1 Edgar Markov') && deck.cards.length === r.entries.length, 'as text and a deck');
+  ok(suggestName(cmd, ['tribe:Vampire']) === 'Edgar Markov Vampires', suggestName(cmd, ['tribe:Vampire']));
+});
+test('the build keeps a whole-list budget by swapping dear cards and stepping the mana base down', () => {
+  const pool = [{ card: card('Mana Crypt'), rank: 1, price: 180 }, { card: card('Sol Ring'), rank: 2, price: 2 }, { card: card('Arcane Signet'), rank: 3, price: 1 }, { card: card('Blood Artist'), rank: 4, price: 1 }];
+  const r = assemble({ cmd, strategies: [], bracket: 4, budget: 60, manaBase: 'optimized' }, pool, [{ card: card('Godless Shrine'), price: 15 }], { W: card('Plains'), B: card('Swamp'), R: card('Mountain') }, {});
+  ok(r.total <= 60 || r.warnings.length, `about $${r.total}`);
+  ok(r.steps.length > 0, 'the steps are said');
+});
+test('tuning: fit tags, sorting for you, roles against ranges, swaps named against what they replace', () => {
+  const ctx = { cmd, strategies: ['tribe:Vampire'] };
+  ok(fitOf(card('Cordial Vampire'), ctx) > fitOf(card('Lightning Bolt'), ctx), 'a Vampire fits better');
+  ok(liftTag(card('Cordial Vampire'), ctx, 10).startsWith('+') && liftTag(card('Lightning Bolt'), ctx, 90) === '', 'fit tag');
+  const entries = [{ card: card('Lightning Bolt'), qty: 1 }, { card: card('Cordial Vampire'), qty: 1 }];
+  ok(sortForYou(entries, ctx)[0].card.name === 'Cordial Vampire', 'for you first');
+  const deck = { commanders: [cmd], cards: [...Array(98).fill(0).map(() => ({ card: card('Swamp'), qty: 1 })).slice(0, 60), { card: card('Grizzly Bears'), qty: 1 }, { card: card('Lightning Bolt'), qty: 1 }] };
+  const bars = roleBars(deck.cards, ctx);
+  ok(bars.find(b => b.key === 'ramp')?.state === 'under', 'no ramp is under the range');
+  const sw = suggestSwaps(deck, poolOf(['Sol Ring', 'Arcane Signet', 'Blood Artist']), { bracket: 4, strategies: ['tribe:Vampire'] }, { combosIn });
+  ok(sw.length && sw.every(x => x.add && x.cut && x.why), JSON.stringify(sw.map(x => [x.add.name, x.cut.name, x.why])));
+  const after = applySwaps(deck.cards, sw);
+  ok(after.reduce((a, e) => a + e.qty, 0) === deck.cards.reduce((a, e) => a + e.qty, 0), 'swaps keep the count');
+  ok(deck.cards.some(e => e.card.name === 'Grizzly Bears'), 'suggestions never change the list itself');
+  const o = optimize(deck, poolOf(['Sol Ring', 'Arcane Signet']), { bracket: 4 }, { combosIn });
+  ok(o.diff.length === o.swaps.length && o.cards !== deck.cards, 'optimize is a diff on a copy');
+});
+test('budget fix, curve with changes, plain-words search, save state', () => {
+  const deck = { commanders: [cmd], cards: [{ card: card('Mana Crypt'), qty: 1 }, { card: card('Swamp'), qty: 30 }] };
+  const prices = new Map([['Mana Crypt', 180], ['Sol Ring', 2], ['Edgar Markov', 10]]);
+  const f = fixBudget(deck, poolOf(['Sol Ring']), 50, prices);
+  ok(f.swaps[0]?.add.name === 'Sol Ring' && f.after < f.before && f.fits, JSON.stringify([f.before, f.after]));
+  const cd = curveDelta([{ card: card('Grizzly Bears'), qty: 2 }], [card('Wrath of God')], [card('Grizzly Bears')]);
+  ok(cd[2].text === '2→1' && cd[4].text === '0→1', JSON.stringify(cd.map(x => x.text)));
+  const ps = plainSearch('ramp under 3 mana');
+  ok(ps.chips.includes('Ramp') && ps.test(card('Sol Ring')) && !ps.test(card('Cultivate')), 'ramp under 3 mana');
+  ok(plainSearch('sac outlets under $5').test(card('Viscera Seer'), 1) && !plainSearch('sac outlets under $5').test(card('Viscera Seer'), 9), 'price words');
+  ok(saveState([], 0) === 'No changes yet' && saveState([1, 2], 2) === 'All changes saved' && saveState([1, 2, 3], 1) === '2 changes not saved', 'save state');
+});
+test('read-outs: sub-levels, plays like, mana made against pips, prices by type, chips, wins by turn', () => {
+  ok(subLevel(52, 3) === 'Low' && subLevel(60, 3) === 'Mid' && subLevel(75, 3) === 'High', 'Low / Mid / High');
+  ok(playsLike(3, 4, 61) === 'Plays like a low 4' && playsLike(4, 3, 50) === '', playsLike(3, 4, 61));
+  const mv = manaVsPips([{ card: card('Plains'), qty: 10 }, { card: card('Swamp'), qty: 2 }, { card: card('Night\'s Whisper'), qty: 3 }], ['W', 'B']);
+  ok(mv.find(r => r.color === 'B')?.short && !mv.find(r => r.color === 'W')?.short, JSON.stringify(mv));
+  const p = priceBySection([{ card: card('Sol Ring'), qty: 1 }, { card: card('Swamp'), qty: 10 }, { card: card('Blood Artist'), qty: 1 }], new Map([['Sol Ring', 2], ['Blood Artist', null]]), 1, null);
+  ok(p.total === 2 && p.unknown === 1 && p.over === 1 && p.rows.length === 3, JSON.stringify(p));
+  ok(typeOf(card('Godless Shrine')) === 'land' && typeOf(card('Sol Ring')) === 'artifact', 'types');
+  const d = { commanders: [cmd], cards: [{ card: card('Sol Ring'), qty: 1 }, { card: card('Rhystic Study'), qty: 1 }] };
+  const chips = deckChips(d, estimateBracket(d), [], null);
+  ok(chips.some(c => c.k === 'gc') && chips.some(c => c.k === 'speed'), JSON.stringify(chips));
+  ok(winsByTurn({ runs: 20, win: [5, 6], avgWin: 5.5 }).value === '5.5' && winsByTurn(null).value === '–', 'wins by turn');
+});
+test('share links: a deck packs into the part after # and back; damage is refused', async () => {
+  const p = await packDeck('Commander\n1 Edgar Markov\n\nDeck\n99 Swamp', 'Vamps');
+  const back = await unpackDeck(p);
+  ok(back?.name === 'Vamps' && back.text.includes('99 Swamp'), 'round trip');
+  ok(deckFromHash(`#deck=${p}`) === p && deckFromHash('#other=1') === '', 'from the address');
+  ok(await unpackDeck('d1.@@@') === null && await unpackDeck('zz') === null, 'damaged links');
+});
+test('tables: cards, statuses, groups, filters, pages, the card in a link', () => {
+  const t = { name: 'High <power>', host: 'Sam', bracket: 4, power: 72, rules: ['No extra turns'], strict: false, started: true, turn: 9, seats: [{ name: 'Sam Jones', who: 'host', commander: 'Korvold' }, { name: 'Bot', who: 'AI', commander: 'Edgar Markov' }, { name: 'Ana', who: 'friend', lost: true, lossReason: 'life total 0' }] };
+  const c = tableCard(t);
+  ok(c.name === 'High power' && c.label === 'Bracket 4 Mid' && c.status === 'Turn 9' && c.botLine === 'Drop in · 1 bot seat' && c.mismatch, JSON.stringify(c).slice(0, 300));
+  ok(c.seats[0].host && c.seats[0].initials === 'SJ' && c.seats[2].status === 'Down to 0 life', 'seats');
+  ok(seatStatus({ who: 'friend', started: false }) === 'Seated' && seatStatus({ who: 'friend', started: false, deck: false }) === 'Choosing a commander' && seatStatus({ who: 'friend', started: true }) === 'Here from the beginning', 'statuses');
+  const cards = [c, tableCard({ ...t, bracket: 2, started: false, strict: true, chat: 'voice', voice: 'https://example.org/room' })];
+  ok(groupByBracket(cards).map(g => g.title).join(',') === 'Bracket IV,Bracket II', 'grouped highest first');
+  ok(filterTables(cards, { bracket: 2 }).length === 1 && filterTables(cards, { show: 'mismatched' }).length === 1 && filterTables(cards, { chat: 'voice' }).length === 1 && filterTables(cards, { show: 'progress' }).length === 1, 'filters');
+  ok(filterTables(cards, { avoid: ['No extra turns'] }).length === 2, 'disliked plays');
+  const pg = paginate(Array.from({ length: 19 }, (_, i) => i), 3, 8);
+  ok(pg.pages === 3 && pg.items.length === 3 && pg.page === 3, 'pages');
+  const link = `http://10.0.0.2:8777/play.html?code=K&seat=1#t=${packTable(t)}`;
+  const back = tableFromLink(link);
+  ok(back?.name === 'High power' && back.bracket === 4 && back.seats[1].who === 'AI', 'the card in a link');
+  ok(unpackTable('!!!') === null && cleanTableName('a\u0000b<c>') === 'a b c' && initials('') === '?', 'untrusted text');
+});
+test('version handover and the drop-in recap', () => {
+  ok(versionNote('1.0', '1.0', true) === null, 'same version');
+  ok(versionNote('1.0', '1.1', true)?.reload === false && versionNote('1.0', '1.1', false)?.reload === true, 'a game finishes first');
+  const r = recap({ turn: 5, players: [{ name: 'A', life: 30 }, { name: 'B', life: 0, lost: true, lossReason: 'life' }], log: [{ text: 'A casts Sol Ring', kind: 'cast' }] });
+  ok(r?.title === 'Turn 5' && r.out[0].startsWith('B') && r.lines.length === 1 && /A 30/.test(r.text), JSON.stringify(r));
+});
+test('records: boards by kind with commanders, number one, level, event weekends and countdowns', () => {
+  const h = [
+    { rounds: 6, seats: [{ you: true, deck: 'Vamps', cmd: 'Edgar Markov', place: 1, draft: true }] },
+    { rounds: 9, seats: [{ you: true, deck: 'Elves', cmd: 'Lathril', place: 2 }] },
+    { rounds: 7, seats: [{ you: true, deck: 'Vamps', cmd: 'Edgar Markov', place: 1 }] },
+  ];
+  const b = board(h);
+  ok(b.top[0].deck === 'Vamps' && b.top[0].wins === 2 && b.top[0].cmd === 'Edgar Markov' && b.rest.length === 0, JSON.stringify(b.top));
+  ok(board(h, 'draft').games === 1, 'draft board');
+  ok(numberOne(h)?.deck === 'Vamps' && numberOne([]) === null, 'number one');
+  const lv = playerLevel(h);
+  ok(lv.points === 10 + 25 + 10 + 10 + 8 + 10 + 25 && lv.level === 2, JSON.stringify(lv));
+  const fri = eventNow(new Date(2026, 11, 26, 12)), thu = eventNow(new Date(2026, 11, 24, 12));
+  ok(fri.live && !thu.live && fri.id === thu.id && /^Ends in/.test(fri.countdown) && /^Starts in 12 h/.test(thu.countdown), JSON.stringify([fri.countdown, thu.countdown]));
+  ok(countdown(new Date(2027, 0, 1), new Date(2026, 11, 24)).includes('days'), 'days');
+});
+test('small Wizard helpers: card pool line, crossovers, popular bracket from your own decks, combo colors', () => {
+  ok(poolLine('anything') === 'Legal → Rule 0 → Anything', poolLine('anything'));
+  ok(isUB({ security_stamp: 'triangle' }) && !isUB({ security_stamp: 'oval' }), 'triangle stamp');
+  const pb = popularBracket([{ commander: 'Edgar Markov', bracket: 3 }, { commander: 'edgar markov', bracket: 3 }, { commander: 'Edgar Markov', bracket: 4 }], 'Edgar Markov');
+  ok(pb?.bracket === 3 && pb.share === 67 && pb.of === 3, JSON.stringify(pb));
+  ok(comboColors([card("Thassa's Oracle"), card('Demonic Consultation')]) === 'UB', 'combo colors');
 });
 
 let failed = 0;

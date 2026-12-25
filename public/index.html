@@ -171,6 +171,14 @@
 
   <div id="startMenu" class="start-menu" role="region" aria-label="Start menu">
     <div class="sm-inner">
+      <div class="sm-topbar">
+        <nav class="sm-nav" id="smNav" aria-label="Sections"><button data-go="play" aria-current="page">Play</button><button data-go="library">My decks</button><button data-go="cmddraft">Draft</button></nav>
+        <button class="sm-bell" id="smBell" aria-pressed="false" title="Game notifications"></button>
+        <span class="menu sm-acct-wrap"><button class="sm-acct" id="smAcct" aria-haspopup="true" aria-expanded="false" title="You: progress, decks and settings"><span class="lv-ring small" id="smAcctRing"><b id="smAcctInit">?</b></span><span id="smAcctName">You</span></button>
+          <span class="sm-acct-menu" id="smAcctMenu" role="menu" hidden>
+            <button role="menuitem" data-go="progress">My progress</button><button role="menuitem" data-go="library">My decks</button><button role="menuitem" data-go="cmddraft">Commander Draft</button><button role="menuitem" data-go="display">Settings</button>
+            <button role="menuitem" data-acct="sound" id="smAcctSound">Sound: Full</button><button role="menuitem" data-acct="mute" id="smAcctMute">Mute sounds</button><button role="menuitem" data-acct="reload">Reload the game</button></span></span>
+      </div>
       <header class="sm-title">
         <svg viewBox="0 0 24 24" class="sm-logo" aria-hidden="true"><circle cx="12" cy="12" r="10.6" fill="none" stroke="currentColor" stroke-width=".8"/><path d="M12 5l6.66 4.84-2.55 7.82H7.89L5.34 9.84z" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/><path d="M12 5v7M18.66 9.84 12 12M16.11 17.66 12 12M7.89 17.66 12 12M5.34 9.84 12 12" stroke="currentColor" stroke-width=".6" opacity=".6"/><circle class="pw" cx="12" cy="5" r="1.7"/><circle class="pu" cx="18.66" cy="9.84" r="1.7"/><circle class="pb" cx="16.11" cy="17.66" r="1.7"/><circle class="pr" cx="7.89" cy="17.66" r="1.7"/><circle class="pg" cx="5.34" cy="9.84" r="1.7"/></svg>
         <h1>Spellbook Table</h1>
@@ -184,6 +192,10 @@
             <button class="sm-btn sm-main" data-go="play"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg><b>Play</b><small>Seat decks and start a game</small></button>
           </div>
           <div id="smContinue" class="sm-continue" hidden></div>
+          <section class="sm-strip" id="smStrip" aria-roledescription="carousel" aria-label="Updates">
+            <div class="sm-slides" id="smSlides" aria-live="polite"></div>
+            <div class="sm-strip-nav"><button class="btn tiny ghost" id="smPrev" aria-label="Previous update">‹</button><span id="smDots" class="sm-dots"></span><button class="btn tiny ghost" id="smNext" aria-label="Next update">›</button></div>
+          </section>
           <section class="sm-panel" aria-labelledby="smRecordH">
             <h2 id="smRecordH">Your record</h2>
             <div id="smStats" class="stat-row"></div>
@@ -207,6 +219,7 @@
           <section class="sm-panel" aria-labelledby="smTablesH">
             <h2 id="smTablesH">Other tables</h2>
             <div class="sm-grid">
+              <button class="sm-btn" data-go="tables"><svg class="ico" aria-hidden="true"><use href="#i-tabletop"/></svg><b>Find a table</b><small>Tables you host or were invited to</small></button>
               <button class="sm-btn" data-go="draft"><svg class="ico" aria-hidden="true"><use href="#i-draft"/></svg><b>Draft / Sealed</b><small>Sets and cubes</small></button>
               <button class="sm-btn" data-go="cmddraft"><svg class="ico" aria-hidden="true"><use href="#i-draft"/></svg><b>Commander Draft</b><small>Pick a commander, draft its deck</small></button>
               <button class="sm-btn" data-go="tabletop"><svg class="ico" aria-hidden="true"><use href="#i-tabletop"/></svg><b>Manual tabletop</b><small>2–9 players, nothing automated</small></button>
@@ -216,6 +229,7 @@
           <section class="sm-panel" aria-labelledby="smLibH">
             <h2 id="smLibH">Decks and progress</h2>
             <div class="sm-grid">
+              <button class="sm-btn" data-go="wizard"><svg class="ico" aria-hidden="true"><use href="#i-builder"/></svg><b>Build a deck</b><small>The Wizard builds a 100 around a commander</small></button>
               <button class="sm-btn" data-go="builder"><svg class="ico" aria-hidden="true"><use href="#i-builder"/></svg><b>Deck builder</b><small>Every card on Scryfall</small></button>
               <button class="sm-btn" data-go="library"><svg class="ico" aria-hidden="true"><use href="#i-library"/></svg><b>Deck library</b><small>Your saved decks</small></button>
               <button class="sm-btn" data-go="progress"><svg class="ico" aria-hidden="true"><use href="#i-progress"/></svg><b>Progress</b><small id="smProgress">Ladder, challenges, badges</small></button>
@@ -774,12 +788,19 @@
         <div><h2>Deck library</h2><p class="muted">Decks saved in this game folder (data\decks), so they come along when the folder is copied to another PC.</p></div>
         <button class="btn ghost" id="btnLibraryClose">Close</button>
       </div>
-      <div class="meta-tools"><input id="librarySearch" aria-label="Search the deck library" class="input" placeholder="Search name, commander, tags, notes, colors (wub), bracket (b3) or a card…" autocomplete="off">
+      <nav class="lib-tabs" id="libTabs" aria-label="Which decks"><button data-lt="mine" class="on">My decks <span id="libTabMine"></span></button><button data-lt="explore">Explore <span id="libTabExplore"></span></button><button data-lt="drafts">Drafts <span id="libTabDrafts"></span></button><button data-lt="saved">Saved <span id="libTabSaved"></span></button></nav>
+      <div class="meta-tools"><input id="librarySearch" aria-label="Search the deck library" aria-describedby="libSearchEx" class="input" placeholder="Search name, commander, tags, notes, colors (wub), bracket (b3) or a card…" autocomplete="off">
+        <select id="libSort" aria-label="Order" class="sbracket"><option value="name">By name</option><option value="recent">Recently edited</option></select>
+        <button class="btn" id="btnBulkImport" title="Paste several lists at once; each is read and saved">Import several lists…</button>
         <select id="libFolder" aria-label="Folder" class="sbracket"><option value="">All folders</option></select>
         <label class="muted">Games per pairing <select id="gridGames" class="sbracket"><option>2</option><option selected>4</option><option>10</option></select></label>
         <button class="btn" id="btnArchFolder" title="Copy the decks of a public Archidekt folder into your library">Import an Archidekt folder…</button>
         <button class="btn" id="btnGrid" title="Every deck shown plays every other one head to head (up to 8 decks)">Matchup grid</button>
         <span id="libraryStatus" class="muted"></span></div>
+      <p class="wiz-example lib-ex" id="libSearchEx">e.g. <b>b3 wub</b> (bracket 3, Esper colors), <b>tokens</b>, or a card such as <b>Sol Ring</b></p>
+      <div id="libBulk" class="lib-bulk" hidden><p class="muted">Paste several lists. Start each one with a line <b>Name: …</b> (or put a line with three dashes --- between them). Each is read and saved as its own deck.</p>
+        <textarea id="libBulkText" class="input" rows="8" spellcheck="false" placeholder="Name: Vampires&#10;1 Edgar Markov&#10;1 Sol Ring&#10;---&#10;Name: Elves&#10;1 Lathril, Blade of the Elves&#10;…"></textarea>
+        <div id="libBulkRead" class="muted" role="status"></div><button class="btn small primary" id="btnBulkSave">Save them</button></div>
       <div id="libraryBody" class="batch-results meta-body"></div>
     </div>
   </div>

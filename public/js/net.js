@@ -9,7 +9,7 @@ const post = (url, body) => fetch(url, { method: 'POST', body: typeof body === '
 const plain = html => { if (typeof document === 'undefined') return String(html).replace(/<[^>]+>/g, ''); const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
 
 export class Room {
-  constructor() { this.code = null; this.keys = {}; this.port = 0; this.ips = []; this.seats = []; /** @type {any} */ this.presence = null; /** @type {any} */ this.sendQ = null; }
+  constructor() { this.code = null; this.keys = {}; this.port = 0; this.ips = []; this.seats = []; /** @type {any} */ this.presence = null; /** @type {any} */ this.sendQ = null; /** @type {string} */ this.frag = ""; }
   // A seat's join code: its own secret key, then the seat number (spectators: 0), like "K7Q2XF9ABM-2".
   // Each seat has its own key, so changing the seat number in a link doesn't open another player's hand.
   joinCode(seat) { return `${this.keys[seat] || ''}-${seat + 1}`; }
@@ -33,10 +33,12 @@ export class Room {
   links() {
     // (design item 484) the host's skin rides along as the friend's default look
     const skin = globalThis.document?.documentElement?.dataset?.skin, sk = skin ? `&skin=${encodeURIComponent(skin)}` : '';
+    // (Round 12, item 2244) the table card rides after #, which never reaches a server: a friend can keep the link in Find a table
+    const tf = this.frag ? `#t=${this.frag}` : '';
     return this.seats.map(s => ({
       seat: s,
-      urls: this.ips.map(ip => `http://${ip}:${this.port}/play.html?code=${this.keys[s]}&seat=${s}${sk}`),
-      internet: this.tunnelUrl ? `${this.tunnelUrl}/play.html?code=${this.keys[s]}&seat=${s}${sk}` : null,
+      urls: this.ips.map(ip => `http://${ip}:${this.port}/play.html?code=${this.keys[s]}&seat=${s}${sk}${tf}`),
+      internet: this.tunnelUrl ? `${this.tunnelUrl}/play.html?code=${this.keys[s]}&seat=${s}${sk}${tf}` : null,
     }));
   }
   // Friends' chat messages newer than the last one fetched
@@ -115,6 +117,7 @@ export class RemoteUI {
     this.awaySince = 0;
     /** @type {number | undefined} milliseconds between checks for their answer (the tests shorten it) */ this.poll = undefined;
     this.wantConcede = false;
+    /** @type {boolean} */ this.left = false;
     this.room = room; this.seat = seat; this.timeout = timeoutSec; this.n = 0; this.view = null; this.waiting = false; this.offline = false; this.record = []; this.pos = 0;
     this.clockMode = TURN_CLOCKS[clockMode]?.add ? clockMode : 'off';
     // (the bank starts with one turn's worth)
@@ -139,7 +142,7 @@ export class RemoteUI {
   // Called by the host every couple of seconds: a friend whose page stopped checking in has left;
   // the AI answers for them until they open the same link again
   presence() {
-    if (this.replayOnly) return;
+    if (this.replayOnly || this.left) return;
     const s = this.room.seen(this.seat);
     const off = s < 0 ? this.offline : s > 12;
     const name = this.game?.players[this.seat]?.name || `Seat ${this.seat + 1}`;
@@ -157,6 +160,14 @@ export class RemoteUI {
     this.game?.emit('update');
   }
   now() { return Date.now(); }
+  // (Round 12, item 2261) the friend left the table for good: the AI keeps the seat, and its answers are recorded as the
+  // seat's, so a replay plays the same
+  leave() {
+    if (this.left || this.replayOnly) return;
+    this.left = true; this.offline = true; this.awaySince = 0;
+    this.game?.log(`${esc(this.game.players[this.seat]?.name || `Seat ${this.seat + 1}`)} left the table; the AI keeps their seat`, { kind: 'minor' });
+    this.game?.emit('update');
+  }
   // The friend concedes (their own button, or the disconnect rule): it takes effect at their next decision, where it
   // is recorded in place of an answer, so a replay concedes at the same moment
   concede() {
@@ -199,7 +210,7 @@ export class RemoteUI {
     // After an undo the rebuilt game runs fast up to the first live question, then plays normally
     const clock = this.game?.clock;
     if (clock?.untilLive) { clock.untilLive = false; clock.setPaused?.(false); }
-    if (this.offline && this.drop !== 'wait') return this.aiPick(buttons);
+    if (this.offline && (this.drop !== 'wait' || this.left)) return this.aiPick(buttons);
     // Turn clock: the decision may take whatever is left in the bank; an empty bank means the AI decides
     const banked = this.bank != null;
     if (banked && this.bank <= 0) {

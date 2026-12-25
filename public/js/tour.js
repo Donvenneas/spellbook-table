@@ -11,9 +11,19 @@ const STEPS = [
   { sel: '#btnDisplay', title: 'Make it yours', text: 'Board backgrounds, colors for color blindness, larger text, and fewer animations. Explain makes the log say why the AI made each play.' },
 ];
 
+// (Round 12, item 2296) the one-minute tour of the deck window (deckwiz13.js)
+const WIZARD_STEPS = [
+  { sel: '#wizSteps', title: 'Three steps', text: 'Commander, Wizard, Your deck. You can go back to any step you have been to.' },
+  { sel: '#wizQ', title: 'Search by words', text: 'Type colors, a theme, a bracket and a budget, like "esper control b3 $150". Each part becomes a chip you can remove.' },
+  { sel: '.wiz-shelf', title: 'Commanders to try', text: 'The most played commanders and the newest ones. Click one to brief the Wizard.' },
+  { sel: '.wiz-combos', title: 'Start from a combo', text: 'Pick a combo: you get commanders that can play it, and the build puts its pieces in.' },
+  { sel: '.wiz-side', title: 'Other ways in', text: 'Paste a list, start an empty 99 with suggestions beside it, or import the public decks of an Archidekt user.' },
+];
+const TOURS = { setup: STEPS, wizard: WIZARD_STEPS };
+
 let running = false;
-export function startTour(onDone) {
-  const steps = STEPS.filter(s => { const el = document.querySelector(s.sel); return el && el.offsetParent; });
+export function startTour(onDone, which = 'setup') {
+  const steps = (TOURS[which] || STEPS).filter(s => { const el = document.querySelector(s.sel); return el && el.offsetParent; });
   if (!steps.length || running) return;
   running = true;
   let i = 0;
