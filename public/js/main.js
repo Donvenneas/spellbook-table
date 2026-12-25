@@ -26,6 +26,7 @@ import { TableView, installPreview, installDetails, installLifeHistory, foldTurn
 import { Music } from './music.js';
 import { table3d } from './table3d.js';
 import { inspect3 } from './inspect3.js';
+import { motionOff } from './fx.js';
 import { HumanAgent, HumanUI, SeatUI, setYourMoveHook } from './human.js';
 import { Room, RemoteUI, snapshot, TURN_CLOCKS, DROP_POLICIES, askDraftPick } from './net.js';
 // (a friend's time bank counts down on their board while they decide)
@@ -699,7 +700,8 @@ function newGame(opts = {}) {
       setup.progressNote = recordProgress(game);
     }
     clock.untilEnd = false;
-    setTimeout(showResults, clock.ff ? 0 : 1200);
+    // (the 3D table shows the last blow and the ending first)
+    setTimeout(showResults, clock.ff ? 0 : table3d.on && !motionOff() ? 3400 : 1200);
   });
   $('btnPlay').disabled = false;
   $('btnStep').disabled = false;

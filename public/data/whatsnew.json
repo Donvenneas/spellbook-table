@@ -1,5 +1,5 @@
 {
- "version": "1.113.0",
+ "version": "1.114.0",
  "round": "Round 9",
  "items": [
   {
@@ -516,6 +516,12 @@
    "n": 2614,
    "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
    "title": "Tests, benchmark, documentation. Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.",
+   "done": ""
+  },
+  {
+   "n": 2702,
+   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
+   "title": "Phase 2: animation and gameplay integration. Done: 1.114.0. Big moments take turns by importance (`reel3.js`), commander casts, major spells, the winning blow, eliminations and Victory or Defeat are shown, copies are told, an Animation speed setting, Esc skips. Report: `program/PHASE-02-ANIMATION.md`.",
    "done": ""
   },
   {

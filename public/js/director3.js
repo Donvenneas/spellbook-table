@@ -10,6 +10,7 @@ import { lookOf, schoolOf } from './cardlook3.js';
 import { gather, hurl, sweep, doom, unmake, unfold, pulse, grave } from './spells3.js';
 import { wayOf, strikeTrail, strikeLands, summon, fall, CONTACT, MARKS } from './creatures3.js';
 import { stage } from './stage3.js';
+import { Reel, RANK } from './reel3.js';
 
 /** @typedef {{ x: number, y: number, z: number }} P3 */
 const BIRTH = { red: [2.6, 0.7, 0.2] };
@@ -24,11 +25,11 @@ export class Director {
   constructor(table) {
     this.t = table;
     /** @type {WeakMap<object, { shown: boolean, look: any, sweep?: (p: any) => number }>} */ this.items = new WeakMap();
-    this.strikeKey = ''; this.sweepAt = null; this.crowd = 0;
+    this.strikeKey = ''; this.sweepAt = null; this.crowd = 0; /** the moments that take the whole table */ this.reel = new Reel();
     /** when each fighter's blow lands, by who it lands on. @type {Map<any, number>} */ this.blows = new Map();
     const on = (cue, f) => stage.on(cue, f);
     on('cast', d => this.cast(d)); on('moved', d => this.moved(d));
-    on('activated', d => this.ability(d, false)); on('triggered', d => this.ability(d, true));
+    on('copied', d => this.copied(d)); on('activated', d => this.ability(d, false)); on('triggered', d => this.ability(d, true));
     on('resolved', d => this.resolved(d)); on('fizzled', d => this.fizzled(d));
     on('damaged', d => this.damaged(d)); on('hurt', d => this.life(d)); on('healed', d => this.life(d));
     on('attacked', d => this.attacked(d)); on('blocked', d => this.blocked(d));
@@ -38,7 +39,7 @@ export class Director {
     on('combo', d => this.combo(d)); on('eliminated', p => this.eliminated(p)); on('over', w => this.over(w));
   }
   get fx() { return this.t.fx; }
-  bind(g, live) { this.strikeKey = ''; this.sweepAt = null; this.blows.clear(); this.items = new WeakMap(); stage.bind(g, live); }
+  bind(g, live) { this.reel.clear(); this.strikeKey = ''; this.sweepAt = null; this.blows.clear(); this.items = new WeakMap(); stage.bind(g, live); }
   pan(x) { return { pan: clamp((x / Math.max(1, this.t.W) - 0.5) * 1.5, -0.8, 0.8) }; }
   sound(name, x, o = {}) { Sfx.play(name, { ...this.pan(x ?? this.t.W / 2), ...o }); }
   mood(c, a) { this.t.mood = { c, a: Math.max(a, this.t.mood.a * 0.6) }; }
@@ -65,16 +66,41 @@ export class Director {
     if (e.sweep) return;
     const t = this.t, mid = { x: t.W / 2, y: t.H / 2, z: 4 }, R = Math.hypot(t.W, t.H) * 0.5, c = e.look.hues[0];
     e.shown = true; e.sweep = sweep(this.fx, mid, R, e.look, stage.room(3)); this.sweepAt = { t: t.time, until: t.time + 1.4, wait: e.sweep };
-    this.sound('quake'); this.fx.after(0.05, () => this.sound(VOICE[c])); this.mood(MAGIC[c].c, 1); t.focus(mid, 1.05, 1.2);
+    this.sound('quake'); this.fx.after(0.05, () => this.sound(VOICE[c])); this.mood(MAGIC[c].c, 1);
+    this.reel.add({ key: 'wipe', rank: RANK.wipe, life: 1.3, wait: 0.4, start: () => t.focus(mid, 1.06, 1.2) });
   }
 
   // ---------- spells and abilities
   cast({ o, p }) {
     const b = this.t.boards[p.idx]; if (!b || !o) return;
     const l = lookOf(o.card), room = stage.room();
+    if (o.isCommander) this.command(o, p, l);
     gather(this.fx, { x: b.av.x, y: b.av.y, z: 12 }, l, room); this.mood(MAGIC[l.hues[0]].c, 0.35);
     // the circle under the spell as it takes its place in the air
     this.fx.after(0.42, () => { const a = this.t.actors.get(o.iid); if (a?.slot === 'spot') { l.hues.slice(0, 3).forEach((h, i) => this.fx.decal({ x: a.p.x, y: a.p.y, z: a.p.z - TOPZ - 26, r: a.p.w * (1.05 + i * 0.16), kind: MAGIC[h].decal === DECAL.crack ? DECAL.circle : MAGIC[h].decal, c: lift(MAGIC[h].c, 1.3), life: 1.8, rot: i })); this.t.focus(a.p, l.legend || l.big ? 1.07 : 1.03, 0.9); } });
+  }
+  /** Words across the table for one of the reel's moments; they go when it does. */
+  title(key, text, small, c, life) { this.fx.words = this.fx.words.filter(w => w.kind !== 'title'); this.fx.word({ kind: 'title', key, text, small, c, size: text.length > 22 ? 54 : 78, life }); }
+  untitle(key) { for (const w of this.fx.words) if (w.kind === 'title' && w.key === key) w.life = Math.min(w.life, w.t + w.life * 0.18); }
+  /** A commander is cast: its name, its player's circle, its colors rising one after another. */
+  command(o, p, l) {
+    const t = this.t, b = t.boards[p.idx], c = linear(p.color), name = String(o.card.name || '').split(/,| \/\/ /)[0];
+    this.reel.add({ key: 'command', rank: RANK.commander, life: 1.7, wait: 1.2, end: () => this.untitle('command'), start: () => {
+      this.title('command', name, `${p.name} casts their commander`, lift(c.map(v => 0.25 + v * 0.9), 1.1), 1.7);
+      const at = { x: b.av.x, y: b.av.y, z: 4 }; this.fx.decal({ ...at, r: 190, kind: DECAL.circle, c: lift(c, 1.8), life: 1.8 }); this.fx.wave({ ...at, r: 380, k: 1, life: 0.7 });
+      l.hues.forEach((h, i) => this.fx.after(i * 0.14, () => this.fx.magic(at, h, 90, 0.8 * stage.room()))); this.mood(c, 0.8); this.sound('whooshBig', b.av.x);
+    } });
+  }
+  /** A copy of a spell or ability: a second card of light slides out of the first and goes its own way. */
+  copied({ o, p, n: times = 1 }) {
+    for (let i = 1; i < Math.min(times, 6); i++) this.fx.after(i * 0.12, () => this.copied({ o, p }));
+    const t = this.t, room = stage.room(), from = t.actors.get(o.iid)?.p || t.loose.find(x => x.a?.iid === o.iid)?.a.p || t.boards[p?.idx ?? o.controller]?.av; if (!from) return;
+    const l = lookOf(o.card), c = MAGIC[l.hues[0]].c, w = from.w || 90, n = t.loose.filter(x => x.copy).length, side = n % 2 ? -1 : 1;
+    if (room > 0.3 && n < 8 && t.loose.length < 60) {
+      const a = t.actor(-1, { card: o.card, owner: o.owner, controller: o.controller }); a.p = { x: from.x + side * w * (0.55 + 0.2 * n), y: from.y - 6 * n, z: Math.max(40, from.z || 0) + 6 * n, rx: from.rx || 0, ry: side * 0.35, rz: side * 0.06, w }; a.t = { ...a.p }; a.front = true; a.flash = c.map(v => v * 0.9);
+      this.pieces(a, 1, lift(c, 2.2), 0.5, 0.9); t.loose[t.loose.length - 1].copy = true;
+    }
+    this.fx.magic({ x: from.x, y: from.y, z: from.z || 10 }, l.hues[0], w * 0.6, 0.4 * room); if (room > 0.4) this.sound('portal', from.x, { vol: 0.45, rate: 1.3 });
   }
   ability({ item, o, p }, trigger) {
     const l = lookOf(o?.card), room = stage.room(), a = this.t.actors.get(o?.iid)?.p || this.t.boards[p?.idx ?? 0]?.av; if (!a) return;
@@ -99,6 +125,7 @@ export class Director {
     if (l.school === 'wipe' && !ability) { this.wipe(item, e); return; }
     if (l.school === 'counter' && !ability) return; // (shown where the other spell breaks)
     unfold(this.fx, l, { from, home: { x: b.av.x, y: b.av.y, z: 8 }, field: this.field(b), library: b.piles.library && { ...b.piles.library, z: 14 }, graveyard: b.piles.graveyard && { ...b.piles.graveyard, z: 10 }, hand: { x: b.hand.x, y: b.hand.y, z: 14 }, mid: { x: t.W / 2, y: t.H / 2, z: 3 }, span: Math.min(t.W, t.H) }, room);
+    if (!ability && (o?.card?.cmc ?? 0) >= 7) { const key = `big${o.iid}`; this.reel.add({ key, rank: RANK.spell, life: 1.5, wait: 0.9, end: () => this.untitle(key), start: () => { this.title(key, String(o.card.name).split(' // ')[0], item.p?.name || '', lift(MAGIC[h].c, 1.3), 1.5); this.fx.wave({ x: from.x, y: from.y, z: 20, r: 460, k: 1.3, life: 0.7 }); t.focus(from, 1.06, 1); } }); }
     if (room < 0.3) return;
     this.mood(MAGIC[h].c, ability ? 0.25 : 0.6);
     if (!ability) { this.sound(VOICE[h], from.x); if (HEARD[l.school]) this.fx.after(0.12, () => this.sound(HEARD[l.school], from.x, { vol: 0.8 })); }
@@ -307,23 +334,50 @@ export class Director {
   phase(p) { if (p === 'combat') { this.sound('phase', undefined, { vol: 0.8, rate: 0.8 }); this.mood([1, 0.22, 0.08], 0.45); } else if (/^main/.test(p)) this.sound('phase', undefined, { vol: 0.4 }); }
   turn(p) {
     const t = this.t, b = t.boards[p.idx]; if (!b) return;
-    this.fx.words = this.fx.words.filter(w => w.kind !== 'title');
-    this.fx.word({ kind: 'title', text: p.name, small: `Turn ${t.view?.g.turn}`, c: lift(linear(p.color).map(v => 0.25 + v * 0.9), 1), size: 78, life: 1.75 });
+    const turn = t.view?.g.turn;
+    this.reel.stop('turn'); // (a new turn's title takes the old one's place)
+    this.reel.add({ key: 'turn', rank: RANK.turn, life: 1.75, wait: 0.8, end: () => this.untitle('turn'), start: () => this.title('turn', p.name, `Turn ${turn}`, lift(linear(p.color).map(v => 0.25 + v * 0.9), 1), 1.75) });
     this.fx.light({ x: b.x + b.w / 2, y: b.y + b.h / 2, z: 160, r: 800, c: b.color.map(v => v * 5), life: 1.2 });
     this.fx.decal({ x: b.av.x, y: b.av.y, r: 130, kind: DECAL.circle, c: b.color.map(v => v * 1.4), life: 1.6 });
     this.mood(b.color, 0.35);
   }
   combo(d) {
-    if (d.stage !== 'resolve') return; const t = this.t, mid = { x: t.W / 2, y: t.H / 2, z: 2 }, c = linear(d.p.color);
-    this.fx.portal(mid, c, Math.min(t.W, t.H) * 0.34); this.sound('portal'); this.mood(c, 1); t.focus(mid, 1.07, 1.6);
+    const t = this.t, mid = { x: t.W / 2, y: t.H / 2, z: 2 }, c = linear(d.p.color), R = Math.min(t.W, t.H);
+    if (d.stage === 'fizzle') { this.reel.stop('combo'); this.fx.smoke(mid, [0.1, 0.1, 0.12], 26 * stage.room(), 90); this.sound('removal'); return; }
+    if (d.stage === 'start') { this.fx.decal({ ...mid, r: R * 0.24, kind: DECAL.circle, c, life: 1.4 }); this.sound('ability', undefined, { vol: 0.6 }); return; }
+    // (the same loop again, or its result after its beginning, adds a ring to the scene that is already there)
+    const ring = n => { if (n < 7) this.fx.decal({ ...mid, r: R * (0.2 + 0.06 * n), kind: DECAL.circle, c: lift(c, 1.5), life: 1.6, rot: n }); if (n < 4) this.fx.wave({ ...mid, r: R * 0.6, k: 0.8, life: 0.6 }); this.mood(c, 1); };
+    this.reel.add({ key: 'combo', rank: RANK.combo, life: 2, wait: 2, again: ring, start: n => { this.fx.portal(mid, c, R * 0.34); this.sound('portal'); ring(n); t.focus(mid, 1.07, 1.6); } });
   }
+  /** Seconds until the blows now falling on this seat have landed (0 outside combat). */
+  landing(seat) { const at = this.blows.get(`p${seat}`) || 0; return this.t.view?.g.phase === 'combat' ? clamp(at - this.t.time, 0, 1.2) : 0; }
+  /** A player is out: shown when the blow that did it has landed. */
   eliminated(p) {
-    const b = this.t.boards[p?.idx ?? p]; if (!b) return; const at = { x: b.av.x, y: b.av.y, z: 10 };
+    const i = p?.idx ?? p, who = this.t.view?.g.players[i], b = this.t.boards[i], key = `fall${i}`; if (!b) return;
+    this.fx.after(this.landing(i), () => this.reel.add({ key, rank: RANK.fall, life: 1.5, wait: 4, end: () => this.untitle(key), start: () => { this.title(key, who?.name || '', 'is out of the game', [1.2, 0.3, 0.16], 1.5); this.ruin(b); } }));
+  }
+  ruin(b) {
+    const at = { x: b.av.x, y: b.av.y, z: 10 };
     this.fx.slam(at, 150, 1, [1, 0.3, 0.1]); this.fx.wave({ ...at, r: 560, k: 1.7, life: 0.8 }); this.fx.smoke(at, [0.06, 0.05, 0.06], 30, 60);
     for (let i = 0; i < 6; i++) this.fx.after(0.1 + i * 0.09, () => this.fx.decal({ x: b.x + b.w * Math.random(), y: b.y + b.h * Math.random(), r: 170, kind: DECAL.crack, c: [1.6, 0.4, 0.1], life: 2.6 }));
     this.sound('elimination', at.x); this.t.focus(at, 1.07, 1.3); this.mood([1, 0.15, 0.05], 1);
   }
   over(w) {
+    const g = this.t.view.g, seats = g.players.filter(p => p.lost).map(p => p.idx), last = Math.max(0, ...seats.map(i => this.landing(i)));
+    // the last blow falls slowly, with the camera on the one it falls on; the ending waits for it
+    if (last > 0.05) { const i = seats.find(x => this.landing(x) === last) ?? seats[0], av = this.t.boards[i]?.av; this.reel.add({ key: 'blow', rank: RANK.blow, life: last + 0.3, start: () => { this.t.slowMotion(0.4, last / 0.4 + 0.2); if (av) this.t.focus({ x: av.x, y: av.y, z: 0 }, 1.12, last + 0.4); } }); }
+    this.fx.after(last ? last + 0.35 : 0, () => this.reel.add({ key: 'over', rank: RANK.over, life: 5, start: () => this.ending(w) }));
+  }
+  /** Won, lost, or somebody else's win: told from where the person sits, if one plays. */
+  outcome(w) {
+    const g = this.t.view.g, me = this.t.view.humanIdx, mine = me != null && me >= 0 ? g.players[me] : null;
+    if (!w) return ['Draw', 'Nobody wins', 'draw'];
+    const won = mine && (w.idx === me || g.winners?.includes(mine));
+    return !mine ? [w.name, 'wins the game', 'win'] : won ? ['Victory', g.winners?.length > 1 ? 'Your side wins the game' : 'You win the game', 'win'] : ['Defeat', `${w.name} wins the game`, 'loss'];
+  }
+  ending(w) {
+    const [text, small, how] = this.outcome(w), hue = how === 'win' ? [1.5, 1.05, 0.35] : how === 'loss' ? [0.75, 0.2, 0.2] : [0.7, 0.72, 0.8];
+    this.title('over', text, small, hue, 5); this.t.focus({ x: this.t.W / 2, y: this.t.H / 2, z: 0 }, how === 'win' ? 1.05 : 1.02, 3);
     const t = this.t, g = t.view.g, b = w && t.boards[w.idx]; t.mood = { c: b ? b.color : [0.3, 0.3, 0.35], a: 1 };
     for (const a of t.actors.values()) if (a.slot.startsWith('battlefield') && a.o.fx?.type?.creature) { const won = w && (a.o.controller === w.idx || g.winners?.includes(g.players[a.o.controller])); a.cheer = won ? 1 : -1; }
     if (b) for (let i = 0; i < 16; i++) this.fx.after(0.3 + i * 0.34, () => { const x = b.x + b.w * (0.1 + 0.8 * Math.random()); this.fx.firework({ x, y: b.y + b.h * (0.1 + 0.6 * Math.random()), z: 130 + Math.random() * 140 }); if (i % 2 === 0) this.sound('firework', x); });

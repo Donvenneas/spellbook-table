@@ -11,7 +11,7 @@ export const LOOK = {
   three: ['auto', 'on', 'off'], threeQ: ['auto', 'ultra', 'high', 'medium', 'low'],
   // (Round 14) the battlefield, the camera, how strong effects are, and single graphics settings over the level's own
   threeArena: ['auto', 'random', 'hall', 'forest', 'volcano', 'ice', 'arcane', 'dark', 'celestial', 'sea', 'ruins'], threeCam: ['subtle', 'cinematic', 'off'], threeSense: ['normal', 'low', 'high'],
-  threeLife: ['full', 'calm', 'off'], threePower: ['full', 'calm', 'light'], threeFlash: ['full', 'less'], threeFps: ['0', '30', '60', '120'],
+  threePace: ['auto', '0.5', '1', '1.5', '2'], threeLife: ['full', 'calm', 'off'], threePower: ['full', 'calm', 'light'], threeFlash: ['full', 'less'], threeFps: ['0', '30', '60', '120'],
   threeShadow: ['', 'sharp', 'soft', 'off'], threeBloom: ['', 'strong', 'soft', 'off'], threeParts: ['', 'many', 'some', 'few'], threeGlass: ['', 'on', 'off'], threeAA: ['', 'x8', 'x4', 'x2', 'off'], threeTex: ['', 'sharp', 'small'],
 };
 /** (item 2141) presets set several at once; changing one of those by hand makes the preset "custom" */

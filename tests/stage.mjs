@@ -14,7 +14,8 @@ import { Director, CRY } from '../public/js/director3.js';
 import { SOUNDS, Sfx } from '../public/js/sound3.js';
 import { Effects } from '../public/js/fx3.js';
 import { lookOf } from '../public/js/cardlook3.js';
-import { scenario, P, find, settle } from './scenario.mjs';
+import { Reel, RANK, tempo } from '../public/js/reel3.js';
+import { scenario, P, find, settle, tgtPlayer, logText, resolveEffects } from './scenario.mjs';
 
 const filter = process.argv[2]?.toLowerCase();
 let passed = 0, failed = 0;
@@ -45,10 +46,11 @@ class Bare {
     for (const p of g.players) for (const o of p.battlefield) put(o, `battlefield:${p.idx}`);
     for (const it of g.stack) if (!it.ability && it.o) put(it.o, 'spot');
     for (const k of [...this.actors.keys()]) if (!here.has(k)) this.actors.delete(k);
-    for (let i = 0; i < 4; i++) { this.time += 1 / 60; this.fx.step(1 / 60); this.most = Math.max(this.most, this.fx.parts.length); }
+    for (let i = 0; i < 4; i++) { this.time += 1 / 60; this.fx.step(1 / 60); this.director.reel.step(1 / 60); const on = this.director.reel.on; if (on && on !== this.lastScene) { this.lastScene = on; (this.scenes ||= []).push(on.key.replace(/\d+$/, '')); } this.most = Math.max(this.most, this.fx.parts.length); }
     this.loose = this.loose.slice(-60);
   }
   focus() { this.looks++; }
+  slowMotion(k, s) { this.slows = (this.slows || 0) + 1; this.slowest = [k, s]; }
 }
 
 const cards = JSON.parse(readFileSync(new URL('./golden-cards.json', import.meta.url), 'utf8'));
@@ -67,12 +69,14 @@ for (const seed of [81, 82, 83]) await test(`games: the same with and without th
   const plain = await play(seed), t = new Bare(); stage.faults = 0;
   const shown = await play(seed, g => t.bind(g));
   ok(shown === plain, 'the game came out differently'); ok(stage.faults === 0, `${stage.faults} pictures failed`); ok(t.most > 50, 'nothing was shown'); ok(t.most <= t.fx.max, `${t.most} particles`);
-  return `${stage.told} things told, at most ${t.most} particles, camera asked ${t.looks} times`;
+  for (let i = 0; i < 1200; i++) { t.time += 1 / 60; t.fx.step(1 / 60); t.director.reel.step(1 / 60); const on = t.director.reel.on; if (on && on !== t.lastScene) { t.lastScene = on; t.scenes.push(on.key.replace(/\d+$/, '')); } }
+  ok(t.scenes.at(-1) === 'over' && t.scenes.filter(x => x === 'over').length === 1, `the ending was not the last scene: ${t.scenes.slice(-4)}`); ok(!t.director.reel.on && !t.director.reel.list.length, 'scenes left over'); for (const k of ['turn', 'command']) ok(t.scenes.includes(k), `no "${k}" scene`);
+  return `${t.scenes.length} scenes (${[...new Set(t.scenes)].join(', ')}), ${stage.told} things told, at most ${t.most} particles, camera asked ${t.looks} times`;
 });
 await test('games: a picture that breaks every time changes nothing and stops nothing', async () => {
-  const plain = await play(81), t = new Bare(), warn = console.warn; stage.faults = 0; console.warn = () => {};
+  const ears = Object.fromEntries(Object.entries(stage.ears).map(([k, v]) => [k, v.slice()])), plain = await play(81), t = new Bare(), warn = console.warn; stage.faults = 0; console.warn = () => {};
   for (const k of ['cast', 'moved', 'damaged', 'life', 'resolved', 'tapped', 'turn', 'charge', 'attacked', 'over']) t.director[k] = () => { throw new Error('broken on purpose'); };
-  try { ok(await play(81, g => t.bind(g)) === plain, 'the game came out differently'); } finally { console.warn = warn; }
+  try { ok(await play(81, g => t.bind(g)) === plain, 'the game came out differently'); } finally { console.warn = warn; stage.ears = ears; }
   ok(stage.faults > 20, 'nothing broke, so nothing was tested'); const n = stage.faults; stage.faults = 0; return `${n} failures ignored`;
 });
 
@@ -104,6 +108,94 @@ await test('cues: a crowd of events shows less of each, and a pause brings it ba
 await test('cues: a listener that fails doesn\'t keep the next one from hearing', () => {
   const s = new Stage(), warn = console.warn; let n = 0; console.warn = () => {}; s.on('turn', () => { throw new Error('x'); }).on('turn', () => n++); try { s.tell('turn', {}); s.tell('turn', {}); } finally { console.warn = warn; } ok(n === 2 && s.faults === 2, `${n} ${s.faults}`);
 });
+// ---------- the big moments (reel3.js)
+const scene = (key, rank, log, o = {}) => ({ key, rank, life: 1, wait: 1, start: n => log.push(`${key}+${n}`), end: cut => log.push(`${key}${cut ? '!' : '-'}`), ...o });
+const run = (r, s) => { for (let i = 0; i < Math.round(s * 100); i++) r.step(0.01); };
+await test('reel: a greater moment cuts a smaller one, smaller ones wait their turn by rank', () => {
+  const r = new Reel(), log = []; r.add(scene('turn', 1, log)); r.add(scene('combo', 5, log)); r.add(scene('spell', 3, log)); r.add(scene('wipe', 4, log, { wait: 3 })); run(r, 3.1);
+  ok(log.join(' ') === 'turn+1 turn! combo+1 combo- wipe+1 wipe-', log.join(' ')); // (the spell waited longer than its second and was dropped)
+  ok(r.dropped === 1 && r.cut === 1, `${r.dropped} dropped, ${r.cut} cut`);
+});
+await test('reel: the same moment again adds to the one playing or waiting, and still ends', () => {
+  const r = new Reel(), log = []; r.add(scene('combo', 5, log, { again: n => log.push(`again${n}`) })); for (let i = 0; i < 500; i++) r.add(scene('combo', 5, log, { again: () => {} })); r.add(scene('turn', 1, log, { wait: 9 })); r.add(scene('turn', 1, log, { wait: 9 }));
+  ok(r.on?.n === 501 && r.list.length === 1, 'they piled up'); run(r, 1.6); ok(log.includes('turn+2') && log.includes('combo-'), log.join(' '));
+});
+await test('reel: a question, a skip and a full list make way; endings stay', () => {
+  const r = new Reel(), log = []; r.add(scene('spell', 3, log, { life: 5 })); r.add(scene('turn', 1, log)); r.add(scene('fall', RANK.fall - 3.5, log)); run(r, 0.5); r.yield(); run(r, 0.4); ok(!r.on && !r.list.length, 'still there after a question');
+  r.add(scene('over', RANK.over, log, { life: 5 })); r.yield(); run(r, 2); ok(r.on?.key === 'over', 'the ending made way for a question'); ok(r.stop() && !r.on, 'not skipped'); ok(!r.stop(), 'nothing to skip');
+  for (let i = 0; i < 40; i++) r.add(scene('s' + i, 1, log)); ok(r.list.length <= r.max, `${r.list.length} waiting`);
+});
+await test('speed: the setting wins, Auto follows the game\'s own speed', () => {
+  ok(tempo('2', 0) === 2 && tempo('0.5', 4) === 0.5, 'setting'); let last = 0; for (let i = 0; i < 5; i++) { const k = tempo('auto', i); ok(k > last, 'not faster'); last = k; } ok(tempo('auto', undefined) > 0 && tempo('', NaN) === 1, 'no clock');
+});
+await test('scenes: a winning attack: the blow, the fall, then the ending, and the game never waits', async () => {
+  const g = await scenario([{ battlefield: ['Shivan Dragon'] }, {}]), t = new Bare(), order = []; g.players[1].life = 3; g.active = 0; g.phase = 'combat'; stage.faults = 0; t.bind(g); g.emit('update');
+  const dragon = find(g, 0, 'Shivan Dragon'); dragon.attacking = 1; g.emit('update'); g.players[1].life = -2; g.emit('life', { p: 1, d: -5 }); g.players[1].lost = true; g.emit('loss', g.players[1]); g.winner = g.players[0]; g.over = true; g.emit('over', g.winner);
+  ok(!t.director.reel.on || t.director.reel.on.key === 'blow', 'the ending came before the blow');
+  for (let i = 0; i < 600; i++) { t.time += 1 / 60; t.fx.step(1 / 60); t.director.reel.step(1 / 60); const k = t.director.reel.on?.key; if (k && k !== order.at(-1)) order.push(k); }
+  ok(order[0] === 'blow' && order.at(-1) === 'over' && t.slows === 1, `${order}, slowed ${t.slows}`); ok(stage.faults === 0, 'a picture failed'); return order.join(', ');
+});
+await test('scenes: Victory, Defeat, a watcher\'s view, a shared win and a draw are told rightly', async () => {
+  const g = await scenario([{}, {}, {}]), t = new Bare(), say = (me, w, all) => { t.view.humanIdx = me; g.winners = all || null; return t.director.outcome(w)[0]; }; t.bind(g); const [a, b] = g.players;
+  ok(say(0, a) === 'Victory' && say(1, a) === 'Defeat' && say(-1, a) === a.name && say(1, a, [a, b]) === 'Victory' && say(2, a, [a, b]) === 'Defeat' && say(0, null) === 'Draw', 'wrong words');
+});
+await test('cues: a copied spell is told once for each copy, with its card', async () => {
+  const { out } = await told([{ battlefield: ['Island', 'Island', 'Mountain'], hand: ['Lightning Bolt'] }, {}], async g => { const o = find(g, 0, 'Lightning Bolt', 'hand'); g.log(`${g.pn(P(g, 0))} copies ${g.cn(o)}`, { kind: 'cast', p: 0, rule: '707.10' }); g.log(`${g.pn(P(g, 0))} copies ${g.cn(o)}`, { kind: 'cast', p: 0, rule: '707.10' }); g.log('A copy of nothing we know', { rule: '707.10' }); });
+  const c = out.filter(x => x[0] === 'copied'); ok(c.length === 2 && c[0][1].o.card.name === 'Lightning Bolt', `${c.length} told`);
+});
+await test('cues: Reverberate really copying a Lightning Bolt on the stack is told as a copy', async () => {
+  const { out, g } = await told([{ battlefield: ['Mountain', 'Mountain'], hand: ['Reverberate'] }, { hand: ['Lightning Bolt'] }], async g => {
+    const o = find(g, 1, 'Lightning Bolt', 'hand'), it = { sid: 9001, o, p: P(g, 1), controller: 1, x: 0, targets: [tgtPlayer(0)], status: 'stack', kind: 'spell' }; P(g, 1).hand.splice(P(g, 1).hand.indexOf(o), 1); o.zone = 'stack'; g.stack.push(it);
+    const rev = find(g, 0, 'Reverberate', 'hand'); await resolveEffects(g, 0, rev, rev.fx.spell, [{ spell: it }]);
+  });
+  const c = out.filter(x => x[0] === 'copied'); ok(c.length === 1 && c[0][1].o.card.name === 'Lightning Bolt', `${c.length} copies told; ${logText(g).slice(-300)}`);
+});
+
+await test('cues: storm copies are told as one event with their number', async () => {
+  const { out, g } = await told([{ battlefield: ['Mountain', 'Mountain'], hand: ['Grapeshot'] }, {}], async g => { g.turnSpellCount = { turn: g.turn, n: 4 }; await g.cast(P(g, 0), find(g, 0, 'Grapeshot', 'hand'), { targets: [tgtPlayer(1)] }); });
+  const c = out.filter(x => x[0] === 'copied'); ok(c.length === 1 && c[0][1].n === 4, `${c.length} told, ${c[0]?.[1].n} copies; ${logText(g).slice(-200)}`);
+});
+
+// ---------- crowded moments: each is told, bounded, quick, and over soon after
+const names = (n, k) => Array.from({ length: k }, () => n);
+/** Plays f on a board with the table bound, then lets everything finish. @param {(g: any, t: Bare) => any} f */
+async function crowded(players, f, most = 60) {
+  const g = await scenario(players), t = new Bare(); g.active = 0; g.phase = 'main1'; stage.faults = 0; t.bind(g); g.emit('update');
+  const seen = {}; for (const c of CUES) stage.on(c, () => { seen[c] = (seen[c] || 0) + 1; });
+  const at = performance.now(); await f(g, t); g.emit('update'); const ms = performance.now() - at;
+  ok(stage.faults === 0, `${stage.faults} pictures failed`); ok(t.most <= t.fx.max && t.loose.length <= 60 && t.director.reel.list.length <= t.director.reel.max, 'more than the limits');
+  let worst = 0; for (let i = 0; i < 1500; i++) { const a = performance.now(); t.time += 1 / 60; t.fx.step(1 / 60); t.director.reel.step(1 / 60); worst = Math.max(worst, performance.now() - a); }
+  ok(!t.fx.parts.length && !t.fx.words.length && !t.director.reel.on, `still there after 25 s: ${t.fx.parts.length} particles, ${t.fx.words.length} words`);
+  ok(ms < most * 25, `${ms.toFixed(0)} ms to tell`); return { g, t, seen, say: `${ms.toFixed(1)} ms to tell, at most ${t.most} particles` };
+}
+await test('crowd: ten spells on the stack at once, resolving last in first out', async () => {
+  const r = await crowded([{ battlefield: names('Mountain', 10), hand: names('Lightning Bolt', 10) }, {}], async g => {
+    const p = P(g, 0); for (const o of p.hand.filter(o => o.card.name === 'Lightning Bolt')) { p.hand.splice(p.hand.indexOf(o), 1); o.zone = 'stack'; g.stack.push({ sid: 9100 + o.iid, o, p, controller: 0, x: 0, targets: [tgtPlayer(1)], status: 'stack', kind: 'spell' }); g.emit('cast', { item: g.stack.at(-1), o, p }); g.emit('update'); }
+    while (g.stack.length) { const it = g.stack.pop(); it.status = 'resolved'; it.o.zone = 'graveyard'; P(g, 0).graveyard.push(it.o); g.players[1].life -= 3; g.emit('life', { p: 1, d: -3 }); g.emit('update'); }
+  });
+  ok(r.seen.resolved === 10 && r.seen.hurt === 10, JSON.stringify(r.seen)); return r.say;
+});
+await test('crowd: forty tokens enter together and set off forty triggers', async () => {
+  const r = await crowded([{ battlefield: ['Soul Warden', ...names('Grizzly Bears', 2)] }, {}], async g => { const bear = find(g, 0, 'Grizzly Bears'); for (let i = 0; i < 40; i++) { const c = g.createCopy(P(g, 0), bear, false); g.trigger(c, 'etb'); } g.emit('update'); await settle(g); });
+  ok(r.seen.entered >= 40, JSON.stringify(r.seen)); return r.say;
+});
+await test('crowd: thirty attackers at three opponents, fifteen blockers', async () => {
+  const r = await crowded([{ battlefield: names('Grizzly Bears', 30) }, ...names(0, 3).map(() => ({ battlefield: names('Llanowar Elves', 5) }))], async g => {
+    g.phase = 'combat'; P(g, 0).battlefield.forEach((o, i) => { o.attacking = 1 + i % 3; o.tapped = true; }); g.emit('update');
+    for (const q of [1, 2, 3]) P(g, q).battlefield.forEach((o, i) => { const a = P(g, 0).battlefield.filter(x => x.attacking === q)[i]; o.blocking = a.iid; }); g.emit('update');
+    for (const q of [1, 2, 3]) { P(g, q).life -= 10; g.emit('life', { p: q, d: -10 }); } g.emit('update');
+  });
+  ok(r.seen.attacked === 30 && r.seen.blocked === 15, JSON.stringify(r.seen)); return r.say;
+});
+await test('crowd: a board wipe of eighty creatures is one scene', async () => {
+  const r = await crowded(names(0, 4).map(() => ({ battlefield: names('Grizzly Bears', 20) })), async g => { for (const p of g.players) for (const o of [...p.battlefield]) g.move(o, 'graveyard'); g.emit('update'); });
+  ok(r.seen.destroyed === 80, JSON.stringify(r.seen)); ok(r.t.director.reel.shown <= 1, `${r.t.director.reel.shown} scenes`); return r.say;
+});
+await test('crowd: an ability used 300 times and a combo told 200 times', async () => {
+  const r = await crowded([{ battlefield: ['Shivan Dragon'] }, {}], async g => { const o = find(g, 0, 'Shivan Dragon'), p = P(g, 0); for (let i = 0; i < 300; i++) { g.emit('life', { p: 0, d: 1 }); o.counters = i + 1; g.emit('update'); } for (let i = 0; i < 200; i++) g.emit('combo', { p, combo: { label: 'x', note: '', result: 'win' }, stage: i ? 'resolve' : 'loop' }); });
+  ok(r.seen.combo === 200, JSON.stringify(r.seen)); ok(r.t.scenes?.filter(x => x === 'combo').length <= 1, String(r.t.scenes)); return r.say;
+});
+
 await test('sounds: every sound the director asks for exists', () => {
   const src = readFileSync(new URL('../public/js/director3.js', import.meta.url), 'utf8'), names = new Set([...Object.values(CRY)]);
   for (const m of src.matchAll(/this\.sound\(([^;]*)/g)) for (const q of m[1].matchAll(/'([a-zA-Z]+)'/g)) names.add(q[1]);

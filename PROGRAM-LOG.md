@@ -13,8 +13,8 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 | Phase | State | Version | Commit | Report |
 |---|---|---|---|---|
 | 1. 3D graphics and effects | done 2026-12-24 | 1.113.0 | "Phase 1" | `program/PHASE-01-GRAPHICS.md` |
-| 2. Animation and gameplay | in progress | | | |
-| 3. Audio | not started | | | |
+| 2. Animation and gameplay | done 2026-12-25 | 1.114.0 | "Phase 2" | `program/PHASE-02-ANIMATION.md` |
+| 3. Audio | in progress | | | |
 | 4. Interface | not started | | | |
 | 5. AI | not started | | | |
 | 6. Multiplayer | not started | | | |
@@ -36,3 +36,12 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 - New systems: `inspect3.js` (3D card inspector), the opening camera, `tests/all.mjs`, `tests/pages.mjs`.
 - Tests: 44 of 44 Node runs (33 suites); self-test 19 of 19 and interface test 23 passed, 0 failed, 1 not run, in Chrome and Firefox.
 - Left: no modelled creatures; integrated graphics and phones not measured.
+
+## Phase 2 (2026-12-25, 1.114.0)
+
+- Found: the cues, director and effects of Round 14. Missing: an order among big moments, copies, commander casts, the winning
+  blow, defeat, animation speed, skipping.
+- New system: `reel3.js`. Changed: `stage3.js` (the `copied` cue), `director3.js`, `table3d.js` (speed, slow motion), the results window's delay.
+- Tests: 44 of 44 Node runs (33 suites; stage.mjs grew from 11 to 25 tests); self-test 19 of 19 and interface test 23 passed, 0 failed,
+  1 not run (online seats), in Chrome and Firefox. Frame times: High 2.8 to 3.3 ms, Low 1.7 to 2.3 ms; no memory growth.
+- Left: a copy has no card of its own on the stack; the flat table keeps the older effects.

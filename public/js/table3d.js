@@ -17,6 +17,7 @@ import { ARENAS, arenaFor, propsFor } from './arenas3.js';
 import { lookOf } from './cardlook3.js';
 import { idle, strikePose, marks, wayOf } from './creatures3.js';
 import { Director } from './director3.js';
+import { tempo } from './reel3.js';
 
 /** @typedef {import('./ui.js').TableView} TableView */
 /** @typedef {{ x: number, y: number, z: number }} P3 */
@@ -83,7 +84,7 @@ export class Table3D {
     this.time = 0; this.last = 0; this.laid = 0; this.dirty = true; this.hoverId = 0; this.W = 0; this.H = 0; this.day = 0;
     /** @type {any[]} */ this.boards = [];
     /** @type {any} */ this.M = null; /** @type {any} */ this.inv = null;
-    this.slow = 0; this.fast = 0; this.frames = 0; this.crawl = 0; this.tooSlow = false; /** 1 down to 0 while a new game's camera comes down to the table */ this.opening = 0; this.first = true; this.css = '';
+    this.slow = 0; this.fast = 0; this.frames = 0; this.crawl = 0; this.tooSlow = false; /** how fast the pictures run, and a moment shown slowly */ this.pace = 'auto'; this.slowly = { k: 1, left: 0 }; /** the breathing of the place, whatever the pace */ this.calm = 0; this.asked = false; /** 1 down to 0 while a new game's camera comes down to the table */ this.opening = 0; this.first = true; this.css = '';
     this.user = { s: 1, x: 0, y: 0 }; /** @type {any} */ this.eyeOn = null; this.skips = 0; this.fade = 1;
     this.director = new Director(this);
     this.raf = 0;
@@ -99,7 +100,7 @@ export class Table3D {
     // (back to Auto: start from High again and see how it runs)
     this.level = this.quality !== 'auto' ? this.quality : was !== 'auto' ? 'high' : this.level;
     this.camMode = val('threeCam', ['subtle', 'cinematic', 'off']); this.camSense = { low: 0.5, normal: 1, high: 1.8 }[val('threeSense', ['normal', 'low', 'high'])] || 1;
-    this.limit = +val('threeFps', ['0', '60', '30', '120']); this.lively = val('threeLife', ['full', 'calm', 'off']);
+    this.limit = +val('threeFps', ['0', '60', '30', '120']); this.lively = val('threeLife', ['full', 'calm', 'off']); this.pace = val('threePace', ['auto', '0.5', '1', '1.5', '2']);
     this.fx.flash = val('threeFlash', ['full', 'less']) === 'less' ? 0.3 : 1; this.power = { full: 1, calm: 0.6, light: 0.35 }[val('threePower', ['full', 'calm', 'light'])] || 1;
     this.arenaPick = prefs.look_threeArena || 'auto';
     if (this.level !== level) { this.slow = 0; this.fast = 0; }
@@ -173,7 +174,7 @@ export class Table3D {
     // (highlights and marks change between two of the game's updates: look at the cards again when their classes change)
     this.eyes ||= new MutationObserver(() => { this.dirty = true; });
     this.eyes.disconnect(); this.eyes.observe(view.els.table, { subtree: true, attributes: true, attributeFilter: ['class'] });
-    this.actors.clear(); this.loose = []; this.origins.clear(); this.fx.clear(); this.boards = []; this.first = true; this.dirty = true; this.eyeOn = null; this.user = { s: 1, x: 0, y: 0 };
+    this.actors.clear(); this.loose = []; this.origins.clear(); this.fx.clear(); this.boards = []; this.slowly.left = 0; this.first = true; this.dirty = true; this.eyeOn = null; this.user = { s: 1, x: 0, y: 0 };
     const g = view.g; this.opening = (g.turn || 0) <= 1 ? 1 : 0; this.crawl = 0;
     g.on('update', () => { this.dirty = true; });
     this.director.bind(g, () => this.on && this.view === view && !g.clock.ff && g.clock.speed !== 4 && !motionOff());
@@ -189,6 +190,8 @@ export class Table3D {
       const id = c ? +(c.dataset.iid || 0) : 0; if (id && id !== this.hoverId) Sfx.play('hover', { pan: this.mouse.x * 0.7 });
       this.hoverId = id;
     }, { passive: true });
+    // Esc ends a big moment early (nothing else about the key changes)
+    document.addEventListener('keydown', e => { if (this.on && e.key === 'Escape') this.director.reel.stop(); });
     // Alt and the wheel come nearer, Alt and a drag move along, Alt+0 (main.js) goes back; the page's own scrolling is left alone
     document.addEventListener('wheel', e => { if (!this.on || !e.altKey || !(e.target instanceof Element) || !e.target.closest('.table-wrap')) return; e.preventDefault(); const r = this.wrap().getBoundingClientRect(); this.zoom(Math.exp(-e.deltaY * 0.0014 * this.camSense), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
     let drag = null;
@@ -479,10 +482,14 @@ export class Table3D {
     const gap = Math.max(lively ? 0 : still ? 400 : 30, this.limit ? 1000 / this.limit - 2 : 0);
     if (now - this.last < gap) return;
     const raw = this.last ? (now - this.last) / 1000 : 0.016, dt = Math.min(0.05, raw);
-    this.last = now; this.time += dt;
+    this.last = now; this.calm += dt;
+    // (the pictures' own speed: the setting, the game's speed, and a slow moment; the game's clock is never touched)
+    const go = dt * tempo(this.pace, view.g.clock?.speed) * (this.slowly.left > 0 ? this.slowly.k : 1); this.slowly.left = Math.max(0, this.slowly.left - dt); this.time += go;
     this.adapt(raw, lively);
-    try { this.advance(dt, still, quiet); this.draw(); } catch (e) { this.broken = 'drawing it failed.'; console.warn('3D table:', e); this.hide(); }
+    try { this.advance(go, still, quiet); this.draw(); } catch (e) { this.broken = 'drawing it failed.'; console.warn('3D table:', e); this.hide(); }
   }
+  /** Everything on the table moves at k times its speed for so many real seconds. */
+  slowMotion(k, seconds) { if (!motionOff()) this.slowly = { k, left: Math.min(2.5, seconds) }; }
   /** Auto graphics: a lighter picture when frames come slowly for a while. */
   adapt(raw, lively) {
     // (nearly half a second a frame, again and again: a computer that can't draw this at any level gets the flat table)
@@ -537,6 +544,9 @@ export class Table3D {
       const flying = !!x.a.fly; this.pose(x.a, dt, still, x.kind === 'gone'); return x.kind === 'echo' || (flying && !!x.a.fly);
     });
     if (still) { this.fx.clear(); this.air.clear(); }
+    // the big moments take their turns; a question to the person ends whatever isn't an ending
+    const asks = busy && !g.over; if (asks && !this.asked) this.director.reel.yield(); this.asked = asks;
+    if (still) this.director.reel.clear(); else this.director.reel.step(dt);
     this.fx.step(dt); this.air.step(dt);
     const A = this.arena && ARENAS[this.arena], hot = this.hall?.flame;
     if (!quiet && this.opt.air) this.air.motes(W, H, (A ? A.air : 46) * this.opt.air, A ? A.mote : null);
@@ -557,7 +567,7 @@ export class Table3D {
     }
   }
   pose(a, dt, still, leaving = false) {
-    const p = a.p, t = a.t, time = this.time;
+    const p = a.p, t = a.t, time = this.calm;
     if (a.born >= 0) { a.born += dt * 1.9; if (a.born >= 1) a.born = -1; }
     if (still) { a.p = { ...t }; a.fly = null; a.front = a.slot === 'spot'; a.el?.classList.remove('fly3'); a.flash = [0, 0, 0]; return; }
     a.flash = a.flash.map(v => (v < 0.01 ? 0 : v * Math.exp(-dt * 5)));

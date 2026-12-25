@@ -4,7 +4,10 @@
 // so no animation can hold up a turn, a trigger or a player's priority.
 
 /** Everything that can be told, for tests and for the documentation. */
-export const CUES = ['cast', 'activated', 'triggered', 'resolved', 'countered', 'fizzled', 'moved', 'drawn', 'entered', 'left', 'destroyed', 'attacked', 'blocked', 'damaged', 'healed', 'hurt', 'counterAdded', 'counterRemoved', 'tapped', 'phase', 'turn', 'eliminated', 'battle', 'combo', 'over', 'update'];
+export const CUES = ['cast', 'copied', 'activated', 'triggered', 'resolved', 'countered', 'fizzled', 'moved', 'drawn', 'entered', 'left', 'destroyed', 'attacked', 'blocked', 'damaged', 'healed', 'hurt', 'counterAdded', 'counterRemoved', 'tapped', 'phase', 'turn', 'eliminated', 'battle', 'combo', 'over', 'update'];
+
+/** The rules under which the game's log says a spell or ability was copied (the copy itself has no card of its own to see). */
+const COPIED = new Set(['707.10', '707.12', '702.56a', '702.78a', '702.144a', '702.153a', '702.40a', '702.69a']);
 
 export class Stage {
   constructor() {
@@ -38,6 +41,7 @@ export class Stage {
       try { f(d); } catch (e) { if (!this.faults++) console.warn('3D table:', e); }
     };
     g.on('cast', mine(({ o, p }) => this.tell('cast', { o, p, item: null })));
+    g.on('log', mine(e => { if (!COPIED.has(e.rule) || !/\bcop(?:y|ies|ied)\b/.test(e.html)) return; const iid = +(/data-iid="(\d+)"/.exec(e.html)?.[1] || 0), o = g.objects.get(iid); if (o) this.tell('copied', { o, n: +(/copied (\d+) time/.exec(e.html)?.[1] || 1), p: g.players[e.p ?? o.controller], by: this.current() }); }));
     g.on('move', mine(d => this.move(d)));
     g.on('hit', mine(d => this.tell('damaged', { ...d, by: this.current() })));
     g.on('life', mine(d => { if (d.d) this.tell(d.d > 0 ? 'healed' : 'hurt', { ...d, by: this.current() }); }));
