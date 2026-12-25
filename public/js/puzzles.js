@@ -23,9 +23,10 @@ export const BUILT_IN = [
   },
   {
     name: 'Sun-crowned', goal: 'win this turn',
-    hint: 'Heliod is already out. You have exactly enough mana.',
+    // (Phase 8: six Plains, not four: a Ballista with one counter dies when it shoots, before Heliod can put one back)
+    hint: 'Heliod is already out. You have exactly enough mana. A Ballista with only one counter dies when it shoots.',
     players: [
-      { name: 'You', commander: 'Heliod, Sun-Crowned', commanderOnBattlefield: true, battlefield: ['Plains', 'Plains', 'Plains', 'Plains'], hand: ['Walking Ballista', 'Swords to Plowshares'] },
+      { name: 'You', commander: 'Heliod, Sun-Crowned', commanderOnBattlefield: true, battlefield: ['Plains', 'Plains', 'Plains', 'Plains', 'Plains', 'Plains'], hand: ['Walking Ballista', 'Swords to Plowshares'] },
       { name: 'Opponent', commander: 'Kenrith, the Returned King', life: 20, battlefield: ['Island', 'Island'] },
     ],
   },

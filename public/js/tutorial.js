@@ -82,6 +82,79 @@ export const LESSONS = [
     ],
   },
   {
+    id: 'fly', name: 'Abilities in combat', goal: 'win this turn', format: 'limited',
+    coach: [
+      'Some creatures have <b>abilities</b> that change combat. A creature with <b>flying</b> can only be blocked by creatures with flying (or reach).',
+      'Your opponent has 2 life and a Wall of Omens. The Wall stops Hill Giant, but it can’t reach <b>Vampire Nighthawk</b>.',
+      'Attack with the Nighthawk. It also has <b>lifelink</b>: the damage it deals is life for you.',
+    ],
+    players: [
+      { name: 'You', battlefield: ['Swamp', 'Hill Giant', 'Vampire Nighthawk'] },
+      { name: 'Training dummy', life: 2, battlefield: ['Plains', 'Wall of Omens'] },
+    ],
+  },
+  {
+    id: 'trigger', name: 'Triggered abilities', goal: 'win this turn', format: 'limited',
+    coach: [
+      'Abilities that start with <b>when</b>, <b>whenever</b> or <b>at</b> happen by themselves. <b>Guttersnipe</b> deals 2 damage to each opponent whenever you cast an instant or sorcery.',
+      'The trigger goes on the <b>stack</b> above the spell, so its damage comes first.',
+      'Your opponent has 7 life. Cast Shock and Lava Spike at them: 2 + 2 from the first, 2 + 3 from the second.',
+    ],
+    players: [
+      { name: 'You', battlefield: ['Mountain', 'Mountain', 'Guttersnipe'], hand: ['Shock', 'Lava Spike'] },
+      { name: 'Training dummy', life: 7, battlefield: ['Plains'] },
+    ],
+  },
+  {
+    id: 'stack', name: 'The stack', goal: 'win this turn', format: 'limited', hold: true,
+    coach: [
+      'A spell doesn’t happen at once. It waits on the <b>stack</b>, and players may answer it. The <b>last</b> thing added happens <b>first</b>.',
+      '<b>Reverberate</b> copies an instant or sorcery that is on the stack. Your opponent has 6 life.',
+      'Cast <b>Lightning Bolt</b> at your opponent. This lesson then stops and asks whether you want to respond: cast <b>Reverberate</b> on your own Bolt.',
+      'Reverberate resolves first and makes the copy, then the copy and the Bolt deal 3 each. (In real games, press <kbd>H</kbd> to hold priority like this.)',
+    ],
+    players: [
+      { name: 'You', battlefield: ['Mountain', 'Mountain', 'Mountain'], hand: ['Lightning Bolt', 'Reverberate'] },
+      { name: 'Training dummy', life: 6, battlefield: ['Plains'] },
+    ],
+  },
+  {
+    id: 'priority', name: 'Priority: answering an answer', goal: 'win this turn', format: 'limited', hold: true,
+    coach: [
+      'Before anything on the stack resolves, every player gets <b>priority</b>: the chance to respond. Your opponent has a Counterspell and two Islands ready.',
+      'Cast <b>Lightning Bolt</b> at them (they have 3 life). If you are asked to respond to your own Bolt, pass. They will try to counter it.',
+      'Now you have priority again, with their Counterspell on the stack. Answer it with <b>Negate</b>. Theirs is countered, and your Bolt resolves.',
+    ],
+    players: [
+      { name: 'You', battlefield: ['Mountain', 'Island', 'Island'], hand: ['Lightning Bolt', 'Negate'] },
+      { name: 'Training dummy', life: 3, battlefield: ['Island', 'Island'], hand: ['Counterspell'] },
+    ],
+  },
+  {
+    id: 'cmddmg', name: 'Commander damage', goal: 'win this turn', format: 'commander',
+    coach: [
+      'There is a second way to lose in Commander: <b>21 combat damage from the same commander</b>, whatever your life total is.',
+      'Your opponent is at 40 life, but Kenrith has already dealt them 16 damage (see the number beside their life).',
+      'They have no creatures to block with. Attack with <b>Kenrith</b> for the last 5.',
+    ],
+    players: [
+      { name: 'You', commander: 'Kenrith, the Returned King', commanderOnBattlefield: true, battlefield: ['Plains', 'Forest'] },
+      { name: 'Training dummy', commander: 'Krenko, Tin Street Kingpin', life: 40, commanderDamage: { 0: 16 }, battlefield: ['Mountain'] },
+    ],
+  },
+  {
+    id: 'engine', name: 'Cards that work together', goal: 'win this turn', format: 'limited',
+    coach: [
+      'Strong decks are built from cards that feed each other. <b>Goblin Bombardment</b>: sacrifice a creature, deal 1 damage. <b>Blood Artist</b>: whenever a creature dies, a player loses 1 life and you gain 1.',
+      'Together, every creature you sacrifice costs your opponent 2 life. They have 8 life, and you have four creatures.',
+      'Click <b>Goblin Bombardment</b> and sacrifice the Bears one at a time. Keep Blood Artist for last: it sees its own death too.',
+    ],
+    players: [
+      { name: 'You', battlefield: ['Goblin Bombardment', 'Blood Artist', 'Grizzly Bears', 'Grizzly Bears', 'Grizzly Bears'] },
+      { name: 'Training dummy', life: 8, battlefield: ['Plains', 'Wall of Omens', 'Wall of Omens'] },
+    ],
+  },
+  {
     id: 'exam', name: 'Final exam: burn them out', goal: 'win this turn', format: 'commander',
     coach: [
       'Everything together. Your opponent has 8 life. You have three Mountains and four burn spells.',

@@ -58,7 +58,9 @@ import { esc, sleep, store, symbolize, makeRng, whenText, dayText, numText, inst
 import { prefs, firstRun } from './prefs.js';
 import { SEAT_COLORS, deckText, runOnCores, gameFromSummary } from './cores.js';
 import { showImages, showStorage, openHelp } from './windows.js';
-import { FORMATS, formatOf, checkDeck } from './formats.js';
+import { FORMATS, formatOf, isFormat, baseKey, checkDeck } from './formats.js';
+import { isHouse } from './houserules.js';
+import { openHouse, formatOptions } from './houseui.js';
 import { AVATARS, BACKS, avatarById, backById, skinBack, unlocked, unlockText, pickerHtml } from './cosmetics.js';
 import { LANGS, startI18n } from './i18n.js';
 import { LESSONS, lessonsDone, markLesson, lessonPuzzle, coachHtml } from './tutorial.js';
@@ -157,8 +159,10 @@ const allSeats = SEAT_COLORS.map((color, i) => ({
   /** @type {string | null} */ rivalKey: null, /** @type {string | null} */ rivalSource: null, /** @type {string | null} */ lobbyChoice: null, /** @type {any} (items 2106, 2113) */ lobbySummary: null, /** @type {any} */ lobbyFit: null, /** @type {string | null} (Vanguard: the avatar picked for this seat) */ vanguard: null,
 }));
 // The table's format (formats.js): seats in play are the first `seats` of the four
-let formatKey = FORMATS[(store('ct.prefs') || {}).format] ? (store('ct.prefs') || {}).format : 'commander';
+let formatKey = isFormat((store('ct.prefs') || {}).format) ? (store('ct.prefs') || {}).format : 'commander';
 const fmt = () => formatOf(formatKey);
+// Commander's own controls (brackets, precons, table rules): Commander, and custom formats built on it
+const isEdh = () => baseKey(formatKey) === 'commander';
 // How many seats the table has: the format's, or for the manual formats the number chosen (2–9, Kingdoms 5–9)
 function seatCount() {
   const f = fmt();
@@ -171,7 +175,7 @@ let seats = allSeats.slice(0, seatCount());
 function tableManual() { const f = fmt(); return !!f.manual && !(f.roles && (prefs.kingdomsMode || 'engine') === 'engine'); }
 
 function setFormat(key, { quiet = false } = {}) {
-  if (!FORMATS[key] || key === formatKey) { syncFormatUI(); return; }
+  if (!isFormat(key) || key === formatKey) { syncFormatUI(); return; }
   // Keep this format's deck sources, bring back the new format's
   savedSources[formatKey] = allSeats.map(s => s.source);
   formatKey = key;
@@ -190,7 +194,9 @@ function setFormat(key, { quiet = false } = {}) {
 // Show the controls that fit the format (brackets, cEDH and Commander-only modes for Commander)
 function syncFormatUI() {
   const f = fmt();
+  $('formatSel').innerHTML = formatOptions(formatKey);
   $('formatSel').value = formatKey;
+  $('btnHouse').textContent = f.house ? 'Edit format…' : 'Make your own…';
   $('bestOfWrap').hidden = !f.bo3;
   // Manual tables (the tabletop and Kingdoms): how many players, and the starting life
   $('tablePlayersWrap').hidden = !f.manual;
@@ -207,13 +213,13 @@ function syncFormatUI() {
   // (Vanguard: the avatars for the seats' pickers, from Scryfall once)
   if (f.vanguard && !vanguardList.length) vanguardCards().then(l => { vanguardList = playableAvatars(l); if (fmt().vanguard) renderSeats(); }).catch(() => {});
   $('formatAbout').textContent = f.about;
-  $('setupTitle').textContent = f.manual ? `${f.roles ? 'Kingdoms' : 'Manual tabletop'}: seat ${seatCount()} decks` : f.seats === 2 ? `Seat two ${f.name} decks` : 'Seat four decks';
+  $('setupTitle').textContent = f.manual ? `${f.roles ? 'Kingdoms' : 'Manual tabletop'}: seat ${seatCount()} decks` : f.seats === 2 ? `Seat two ${f.name} decks` : `Seat ${['', '', 'two', 'three', 'four', 'five', 'six'][f.seats] || f.seats} decks`;
   $('setupIntro').textContent = f.commander
     ? "Paste a deck link from Archidekt, Moxfield, MTGGoldfish or TappedOut. You can also paste a plain decklist, or leave a seat empty to get a random deck built from Scryfall's EDHREC rankings."
     : `Paste a deck link from Archidekt, Moxfield, MTGGoldfish or TappedOut, or a decklist (MTG Arena and MTGO exports keep their sideboard). Leave a seat empty for a random ${f.name} deck.`;
   // Brackets, cEDH data, budget random decks and puzzles are Commander's own; Draft / Sealed works from
   // any format (it switches the table to Commander or Limited)
-  const edh = formatKey === 'commander';
+  const edh = isEdh();
   for (const id of ['btnCedh', 'btnMeta', 'btnBracketTable', 'btnPuzzles']) if ($(id)) $(id).hidden = !edh;
   for (const id of ['tableBracket', 'budgetMode']) if ($(id)) $(id).closest('label').hidden = !edh;
 }
@@ -232,10 +238,10 @@ function renderSeats() {
           <option value="human" ${s.style === 'human' || (tableManual() && s.style !== 'remote') ? 'selected' : ''}>${tableManual() ? 'Played on this PC' : 'You play this seat'}</option>
           <option value="remote" ${s.style === 'remote' ? 'selected' : ''}>A friend plays this seat (online)</option>
         </select>
-        ${(formatKey === 'commander') ? `<select class="sbracket" aria-label="Commander bracket" title="Commander bracket: shapes random decks and how sharply the AI plays">${bracketOptions(s.bracket)}</select>` : ''}
+        ${isEdh() ? `<select class="sbracket" aria-label="Commander bracket" title="Commander bracket: shapes random decks and how sharply the AI plays">${bracketOptions(s.bracket)}</select>` : ''}
         ${fmt().vanguard ? `<select class="savatar" aria-label="Vanguard avatar" title="This seat's Vanguard avatar: it changes the starting hand size and life, and its ability works from the command zone"><option value="">Random avatar</option>${vanguardList.map(c => `<option value="${esc(c.name)}" title="${avatarTitle(c)}" ${s.vanguard === c.name ? 'selected' : ''}>${esc(avatarLabel(c))}</option>`).join('')}</select>` : ''}
         <button class="btn small schoose" title="Choose a deck: your library and ready decks, with stats and whether each fits this table">Change deck</button>
-        <button class="btn small srandom" title="${(formatKey === 'commander') ? 'Random deck (within the bracket, if one is chosen)' : `Random ${esc(fmt().name)} deck`}">Random</button>
+        <button class="btn small srandom" title="${isEdh() ? 'Random deck (within the bracket, if one is chosen)' : `Random ${esc(fmt().name)} deck`}">Random</button>
       </div>
       <textarea class="input ssource" spellcheck="false" placeholder="${fmt().commander ? `https://archidekt.com/decks/…   ·   https://moxfield.com/decks/…   ·   or paste a list:
 1 Atraxa, Praetors' Voice *CMDR*
@@ -285,7 +291,7 @@ function deckSummary(d, i) {
   const n = d.commanders.length + d.cards.reduce((a, c) => a + c.qty, 0);
   const combos = combosIn([...d.commanders, ...d.cards.map(c => c.card)], d.spellbook);
   const cov = coverage(d);
-  const cmdFormat = (formatKey === 'commander');
+  const cmdFormat = isEdh();
   const est = estimateBracket(d);
   const want = cmdFormat ? seats[i]?.bracket : null;
   const over = want && est.bracket > want;
@@ -328,7 +334,7 @@ function seatStatus(i, html, cls = '') {
 async function loadSeatDeck(s, status, savedSpellbook = null) {
   // (Round 12, item 2108) a precons-only table deals each empty or random seat an official precon (MTGJSON)
   let source = s.source;
-  if (prefs.preconsOnly && formatKey === 'commander' && /^(random)?$/i.test(String(source).trim())) {
+  if (prefs.preconsOnly && isEdh() && /^(random)?$/i.test(String(source).trim())) {
     const list = await preconList().catch(() => []);
     if (list.length) source = `precon:${list[Math.floor(Math.random() * list.length)].file}`;
   }
@@ -340,7 +346,7 @@ async function loadSeatDeck(s, status, savedSpellbook = null) {
     s.deck.warnings.push(`Couldn't reach Commander Spellbook (${e.message}), so only the built-in combo list is used.`);
   }
   // Its bracket estimate is shown next to ours (just for comparison; it doesn't change play)
-  if ((formatKey === 'commander')) try { s.deck.sbBracket = await fetchSpellbookBracket(s.deck); } catch { s.deck.sbBracket = null; }
+  if (isEdh()) try { s.deck.sbBracket = await fetchSpellbookBracket(s.deck); } catch { s.deck.sbBracket = null; }
   return s.deck;
 }
 
@@ -440,7 +446,7 @@ function newGame(opts = {}) {
         const deck = match?.decks[i] || s.deck;
         // The seat's bracket (or the deck's estimated one) sets how sharply its AI plays; bracket 5 plays cEDH.
         // Outside Commander there are no brackets: the AI plays at full strength
-        const bracket = (formatKey === 'commander') ? s.bracket || estimateBracket(deck).bracket : 4;
+        const bracket = isEdh() ? s.bracket || estimateBracket(deck).bracket : 4;
         // Auto: cEDH for bracket 5, else the style this deck has won most with (learn.js), else a guess from the list
         const style = s.style === 'auto' ? (bracket === 5 ? 'cedh' : learnedStyle(learnAs(deck)) || guessStyle(deck)) : s.style;
         return { name: s.name || 'Player', color: s.color, style, deck, bracket };
@@ -509,7 +515,7 @@ function newGame(opts = {}) {
     setup.human = setup.humans[0] ?? -1;
     setup.remote = setup.seats.map((s, i) => (s.style === 'remote' ? i : -1)).filter(i => i >= 0);
     // Ranked (progress.js ladder): exactly one seat played by you, no friends, not a puzzle or a loaded replay
-    setup.ranked = !!prefs.ranked && !setup.roles && setup.humans.length === 1 && !setup.remote.length && !setup.puzzle && !setup.loadedReplay && !opts.customSeats;
+    setup.ranked = !!prefs.ranked && !isHouse(setup.format) && !setup.roles && setup.humans.length === 1 && !setup.remote.length && !setup.puzzle && !setup.loadedReplay && !opts.customSeats;
     // (a seat keeps its rival tag only while it still holds that rival's deck)
     setup.rivalKeys = opts.puzzle || opts.customSeats ? [] : seats.map(s => (s.rivalKey && s.source === s.rivalSource ? s.rivalKey : null));
     // The stops a game started with (a loaded replay brings its own; older replays had none)
@@ -1059,7 +1065,7 @@ function tableNow() { return { bracket: +(/** @type {HTMLSelectElement} */ ($('t
 function lobbyLook(s) {
   if (!s.deck) return;
   s.lobbySummary = tableDeckSummary(s.deck, estimateBracket, cs => combosIn(cs, s.deck.spellbook));
-  s.lobbyFit = formatKey === 'commander' ? fitsTable(s.deck, tableNow(), estimateBracket, cs => combosIn(cs, s.deck.spellbook)) : { fits: true, why: [] };
+  s.lobbyFit = isEdh() ? fitsTable(s.deck, tableNow(), estimateBracket, cs => combosIn(cs, s.deck.spellbook)) : { fits: true, why: [] };
 }
 $('btnLobby').addEventListener('click', async () => {
   const friends = seats.map((s, i) => (s.style === 'remote' ? i : -1)).filter(i => i >= 0);
@@ -1321,7 +1327,7 @@ $('replayFile').addEventListener('change', async e => {
 });
 async function loadReplayData(data, { resume = false } = {}) {
   {
-    const rf = data.format && FORMATS[data.format] ? data.format : 'commander';
+    const rf = data.format && isFormat(data.format) ? data.format : 'commander';
     const shape = replayShapeProblem(data, formatOf(rf).seats);
     if (shape) throw new Error(shape);
     // The replay's format decides the table (Commander replays from earlier versions have none)
@@ -2029,7 +2035,7 @@ async function chooseDeck(i) {
   const lib = await listDecks().catch(() => []);
   /** @type {any[]} */
   const entries = lib.map(d => { const m = deckMeta(d.text); return { id: `lib:${d.name}`, name: d.name, source: d.text, group: 'mine', commander: commandersOf(d.text).join(' + '), colors: m.colors || '', bracket: m.bracket || null, builtFor: m.bracket || null }; });
-  if (formatKey === 'commander') {
+  if (isEdh()) {
     CEDH_PRESETS.forEach(p => entries.push({ id: `preset:${p.name}`, name: p.name, source: p.list, group: 'explore', commander: p.name, colors: '', bracket: 5, builtFor: 5 }));
     for (const d of (await preconList().catch(() => [])).slice(0, 60)) entries.push({ id: `precon:${d.file}`, name: d.name, source: `precon:${d.file}`, group: 'explore', commander: '', colors: '', bracket: 2, builtFor: 2 });
   }
@@ -2060,18 +2066,18 @@ function renderTableLine() {
   if (!el) return;
   const st = cleanStart(prefs.start12);
   const b = +(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || null;
-  el.textContent = tableLine({ format: fmt().name, bracket: formatKey === 'commander' ? b : null, budget: prefs.budget && prefs.budget !== 'any' ? ({ noRL: 'no Reserved List', pauper: 'commons and uncommons', casual: 'about $2 a card', mid: 'about $10 a card', collector: 'about $50 a card' })[prefs.budget] || '' : '',
-    rules: cleanRules(prefs.tableRules), deal: st && st.deal !== 'honest' ? DEALS[st.deal].label : '', roll: !!st?.roll, players: seats.length, precons: !!prefs.preconsOnly && formatKey === 'commander', rule0: !!prefs.rule0 });
+  el.textContent = tableLine({ format: fmt().name, bracket: isEdh() ? b : null, budget: prefs.budget && prefs.budget !== 'any' ? ({ noRL: 'no Reserved List', pauper: 'commons and uncommons', casual: 'about $2 a card', mid: 'about $10 a card', collector: 'about $50 a card' })[prefs.budget] || '' : '',
+    rules: cleanRules(prefs.tableRules), deal: st && st.deal !== 'honest' ? DEALS[st.deal].label : '', roll: !!st?.roll, players: seats.length, precons: !!prefs.preconsOnly && isEdh(), rule0: !!prefs.rule0 });
 }
 renderTableLine();
 $('btnQuick').addEventListener('click', () => {
   // You keep seat 1's deck (or get a random one); the AI seats get random decks of its bracket
   const mine = seats[0];
-  const b = mine.deck && formatKey === 'commander' ? estimateBracket(mine.deck).bracket : (+(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || 3);
+  const b = mine.deck && isEdh() ? estimateBracket(mine.deck).bracket : (+(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || 3);
   mine.style = 'human';
-  seats.forEach((s, i) => { if (i) Object.assign(s, { source: 'random', deck: null, bracket: formatKey === 'commander' ? Math.min(4, b) : null, style: ['human', 'remote'].includes(s.style) ? 'auto' : s.style }); });
+  seats.forEach((s, i) => { if (i) Object.assign(s, { source: 'random', deck: null, bracket: isEdh() ? Math.min(4, b) : null, style: ['human', 'remote'].includes(s.style) ? 'auto' : s.style }); });
   persist(); renderSeats();
-  $('setupStatus').textContent = `Quick start: you in seat 1, ${seats.length - 1} AI seats${formatKey === 'commander' ? ` with random bracket ${Math.min(4, b)} decks` : ''}.`;
+  $('setupStatus').textContent = `Quick start: you in seat 1, ${seats.length - 1} AI seats${isEdh() ? ` with random bracket ${Math.min(4, b)} decks` : ''}.`;
   loadAll();
 });
 
@@ -2190,7 +2196,7 @@ function recordProgress(g) {
   // Challenges
   const matchWon = !!(setup.matchGame && match && matchOver(match) && match.wins[h] >= 2);
   const c = recordChallenges({
-    won, format: setup.format, seats: n, rounds: g.round, spells: me.stats.spells, damage: me.stats.damage,
+    won, format: baseKey(setup.format), seats: n, rounds: g.round, spells: me.stats.spells, damage: me.stats.damage,
     colors: deckColors(setup.seats[h].deck), matchWon, oneVsOne: n === 2,
     draft: (setup.draft12 || []).includes(h), bracket: setup.seats[h].bracket ?? (+(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || null),
   });
@@ -3043,8 +3049,12 @@ $('btnSameSeed').addEventListener('click', () => {
   $('setupStatus').textContent = `The next game uses the same seed (${setup.seed}): change seats, decks or pilots, then start.`;
 });
 // Format and match length on the setup screen
-$('formatSel').innerHTML = Object.entries(FORMATS).map(([k, f]) => `<option value="${k}">${esc(f.name)}${f.seats === 2 ? ' (1 v 1)' : ''}</option>`).join('');
-$('formatSel').addEventListener('change', e => setFormat(e.target.value));
+function editHouse(key) {
+  openHouse({ key, onUse: k => { if (k === formatKey) syncFormatUI(); else setFormat(k); }, onRemove: k => setFormat(baseKey(k)) });
+}
+$('formatSel').innerHTML = formatOptions(formatKey);
+$('formatSel').addEventListener('change', e => { if (e.target.value === '+new') { $('formatSel').value = formatKey; editHouse(formatKey.startsWith('house:') ? 'commander' : formatKey); } else setFormat(e.target.value); });
+$('btnHouse').addEventListener('click', () => editHouse(formatKey));
 $('tablePlayers').addEventListener('change', e => {
   prefs.tablePlayers = +e.target.value; store('ct.prefs', prefs);
   seats = allSeats.slice(0, seatCount());
@@ -3399,7 +3409,7 @@ function renderPuzzles() {
 // extra: newGame options (a lesson's coach and after step, a chapter's); say: where to show progress
 async function startPuzzle(pz, extra = {}, say = t => { $('puzzleStatus').textContent = t; }) {
   if (!validPuzzle(pz)) throw new Error("That isn't a Spellbook Table puzzle");
-  const format = FORMATS[pz.format] ? pz.format : 'commander';
+  const format = isFormat(pz.format) ? pz.format : 'commander';
   const decks = [];
   for (const [i, spec] of pz.players.entries()) {
     say(`Loading ${spec.name || `player ${i + 1}`}'s cards…`);
@@ -4707,6 +4717,8 @@ function startLesson(i) {
   const l = LESSONS[i];
   startPuzzle(lessonPuzzle(l), {
     coach: coachHtml(l, i),
+    // (the stack and priority lessons: you are asked before your own spell resolves)
+    ...(l.hold ? { stopOpts: { stops: {}, full: false, orderTriggers: false, hold: true } } : {}),
     after: g => {
       const ok = g.winner === g.players[0];
       if (ok) markLesson(l.id);
@@ -4891,7 +4903,7 @@ const STYLE_OK = new Set(['auto', 'human', ...Object.keys(STYLES)]);
 async function openChallenge(code) {
   const data = await decodeChallenge(code);
   if (data.puzzle) { $('challengeModal').hidden = true; return startPuzzle(data.puzzle); }
-  const f = FORMATS[data.format] ? data.format : 'commander';
+  const f = isFormat(data.format) ? data.format : 'commander';
   setFormat(f, { quiet: true });
   if (data.bestOf) { prefs.bestOf = data.bestOf === 3 ? 3 : 1; store('ct.prefs', prefs); syncFormatUI(); }
   (data.seats || []).slice(0, seats.length).forEach((s, i) => Object.assign(seats[i], {
@@ -5437,7 +5449,7 @@ $('startMenu').addEventListener('click', e => {
     case 'wizard': wizard(); break;
     case 'tables': openTables({
       mine: myTable, rejoin: () => { const a = store(AUTOSAVE); return a?.roomKeys && !room.code ? { names: a.names || [], turn: a.turn || 1 } : null; }, draft: () => { hide(); startCommanderDraft(); }, onRejoin: () => { hide(); loadReplayData(store(AUTOSAVE), { resume: true }).catch(err => { $('setup').hidden = false; $('setupStatus').textContent = `Couldn't resume: ${err.message}`; }); }, online: () => Object.values(room.presence || {}).filter((/** @type {any} */ x) => x?.seen >= 0 && x.seen < 10).length + (room.code ? 1 : 0),
-      fit: c => (seats[0]?.deck && formatKey === 'commander' ? fitsTable(seats[0].deck, { bracket: c.bracket && !c.mismatch ? c.bracket : null, rules: RULE_KEYS.filter(k => c.rules.includes(TABLE_RULES[k].label)) }, estimateBracket, cs => combosIn(cs, seats[0].deck.spellbook)) : null),
+      fit: c => (seats[0]?.deck && isEdh() ? fitsTable(seats[0].deck, { bracket: c.bracket && !c.mismatch ? c.bracket : null, rules: RULE_KEYS.filter(k => c.rules.includes(TABLE_RULES[k].label)) }, estimateBracket, cs => combosIn(cs, seats[0].deck.spellbook)) : null),
       rules: RULE_KEYS.map(k => ({ label: TABLE_RULES[k].label, weight: TABLE_RULES[k].weight })),
       host: () => hostSheet14(),
       tour: () => { if (!store('ct.tour14tables') && !UITEST) { store('ct.tour14tables', 1); setTimeout(() => startTour(() => {}, 'tables'), 300); } },

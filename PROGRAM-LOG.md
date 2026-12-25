@@ -19,8 +19,8 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 | 5. AI | done 2026-12-25 | 1.117.0 | "Phase 5" | `program/PHASE-05-AI.md` |
 | 6. Multiplayer | done 2026-12-25 | 1.118.0 | "Phase 6" | `program/PHASE-06-MULTIPLAYER.md` |
 | 7. Rules and cards | done 2026-12-25 | 1.119.0 | "Phase 7" | `program/PHASE-07-RULES.md` |
-| 8. Game modes | in progress | | | |
-| 9. Progression and collection | not started | | | |
+| 8. Game modes | done 2026-12-25 | 1.120.0 | "Phase 8" | `program/PHASE-08-MODES.md` |
+| 9. Progression and collection | in progress | | | |
 | 10. QA, performance, security | not started | | | |
 | 11. Release | not started | | | |
 
@@ -90,3 +90,12 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
   self-test 19 of 19, in Chrome and Firefox.
 - Left: about one "full" card in six may still differ in a detail; 48 confirmed defects listed; 17 planeswalkers with a dead ability;
   dredge not offered to people.
+
+## Phase 8 (2026-12-25, 1.120.0)
+
+- Found: most modes worked, but 15 of 21 had never been tested on their own; Vintage, custom formats and lessons on the stack and priority were
+  missing; restricted cards were never limited; one built-in puzzle could not be solved.
+- New: `houserules.js`, `houseui.js`, Vintage, six lessons, `tests/modes.mjs`, the matrix in `program/PHASE-08-matrix.md`.
+- Tests: 48 of 48 Node runs (37 suites); 92 of 92 mode checks; interface page 29 passed, 0 failed, 1 not run and self-test 19 of 19, in
+  Chrome and Firefox. Golden games unchanged.
+- Left: custom formats not tried with a friend online; no game passwords (every seat already has its own secret link).

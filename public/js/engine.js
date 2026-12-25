@@ -3901,21 +3901,21 @@ export class Game {
     if (deal12) this.log(`Opening deal: ${DEALS[deal12].label.toLowerCase()} (${DEALS[deal12].blurb.replace(/\.$/, '').toLowerCase()})`, { kind: 'turn' });
     for (const p of this.players) {
       shuffle(p.library, this.rand);
-      if (deal12) arrangeDeal(this, p, p.handSize54 ?? 7, deal12);
-      this.draw(p, p.handSize54 ?? 7, true);
+      if (deal12) arrangeDeal(this, p, p.handSize54 ?? this.format.hand ?? 7, deal12);
+      this.draw(p, p.handSize54 ?? this.format.hand ?? 7, true);
       while (p.mulligans < 3 && !(await p.agent.keepHand(this, p))) {
         p.mulligans++;
         for (const o of p.hand.splice(0)) { o.zone = 'library'; p.library.push(o); }
         shuffle(p.library, this.rand);
-        if (deal12) arrangeDeal(this, p, p.handSize54 ?? 7, deal12);
-        this.draw(p, p.handSize54 ?? 7, true);
+        if (deal12) arrangeDeal(this, p, p.handSize54 ?? this.format.hand ?? 7, deal12);
+        this.draw(p, p.handSize54 ?? this.format.hand ?? 7, true);
       }
       // (for learned mulligans, item 110: the kept seven's land count, before any card goes to the bottom)
       p.keptHand = { lands: p.hand.filter(o => o.fx.type.land).length, mulls: p.mulligans };
       // London mulligan: a card to the bottom per mulligan, the first one free in Commander (103.5c)
       const bottom = Math.max(0, p.mulligans - (this.format.freeMull ? 1 : 0));
       for (const o of await p.agent.bottomCards(this, p, bottom)) { p.hand.splice(p.hand.indexOf(o), 1); o.zone = 'library'; p.library.unshift(o); }
-      this.log(p.mulligans ? `${this.pn(p)} mulligans ${p.mulligans}× and keeps ${p.hand.length}` : `${this.pn(p)} keeps ${p.handSize54 ?? 7}`, { rule: p.mulligans ? (this.format.freeMull ? '103.5c' : '103.5') : null, kind: 'minor' });
+      this.log(p.mulligans ? `${this.pn(p)} mulligans ${p.mulligans}× and keeps ${p.hand.length}` : `${this.pn(p)} keeps ${p.handSize54 ?? this.format.hand ?? 7}`, { rule: p.mulligans ? (this.format.freeMull ? '103.5c' : '103.5') : null, kind: 'minor' });
       await this.beat(0.4);
     }
     // Who goes first: in best of three the last game's loser chose; otherwise random (drawn here, after
@@ -3936,6 +3936,12 @@ export class Game {
       this.log(`Two-Headed Giant: ${this.pn(this.players[0])} and ${this.pn(this.players[1])} share ${this.startLife} life against ${this.pn(this.players[2])} and ${this.pn(this.players[3])}`, { rule: '810.1', kind: 'turn' });
     }
     this.round = 1;
+    // (Phase 8, custom formats) lands already in play: basic lands from the bottom of each library, or any land without basics
+    if (this.format.startLands) for (const p of this.players) {
+      const lands = p.library.filter(o => o.fx.type.land), pick = [...lands.filter(o => o.fx.type.basic), ...lands.filter(o => !o.fx.type.basic)].slice(0, this.format.startLands);
+      for (const o of pick) { this.move(o, 'battlefield'); o.tapped = false; }
+      if (pick.length) this.log(`${this.pn(p)} starts with ${pick.map(o => this.cn(o)).join(', ')} in play`, { kind: 'minor' });
+    }
     // Leylines start on the battlefield
     for (const p of this.players) for (const o of p.hand.filter(x => x.fx.leyline)) {
       // (rules 51) Gemstone Caverns: only a player who isn't the starting player, with a luck counter, exiling a card

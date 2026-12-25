@@ -904,6 +904,50 @@ async function suite() {
     return `board built by clicks (Grizzly Bears ${how}), saved, opened again and played: the table matches`;
   });
 
+  await check('2708. A custom format made by hand, and the priority lesson played by clicks', async () => {
+    const sel = /** @type {HTMLSelectElement} */ (D.getElementById('formatSel')), was = sel.value;
+    const own0 = W.localStorage.getItem('ct.houses');
+    D.getElementById('btnHouse').click();
+    const box = await waitFor(() => D.querySelector('#houseModal:not([hidden])'), 'the custom format window');
+    const set = (k, v) => { const f = box.querySelector(`[data-h="${k}"]`); f.value = v; f.dispatchEvent(new W.Event('input', { bubbles: true })); };
+    set('name', 'UI test three'); set('players', '3'); set('life', '25');
+    expect(/25 life, 3 players/.test(box.querySelector('#houseSum').textContent), `summary: ${box.querySelector('#houseSum').textContent}`);
+    box.querySelector('[data-act="use"]').click();
+    await settle();
+    expect(sel.selectedOptions[0]?.textContent === 'UI test three' && D.querySelectorAll('#seats .seat').length === 3, `${sel.selectedOptions[0]?.textContent}, ${D.querySelectorAll('#seats .seat').length} seats`);
+    D.getElementById('btnHouse').click();
+    (await waitFor(() => D.querySelector('#houseModal:not([hidden]) [data-act="remove"]'), 'Delete this format')).click();
+    await settle();
+    expect(sel.value === 'commander' && ![...sel.options].some(o => o.textContent === 'UI test three'), 'the deleted format is still listed');
+    sel.value = was; sel.dispatchEvent(new W.Event('change'));
+    if (own0 == null) W.localStorage.removeItem('ct.houses'); else W.localStorage.setItem('ct.houses', own0);
+    // the lesson: Bolt, their Counterspell, your Negate
+    D.getElementById('btnLearn').click();
+    const row = [...D.querySelectorAll('#learnList .standing')].find(r => /Priority/.test(r.textContent));
+    const before = T.game();
+    row.querySelector('[data-lesson]').click();
+    const G = await waitFor(() => (T.game() !== before ? T.game() : null), 'the lesson', 30000);
+    await waitAsk(/main phase/i, 'your main phase', 20000);
+    await settle();
+    clickCard(find(0, 'Lightning Bolt', 'hand'));
+    await waitAsk(/choose a target/i);
+    clickPlayer(1);
+    let negated = false;
+    await waitFor(() => {
+      if (G.over) return true;
+      if (!ui().pending) return false;
+      if (!negated && G.stack.some(x => x.o.card.name === 'Counterspell')) { const n = find(0, 'Negate', 'hand'); if (n) { negated = true; clickCard(n); } return false; }
+      const b = [...D.querySelectorAll('#abButtons button')].find(x => /^(Pass|No|Let it)/i.test(x.textContent.trim()));
+      if (b && !/choose a target/i.test(askText())) b.click();
+      return false;
+    }, 'the lesson to be won', 30000);
+    expect(negated && G.winner === G.players[0], negated ? 'the lesson was not won' : 'the opponent never cast Counterspell');
+    await waitFor(() => !D.getElementById('results').hidden, 'the results window', 8000);
+    expect(/Lesson complete/.test(D.getElementById('results').textContent), 'the lesson is not marked complete');
+    D.getElementById('results').hidden = true;
+    return 'three seats at 25 life, made and deleted; Bolt, Counterspell, Negate, won';
+  });
+
   // AI turns: an ordinary game with four AI seats (the decks loaded in check 2) runs a few turns; held still, the
   // table matches the engine
   await check('23, 25. The game runs on: after AI turns the table matches the engine', async () => {

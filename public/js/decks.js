@@ -1,6 +1,7 @@
 // Deck import: Archidekt, Moxfield, MTGGoldfish, TappedOut URLs or a pasted decklist.
 import { fetchCollection, randomDeck, randomConstructed, randomVariant } from './scryfall.js';
-import { formatOf, checkDeck, commanderOk } from './formats.js';
+import { formatOf, baseKey, checkDeck, commanderOk } from './formats.js';
+import { fitRandomDeck, houseBans } from './houserules.js';
 import { randomSealed } from './limited.js';
 import { metaDeck, decklistByLink } from './cedhdata.js';
 import { combosIn } from './combos.js';
@@ -258,6 +259,15 @@ async function resolve(parsed, onStatus, format = 'commander') {
 export async function loadDeck(source, onStatus, { bracket = null, budget = 'any', format = 'commander', avoid = [] } = {}) {
   const f = formatOf(format);
   const s = source.trim();
+  // (Phase 8) a custom format: a random deck is built for the base format, then made to fit; a list is checked against it
+  if (f.house && (!s || s.toLowerCase() === 'random')) {
+    let d = null;
+    for (let i = 0; i < 4 && (!d || d.commanders.some(c => houseBans(f, c.name))); i++) d = await loadDeck(source, onStatus, { bracket, budget, format: f.base, avoid });
+    if (!d) throw new Error('No deck could be built.');
+    d = { ...fitRandomDeck(d, f), format };
+    d.warnings = checkDeck(d, format);
+    return d;
+  }
   // A manual table takes any deck: a Commander list if it has a commander, otherwise as a 60-card list
   if (f.anyDeck) {
     if (!s || /^random$/i.test(s)) return { ...(await randomDeck(onStatus, null, { combosIn, avoid })), format };
@@ -267,8 +277,9 @@ export async function loadDeck(source, onStatus, { bracket = null, budget = 'any
   if (!f.commander) return loadConstructed(s, onStatus, format);
   // Brawl, Pauper Commander, Oathbreaker: random decks for the variant (no brackets or EDHTop16 lists).
   // (Kingdoms decks are plain Commander decks.)
-  if (format !== 'commander' && format !== 'commander1v1' && !f.roles && !f.planar) {
-    if (!s || s.toLowerCase() === 'random') return { ...(await randomVariant(onStatus, format, { combosIn, avoid })), format };
+  const kind = baseKey(format);
+  if (kind !== 'commander' && kind !== 'commander1v1' && !f.roles && !f.planar) {
+    if (!s || s.toLowerCase() === 'random') return { ...(await randomVariant(onStatus, kind, { combosIn, avoid })), format };
     if (/^(edhtop16|cedh)$|^edhtop16:|edhtop16\.com|topdeck\.gg/i.test(s)) throw new Error(`EDHTop16 decks are Commander decks. Switch the format to Commander to use them.`);
   }
   if (!s || s.toLowerCase() === 'random') return bracket === 5 ? fromEdhtop16(null, onStatus) : randomDeck(onStatus, bracket, { combosIn, budget, avoid });

@@ -1,5 +1,5 @@
 {
- "version": "1.119.0",
+ "version": "1.120.0",
  "round": "Round 9",
  "items": [
   {
@@ -516,6 +516,12 @@
    "n": 2614,
    "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
    "title": "Tests, benchmark, documentation. Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.",
+   "done": ""
+  },
+  {
+   "n": 2708,
+   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
+   "title": "Phase 8: game modes. Done: Vintage and restricted cards, custom formats (2 to 6 players, life, hands, lands in play, deck rules, ban and allow lists), six lessons (combat abilities, triggers, the stack, priority, commander damage, card engines), the Sun-crowned puzzle made solvable, a full row for the third board; `tests/modes.mjs` plays every format on its own (1.120.0, `program/PHASE-08-MODES.md`).",
    "done": ""
   },
   {

@@ -540,7 +540,8 @@ export async function randomConstructed(onStatus, f, rand = Math.random) {
   const rar = f.rarity ? ` (${f.rarity.map(r => `r:${r}`).join(' or ')})` : '';
   const base = `legal:${f.legal} game:paper -is:digital id<=${ci} ${rar}${f.maxMv != null ? ` mv<=${f.maxMv}` : ''}`;
   onStatus?.(`Building a random ${pick.map(c => COLOR_NAMES[c]).join('-')} ${f.name} deck…`);
-  const search = q => sf('/cards/search?order=edhrec&q=' + encodeURIComponent(q)).then(j => j.data).catch(() => []);
+  // (Phase 8: Scryfall's "legal:" also finds restricted cards, and these decks run four of everything)
+  const search = q => sf('/cards/search?order=edhrec&q=' + encodeURIComponent(q)).then(j => j.data.filter(c => c.legalities?.[f.legal] !== 'restricted')).catch(() => []);
   // Every spell uses the deck's colors (colorless cards rank high everywhere and would fill every deck)
   const inColors = c => (c.colors || c.card_faces?.[0]?.colors || []).some(x => pick.includes(x));
   const creatures = (await search(`${base} t:creature -t:land cmc>=1 cmc<=5`)).filter(inColors);

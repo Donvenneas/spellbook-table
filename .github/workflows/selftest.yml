@@ -105,6 +105,8 @@ jobs:
         run: node tests/tablehelp.mjs
       - name: Vanguard (avatars, hand and life modifiers, abilities from the command zone)
         run: node tests/vanguard.mjs
+      - name: Game modes (every format on its own, custom formats, Limited, lessons, puzzles)
+        run: node tests/modes.mjs
 
   selftest:
     # (item 177) server.py and the self-test on Linux and macOS (the game's Mac and Linux path)
