@@ -27,6 +27,12 @@ import { subLevel, playsLike, manaVsPips, priceBySection, deckChips, winsByTurn,
 import { tableCard, groupByBracket, filterTables, paginate, packTable, unpackTable, tableFromLink, seatStatus, initials, cleanTableName, versionNote, recap } from '../public/js/lobby13.js';
 import { packDeck, unpackDeck, deckFromHash } from '../public/js/share13.js';
 import { board, numberOne, playerLevel, eventNow, countdown } from '../public/js/records12.js';
+import { cardOfTheGame, lifeSeries, cmdDamageGrid, turnSummary, manaReady, styleWord, botLevel, tableTalk } from '../public/js/play14.js';
+import { SIGILS, sigilsFor, sigilShown, unlockProgress, rankUp, seasonMarks, eventBonus, SLEEVES } from '../public/js/looks14.js';
+import { LEVELS, levelLabel, hostSummary, cleanHostPrefs, nearestLevel, cleanWelcome } from '../public/js/host14.js';
+import { budgetWord, playsByDeck, mostPlayed, preconShelf, builderInitials, filterShelf, surprise, preconIsUB } from '../public/js/shelves14.js';
+import { quietNow, glossify, friendsChecklist, newSince, priceAge, staleLink, cleanOffers, PLAIN_BRACKETS } from '../public/js/help14.js';
+import { BACKS, unlocked } from '../public/js/cosmetics.js';
 
 const ok = (cond, what) => { if (!cond) throw new Error(what); };
 const filter = (process.argv[2] || '').toLowerCase();
@@ -452,6 +458,95 @@ test('small Wizard helpers: card pool line, crossovers, popular bracket from you
   const pb = popularBracket([{ commander: 'Edgar Markov', bracket: 3 }, { commander: 'edgar markov', bracket: 3 }, { commander: 'Edgar Markov', bracket: 4 }], 'Edgar Markov');
   ok(pb?.bracket === 3 && pb.share === 67 && pb.of === 3, JSON.stringify(pb));
   ok(comboColors([card("Thassa's Oracle"), card('Demonic Consultation')]) === 'UB', 'combo colors');
+});
+
+// ---------- fourth study (MANAFOLD-STUDY sections W to AE, items 2304 to 2403)
+test('card of the game: the winning combo, else the most damage from the log, else the most cast', () => {
+  const winner = { idx: 0, name: 'Ana', battlefield: [{ card: { name: 'Craterhoof' } }], graveyard: [], command: [], exile: [], hand: [] };
+  const g = { winner, players: [winner], logEntries: [{ html: '<b>Craterhoof</b> deals 12 combat damage to Bo' }, { html: 'Craterhoof deals 4 damage to Cy' }] };
+  ok(cardOfTheGame(g)?.name === 'Craterhoof' && /16 damage/.test(cardOfTheGame(g).why), JSON.stringify(cardOfTheGame(g)));
+  ok(cardOfTheGame(g, { combo: { pieces: ['A', 'B'], last: 'B' } })?.name === 'B', 'combo first');
+  ok(cardOfTheGame({ ...g, logEntries: [] }, { casts: new Map([['0:Sol Ring', 2]]) })?.name === 'Sol Ring', 'most cast');
+  ok(cardOfTheGame({ ...g, winner: null }) === null, 'no winner');
+});
+test('life over the game, commander damage grid, turn summary', () => {
+  const ls = lifeSeries([{ name: 'A', color: 'red', log: [{ turn: 0, life: 40 }, { turn: 2, life: 31 }] }, { name: 'B', color: 'blue', log: [{ turn: 0, life: 40 }] }]);
+  ok(ls.turns === 2 && ls.series[0].points.join() === '40,40,31' && ls.series[1].points.join() === '40,40,40', JSON.stringify(ls));
+  const objects = new Map([[7, { owner: 1 }]]);
+  const grid = cmdDamageGrid({ players: [{ name: 'A', cmdDamage: { 7: 15 } }, { name: 'B', cmdDamage: {} }], objects });
+  ok(grid.any && grid.rows[0].cells[1] === 15 && grid.rows[1].cells.every(c => c === 0), JSON.stringify(grid));
+  const t = turnSummary({ casts: [{ p: 1, name: 'Sol Ring' }], life: { 1: -3, 0: -5 }, out: [2] }, [{ idx: 0, name: 'You' }, { idx: 1, name: 'Bo' }, { idx: 2, name: 'Cy' }], 0);
+  ok(t.includes('Bo cast Sol Ring and lost 3 life') && t.includes('you lost 5 life') && t.includes('Cy is out'), t);
+  ok(turnSummary({ casts: [], life: {}, out: [] }, [], 0) === '', 'nothing new');
+});
+test('mana you can make: untapped lands and rocks by color, any-color sources apart', () => {
+  const p = { battlefield: [{ card: card('Forest'), fx: card('Forest').fx }, { card: card('Command Tower'), fx: card('Command Tower').fx }, { card: card('Sol Ring'), fx: card('Sol Ring').fx }, { card: card('Swamp'), fx: card('Swamp').fx, tapped: true }] };
+  const m = manaReady(p);
+  ok(m.G === 1 && m.C === 1 && m.total === 3 && m.B === 0, JSON.stringify(m));
+});
+test('AI seats: style words, levels on the players scale, table talk from public facts', () => {
+  ok(styleWord('aggro') === 'Aggressive' && styleWord('control') === 'Careful' && styleWord('') === 'Steady', 'style words');
+  ok(botLevel(4, 0) > botLevel(2, 0.2) && botLevel(5, 0) <= 60, 'levels');
+  ok(tableTalk({ threat: 'Ana' }).includes('Ana') && tableTalk({ holding: true }) === 'Holding up mana.' && tableTalk({}) === '', 'talk');
+});
+test('looks earned by playing: sigils, sleeves by level, unlock progress, rank-ups, season marks, event bonus', () => {
+  ok(sigilsFor(12).map(s => s.id).join() === 'none,spark,leaf', 'sigils by level');
+  ok(sigilShown('crown', 12).id === 'none' && sigilShown('leaf', 12).id === 'leaf', 'a locked sigil is not shown');
+  const sl = BACKS.find(b => b.id === 'sl-linen');
+  ok(sl && !unlocked(sl, { badges: {}, level: 2 }) && unlocked(sl, { badges: {}, level: 3 }), 'sleeves join the backs, by level');
+  ok(unlocked(SLEEVES.find(x => x.id === 'sl-champion'), { badges: {}, ranks: ['Champion'] }), 'deck rank unlock');
+  ok(unlockProgress({ unlock: { level: 10 } }, { level: 4 }).text === 'Level 4 of 10', 'progress');
+  const rn = l => (l >= 5 ? 'Seasoned' : l >= 3 ? 'Proven' : 'New');
+  ok(rankUp(2, 3, rn)?.newRank && rankUp(3, 4, rn)?.newRank === false && rankUp(3, 3, rn) === null, 'rank-up');
+  ok(seasonMarks([{ season: 1, formats: { commander: { games: 3, peak: 1600, rank: 'Gold' } } }, { season: 2, formats: { commander: { games: 0 } } }]).length === 1, 'season marks');
+  ok(eventBonus('draftWin', { draft: true }) === 1 && eventBonus('quick', { rounds: 9 }) === 0 && eventBonus('', {}) === 0, 'event bonus');
+});
+test('cosmetics never reach a replay: replayData names no sleeve, sigil, playmat or finish', () => {
+  const src = readFileSync(new URL('../public/js/main.js', import.meta.url), 'utf8');
+  const i = src.indexOf('function replayData()');
+  const body = src.slice(i, src.indexOf('\n}\n', i));
+  ok(i > 0 && !/sigil|deckBacks|deckMats|finish|playmat|sleeve/i.test(body), 'replay data stays free of looks');
+});
+test('hosting: level stops, the summary, remembered settings cleaned, the welcome line', () => {
+  ok(LEVELS.length === 10 && levelLabel(LEVELS[4]) === 'Bracket 3 · Mid' && LEVELS[9].bracket === 5, 'stops');
+  ok(nearestLevel(4, 74) === 7 && nearestLevel(4, 66) === 6, String(nearestLevel(4, 74)));
+  const sum = hostSummary({ level: LEVELS[4], budget: 'Mid budget', chat: 'voice', players: 4, bots: true, rules: ['combos'] });
+  ok(sum === 'Bracket 3 Mid · Mid budget · Voice · 4 players · bots fill empty seats · 1 table rule', sum);
+  ok(hostSummary({ level: LEVELS[4], precons: true, budget: 'Qqq', players: 2 }).startsWith('Precons only (Bracket 2)') && !hostSummary({ level: LEVELS[4], precons: true, budget: 'Qqq', players: 2 }).includes('Qqq'), 'precons lock the rest');
+  const c = cleanHostPrefs({ players: 9, level: 99, chat: 'smoke', name: 'a<b>', welcome: 'hi\u0000there' });
+  ok(c.players === 4 && c.level === 4 && c.chat === 'text' && c.name === 'a b ' && c.welcome === 'hi there', JSON.stringify(c));
+  ok(cleanWelcome('x'.repeat(200)).length === 120, 'welcome length');
+});
+test('deck shelves: budget words, plays here, precons newest first, initials, filters, surprise', () => {
+  ok(budgetWord(80) === 'Shoestring' && budgetWord(500) === 'Mid' && budgetWord(5000) === 'Big spender' && budgetWord(null) === '', 'budget words');
+  const h = [{ at: 2, seats: [{ you: true, deck: 'Vamps', place: 1 }] }, { at: 3, seats: [{ you: true, deck: 'Vamps', place: 2 }] }, { at: 4, seats: [{ you: true, deck: 'Elves', place: 1 }] }];
+  ok(playsByDeck(h).get('Vamps')?.games === 2 && playsByDeck(h).get('Vamps')?.wins === 1 && mostPlayed(h)[0].deck === 'Vamps', 'plays');
+  const p = preconShelf([{ name: 'Old', released: '2020-01-01' }, { name: 'New', released: '2026-12-01' }], new Date(2026, 11, 24));
+  ok(p[0].name === 'New' && p[0].fresh && !p[1].fresh, 'newest first');
+  ok(preconIsUB({ name: 'Fallout: Science!' }) && !preconIsUB({ name: 'Elven Council' }), 'crossovers');
+  ok(builderInitials("from Sam Jones's link") === 'SJ' && builderInitials('Explore') === '', 'initials');
+  ok(filterShelf([{ name: 'Vampire Bloodline', bracket: 2, budgetWord: 'Mid' }, { name: 'Elves', bracket: 5 }], { q: 'vamp', bracket: 2 }).length === 1, 'filters');
+  ok(surprise([1, 2, 3], () => 0.99) === 3 && surprise([]) === null, 'surprise');
+});
+test('comfort and help: quiet hours, glossary, checklist, new-since dots, price age, stale links, offers', () => {
+  ok(quietNow({ from: 22, to: 8 }, new Date(2026, 0, 1, 23)) && quietNow({ from: 22, to: 8 }, new Date(2026, 0, 1, 7)) && !quietNow({ from: 22, to: 8 }, new Date(2026, 0, 1, 12)) && !quietNow(null), 'quiet hours');
+  const gl = glossify('No Game Changers and no stax here.', esc);
+  ok(gl.includes('class="gloss"') && (gl.match(/class="gloss"/g) || []).length === 2, gl);
+  const ck = friendsChecklist({ roomOpen: true, linkCopied: false, joined: 1, friends: 2, decks: 0, started: false });
+  ok(ck[0].done && !ck[1].done && ck[2].text.includes('1 of 2') && !ck[2].done, 'checklist');
+  ok(newSince('1.108.0', { wizard: '1.109.0', cmddraft: '1.108.0' }).join() === 'wizard' && newSince('1.110.0', { wizard: '1.109.0' }).length === 0, 'new since');
+  ok(priceAge(Date.now() - 3 * 60000).includes('3 minutes') && priceAge(0) === '', 'price age');
+  ok(staleLink(Date.now() - 8 * 864e5) && !staleLink(Date.now()), 'stale links');
+  ok(JSON.stringify(cleanOffers({ tilt: 'no', notify: 'maybe', evil: 'yes' })) === '{"tilt":"no"}', 'offers cleaned');
+  ok(PLAIN_BRACKETS[2] === 'Casual', 'plain words');
+});
+test('table cards carry the host level and the welcome line; share links carry who shared', async () => {
+  const t = { name: 'T', welcome: 'No stax <please>', seats: [{ name: 'Sam', who: 'host', level: 7 }] };
+  const back = unpackTable(packTable(t));
+  ok(back?.welcome === 'No stax  please ' && back.seats[0].level === 7, JSON.stringify(back));
+  ok(tableCard(back).seats[0].level === 7 && tableCard(back).welcome, 'on the card');
+  const sh = await unpackDeck(await packDeck('1 Sol Ring', 'X', 'Sam'));
+  ok(sh?.by === 'Sam', 'by');
 });
 
 let failed = 0;

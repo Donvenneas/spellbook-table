@@ -47,12 +47,13 @@ export function tableCard(t) {
     drafting: !!t.drafting,
     full: seats.length > 0 && !seats.some(s => s.who === 'open' || (s.who === 'AI' && t.started && !s.lost)),
     rules: t.rules?.length ? t.rules : ['Anything goes'],
+    welcome: cleanTableName(t.welcome || '').length ? String(t.welcome).replace(/[\u0000-\u001f\u007f<>]/g, ' ').slice(0, 120) : '',
     mismatch: !t.strict,
     budget: t.budget || '',
     chat: t.chat === 'voice' ? 'Voice elsewhere' : 'Text',
     voice: t.chat === 'voice' && /^https:\/\/[^\s"'<>]{4,200}$/.test(t.voice || '') ? t.voice : '',
     bots, botLine: bots ? `${t.started ? 'Drop in · ' : ''}${bots} bot seat${bots === 1 ? '' : 's'}` : '',
-    seats: seats.map((s, i) => ({ seat: i, name: s.name || (s.who === 'open' ? 'Open seat' : `Seat ${i + 1}`), initials: initials(s.name), color: s.color || '', host: s.who === 'host', ai: s.who === 'AI', commander: s.commander || '', status: seatStatus({ ...s, started: !!t.started }) })),
+    seats: seats.map((s, i) => ({ level: Number.isInteger(s.level) ? s.level : null, seat: i, name: s.name || (s.who === 'open' ? 'Open seat' : `Seat ${i + 1}`), initials: initials(s.name), color: s.color || '', host: s.who === 'host', ai: s.who === 'AI', commander: s.commander || '', status: seatStatus({ ...s, started: !!t.started }) })),
     turnOrder: Array.isArray(t.order) && t.order.length ? t.order : null,
   };
 }
@@ -92,7 +93,7 @@ export function paginate(list, page = 1, per = 8) {
 
 /** (item 2244) a table card packed into a join link's fragment ("#t=…"), and read back (untrusted: cleaned) */
 export function packTable(t) {
-  const c = { n: cleanTableName(t.name), h: cleanTableName(t.host), b: t.bracket || 0, p: t.power ?? null, r: (t.rules || []).slice(0, 8).map(cleanTableName), u: cleanTableName(t.budget), s: t.strict ? 1 : 0, c: t.chat === 'voice' ? 'v' : 't', v: t.chat === 'voice' ? String(t.voice || '').slice(0, 200) : '', k: (t.seats || []).slice(0, 9).map(s => [cleanTableName(s.name), s.who === 'host' ? 'h' : s.who === 'friend' ? 'f' : s.who === 'AI' ? 'a' : 'o', cleanTableName(s.commander)]) };
+  const c = { w: String(t.welcome || '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').slice(0, 120), n: cleanTableName(t.name), h: cleanTableName(t.host), b: t.bracket || 0, p: t.power ?? null, r: (t.rules || []).slice(0, 8).map(cleanTableName), u: cleanTableName(t.budget), s: t.strict ? 1 : 0, c: t.chat === 'voice' ? 'v' : 't', v: t.chat === 'voice' ? String(t.voice || '').slice(0, 200) : '', k: (t.seats || []).slice(0, 9).map(s => [cleanTableName(s.name), s.who === 'host' ? 'h' : s.who === 'friend' ? 'f' : s.who === 'AI' ? 'a' : 'o', cleanTableName(s.commander), Number.isInteger(s.level) ? s.level : 0]) };
   const json = JSON.stringify(c);
   const b = btoa(unescape(encodeURIComponent(json)));
   return b.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -104,10 +105,10 @@ export function unpackTable(str) {
     const json = decodeURIComponent(escape(atob(s)));
     const c = JSON.parse(json);
     const who = { h: 'host', f: 'friend', a: 'AI', o: 'open' };
-    return { name: cleanTableName(c.n), host: cleanTableName(c.h), bracket: [1, 2, 3, 4, 5].includes(c.b) ? c.b : null, power: Number.isFinite(c.p) ? Math.max(0, Math.min(100, c.p)) : null,
+    return { welcome: typeof c.w === 'string' ? c.w.replace(/[\u0000-\u001f\u007f<>]/g, ' ').slice(0, 120) : '', name: cleanTableName(c.n), host: cleanTableName(c.h), bracket: [1, 2, 3, 4, 5].includes(c.b) ? c.b : null, power: Number.isFinite(c.p) ? Math.max(0, Math.min(100, c.p)) : null,
       rules: Array.isArray(c.r) ? c.r.slice(0, 8).map(cleanTableName).filter(Boolean) : [], budget: cleanTableName(c.u), strict: !!c.s, chat: c.c === 'v' ? 'voice' : 'text',
       voice: c.c === 'v' && /^https:\/\/[^\s"'<>]{4,200}$/.test(c.v || '') ? c.v : '',
-      seats: Array.isArray(c.k) ? c.k.slice(0, 9).map(k => ({ name: cleanTableName(k?.[0]), who: who[k?.[1]] || 'open', commander: cleanTableName(k?.[2]) })) : [] };
+      seats: Array.isArray(c.k) ? c.k.slice(0, 9).map(k => ({ name: cleanTableName(k?.[0]), who: who[k?.[1]] || 'open', commander: cleanTableName(k?.[2]), level: Number.isInteger(k?.[3]) && k[3] > 0 && k[3] < 1000 ? k[3] : null })) : [] };
   } catch { return null; }
 }
 /** the table card in a join link, if it has one */

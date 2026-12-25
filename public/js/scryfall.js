@@ -592,8 +592,8 @@ const PRICES = new Map();
 /** @param {{ usd?: string | null, usd_foil?: string | null } | undefined} p */
 export const priceOfRaw = p => { const v = parseFloat(p?.usd ?? p?.usd_foil ?? ''); return Number.isFinite(v) ? v : null; };
 /** @param {string[]} names @returns {Promise<Map<string, number | null>>} */
-export async function pricesFor(names) {
-  const todo = [...new Set(names)].filter(n => n && !PRICES.has(n));
+export async function pricesFor(names, again = false) {
+  const todo = [...new Set(names)].filter(n => n && (again || !PRICES.has(n)));
   for (let i = 0; i < todo.length; i += 75) {
     const chunk = todo.slice(i, i + 75);
     try {

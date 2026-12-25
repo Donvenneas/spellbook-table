@@ -12,8 +12,8 @@ async function pipe(bytes, stream) {
 const MAX_TEXT = 60000;
 
 /** (item 2294) The deck's text and name as a link fragment: "d1." + deflated, or "t1." + plain when deflate is missing */
-export async function packDeck(text, name = '') {
-  const json = JSON.stringify({ n: String(name).slice(0, 80), t: String(text).slice(0, MAX_TEXT) });
+export async function packDeck(text, name = '', by = '') {
+  const json = JSON.stringify({ n: String(name).slice(0, 80), t: String(text).slice(0, MAX_TEXT), ...(by ? { b: String(by).replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 24) } : {}) });
   const bytes = new TextEncoder().encode(json);
   if (typeof CompressionStream === 'function') return `d1.${b64url(await pipe(bytes, new CompressionStream('deflate-raw')))}`;
   return `t1.${b64url(bytes)}`;
@@ -27,13 +27,13 @@ export async function unpackDeck(packed) {
     if (m[1] === 'd1') { if (typeof DecompressionStream !== 'function') return null; bytes = await pipe(bytes, new DecompressionStream('deflate-raw')); }
     const j = JSON.parse(new TextDecoder().decode(bytes));
     if (!j || typeof j.t !== 'string') return null;
-    return { name: typeof j.n === 'string' ? j.n.replace(/[\u0000-\u001f]/g, ' ').slice(0, 80) : '', text: j.t.slice(0, MAX_TEXT) };
+    return { name: typeof j.n === 'string' ? j.n.replace(/[\u0000-\u001f]/g, ' ').slice(0, 80) : '', text: j.t.slice(0, MAX_TEXT), by: typeof j.b === 'string' ? j.b.replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 24) : '' };
   } catch { return null; }
 }
 /** The whole link: this page's address with "#deck=…" */
-export async function deckLink(text, name) {
+export async function deckLink(text, name, by = '') {
   const base = typeof location !== 'undefined' ? `${location.origin}${location.pathname}` : 'http://localhost:8777/';
-  return `${base}#deck=${await packDeck(text, name)}`;
+  return `${base}#deck=${await packDeck(text, name, by)}`;
 }
 /** The packed deck in a page address, or '' */
 export const deckFromHash = hash => (String(hash || '').match(/(?:^#|&)deck=([^&]+)/) || [])[1] || '';

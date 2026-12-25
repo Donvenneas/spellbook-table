@@ -20,6 +20,7 @@ import { tribesOf, parseQuery, dropChip, strategiesFor, coverage, LEANS, WIN_PLA
 import { fitOf, liftTag, averageFit, sortForYou, roleBars, suggestSwaps, applySwaps, optimize, fixBudget, curveDelta, plainSearch, saveState } from './tune13.js';
 import { ladderHtml, manaVsPips, manaVsPipsHtml, priceBySection, money, deckChips, winsByTurn, pipsHtml, typeOf, TYPE_TITLES, bracketLabel, subLevel } from './deckread13.js';
 import { deckLink, deckPicture } from './share13.js';
+import { glossify, priceAge, LEVEL_HELP } from './help14.js';
 
 const isLand = c => !!c?.fx?.type?.land || /\bland\b/i.test(c?.typeLine || '');
 const BRACKET_Q = { 1: '-is:gamechanger', 2: '-is:gamechanger', 3: '', 4: '', 5: '' };
@@ -65,6 +66,16 @@ function ensure() {
     if (S?.step !== 'deck') return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
     else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); redo(); }
+    else if (!e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(/** @type {HTMLElement} */ (e.target).tagName)) {
+      const cards = [...el.querySelectorAll('#wizCards [data-card]')];
+      const at = cards.indexOf(/** @type {HTMLElement} */ (document.activeElement)?.closest?.('[data-card]'));
+      const go = i => { const c = /** @type {HTMLElement | undefined} */ (cards[Math.max(0, Math.min(cards.length - 1, i))]); if (c) { c.tabIndex = 0; c.focus(); } };
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); go(at + 1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); go(at - 1); }
+      else if (e.key.toLowerCase() === 'm' && at >= 0) { e.preventDefault(); toMaybe(/** @type {HTMLElement} */ (cards[at]).dataset.card || ''); }
+      else if (e.key.toLowerCase() === 's' && S.swaps.length) { e.preventDefault(); /** @type {HTMLElement | null} */ (el.querySelector('[data-act="swap"]'))?.click(); }
+      else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); whyCard(/** @type {HTMLElement} */ (cards[at]).dataset.card || ''); }
+    }
   });
   // (item 2300) a card picked up says how to drop it; dropping it anywhere else puts it back
   el.addEventListener('dragstart', e => {
@@ -183,6 +194,7 @@ function wizardHtml() {
     <div class="wiz-form">
       <label class="wiz-field"><span>Name</span><input id="wizName" class="input" value="${esc(S.name)}" maxlength="60"><small class="muted">Suggested from the commander and strategy. Rename it any time.</small></label>
       <fieldset class="wiz-field"><legend>Strategy ${help('Deck Wizard')}</legend><small class="muted">Pick any number, at least one. The count is how many cards in its pool fit each.</small>
+        <p class="muted wiz-ex14">${S.chosen.length ? `Example decks: ${S.chosen.map(k => `<button class="linkish" data-act="example" data-k="${esc(strategyName(k))}">${esc(strategyName(k))}</button>`).join(', ')}` : ''}</p>
         <div class="wiz-toggles">${S.pool ? S.strats.map(s => `<button class="wiz-toggle ${S.chosen.includes(s.key) ? 'on' : ''}" data-act="strat" data-k="${esc(s.key)}" aria-pressed="${S.chosen.includes(s.key)}">${esc(s.name)} <small>${s.count}</small></button>`).join('') || '<span class="muted">No clear themes: the build leans on staples.</span>' : '<span class="rune" aria-hidden="true"></span> Reading the commander\'s pool…'}</div></fieldset>
       <fieldset class="wiz-field"><legend>Coverage</legend><small class="muted">How much of the deck each strategy takes. A card that fits two counts for both.</small>
         <div class="seg">${Object.entries(LEANS).map(([k, l]) => `<button class="${b.coverage === k ? 'on' : ''}" data-act="brief" data-k="coverage" data-v="${k}">${l.label}</button>`).join('')}</div>
@@ -194,7 +206,7 @@ function wizardHtml() {
         <p class="muted">${esc(PRESENCES[b.presence].blurb)}</p></fieldset>
       <fieldset class="wiz-field"><legend>Bracket ${help('Brackets')}</legend><small class="muted">Your target. The build warns before a card pushes past it.</small>
         <div class="seg">${[1, 2, 3, 4, 5].map(n => `<button class="${b.bracket === n ? 'on' : ''}" data-act="brief" data-k="bracket" data-v="${n}">${n} ${BRACKET_RULES[n].name}</button>`).join('')}</div>
-        <p>${esc(BRACKET_RULES[b.bracket].text)}</p>${pop ? `<p class="muted">Most of your decks with this commander sit in bracket ${pop.bracket} (${pop.share}% of ${pop.of}).</p>` : ''}</fieldset>
+        <p>${glossify(esc(BRACKET_RULES[b.bracket].text), esc)}</p>${pop ? `<p class="muted">Most of your decks with this commander sit in bracket ${pop.bracket} (${pop.share}% of ${pop.of}).</p>` : ''}</fieldset>
       <fieldset class="wiz-field"><legend>Budget</legend><small class="muted">A ceiling for the whole list, at Scryfall's price estimate. Needs Scryfall online.</small>
         <select class="input" id="wizBudget">${Object.entries(BUDGETS).sort((x, y) => (+x[0] || 1e9) - (+y[0] || 1e9)).map(([k, l]) => `<option value="${k}" ${+k === b.budget ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></fieldset>
       <fieldset class="wiz-field"><legend>Mana base</legend><small class="muted">Land quality. It steps down by itself if the budget needs it.</small>
@@ -224,6 +236,7 @@ function deckHtml() {
   const sc = deckScores(d, est, combos);
   const chips = deckChips(d, est, combos, S.gold);
   const prices = priceBySection(S.entries, S.prices, S.brief.budget, S.cmd);
+  if (S.pricesAt && !prices.unknown) O.priced?.(S.name, prices.total);
   const wins = winsByTurn(S.gold);
   const colors = S.cmd.colorIdentity || [];
   const n = count();
@@ -231,7 +244,7 @@ function deckHtml() {
   const st = S.savedAt < 0 ? 'Not saved yet' : saveState(S.hist, S.savedAt);
   return `<header class="wiz-deckhead" style="${S.cmd.art ? `--art:url('${esc(S.cmd.art)}')` : ''}">
       <div class="wiz-dh-text"><input id="wizDeckName" class="wiz-dh-name" value="${esc(S.name)}" maxlength="60" aria-label="Deck name">
-        <div class="wiz-dh-line">${pipsHtml(colors)} <span class="wiz-pill b${est.bracket}" title="${esc(est.reasons.join('; ') || 'No Game Changers, combos or land denial')}">${esc(bracketLabel(est.bracket, sc.power))}</span>
+        <div class="wiz-dh-line">${pipsHtml(colors)} <span class="wiz-pill b${est.bracket}" role="button" tabindex="0" data-act="lvlhelp" title="${esc(est.reasons.join('; ') || 'No Game Changers, combos or land denial')}">${esc(bracketLabel(est.bracket, sc.power))}</span>
         <span class="muted" id="wizSaveState">${esc(st)}</span>
         <button class="wiz-pill sugg" data-act="drawer" data-k="suggested" ${sugg ? '' : 'disabled'}>✦ ${sugg} suggestion${sugg === 1 ? '' : 's'}</button>
         <span class="muted">${n} of 100</span></div></div>
@@ -249,7 +262,7 @@ function deckHtml() {
         ${ladderHtml(S.brief.bracket, est.bracket, sc.power)}
         <div class="wiz-chips">${chips.map(c => `<span class="wiz-chip static" title="${esc(c.title)}">${esc(c.label)}</span>`).join('')}</div>
         <div class="wiz-price ${prices.over > 0 ? 'over' : ''}"><span class="muted">Price</span><b>${money(prices.total)}</b>${S.brief.budget ? `<small>of ${money(S.brief.budget)}</small>` : ''}
-          <p>${esc(prices.text)}${prices.unknown ? ` (${prices.unknown} without a price)` : ''}.</p>${prices.over > 0 ? '<button class="btn small" data-act="fixbudget">Fix for me</button>' : ''}</div>
+          <p>${esc(prices.text)}${prices.unknown ? ` (${prices.unknown} without a price)` : ''}.${S.pricesAt ? ` <span class="muted">${esc(priceAge(S.pricesAt))}</span>` : prices.total ? '' : ' <span class="muted">Prices need Scryfall online; everything else here works without it.</span>'}</p><button class="btn tiny ghost" data-act="reprice" title="Ask Scryfall again">Refresh prices</button>${prices.over > 0 ? '<button class="btn small" data-act="fixbudget">Fix for me</button>' : ''}</div>
         <div class="wiz-curve" id="wizCurve">${curveHtml()}</div>
         <h4>Mana · made against pips ${help('Deck Wizard')}</h4>${manaVsPipsHtml(manaVsPips(S.entries, colors))}
       </aside>
@@ -315,7 +328,7 @@ function cardHtml(e, base) {
   if (S.view === 'list') return `<div class="wiz-rowc" draggable="true" data-card="${esc(c.name)}" data-from="deck"><span class="wiz-q">${e.qty}</span><b>${esc(c.name)}</b><span class="cost">${symbolize(c.manaCost || '')}</span>${lift ? `<span class="wiz-lift">${lift}</span>` : ''}<small class="muted">${esc(why)}</small><span class="wiz-pr">${price != null ? money(price) : ''}</span>${c.gameChanger ? '<span class="wiz-gc" title="Game Changer">GC</span>' : ''}<button class="btn tiny ghost" data-act="maybe" data-name="${esc(c.name)}" title="Set it aside in Maybe">Maybe</button></div>`;
   return `<div class="wiz-c" draggable="true" data-card="${esc(c.name)}" data-from="deck" title="${esc(`${c.name}${why ? ` — ${why}` : ''}`)}">${c.imgSmall || c.imgNormal ? `<img src="${esc(c.imgNormal || c.imgSmall)}" alt="${esc(c.name)}" loading="lazy">` : `<span class="wiz-noimg">${esc(c.name)}</span>`}
     ${e.qty > 1 ? `<span class="wiz-q">×${e.qty}</span>` : ''}${c.gameChanger ? '<span class="wiz-gc" title="Game Changer">GC</span>' : ''}
-    <span class="wiz-c-foot">${lift ? `<span class="wiz-lift" title="How much better than a typical card in these colors it fits this deck (our own synergy score)">${lift}</span>` : ''}<small>${esc(why)}</small>${price != null ? `<small class="wiz-pr">${money(price)}</small>` : ''}</span>
+    <span class="wiz-c-foot">${lift ? `<span class="wiz-lift" title="How much better than a typical card in these colors it fits this deck (our own synergy score)">${lift}</span>` : ''}${why ? `<button class="wiz-why" data-act="why" data-name="${esc(c.name)}" title="Why this card?">${esc(why)}</button>` : ''}${price != null ? `<small class="wiz-pr">${money(price)}</small>` : ''}</span>
     <button class="wiz-c-x" data-act="maybe" data-name="${esc(c.name)}" title="Set it aside in Maybe" aria-label="Set ${esc(c.name)} aside">⇣</button></div>`;
 }
 function combosHtml(combos) {
@@ -473,16 +486,26 @@ async function build() {
   S.step = 'deck';
   refreshSwaps();
   render();
+  O.tour14?.();
   if (r.steps.length || r.warnings.length) notice([...r.steps, ...r.warnings].join(' · '), { ms: 12000 });
   remember(S.cmd.name, S.brief.bracket);
   fillPrices();
 }
-async function fillPrices() {
-  const names = [S.cmd.name, ...S.entries.map(e => e.card.name)].filter(n => !S.prices.has(n));
+async function fillPrices(again = false) {
+  const names = [S.cmd.name, ...S.entries.map(e => e.card.name)].filter(n => again || !S.prices.has(n));
   if (!names.length) return;
-  const p = await pricesFor(names).catch(() => new Map());
+  const p = await pricesFor(names, again).catch(() => new Map());
   for (const [n, v] of p) S.prices.set(n, v);
+  if ([...p.values()].some(v => v != null)) S.pricesAt = Date.now();
   if (S.step === 'deck' && !el.hidden) render();
+}
+/** (item 2392) Why this card? Its reason, role and the strategies it fits, in a short note */
+function whyCard(name) {
+  const c = S.known.get(name);
+  if (!c) return;
+  const fits = S.chosen.filter(k => fitsStrategy(k, c)).map(strategyName);
+  const why = S.reasons.get(name);
+  notice(`${name}: ${why ? `${why}. ` : ''}${fits.length ? `Fits ${fits.join(' and ')}. ` : ''}${c.gameChanger ? 'A Game Changer (counts toward the bracket). ' : ''}Mana value ${c.cmc ?? 0}${S.prices.get(name) != null ? `, about ${money(S.prices.get(name))}` : ''}.`, { ms: 12000 });
 }
 /** open the deck page on a loaded deck (from the library, a seat or a share link) */
 async function openDeck(deck) {
@@ -629,13 +652,17 @@ async function onClick(e) {
       break;
     }
     case 'more': { const m = $('wizMore'); m.hidden = !m.hidden; break; }
+    case 'why': whyCard(name); break;
+    case 'reprice': fillPrices(true); break;
+    case 'example': O.example?.(b.dataset.k); break;
+    case 'lvlhelp': notice(LEVEL_HELP, { ms: 12000 }); break;
     case 'seat': O.onUse?.(listText(), S.name, +b.dataset.i); $('wizMore').hidden = true; break;
     case 'builder': O.openBuilder?.(deckObj()); close(); break;
     case 'keep': O.keep?.(listText(), S.name || 'A deck'); $('wizMore').hidden = true; break;
     case 'copy': navigator.clipboard?.writeText(listText()).then(() => notice('Copied the list.'), () => notice("Couldn't copy.", { tone: 'bad' })); $('wizMore').hidden = true; break;
     case 'share': {
       $('wizMore').hidden = true;
-      const url = await deckLink(listText(), S.name);
+      const url = await deckLink(listText(), S.name, O.by?.() || '');
       navigator.clipboard?.writeText(url).then(() => notice('Copied a link that opens this deck in Spellbook Table.'), () => notice(url, { ms: 20000 }));
       break;
     }
@@ -659,7 +686,7 @@ function onChange(e) {
   const t = /** @type {HTMLInputElement} */ (e.target);
   if (t.id === 'wizBudget' || t.id === 'wizGoalBudget') { S.brief.budget = +t.value; if (t.id === 'wizGoalBudget') { refreshSwaps(); S.drawer = 'suggested'; S.drawerOpen = true; } render(); }
   else if (t.id === 'wizGoalBracket') { S.brief.bracket = +t.value; refreshSwaps(); S.drawer = 'suggested'; S.drawerOpen = true; render(); }
-  else if (t.id === 'wizUB') { S.brief.ub = t.checked; render(); }
+  else if (t.id === 'wizUB') { S.brief.ub = t.checked; O.ub?.(t.checked); render(); }
   else if (t.id === 'wizType') { S.type = t.value; render(); }
   else if (t.id === 'wizSort') { S.sort = t.value; render(); }
 }

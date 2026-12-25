@@ -117,8 +117,8 @@ function renderLobbyTable() {
   const html = `${l.table?.line ? `<p class="muted">Table: ${esc(l.table.line)}</p>` : ''}${fit}${(l.seats || []).length ? `<ul class="lt-seats">${l.seats.map(x => `<li style="--pc:${esc(x.color)}"><b>${esc(x.name)}</b> <small class="muted">${esc(x.who)}</small> ${sum(x.summary)}</li>`).join('')}</ul><p class="muted small">Opponents see each deck's bracket, Game Changer count, colors and combos by what they do, never its cards.</p>` : ''}`;
   // (Round 12, items 2249, 2250, 2255, 2256, 2257, 2260) the table as a card: name, bracket level, each seat's status
   const c = l.table?.card;
-  const card = c ? `<div class="lt-card"><b>${esc(c.name)}</b> <span class="muted">${esc(c.label)} · ${esc(c.taken)}${c.botLine ? ` · ${esc(c.botLine)}` : ''}</span>
-    <ul class="tseats">${c.seats.map(x => `<li style="${x.color ? `--pc:${esc(x.color)}` : ''}"><span class="tav" aria-hidden="true">${esc(x.ai ? '✦' : x.initials)}</span><span><b>${esc(x.name)}</b>${x.host ? ' <span class="thost">Host</span>' : ''}<small>${esc([x.commander, x.status].filter(Boolean).join(' · '))}</small></span></li>`).join('')}</ul>
+  const card = c ? `<div class="lt-card">${c.welcome ? `<p class="twelcome">“${esc(c.welcome)}”</p>` : ''}<b>${esc(c.name)}</b> <span class="muted">${esc(c.label)} · ${esc(c.taken)}${c.botLine ? ` · ${esc(c.botLine)}` : ''}</span>
+    <ul class="tseats">${c.seats.map(x => `<li style="${x.color ? `--pc:${esc(x.color)}` : ''}"><span class="tav" aria-hidden="true">${esc(x.ai ? '✦' : x.initials)}${x.level ? `<i class="tlv">${x.level}</i>` : ''}</span><span><b>${esc(x.name)}</b>${x.host ? ' <span class="thost">Host</span>' : ''}<small>${esc([x.commander, x.status].filter(Boolean).join(' · '))}</small></span></li>`).join('')}</ul>
     <p>${c.mismatch ? '<span class="ttag">Mismatch OK</span>' : '<span class="ttag">Strict bracket</span>'} <span class="ttag">${esc(c.chat)}</span>${c.voice ? ` <a href="${esc(c.voice)}" target="_blank" rel="noopener noreferrer">Join the host's voice room</a>` : ''}</p></div>` : '';
   const all = card + html;
   if (box.dataset.v !== all) { box.dataset.v = all; box.innerHTML = all; }
@@ -319,7 +319,9 @@ function showRecap(r) {
 }
 // ---------- conceding (104.3a): the host's game takes your seat out at your next decision
 $('btnConcede').addEventListener('click', async () => {
-  if (!(await askUser('Your seat leaves the game and the others play on.', { title: 'Concede this game?', confirm: 'Concede', danger: true }))) return;
+  const a = await askUser('Concede: you lose this game and the others play on. Leave the table: the AI keeps playing your seat and you can watch.', { title: 'Concede or leave?', confirm: 'Concede', danger: true, also: 'Leave the table' });
+  if (a === 'also') { await sendChat('/leave'); left12 = true; $('btnLeave12').hidden = true; return; }
+  if (!a) return;
   await sendChat('/concede');
   $('btnConcede').hidden = true;
 });
@@ -388,6 +390,7 @@ document.addEventListener('click', e => {
   if (c && question?.draft && question.id !== answered) answer({ draftPick: c.dataset.pick });
 });
 function renderQuestion() {
+  document.title = question && question.id !== answered && !watching ? '● Your call · Spellbook Table' : baseTitle14;
   document.querySelectorAll('.pickable').forEach(e => e.classList.remove('pickable'));
   if (!question || question.id === answered) { $('actionBar').hidden = true; return; }
   if (question.sideboard) { if (sbDraft?.id !== question.id) renderSideboard(); return; }
@@ -455,6 +458,55 @@ document.addEventListener('mouseover', e => {
 // (1.55.0) a card picture that fails to load shows the card's face in words
 installImageFallback(host => { const c = host && cardData.get(+(host.dataset.iid || 0)); return c ? { name: c.name, manaCost: c.cost, typeLine: c.type, pt: c.pt, colors: [] } : null; });
 
+// ---------- (Round 12, fourth study) tab title, reconnecting banner, version notice, problem report, drop-in chips
+const baseTitle14 = document.title;
+let lostAt14 = 0, verSaid14 = false, myVer14 = '';
+fetch('data/whatsnew.json', { cache: 'no-store' }).then(r => r.json()).then(j => { myVer14 = String(j.version || ''); }).catch(() => {});
+function banner14(text, close = false) {
+  const b = document.createElement('div');
+  b.className = 'banner14';
+  b.setAttribute('role', 'status');
+  b.innerHTML = `<span>${esc(text)}</span>${close ? '<button class="btn tiny ghost">OK</button>' : ''}`;
+  b.querySelector('button')?.addEventListener('click', () => b.remove());
+  document.body.append(b);
+  return b;
+}
+let reconnEl = /** @type {HTMLElement | null} */ (null), reconnTimer = 0;
+function reconn14(on) {
+  if (!on) { reconnEl?.remove(); reconnEl = null; clearInterval(reconnTimer); return; }
+  if (reconnEl) return;
+  reconnEl = banner14('Reconnecting… your seat is kept.');
+  reconnTimer = setInterval(() => { if (reconnEl) /** @type {HTMLElement} */ (reconnEl.firstElementChild).textContent = `Reconnecting… ${Math.round((Date.now() - lostAt14) / 1000)} s. Your seat is kept: the AI plays it meanwhile.`; }, 1000);
+}
+// (item 2403) a problem report from this page, saved here for the host (nothing is sent)
+{
+  const b = document.createElement('button');
+  b.className = 'btn tiny ghost report14';
+  b.textContent = 'Save a problem report';
+  b.title = 'Saves a file about this page (your browser, screen and the last things the table showed) to give the host. Nothing is sent.';
+  b.addEventListener('click', () => {
+    const report = { kind: 'Spellbook Table friend page report', version: myVer14, at: new Date().toISOString(), seat, watching, screen: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio }, agent: navigator.userAgent, connection: $('connLabel').textContent, turn: snap?.turn ?? null, players: (snap?.players || []).map(p => ({ name: p.name, life: p.life, lost: !!p.lost })), log: (snap?.log || []).slice(-30).map(e => e.text) };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 1)], { type: 'application/json' }));
+    a.download = 'spellbook-table-friend-report.json';
+    document.body.append(a); a.click(); a.remove();
+  });
+  $('connLabel').after(b);
+}
+// (item 2364) watching: AI seats show Drop in; tapping asks the host
+document.addEventListener('click', e => {
+  const b = /** @type {HTMLElement} */ (e.target).closest?.('[data-dropin14]');
+  if (!b) return;
+  sendChat(`/dropin ${b.dataset.dropin14}`);
+  b.textContent = 'Asked the host…'; b.setAttribute('disabled', '');
+});
+function dropChips14() {
+  if (!watching || streamer || !snap?.ai14) return;
+  for (const i of snap.ai14) {
+    const slot = document.querySelector(`[data-slot="${i}"]`);
+    if (slot && !slot.querySelector('[data-dropin14]')) slot.insertAdjacentHTML('afterbegin', `<button class="btn tiny dropin14" data-dropin14="${i}" title="Ask the host to let you play this AI seat">✦ Drop in</button>`);
+  }
+}
 // ---------- polling the host
 async function poll() {
   try {
@@ -463,15 +515,20 @@ async function poll() {
     if (!r.ok) throw new Error(data.error || r.status);
     $('connLabel').textContent = '● connected';
     $('connLabel').style.color = 'var(--good)';
+    lostAt14 = 0; reconn14(false);
+    if (data.state?.ver14 && myVer14 && data.state.ver14 !== myVer14 && !verSaid14) { verSaid14 = true; banner14(`The host is on version ${data.state.ver14}; this page is ${myVer14}. Reload it between games.`, true); }
     // (Phase 2J) A view older than the one on screen is dropped: views carry a revision number that only goes up
     if (data.state && !(data.state.rev && lastRev && data.state.rev < lastRev)) { snap = data.state; lastRev = data.state.rev || 0; }
     undoReply(data.undoReply);
     if (!data.question || data.question.id !== question?.id) seenAt = 0;
     question = data.question;
     render();
+    dropChips14();
   } catch (e) {
     $('connLabel').textContent = `● ${e.message || 'connection lost'}, retrying…`;
     $('connLabel').style.color = 'var(--bad)';
+    if (!lostAt14) lostAt14 = Date.now();
+    if (Date.now() - lostAt14 > 2500) reconn14(true);
   }
   setTimeout(poll, 600);
 }

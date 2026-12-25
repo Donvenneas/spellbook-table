@@ -6,6 +6,7 @@
 // to. Our own design and wording.
 import { tableCard, groupByBracket, filterTables, paginate, tableFromLink } from './lobby13.js';
 import { esc } from './util.js';
+import { staleLink } from './help14.js';
 import { store } from './util.js';
 
 const KEY = 'ct.tables';
@@ -34,6 +35,7 @@ function ensure() {
   el.hidden = true;
   el.innerHTML = `<div class="modal-card tables-card" role="dialog" aria-modal="true" aria-labelledby="tablesTitle">
     <div class="modal-head"><div><h2 id="tablesTitle">Find a table</h2><p class="muted" id="tablesOnline"></p></div><button class="btn ghost" id="tablesClose" hidden>Close</button></div>
+    <details class="tables-filters14" id="tablesFilters"><summary>All filters <span id="tablesFilterN"></span></summary>
     <div class="tables-bar">
       <div class="seg" role="group" aria-label="View"><button data-act="view" data-k="tables">Tables</button><button data-act="view" data-k="brackets">Brackets</button></div>
       <button class="btn small primary" data-act="host">Host a table</button>
@@ -42,7 +44,7 @@ function ensure() {
       <label>Keeps off <select class="input" id="tfAvoid"><option value="">Any</option></select></label>
       <div class="seg" role="group" aria-label="Chat"><button data-act="chat" data-k="any">Any</button><button data-act="chat" data-k="voice">Voice</button><button data-act="chat" data-k="text">Text</button></div>
       <label>Show <select class="input" id="tfShow"><option value="all">All</option><option value="mismatched">Mismatched welcome</option><option value="progress">Games in progress</option><option value="full">Full tables</option><option value="drafts">Commander Drafts</option></select></label>
-    </div>
+    </div></details>
     <div class="tables-add"><input class="input" id="tablesLink" placeholder="Paste a join link a friend sent you" autocomplete="off"><button class="btn small" data-act="add">Add</button><span class="muted" id="tablesSay" role="status"></span></div>
     <div id="tablesBody" class="tables-body"></div>
     <div id="tablesPages" class="tables-pages"></div></div>`;
@@ -67,9 +69,12 @@ function ensure() {
 export function openTables(opts) {
   ensure();
   O = opts;
-  /** @type {HTMLSelectElement} */ ($('tfAvoid')).innerHTML = `<option value="">Any</option>${(opts.rules || []).map(r => `<option>${esc(r)}</option>`).join('')}`;
+  /** @type {HTMLSelectElement} */ ($('tfAvoid')).innerHTML = `<option value="">Any</option>${(opts.rules || []).map(r => typeof r === 'string' ? `<option>${esc(r)}</option>` : `<option value="${esc(r.label)}">${esc(r.label)} · mind ${r.weight ?? 50}</option>`).join('')}`;
+  // (item 2308) phones: the filters start folded behind one button
+  /** @type {HTMLDetailsElement} */ ($('tablesFilters')).open = typeof innerWidth !== 'number' || innerWidth > 700;
   el.hidden = false;
   render();
+  opts.tour?.();
 }
 function cards() {
   const out = [];
@@ -80,10 +85,12 @@ function cards() {
 }
 function cardHtml(c, i) {
   const fit = O.fit?.(c);
-  return `<article class="tcard ${c.mine ? 'mine' : ''}" data-i="${i}">
+  const said = `${c.name}, ${c.label}, ${c.taken} seats taken, ${c.status === 'open' ? 'open' : c.status}${c.rules.length ? `, keeps off ${c.rules.join(', ')}` : ''}${c.welcome ? `. ${c.welcome}` : ''}`;
+  const stale = !c.mine && staleLink(c.at);
+  return `<article class="tcard ${c.mine ? 'mine' : ''} ${stale ? 'stale14' : ''}" data-i="${i}" aria-label="${esc(said)}">${stale ? '<p class="tstale">Kept over a week ago: the host\'s address may have changed. Ask for a new link if it doesn\'t open.</p>' : ''}
     <header><b>${esc(c.label)}</b><span class="muted">${esc(c.taken)} · ${esc(c.status)}</span></header>
-    <h3>${esc(c.name)}${c.mine ? ' <small class="muted">(yours)</small>' : ''}</h3>
-    <ul class="tseats">${c.seats.map(s => `<li style="${s.color ? `--pc:${esc(s.color)}` : ''}"><span class="tav" aria-hidden="true">${esc(s.ai ? '✦' : s.initials)}</span><span><b>${esc(s.ai ? s.commander || 'AI' : s.name)}</b>${s.host ? ' <span class="thost">Host</span>' : ''}<small>${esc(s.ai ? s.status : [s.commander, s.status].filter(Boolean).join(' · '))}</small></span>${c.mine && s.ai && c.status !== 'open' && !/Down|Conceded/.test(s.status) ? `<button class="btn tiny" data-act="dropin" data-seat="${s.seat}" title="Open this seat to a friend">Drop in</button>` : ''}</li>`).join('')}</ul>
+    <h3>${esc(c.name)}${c.mine ? ' <small class="muted">(yours)</small>' : ''}</h3>${c.welcome ? `<p class="twelcome">“${esc(c.welcome)}”</p>` : ''}
+    <ul class="tseats">${c.seats.map(s => `<li style="${s.color ? `--pc:${esc(s.color)}` : ''}"><span class="tav" aria-hidden="true">${esc(s.ai ? '✦' : s.initials)}${s.level ? `<i class="tlv" title="Level ${s.level}">${s.level}</i>` : ''}</span><span><b>${esc(s.ai ? s.commander || 'AI' : s.name)}</b>${s.host ? ' <span class="thost">Host</span>' : ''}<small>${esc(s.ai ? s.status : [s.commander, s.status].filter(Boolean).join(' · '))}</small></span>${c.mine && s.ai && c.status !== 'open' && !/Down|Conceded/.test(s.status) ? `<button class="btn tiny" data-act="dropin" data-seat="${s.seat}" title="Open this seat to a friend">Drop in</button>` : ''}</li>`).join('')}</ul>
     <footer><span class="trules">${c.rules.map(r => esc(r)).join(' · ')}</span>${c.mismatch ? '<span class="ttag">Mismatch OK</span>' : ''}${c.budget ? `<span class="ttag">${esc(c.budget)}</span>` : ''}<span class="ttag">${esc(c.chat)}</span>
       ${fit && !c.mine ? `<span class="ttag ${fit.fits ? 'ok' : 'bad'}">${fit.fits ? 'Your deck fits' : `Doesn't fit: ${esc(fit.why.join(', '))}`}</span>` : ''}
       <button class="btn small ${c.mine ? '' : 'primary'}" data-act="${c.mine ? 'invite' : 'join'}" data-i="${i}">${c.mine ? 'Invite' : c.botLine && c.status !== 'open' ? esc(c.botLine) : 'Join'}</button>${c.mine ? '' : `<button class="btn tiny ghost" data-act="forget" data-i="${i}" title="Take it off this list">✕</button>`}</footer>
@@ -110,6 +117,8 @@ function render() {
   // (item 2258) an online game you were hosting, unfinished: rejoin it, and friends rejoin with the same links
   const rj = O.rejoin?.();
   const rejoin = rj ? `<div class="tables-rejoin"><b>Your table is waiting</b> <span class="muted">${esc(rj.names.join(', '))} · turn ${rj.turn}. Friends rejoin with the same links once you open it.</span> <button class="btn small primary" data-act="rejoin">Rejoin your table</button></div>` : '';
+  const nf = [S.f.bracket, S.f.budget, S.f.avoid.length, S.f.chat !== 'any', S.f.show !== 'all'].filter(Boolean).length;
+  $('tablesFilterN').textContent = nf ? `(${nf})` : '';
   const shown = filterTables(all, S.f);
   const idx = c => all.indexOf(c);
   if (!all.length) { $('tablesBody').innerHTML = rejoin + '<div class="empty-state"><b>No tables yet</b><span>Host one, or paste a join link a friend sent you. Every table runs on its host\'s PC, so only tables you are invited to show here.</span><button class="btn small" data-act="draftsolo">Or draft solo with AI drafters</button></div>'; $('tablesPages').innerHTML = ''; return; }

@@ -19,7 +19,20 @@ const WIZARD_STEPS = [
   { sel: '.wiz-combos', title: 'Start from a combo', text: 'Pick a combo: you get commanders that can play it, and the build puts its pieces in.' },
   { sel: '.wiz-side', title: 'Other ways in', text: 'Paste a list, start an empty 99 with suggestions beside it, or import the public decks of an Archidekt user.' },
 ];
-const TOURS = { setup: STEPS, wizard: WIZARD_STEPS };
+// (Round 12, items 2389, 2390) Find a table and the deck page
+const TABLES_STEPS = [
+  { sel: '#tablesTitle', title: 'Tables you know', text: 'Every table runs on its host\'s PC, so this lists yours and the ones whose links you were sent.' },
+  { sel: '#tablesLink', title: 'Keep a friend\'s table', text: 'Paste a join link here: its table card comes with it (name, bracket, seats, rules).' },
+  { sel: '#tablesFilters', title: 'Filters', text: 'Bracket, budget, what a table keeps off, chat, and which tables to show.' },
+  { sel: '[data-act="host"]', title: 'Host a table', text: 'A short form with good defaults: players, bracket and level, bots, rules, then sit down.' },
+];
+const DECK_STEPS = [
+  { sel: '.wiz-reads', title: 'Read-outs', text: 'How fast it wins alone, its bracket and level, chips, the price, the curve, and mana made against pips.' },
+  { sel: '.wiz-goals', title: 'Goals', text: 'Move a goal and the deck page suggests swaps. Your list stays as it is until you accept one.' },
+  { sel: '.wiz-drawer', title: 'Suggested and Maybe', text: 'Each suggestion names the card it would replace. Maybe holds cards you set aside.' },
+  { sel: '.wiz-dh-acts', title: 'Save and more', text: 'Undo, Optimize, Save, and ⋯ for seats, the builder, a share link or a picture.' },
+];
+const TOURS = { setup: STEPS, wizard: WIZARD_STEPS, tables: TABLES_STEPS, deck: DECK_STEPS };
 
 let running = false;
 export function startTour(onDone, which = 'setup') {

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Spellbook Table</title>
   <link rel="icon" href="favicon.ico">
+  <link rel="manifest" href="manifest.json">
   <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/cinzel.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
@@ -279,7 +280,7 @@
           <label class="table-bracket" title="Random and empty seats get official Commander precons (MTGJSON), played at bracket 2"><input type="checkbox" id="preconsOnly"> Precons only</label>
           <label class="table-bracket" title="Rule 0: banned and non-Commander cards are allowed at this table (their warnings become one note)"><input type="checkbox" id="rule0"> Rule 0</label>
           <label class="table-bracket" title="Online lobby: a friend's deck above the table's bracket (or against its table rules) can't sit down. Off: anything goes"><input type="checkbox" id="strictBracket"> Strict bracket</label>
-          <button class="btn ghost" id="btnQuick" title="You in seat 1 with its deck, and AI seats with random decks of your deck's bracket; then shuffle up">Quick start</button>
+          <button class="btn ghost" id="btnQuick" title="You in seat 1 with its deck, and AI seats with random decks of your deck's bracket; then shuffle up">Quick start</button> <button class="btn" id="btnPractice14" title="Your seat-1 deck against three AI copies of it">Practice vs my deck</button>
           <details class="table-rules" id="tableRules"><summary class="btn ghost" title="Strategies to keep off the table: random decks are built without them, and seats whose deck uses them are pointed out">Table rules <b id="tableRulesN"></b></summary><div class="tr-list" id="tableRulesList" role="group" aria-label="Keep these off the table"></div></details>
           <p id="tableLine" class="muted table-line" role="status"></p>
           <button class="btn ghost" id="btnBracketTable" title="Replace every seat's deck with a random deck of the chosen bracket (bracket 3 if none is chosen) and shuffle up">Deal a matched table</button>
@@ -647,6 +648,21 @@
       <label class="disp-row"><input type="checkbox" id="lookIdBand"> Color-identity band <span class="muted">(a thin band of each card's colors along its bottom edge)</span></label>
       <label class="disp-row"><input type="checkbox" id="lookReminder" checked> Reminder text in card details <span class="muted">(the words in parentheses)</span></label>
       </fieldset>
+      <fieldset class="disp-row disp-block comfort14" id="comfort14"><legend><b>Comfort and table extras</b> <span class="muted">(looks and help only: no game changes)</span></legend>
+      <label class="disp-row"><input type="checkbox" id="c14_tilt"> Tilt to bring cards to life <span class="muted">(phones and tablets: cards lean as you tilt the device; off with low motion)</span></label>
+      <label class="disp-row"><input type="checkbox" id="c14_vibrate"> Vibration cues <span class="muted">(a short buzz when it's your call or you're attacked, where the device can)</span></label>
+      <label class="disp-row">Quiet hours <select id="c14_quiet" class="input"><option value="">Off</option><option value="22-8">22:00 to 08:00</option><option value="23-7">23:00 to 07:00</option><option value="0-9">Midnight to 09:00</option></select> <span class="muted">(no chime or notification)</span></label>
+      <label class="disp-row"><input type="checkbox" id="c14_glare"> Reduce glare <span class="muted">(a dimmer table for night play)</span></label>
+      <label class="disp-row"><input type="checkbox" id="c14_letters"> Mana symbols with letters <span class="muted">(W U B R G beside each symbol)</span></label>
+      <label class="disp-row"><input type="checkbox" id="c14_plain"> Plain words for brackets <span class="muted">(Casual, Upgraded, Strong, Tournament beside the numbers)</span></label>
+      <label class="disp-row"><input type="checkbox" id="c14_mana"> Mana you can make <span class="muted">(a small bar above your hand)</span></label>
+      <label class="disp-row"><input type="checkbox" id="c14_summary"> Turn summary <span class="muted">(what changed since your last turn, as your turn starts)</span></label>
+      <label class="disp-row"><input type="checkbox" id="c14_ahead"> Who is ahead <span class="muted">(a bar from the AI's own threat read; for watching AI games)</span></label>
+      <label class="disp-row"><input type="checkbox" id="c14_wave"> AI seats wave <span class="muted">(an emote at a big play or when they're out)</span></label>
+      <label class="disp-row"><input type="checkbox" id="c14_talk"> AI table talk <span class="muted">(short lines from the AI's read of the table)</span></label>
+      <label class="disp-row">AI pace <select id="c14_pace" class="input"><option value="quick">Quick</option><option value="natural">Natural (short pauses)</option><option value="slow">Slow (for learning)</option></select> <span class="muted">(timing only)</span></label>
+      <div class="disp-row"><span>Offers you answered</span> <span id="c14_offers" class="muted"></span> <button type="button" class="btn small" id="c14_offersReset">Ask again</button></div>
+      
       <label class="disp-row">Music volume <input type="range" id="volMusic" min="0" max="100" step="5"></label>
       <label class="disp-row">Effects volume <input type="range" id="volFx" min="0" max="100" step="5"></label>
       <div class="disp-row disp-block"><b>Your avatar</b> <span class="muted">(on the seats you play; earn more by playing)</span><div id="dispAvatars" class="cosm-grid"></div></div>
@@ -763,6 +779,7 @@
       <div class="prog-tabs" role="tablist">
         <button class="btn small prog-tab" data-tab="ladder">Ladder</button>
         <button class="btn small prog-tab" data-tab="challenges">Challenges</button>
+        <button class="btn small prog-tab" data-tab="looks">Looks</button>
         <button class="btn small prog-tab" data-tab="records">Records</button>
         <button class="btn small prog-tab" data-tab="finishes">Finishes</button>
         <button class="btn small prog-tab" data-tab="rivals">Rivals</button>

@@ -1,6 +1,7 @@
 // Avatars and card backs: drawn here (SVG and CSS), all original, unlocked by playing. Nothing is sold;
 // unlocks come from badges (progress.js), games played and deck mastery.
 import { esc } from './util.js';
+import { SLEEVES } from './looks14.js';
 
 const svg = body => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${body}</svg>`)}`;
 const grad = (id, a, b) => `<defs><radialGradient id="${id}" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs><rect width="64" height="64" fill="url(#${id})"/>`;
@@ -26,6 +27,7 @@ export const AVATARS = [
 ];
 
 // Card backs: CSS backgrounds for every face-down card (hands you can't see, library piles)
+/** @type {any[]} */
 export const BACKS = [
   { id: 'classic', name: 'Leather and brass', unlock: null, css: 'radial-gradient(ellipse at center, #a86a2c 0 22%, #5a3517 23% 40%, #3b2410 41%), #3b2410' },
   { id: 'arcane', name: 'Arcane weave', unlock: null, css: 'repeating-linear-gradient(45deg, #3b2a6b 0 4px, #2b1f52 4px 8px)' },
@@ -45,7 +47,10 @@ export const BACKS = [
   { id: 'gearwork', name: 'Gearwork (Brass Meridian)', skin: 'brass', unlock: { skinGames: ['brass', 5] }, css: 'radial-gradient(circle at 50% 50%, #5ce2ef 0 4%, #efd28a 5% 9%, #8f6828 10% 17%, transparent 18%), repeating-conic-gradient(from 0deg at 50% 50%, #8f6828 0 8deg, transparent 8deg 20deg), repeating-radial-gradient(circle at 50% 50%, #10201e 0 5px, #1b332f 5px 10px)' },
 ];
 
-// ctx: { badges: {id: date}, games: number of finished games you played, maxMastery: best deck level }
+// (Round 12, item 2343) sleeves: more backs, unlocked by your level and your decks' ranks
+BACKS.push(.../** @type {any[]} */ (SLEEVES));
+
+// ctx: { badges: {id: date}, games: number of finished games you played, maxMastery: best deck level, level, bestRank }
 export function unlocked(item, ctx) {
   const u = item.unlock;
   if (!u) return true;
@@ -53,6 +58,8 @@ export function unlocked(item, ctx) {
   if (u.games) return (ctx.games || 0) >= u.games;
   if (u.mastery) return (ctx.maxMastery || 0) >= u.mastery;
   if (u.skinGames) return (ctx.skinGames?.[u.skinGames[0]] || 0) >= u.skinGames[1];
+  if (u.level) return (ctx.level || 1) >= u.level;
+  if (u.deckRank) return (ctx.ranks || []).includes(u.deckRank);
   return false;
 }
 export function unlockText(item, badgeList) {
@@ -62,6 +69,8 @@ export function unlockText(item, badgeList) {
   if (u.games) return `Play ${u.games} games yourself`;
   if (u.mastery) return `Get a deck to mastery level ${u.mastery}`;
   if (u.skinGames) return `Start ${u.skinGames[1]} games with the skin on (shown in that skin until then)`;
+  if (u.level) return `Reach level ${u.level}`;
+  if (u.deckRank) return `Get a deck to the ${u.deckRank} rank`;
   return '';
 }
 export const avatarById = id => AVATARS.find(a => a.id === id) || AVATARS[0];

@@ -326,7 +326,9 @@ export class TableView {
       // (item 2163) dragons, Eldrazi and other big creatures make a bigger entrance
       if (bigEntrance(o.card)) el.classList.add('enter-big');
       // (items 2169, 2202) a commander with an earned holo finish
-      const fin = o.isCommander && this.g.players[o.owner]?.finish12;
+      // (Round 12, item 2344) and one more card of that deck you chose to wear it
+      const owner = this.g.players[o.owner];
+      const fin = (o.isCommander || (!!owner?.finishCard14 && o.card?.name === owner.finishCard14)) && owner?.finish12;
       if (fin) el.classList.add('holo', `holo-${fin}`);
       setTimeout(() => el.classList.remove('enter', 'enter-big'), 900);
       this.cards.set(o.iid, el);

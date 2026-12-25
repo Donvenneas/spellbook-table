@@ -540,6 +540,28 @@ In the Invite window: name your table, say whether chat is text in the game or v
 
 **Start screen:** Play, My decks and Draft along the top, the notification bell, and your menu (level, progress, decks, settings, sound, reload: no account). The updates strip shows your number one deck, the event weekend (one extra challenge from Friday to Sunday, with a countdown; nothing to buy), Commander Draft, the Wizard, new sets and a tip. Progress → Records has your level (from games played and won and puzzles solved; points can't be spent), Games, Draft and Puzzles boards with the top ten and 11 to 100, and how many problem reports you saved.
 
+## Phones, hosting and looks
+
+From version 1.110.0 (Round 12, fourth study, `MANAFOLD-STUDY.md` sections W to AE).
+
+**Host a table** (Find a table → Host a table): a short form with good defaults. Name, 2 or 4 players, one slider for the bracket and its level (Low, Mid, High) over a bar graph of their power, **Fill empty seats with bots** (start at once; open any AI seat to a friend from the Invite window), Precons only (locks the rest), a budget, what to keep off the table (each rule with how much tables mind it), chat, and a **welcome line** friends see. It remembers your last table. The Invite window adds the welcome line, **Closed to new friends** (seats nobody joined get new, hidden links), a checklist for playing with friends, and each friend's answers so far.
+
+**On a phone or tablet:** windows are bottom sheets with a handle you drag down to close; the main button stays at the bottom; boards are a strip you swipe through, yours first; your hand stays at the bottom; press and hold a card for its menu; pinch to zoom the close-up; and, if you say yes once, the cards lean as you tilt the device. The friend's page puts your own board near your hand. You can add the game to a home screen where the browser offers it.
+
+**Display → Comfort and table extras:** tilt, vibration cues, quiet hours, reduce glare, mana symbols with letters, plain words for brackets, **Mana you can make** (a bar above your hand), **Turn summary** (what changed since your last turn), **Who is ahead** (a bar from the AI's threat read), AI seats that wave or talk, and the AI pace (Quick, Natural, Slow: timing only). Offers you answered are listed there, with Ask again. Each change can be undone for a few seconds.
+
+**At the table:** your seat shows your level and sigil; AI seats show ✦, a style word and a level; the AI seat whose turn it is pulses gently; a friend's seat the AI is playing says so. Press **J** (or press and hold your avatar) for six emotes. Tap an AI seat's line in the log to see why it played that (with Explain on). **Practice vs my deck** on the setup screen seats AI copies of your seat-1 deck.
+
+**After a game:** the winner's commander art and how they won, the **card of the game**, life over the game as a chart, the commander damage grid, and a line when your deck reached a new level or rank.
+
+**Looks earned by playing** (Progress → Looks; never sold): a sigil beside your name (levels 5, 10, 20, 40), and for each deck a sleeve (unlocked by your level or a Champion deck), a playmat and one more card that wears its finish; what you'll earn next and how far you are; season marks. During an event weekend, wins that fit its theme count double toward the deck's finishes.
+
+**Library → Explore** is shelves of deck tiles: official precons newest first ("new", crossovers marked UB), cEDH lists, decks you kept, and the decks you played most here, each with See all (search, bracket, budget word) and Surprise me. Tiles show games played and won here, and a budget word (Shoestring to Big spender) once the deck has been priced this session. Library rows show games and wins too.
+
+**Friends' pages:** the tab title says "● Your call"; Concede also offers Leave the table; a banner says when the host can't be reached; a page older than the host's says so; spectators can ask to **Drop in** to an AI seat; and **Save a problem report** saves a file for the host.
+
+**Learning:** short tours the first time you open Find a table and the deck page, "Why this card?" on the deck page, example decks for each strategy, glossary words underlined with their meaning, and a dot on start-screen tiles with something new since your last visit.
+
 ## Brackets
 
 Every seat has a **bracket** menu, using Wizards' Commander Brackets. **Bracket for every seat** on the setup screen sets all four at once.
