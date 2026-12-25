@@ -109,6 +109,8 @@ jobs:
         run: node tests/modes.mjs
       - name: Progression (statistics, achievements, collection, deck import and export, backup, restore, repair)
         run: node tests/progress.mjs
+      - name: Stress (huge boards, long stacks, token floods)
+        run: node tests/stress.mjs
 
   selftest:
     # (item 177) server.py and the self-test on Linux and macOS (the game's Mac and Linux path)

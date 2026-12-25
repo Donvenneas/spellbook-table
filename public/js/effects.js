@@ -3610,9 +3610,15 @@ export function sentencesOf(line) {
   if (cur.trim()) out.push(cur.trim());
   return out;
 }
+/** @type {Map<string, string[]>} */ const dropByText = new Map();
 export function droppedSentences(card) {
   if (!card?.fx || !card.text) return [];
   if (dropCache.has(card)) return dropCache.get(card);
+  // (Phase 10: each token copy has a card object of its own; the same printed card was read again for every one, half the
+  // time of a landfall with thousands of Scute Swarms)
+  const same0 = JSON.stringify([card.name, card.frontName, card.typeLine, card.manaCost, card.text, card.fix51, card.fx.unread, !!card.fx.mana, card.power, card.toughness, card.colors, card.keywords]);
+  const was = dropByText.get(same0);
+  if (was) { dropCache.set(card, was); return was; }
   const out = [];
   const lines = card.text.replace(/\([^)]*\)/g, '').split('\n');
   const unread = new Set(card.fx.unread || []);
@@ -3639,6 +3645,8 @@ export function droppedSentences(card) {
     for (const si of cand) if (!covered(ss[si]) && !(card.fx.mana && /^\{t\}: add [^.]*\.$/i.test(ss[si])) && cand.every(sj => sj === si || same([si, sj]))) out.push(ss[si]);
   });
   dropCache.set(card, out);
+  if (dropByText.size > 4000) dropByText.clear();
+  dropByText.set(same0, out);
   return out;
 }
 

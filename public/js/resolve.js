@@ -598,6 +598,7 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const from = g.players[o.controller];
       from.battlefield.splice(from.battlefield.indexOf(o), 1);
       o.controller = p.idx;
+      g.leaveCombat66(o);
       p.battlefield.push(o);
       from.grudge[p.idx] += 5;
       // (rules 47) kept with its timestamp and how long it lasts (Game.ctlApply47)
@@ -622,6 +623,7 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const a = g.players[src.controller], b = g.players[o.controller];
       a.battlefield.splice(a.battlefield.indexOf(src), 1); b.battlefield.splice(b.battlefield.indexOf(o), 1);
       src.controller = b.idx; o.controller = a.idx;
+      g.leaveCombat66(src); g.leaveCombat66(o);
       if (g.rules >= 47) { g.ctlAdd47(src, b.idx, 'perm'); g.ctlAdd47(o, a.idx, 'perm'); }
       b.battlefield.push(src); a.battlefield.push(o);
       src.sick = true; o.sick = true;
@@ -2049,6 +2051,15 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       g.log(`${S} becomes renowned: ${e.n} +1/+1 counter${e.n === 1 ? '' : 's'}`, { kind: 'minor', rule: '702.112a' });
       break;
     }
+    case 'eternal66': {
+      // (rules 66) "you may put it into its owner's library third from the top", if it is still where it went
+      if (g.rules < 66 || src.zone !== e.from) break;
+      const yes = p.agent.eternalAsync66 ? await p.agent.eternalAsync66(g, p, src) : src.owner === p.idx;
+      if (!yes || src.zone !== e.from) break;
+      g.move(src, 'library', { third: true });
+      if (src.zone === 'library') g.log(`${g.cn(src)} is put into its owner's library third from the top`, { kind: 'minor', rule: '603.6c' });
+      break;
+    }
     case 'recover34': {
       // (rules 34, 702.59a) pay the recover cost to return the card to its owner's hand; otherwise it is exiled
       if (g.rules < 34 || src.zone !== 'graveyard') break;
@@ -2493,6 +2504,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       const objs = g.opponents(p).flatMap(q => q.battlefield.filter(o => o.fx.type.creature).map(o => ({ o, q })));
       for (const { o, q } of objs) {
         q.battlefield.splice(q.battlefield.indexOf(o), 1); o.controller = p.idx; p.battlefield.push(o);
+        g.leaveCombat66(o);
         if (g.rules >= 47) g.ctlAdd47(o, p.idx, 'eot');
         Object.assign(o, { tapped: false, sick: false, tempKw: new Set([...(o.tempKw || []), 'haste']) });
         g.tempSteals.push({ o, back: q.idx });

@@ -374,6 +374,8 @@ static class SpellbookTable
     static void ServeFile(HttpListenerContext ctx, string path)
     {
         if (path == "/") path = "/index.html";
+        // (Round 15, Phase 10) no drive letters, file streams (index.html::$DATA) or control characters
+        if (Regex.IsMatch(path, "[:\\x00-\\x1f]")) { SendText(ctx, 404, "Not found"); return; }
         var full = Path.GetFullPath(Path.Combine(Root, path.TrimStart('/').Replace('/', '\\')));
         if (!full.StartsWith(Root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || !File.Exists(full)) { SendText(ctx, 404, "Not found"); return; }
         string type;
@@ -405,7 +407,9 @@ static class SpellbookTable
         var name = (req.QueryString["name"] ?? "").Trim();
         // File names: letters, digits, spaces and a few safe marks only
         var safe = Regex.Replace(name, "[^\\w ,.'&+()-]", "").Trim().TrimStart('.');
-        if (safe.Length > 80) safe = safe.Substring(0, 80);
+        if (safe.Length > 80) safe = safe.Substring(0, 80).Trim();
+        // (Phase 10) names Windows keeps for devices can't be files
+        if (Regex.IsMatch(safe, "^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?$", RegexOptions.IgnoreCase)) safe = "";
         lock (LibraryLock)
         {
             if (req.HttpMethod == "GET")
@@ -1224,6 +1228,7 @@ static class SpellbookTable
                 else
                 {
                     if (path == "/") path = "/play.html";
+                    if (Regex.IsMatch(path, "[:\\x00-\\x1f]")) path = "/not found";   // (Phase 10, as in ServeFile)
                     var full = Path.GetFullPath(Path.Combine(Root, path.TrimStart('/').Replace('/', '\\')));
                     // Friends only get the join page and the files it uses, never the host's own page
                     // (item 202: compared as files, so "/INDEX.HTML" or "/./index.html" is the host's page too)

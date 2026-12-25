@@ -3,6 +3,7 @@
 // Beyond combat they assemble known combos, tutor for missing pieces, hold pieces until the
 // combo can win, bait out counterspells, fight counter wars, break opponents' combos, and
 // spend mana they held up on instants at the end of other players' turns.
+import { lifeX66 } from './cards66.js';
 import { parseCost } from './basics.js';
 import { moodKnobs, styleKnobs } from './pilots.js';
 import { aiHint } from './aihints.js';
@@ -1495,7 +1496,7 @@ export class Agent {
     // (item 389) a further target of "up to two target …": a smaller bonus, never a reason not to cast the spell
     if (e.more) return Math.max(0, this.effectValue(g, p, src, { ...e, more: false, since: 0 }, isSpell) * 0.6);
     const opps = g.opponents(p);
-    const N = v => (v === 'X' ? this.xOverride ?? Math.max(1, g.availableMana(p) - (src.card.cmc || 0)) : v && typeof v === 'object' ? g.dynValue(p, v, { src }) : v);
+    const N = v => (v === 'X' ? this.xOverride ?? (g.rules >= 66 && src.fx.xLife66 ? lifeX66(this, g, p, src) : null) ?? Math.max(1, g.availableMana(p) - (src.card.cmc || 0)) : v && typeof v === 'object' ? g.dynValue(p, v, { src }) : v);
     const myCreatures = p.battlefield.filter(o => o.fx.type.creature);
     // Life thresholds below were set for Commander's 40; L scales them to the format (0.5 at 20 life)
     const L = (g.startLife || 40) / 40;

@@ -372,10 +372,11 @@ export async function ninjutsu(g, p, ninja, out) {
   const plan = cost && g.planPayment(p, parseCost(cost), 0);
   if (!plan || !(ninja.zone === 'hand' || (ninja.zone === 'command' && !ninja.fx.ninjutsu)) || out.zone !== 'battlefield' || out.blocked) return false;
   g.commitPayment(p, plan);
-  const target = out.attacking;
+  const target = out.attacking, obj66 = g.rules >= 66 ? out.attackingObj || null : null;
   g.move(out, 'hand');
   g.move(ninja, 'battlefield', { tapped: true });
-  Object.assign(ninja, { attacking: target, blockedBy: [], blocked: false });
+  // (rules 66, 702.49c) it attacks the planeswalker the returned creature attacked
+  Object.assign(ninja, { attacking: target, blockedBy: [], blocked: false, ...(g.rules >= 66 ? { attackingObj: obj66 } : {}) });
   g.log(`${g.pn(p)} returns ${g.cn(out)} to hand and ninjutsus in ${g.cn(ninja)}, attacking ${g.pn(g.players[target])}`, { kind: 'combat', rule: '702.49a' });
   g.trigger(ninja, 'etb');
   await g.sba();
@@ -409,14 +410,17 @@ export async function combatDamage(g, p, first, hadFirst) {
   const evs = [];
   const atk36 = p.battlefield.filter(o => o.attacking != null), done36 = new Set();
   for (const a of atk36) {
-    const blockers = a.blockedBy.filter(b => b.zone === 'battlefield');
+    const blockers = a.blockedBy.filter(b => b.zone === 'battlefield' && (g.rules < 66 || b.blocking != null));
+    // (rules 66, 506.4c) the planeswalker or battle it attacked is gone, or another player's: it deals no damage to its
+    // player instead
+    const lost66 = g.rules >= 66 && a.attackingObj && (a.attackingObj.zone !== 'battlefield' || (a.attackingObj.fx.type.planeswalker && a.attackingObj.controller !== a.attacking));
     if (deals(a)) {
       let dmg = g.dmgPower(a);
       const tr = g.has(a, 'trample'), dt = g.has(a, 'deathtouch');
       if (dmg > 0) {
         const def = n => (a.attackingObj?.zone === 'battlefield' ? { src: a, obj: a.attackingObj, n, attacked: true } : { src: a, player: a.attacking, n });
-        if (!a.blocked) evs.push(def(dmg));
-        else if (!blockers.length) { if (tr) evs.push(def(dmg)); }
+        if (!a.blocked) { if (!lost66) evs.push(def(dmg)); }
+        else if (!blockers.length) { if (tr && !lost66) evs.push(def(dmg)); }
         else if (g.rules >= 36 && banded36(g, blockers)) {
           // (rules 36, 702.22j) blocked by a creature with banding: the defending player divides the damage among the
           // blockers as they choose (none tramples over)
@@ -431,7 +435,7 @@ export async function combatDamage(g, p, first, hadFirst) {
           // rest goes to the player once every blocker has been assigned lethal damage (702.19c). Rules 4: in order.
           const plan = g.rules >= 5 && (blockers.length > 1 || tr) && p.agent.assignCombatDamage
             ? g.validDamagePlan(await p.agent.assignCombatDamage(g, p, a, blockers, dmg, tr, dt), blockers, dmg, tr, dt) : null;
-          if (plan) { for (const x of plan) if (x.n > 0) evs.push(x.obj ? { src: a, obj: x.obj, n: x.n } : def(x.n)); }
+          if (plan) { for (const x of plan) if (x.n > 0 && (x.obj || !lost66)) evs.push(x.obj ? { src: a, obj: x.obj, n: x.n } : def(x.n)); }
           else {
             blockers.forEach((b, k) => {
               if (dmg <= 0) return;
@@ -440,7 +444,7 @@ export async function combatDamage(g, p, first, hadFirst) {
               evs.push({ src: a, obj: b, n: amt });
               dmg -= amt;
             });
-            if (dmg > 0 && tr) evs.push(def(dmg));
+            if (dmg > 0 && tr && !lost66) evs.push(def(dmg));
           }
         }
       }

@@ -9,7 +9,7 @@ import { parseCost } from './basics.js';
 import { loopColors } from './mana.js';
 import { enchantOk61 } from './zones.js';
 import { needsTarget, needsTargetIn, costText } from './effects.js';
-import { esc, makeRng, symbolize } from './util.js';
+import { esc, makeRng, plainOf, symbolize } from './util.js';
 import { readHand, handReadHtml, handFanHtml } from './handread.js';
 import { DEALS } from './opening12.js';
 import { targetFits, legalTargets, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
@@ -552,6 +552,17 @@ export class HumanAgent extends Agent {
     const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: unleash it? It enters with a +1/+1 counter, but can't block while it has one.`, { buttons: [{ label: 'Unleash', value: true, primary: true }, { label: 'No', value: false }] });
     return r.button === true;
   }
+  // (rules 66) the legend rule: which one stays?
+  async legendKeepAsync66(g, p, group) {
+    const say = (/** @type {any} */ o, /** @type {number} */ i) => [o.token ? 'token' : null, o.isCommander ? 'your commander' : null, o.counters ? `${o.counters} +1/+1 counter${o.counters === 1 ? '' : 's'}` : null, o.loyalty ? `loyalty ${o.loyalty}` : null, o.tapped ? 'tapped' : null, g.attachments(o).length ? `with ${g.attachments(o).map((/** @type {any} */ a) => a.card.name).join(', ')}` : null].filter(Boolean).join(', ') || (i ? 'the newer one' : 'the older one');
+    const r = await this.ui.ask(`You control ${group.length} copies of the legendary <b>${esc(group[0].card.name)}</b>. Choose the one to keep: the rest go to the graveyard (legend rule).`, { buttons: group.map((o, i) => ({ label: `Keep ${i + 1}: ${say(o, i)}`, value: i, primary: i === group.length - 1 })) });
+    return group[typeof r.button === 'number' ? r.button : group.length - 1] || group[group.length - 1];
+  }
+  // (rules 66) the God-Eternals
+  async eternalAsync66(g, p, o) {
+    const r = await this.ui.ask(`<b>${esc(o.card.name)}</b> went to the ${o.zone}. Put it into its owner's library third from the top?`, { buttons: [{ label: 'Third from the top', value: true, primary: true }, { label: `Leave it in the ${o.zone}`, value: false }] });
+    return r.button !== false;
+  }
   // (rules 61) riot (Rhythm of the Wild): a +1/+1 counter, or haste?
   async riot61Async(g, p, o) {
     const r = await this.ui.ask(`<b>${esc(o.card.name)}</b> has riot: it enters with a +1/+1 counter, or it gains haste.`, { buttons: [{ label: '+1/+1 counter', value: 'counter', primary: true }, { label: 'Haste', value: 'haste' }] });
@@ -625,6 +636,8 @@ export class HumanAgent extends Agent {
   // X for a spell you cast: up to what the mana allows
   async chooseSpellXAsync(g, p, o, max) {
     const vals = max <= 12 ? Array.from({ length: max }, (_, i) => i + 1) : [...new Set([1, 2, 3, 4, 5, 6, 8, 10, Math.floor(max / 2), max - 1, max])].filter(v => v >= 1 && v <= max).sort((a, b) => a - b);
+    // (rules 66: every number up to 20, not only the likely ones)
+    if (g.rules >= 66 && max > 12) vals.splice(0, vals.length, ...Array.from({ length: Math.min(20, max) }, (_, i) => i + 1), ...[...new Set([25, 30, 40, 50, max - 1, max])].filter(v => v > 20 && v <= max).sort((a, b) => a - b));
     const ai = super.chooseSpellX(g, p, o, max);
     const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: choose X (you can pay up to ${max})`, { buttons: [...vals.map(v => ({ label: `X = ${v}`, value: v, primary: v === ai })), { label: 'X = 0', value: 0 }] });
     return typeof r.button === 'number' ? r.button : ai;
@@ -1517,8 +1530,7 @@ export class HumanAgent extends Agent {
   }
   async considerDeal(g, q, from, kind = 'truce', rounds = 2) {
     // (plain text of the deal; outside a browser, as in the fuzz tests, the tags are just dropped)
-    const plainText = html => (globalThis.document ? Object.assign(document.createElement('div'), { innerHTML: html }).textContent : String(html).replace(/<[^>]*>/g, ''));
-    const dealText = plainText(g.dealText(kind, from, q, kind === 'gangUp' ? g.players[g.archenemy] : null, rounds));
+    const dealText = plainOf(g.dealText(kind, from, q, kind === 'gangUp' ? g.players[g.archenemy] : null, rounds));
     const r = await this.ui.ask(`<b>${esc(from.name)}</b> offers you a deal: ${esc(dealText)}.`, {
       buttons: [{ label: 'Accept', value: true, primary: true }, { label: 'Decline', value: false }],
     });

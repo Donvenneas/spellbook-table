@@ -445,7 +445,9 @@ def start_tunnel():
 # ---------- deck library, image cache, updates
 def safe_name(name):
     name = re.sub(r"[^\w ,.'&+()-]", '', name or '').strip().lstrip('.')
-    return name[:80]
+    name = name[:80].strip()
+    # (Round 15, Phase 10) names Windows keeps for devices can't be files there, and the folder travels between computers
+    return '' if re.match(r'(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$', name, re.I) else name
 
 
 def card_image(url):
@@ -700,6 +702,9 @@ class Handler(BaseHTTPRequestHandler):
     def serve_file(self, path, root=ROOT):
         if path == '/':
             path = '/index.html'
+        # (Round 15, Phase 10) no drive letters, file streams (index.html::$DATA) or control characters
+        if re.search(r'[:\x00-\x1f]', path):
+            return self.text(404, 'Not found')
         full = os.path.realpath(os.path.join(root, *path.lstrip('/').split('/')))
         if not full.startswith(os.path.realpath(root) + os.sep) or not os.path.isfile(full):
             return self.text(404, 'Not found')

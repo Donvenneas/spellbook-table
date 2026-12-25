@@ -14,6 +14,7 @@
 import { registerEffect } from './registry.js';
 import { analyzeCard } from './effects.js';
 import { refine65 } from './cards65.js';
+import { refine66 } from './cards66.js';
 import { wipeWhere57, wipeWorth57 } from './cards51.js';
 import { pactPayable59 } from './mana.js';
 
@@ -341,9 +342,13 @@ export function withOverride(card, rules) {
   // (rules 65) then the corrections of cards65.js, cached like the entries
   let r = REFINED.get(v);
   if (!r) REFINED.set(v, r = refine65(v));
-  return r;
+  if (rules < 66) return r;
+  // (rules 66) and those of cards66.js
+  let r66 = REFINED66.get(r);
+  if (!r66) REFINED66.set(r, r66 = refine66(r));
+  return r66;
 }
-const REFINED = new WeakMap();
+const REFINED = new WeakMap(), REFINED66 = new WeakMap();
 /** @param {any} card @param {number} rules */
 function withOverride0(card, rules) {
   const ov = overrideFor(card, rules);

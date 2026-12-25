@@ -59,7 +59,7 @@ import { LEVELS, levelOf, levelSetup, cleanSkill, giveSkill } from './aiskill.js
 const levelNow = (/** @type {any} */ k) => LEVELS[levelOf(k) || ''] || null;
 import { topCommanders, ddbDecks, edhtop16Name, offlineSince, compareWithMeta, trendHistory } from './cedhdata.js';
 import { Rules } from './rules.js';
-import { esc, sleep, store, symbolize, makeRng, whenText, dayText, numText, installImageFallback, reactionAllowed, imgUrl } from './util.js';
+import { esc, plainOf, sleep, store, symbolize, makeRng, whenText, dayText, numText, installImageFallback, reactionAllowed, imgUrl } from './util.js';
 import { prefs, firstRun } from './prefs.js';
 import { SEAT_COLORS, deckText, runOnCores, gameFromSummary } from './cores.js';
 import { showImages, showStorage, openHelp } from './windows.js';
@@ -1328,8 +1328,7 @@ function showResume() {
 showResume();
 $('btnExportLog').addEventListener('click', () => {
   if (!game) return;
-  const tmp = document.createElement('div');
-  const lines = game.logEntries.map(e => { tmp.innerHTML = e.html; return `${e.kind === 'turn' ? '\n' : '  '}${tmp.textContent}${e.rule ? ` [${e.rule}]` : ''}`; });
+  const lines = game.logEntries.map(e => { return `${e.kind === 'turn' ? '\n' : '  '}${plainOf(e.html)}${e.rule ? ` [${e.rule}]` : ''}`; });
   download(`commander-log-${stamp()}.txt`, lines.join('\n').trim(), 'text/plain');
 });
 $('btnLoadReplay').addEventListener('click', () => $('replayFile').click());

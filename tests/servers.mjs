@@ -138,6 +138,9 @@ try {
     const st = await (await fetch(`${base}/api/room/status`)).json();
     ok(typeof st['1']?.name === 'string' && st['1'].name.includes('quoted'), `name: ${JSON.stringify(st['1'])}`);
   });
+  // (Round 15, Phase 10) hostile requests as raw bytes
+  const { serverSecurity } = await import('./serversec.mjs');
+  await serverSecurity(test, base, open.port, key);
 } finally {
   await fetch(base + '/api/room/close', { method: 'POST' }).catch(() => {});
 }

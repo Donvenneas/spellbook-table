@@ -4,6 +4,7 @@
 import { parseCost, COLORS } from './basics.js';
 import * as C50 from './cards50.js';
 import * as C65 from './cards65.js';
+import { noCorpse66 } from './cards66.js';
 import * as C51 from './cards51.js';
 import { lkiIs } from './basics.js';
 import { forbids } from './forbids.js';
@@ -1037,6 +1038,7 @@ export function castModeRaw(g, p, o) {
   if (o.fx.castCond && !g.evalCond(p, o, o.fx.castCond, {})) return null;
   if (o.zone === 'library' && !g.topPlayable(p, o)) return null;
   if (o.fx.lifeCost && p.life <= o.fx.lifeCost) return null;
+  if (g.rules >= 66 && noCorpse66(g, o)) return null;
   // (Phase 2D-6, rules 25: Mox Diamond's discard isn't a cost; the AI still casts it only with a land to discard)
   if (o.fx.addCost && !(g.rules >= 25 && o.fx.moxDiamond25 && (p.agent.human || p.hand.some(c => c !== o && c.fx.type.land))) && !g.canPayCosts(p, o, o.fx.addCost, o)) return null;
   // An AI pilot only casts a pact it can pay for next turn (on top of pacts already owed)

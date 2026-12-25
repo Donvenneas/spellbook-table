@@ -25,6 +25,11 @@ const fits = (g, o, r) => !r.what || !o || (Array.isArray(r.what) ? r.what.some(
 /** Every active rule of a mode, with its owner @param {any} g @param {string} mode @returns {{ r: CantRule, by: number }[]} */
 export function cantRules(g, mode) {
   if (!(g.rules >= 52)) return [];
+  // (while the AI plans a fight the board stands still: the rules are gathered once, not for every pair of creatures)
+  return g._ev ? g.evalMemo(`cant52:${mode}`, () => gather(g, mode)) : gather(g, mode);
+}
+/** @param {any} g @param {string} mode @returns {{ r: CantRule, by: number }[]} */
+function gather(g, mode) {
   const out = [];
   for (const r of g.cant52 || []) if (r.mode === mode && !(r.until != null && g.turn >= r.until)) out.push({ r, by: /** @type {number} */ (r.by) });
   for (const q of g.players) if (!q.lost) for (const s of q.battlefield) for (const r of s.fx.cant52 || []) if (r.mode === mode) out.push({ r, by: s.controller });

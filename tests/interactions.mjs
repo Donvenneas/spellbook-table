@@ -7322,6 +7322,135 @@ await test('No trigger of a snapshot card waits for a word that nothing can matc
   eq(dead, [], 'dead words');
 });
 
+// ---------- rules 66 (program Phase 10): defects the 2026-11 audit wrote down (IMPROVE-ROADMAP 500 to 509) that still
+// reproduced, each with its rules 65 check
+const R66 = async (name, seats, f, want, old, rules65 = 65) => test(`P10 ${name} (rules 66)`, async () => {
+  for (const [rules, w] of [[66, want], [rules65, old]]) { const g = await scenario(seats(), { rules }); eq(await f(g), w, `rules ${rules}`); noErrors(g); }
+});
+await R66('a stolen Solemn Simulacrum dies: its last controller draws and their Zulaport Cutthroat triggers', () => [{ hand: ['Act of Treason'], battlefield: ['Zulaport Cutthroat'] }, { battlefield: ['Solemn Simulacrum'] }], async g => {
+  mana(g, 0); const s = find(g, 1, 'Solemn Simulacrum');
+  await cast(g, 0, 'Act of Treason', { targets: [tgtObj(s)] });
+  const h = [P(g, 0).hand.length, P(g, 1).hand.length];
+  g.move(s, 'graveyard'); await settle(g);
+  return [P(g, 0).hand.length - h[0], P(g, 1).hand.length - h[1], P(g, 1).life, s.zone, g.players.indexOf(g.players.find(q => q.graveyard.includes(s)))];
+}, [1, 0, 39, 'graveyard', 1], [0, 1, 40, 'graveyard', 1]);
+await R66('a Clone of Solemn Simulacrum has the dies trigger it copied', () => [{ hand: ['Clone'], battlefield: ['Solemn Simulacrum'] }, {}], async g => {
+  mana(g, 0); await cast(g, 0, 'Clone');
+  const c = P(g, 0).battlefield.find(o => o.baseCard), h = P(g, 0).hand.length;
+  g.move(c, 'graveyard'); await settle(g);
+  return [P(g, 0).hand.length - h, c.card.name];
+}, [1, 'Clone'], [0, 'Clone']);
+await R66('the attacked planeswalker left: its attacker deals no damage to the player', () => [{ battlefield: ['Hill Giant'] }, { battlefield: ['Jace, the Mind Sculptor'] }], async g => {
+  g.active = 0; const a = find(g, 0, 'Hill Giant'), j = find(g, 1, 'Jace, the Mind Sculptor');
+  Object.assign(a, { attacking: 1, attackingObj: j, blocked: false, blockedBy: [] });
+  g.move(j, 'hand'); await g.combatDamage(P(g, 0), false, false); await settle(g);
+  return P(g, 1).life;
+}, 40, 37);
+await R66('a planeswalker still there takes the damage, and a player attacked takes theirs', () => [{ battlefield: ['Hill Giant', 'Grizzly Bears'] }, { battlefield: ['Jace, the Mind Sculptor'] }], async g => {
+  g.active = 0; const j = find(g, 1, 'Jace, the Mind Sculptor'), l = j.loyalty;
+  Object.assign(find(g, 0, 'Grizzly Bears'), { attacking: 1, attackingObj: j, blocked: false, blockedBy: [] });
+  Object.assign(find(g, 0, 'Hill Giant'), { attacking: 1, attackingObj: null, blocked: false, blockedBy: [] });
+  await g.combatDamage(P(g, 0), false, false); await settle(g);
+  return [l - j.loyalty, P(g, 1).life];
+}, [2, 37], [2, 37]);
+await R66('God-Eternal Oketra dies, Blood Artist sees it, then it goes third from the top', () => [{ battlefield: ['God-Eternal Oketra', 'Blood Artist'] }, {}], async g => {
+  const o = find(g, 0, 'God-Eternal Oketra'); g.move(o, 'graveyard'); const now = o.zone; await settle(g);
+  return [now, o.zone, P(g, 0).library.length - P(g, 0).library.indexOf(o), P(g, 1).life + P(g, 0).life === 80 && P(g, 0).life > 40];
+}, ['graveyard', 'library', 3, true], ['library', 'library', 3, false]);
+await R66('God-Eternal Oketra exiled goes third from the top too, unless its controller leaves it', () => [{ battlefield: ['God-Eternal Oketra'] }, {}], async g => {
+  const o = find(g, 0, 'God-Eternal Oketra'); g.move(o, 'exile'); await settle(g);
+  const first = o.zone;
+  g.move(o, 'battlefield'); await settle(g); P(g, 0).agent.eternalAsync66 = async () => false;
+  g.move(o, 'graveyard'); await settle(g);
+  return [first, o.zone];
+}, ['library', 'graveyard'], ['library', 'library']);
+await R66('Banishing Light: its controller leaves the game and the creature comes back', () => [{ battlefield: ['Hill Giant'] }, { hand: ['Banishing Light'] }, {}], async g => {
+  mana(g, 1); const h = find(g, 0, 'Hill Giant');
+  await cast(g, 1, 'Banishing Light'); const z = h.zone;
+  P(g, 1).life = 0; await settle(g);
+  return [z, h.zone, h.controller];
+}, ['exile', 'battlefield', 0], ['exile', 'exile', 0]);
+await R66('a blocker stolen after blocks leaves combat; what it blocked stays blocked', () => [{ battlefield: ['Grizzly Bears'], hand: ['Act of Treason'] }, { battlefield: ['Llanowar Elves'] }], async g => {
+  g.active = 0; const b = find(g, 0, 'Grizzly Bears'), e = find(g, 1, 'Llanowar Elves');
+  Object.assign(b, { attacking: 1, blocked: true, blockedBy: [e] }); e.blocking = b.iid;
+  await spell(g, 0, 'Act of Treason', [tgtObj(e)]);
+  await g.combatDamage(P(g, 0), false, false); await settle(g);
+  return [e.zone, b.damage, P(g, 1).life];
+}, ['battlefield', 0, 40], ['graveyard', 1, 40]);
+await R66('the legend rule keeps the copy with the counters', () => [{ battlefield: ['Krenko, Mob Boss'], hand: ['Krenko, Mob Boss'] }, {}], async g => {
+  mana(g, 0); const o = find(g, 0, 'Krenko, Mob Boss'); o.counters = 3;
+  await cast(g, 0, 'Krenko, Mob Boss');
+  return P(g, 0).battlefield.map(x => x.counters);
+}, [3], [0]);
+await test('P10 the legend rule asks a person which one to keep, once (rules 66)', async () => {
+  const g = await scenario([{ battlefield: ['Krenko, Mob Boss'], hand: ['Krenko, Mob Boss'] }, {}]);
+  mana(g, 0); const old = find(g, 0, 'Krenko, Mob Boss'); let asked = 0;
+  P(g, 0).agent.legendKeepAsync66 = async (_g, _p, group) => { asked++; return group[0]; };
+  await cast(g, 0, 'Krenko, Mob Boss');
+  eq([asked, P(g, 0).battlefield.length, P(g, 0).battlefield[0] === old], [1, 1, true], 'asked, left, the older one'); noErrors(g);
+});
+await test('P10 Act of Treason, then reanimated: it stays with who reanimated it (400.7)', async () => {
+  const g = await scenario([{ hand: ['Act of Treason'] }, { battlefield: ['Hill Giant'] }]);
+  mana(g, 0); const h = find(g, 1, 'Hill Giant');
+  await cast(g, 0, 'Act of Treason', { targets: [tgtObj(h)] });
+  g.move(h, 'graveyard'); await settle(g); g.move(h, 'battlefield', { under: 0 }); await settle(g);
+  await g.endSteps(P(g, 0)); eq(h.controller, 0, 'controller'); noErrors(g);
+});
+await R66('Killian, Ink Duelist: Vindicate at a creature is castable with two lands', () => [{ battlefield: ['Swamp', 'Plains', 'Killian, Ink Duelist'], hand: ['Vindicate'] }, { battlefield: ['Grizzly Bears'] }], async g => {
+  g.active = 0; return !!(await cast(g, 0, 'Vindicate', { targets: [tgtObj(find(g, 1, 'Grizzly Bears'))] }));
+}, true, false);
+
+await R66('an ability a remaining player controls stays on the stack when its source\'s owner leaves (800.4a, 113.7a)', () => [{ battlefield: ['Forest'] }, { battlefield: ['Prodigal Pyromancer'] }, {}], async g => {
+  g.active = 0; const s = find(g, 1, 'Prodigal Pyromancer');
+  P(g, 1).battlefield.splice(P(g, 1).battlefield.indexOf(s), 1); s.controller = 0; s.sick = false; P(g, 0).battlefield.push(s);
+  const it = await g.putAbility(P(g, 0), s, [{ k: 'gain', n: 5 }], 'test', 'ability');
+  if (!g.stack.includes(it)) g.stack.push(it);
+  P(g, 1).conceded = true; g.sbaPass();
+  return [!!it.countered, P(g, 1).lost];
+}, [false, true], [true, true]);
+
+await R66('Toxic Deluge: X life is paid and every creature gets -X/-X (the AI picks the X that pays)', () => [{ hand: ['Toxic Deluge'], battlefield: ['Craterhoof Behemoth'] }, { battlefield: ['Serra Angel', 'Hill Giant'] }], async g => {
+  mana(g, 0); await cast(g, 0, 'Toxic Deluge', { x: 4 });
+  return [P(g, 0).life, names(g, 0), names(g, 1), g.toughness(find(g, 0, 'Craterhoof Behemoth'))];
+}, [36, ['Craterhoof Behemoth'], [], 1], [37, ['Craterhoof Behemoth'], ['Hill Giant', 'Serra Angel'], 5]);
+await test('P10 Toxic Deluge: the AI pays just enough, never its last life, and leaves an empty board alone (rules 66)', async () => {
+  const g = await scenario([{ hand: ['Toxic Deluge'] }, { battlefield: ['Serra Angel', 'Hill Giant'] }]);
+  mana(g, 0); await cast(g, 0, 'Toxic Deluge');
+  eq([P(g, 0).life, names(g, 1)], [36, []], 'paid 4');
+  const g2 = await scenario([{ hand: ['Toxic Deluge'], life: 3 }, { battlefield: ['Serra Angel'] }]);
+  mana(g2, 0); eq([await cast(g2, 0, 'Toxic Deluge'), P(g2, 0).life], [false, 3], 'at 3 life');
+  const g3 = await scenario([{ hand: ['Toxic Deluge'] }, {}]);
+  mana(g3, 0); eq([await cast(g3, 0, 'Toxic Deluge'), P(g3, 0).life], [false, 40], 'no creatures'); noErrors(g); noErrors(g2);
+});
+await test('P10 Fire Covenant: X life, X damage among creatures only (rules 66)', async () => {
+  const g = await scenario([{ hand: ['Fire Covenant'] }, { battlefield: ['Grizzly Bears', 'Hill Giant'] }]);
+  mana(g, 0); await cast(g, 0, 'Fire Covenant', { x: 5 });
+  eq([P(g, 0).life, P(g, 1).life, names(g, 1)], [35, 40, []], 'life, their life, their board'); noErrors(g);
+});
+await R66('Animate Dead: castable, attached to what it brought back, which is sacrificed when it leaves', () => [{ hand: ['Animate Dead'] }, { graveyard: ['Craterhoof Behemoth'] }], async g => {
+  mana(g, 0); const r = !!await cast(g, 0, 'Animate Dead'); if (!r) return [r];
+  const c = find(g, 0, 'Craterhoof Behemoth'), a = find(g, 0, 'Animate Dead'), was = [a.attachedTo === c, g.basePower(c.card) - 1 <= g.power(c)];
+  g.move(a, 'graveyard'); await settle(g);
+  return [r, ...was, c.zone, P(g, 1).graveyard.includes(c), a.zone];
+}, [true, true, true, 'graveyard', true, 'graveyard'], [false]);
+await test('P10 Animate Dead: not castable with empty graveyards; it follows its creature to the graveyard (rules 66)', async () => {
+  const g = await scenario([{ hand: ['Animate Dead'] }, {}]); mana(g, 0);
+  eq([!!g.canCast(P(g, 0), P(g, 0).hand[0]), !!await cast(g, 0, 'Animate Dead')], [false, false], 'nothing to enchant');
+  const g2 = await scenario([{ hand: ['Animate Dead'], graveyard: ['Hill Giant'] }, {}]); mana(g2, 0); await cast(g2, 0, 'Animate Dead');
+  eq(g2.power(find(g2, 0, 'Hill Giant')), 2, 'power 3-1');
+  g2.move(find(g2, 0, 'Hill Giant'), 'graveyard'); await settle(g2);
+  eq([names(g2, 0), names(g2, 0, 'graveyard')], [[], ['Animate Dead', 'Hill Giant']], 'both gone'); noErrors(g); noErrors(g2);
+});
+await R66('Necromancy: the creature goes when it leaves', () => [{ hand: ['Necromancy'], graveyard: ['Hill Giant'] }, {}], async g => {
+  mana(g, 0); await cast(g, 0, 'Necromancy'); const c = find(g, 0, 'Hill Giant'), was = c.zone;
+  g.move(find(g, 0, 'Necromancy'), 'graveyard'); await settle(g); return [was, c.zone];
+}, ['battlefield', 'graveyard'], ['battlefield', 'battlefield']);
+await R66('War Room costs one life for each color of the commander', () => [{ battlefield: ['War Room', 'Forest', 'Forest', 'Forest'], commander: 'Krenko, Mob Boss' }, {}], async g => {
+  g.active = 0; const o = find(g, 0, 'War Room'), h = P(g, 0).hand.length;
+  await g.activate(P(g, 0), o, o.fx.abilities[0]); await settle(g);
+  return [40 - P(g, 0).life, P(g, 0).hand.length - h];
+}, [1, 1], [3, 1]);
+
 const failed = results.filter(([, e]) => e);
 for (const [n, e] of failed) console.log(`FAIL ${n}\n     ${e.message.split('\n')[0]}`);
 console.log(`Interactions: ${results.length} tests, ${results.length - failed.length} passed, ${failed.length} failed.`);

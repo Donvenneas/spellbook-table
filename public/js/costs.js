@@ -3,6 +3,7 @@
 // exactly the ones it gave before; costProblems gives every reason at once, for a person asking why an ability or spell
 // can't be used (Game.whyCantActivate). A new kind of cost is one new entry here.
 import * as C50 from './cards50.js';
+import { costNow66 } from './cards66.js';
 
 /** @typedef {{ key: string, ok: (g: any, p: any, o: any, c: any, pool: any) => boolean, why: (c: any) => string }} CostPart */
 
@@ -37,6 +38,7 @@ const applies = (c, key) => (key === 'onBattlefield' ? !!(c.sacSelf || c.exileSe
 /** The parts of cost c that p can't pay now (empty: all payable) @param {any} g @param {any} p @param {any} o @param {any} c @param {any} [spell] @param {boolean} [first] stop at the first */
 export function costProblems(g, p, o, c, spell = null, first = false) {
   if (!c) return [];
+  c = costNow66(p, c);
   const pool = g.costPools(p, o, c, spell);
   const out = [];
   for (const part of COST_PARTS) {

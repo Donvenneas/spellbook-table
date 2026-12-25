@@ -2,12 +2,12 @@ import { roleChip } from './kingdomsPlay.js';
 // Online seats: friends on your network play a seat from their own browser.
 // The game itself runs here, in the host's window. For each friend's seat this module posts their view
 // of the table and any question waiting for them to the local server, and polls for their answer.
-import { unproxy, esc } from './util.js';
+import { unproxy, esc, plainOf } from './util.js';
 
 const post = (url, body) => fetch(url, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
 const HISTORY = 200;
 // (outside a page, in the tests: tags are cut out instead)
-const plain = html => { if (typeof document === 'undefined') return String(html).replace(/<[^>]+>/g, ''); const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
+const plain = plainOf;
 
 export class Room {
   // (base: the server's address in the tests; the page and its server share one)

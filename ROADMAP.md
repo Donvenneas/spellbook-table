@@ -1998,6 +1998,8 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
 ### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 2710. Phase 10: quality, performance and security.
+  Done: rules 66 repairs 8 old rules defects (death triggers of stolen creatures and Clones, damage after a planeswalker left, Banishing Light when its player leaves, stolen blockers, the legend rule asks) and makes Toxic Deluge, Animate Dead and Dance of the Dead work; huge boards are up to seven times faster; the first session needs 4 MB of memory instead of 269; hostile requests and names are tested on all three servers; "What's new" is current again (`program/PHASE-10-QA.md`, `node tests/stress.mjs`, `node tests/inject.mjs`).
 - [x] 2709. Phase 9: progression and collection.
   Done: Progress has Overview, Statistics and 29 achievements in 8 groups; statistics cover every game, not only the last 500; the collection is a searchable card list with counts, stars, tags and decks; library decks can be copied and exported; one-file backup and restore; a check that finds and repairs damaged records (`program/PHASE-09-PROGRESSION.md`, `node tests/progress.mjs`).
 - [x] 2708. Phase 8: game modes.

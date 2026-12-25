@@ -343,6 +343,9 @@ body.calm *, body.calm *::before, body.calm *::after { animation-duration: .01ms
 .combat-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: var(--z-arrows); overflow: visible; }
 .combat-svg path { fill: none; stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(0,0,0,.7)); }
 .combat-svg path.block { stroke: #9fc1ff; stroke-dasharray: 6 5; stroke-width: 2.5; }
+/* (Phase 10) a narrow board shrinks its header instead of pushing the life total and the piles past its edge */
+#table > .board { grid-template-columns: minmax(0, 1fr); }
+.bhead .who { min-width: 0; overflow: hidden; }
 .board.active { border-color: var(--pc); box-shadow: 0 0 0 1px var(--pc), 0 0 28px -6px var(--pc); }
 .bhead { display: flex; align-items: center; gap: 10px; padding: 8px 10px 6px; border-bottom: 1px solid var(--line); background: rgba(0,0,0,.15); }
 .avatar { width: 38px; height: 38px; border-radius: 50%; background: #333 center/cover; border: 2px solid var(--pc); flex: none; }
@@ -860,7 +863,7 @@ mark { background: rgba(201,162,75,.35); color: inherit; border-radius: 2px; }
 .pile.empty .pimg { background: none; border: 1px dashed var(--line-2); }
 .pile.empty.lib .pimg { background: #2a0e12; }
 .pile b { position: absolute; left: 0; right: 0; bottom: 11px; text-align: center; font-size: 14px; font-weight: 800; text-shadow: 0 1px 2px #000, 0 0 4px #000; }
-.pile small { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font-size: 7.5px; letter-spacing: .04em; text-transform: uppercase; color: #ddd; text-shadow: 0 1px 2px #000; }
+.pile small { position: absolute; left: 0; right: 0; bottom: 1px; text-align: center; font-size: 11px; letter-spacing: 0; color: #ddd; text-shadow: 0 1px 2px #000; }
 .pile:hover { border-color: var(--pc, #8fd3ff); transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,.5); }
 body.follow .board:not(.active) .pile { width: 28px; height: 38px; }
 body.follow .board:not(.active) .pile small { display: none; }
@@ -2748,7 +2751,7 @@ body.three .table .pile, body.three .table .pile:hover { background: none; borde
 body.three .table .pile .pimg { opacity: 0; }
 body.three .table .pile.empty { border: 1px dashed var(--line-2); }
 body.three .table .pile b { font-size: 15px; text-shadow: 0 0 3px var(--t3-ink), 0 0 5px var(--t3-ink), 0 1px 6px var(--t3-ink); }
-body.three .table .pile small { bottom: -8px; left: -3px; right: -3px; font-size: 6.5px; letter-spacing: -.01em; }
+body.three .table .pile small { bottom: -9px; left: -4px; right: -4px; font-size: 9px; letter-spacing: -.01em; }
 body.three .table .others.row:not(:empty)::before { content: 'Other · ' attr(data-count); }
 body.three .table .row:not(:empty)::before { padding: 1px 6px; border-radius: 6px; background: var(--t3-plate-3); left: auto; right: 5px; top: auto; bottom: 4px; font-size: 7.5px; }
 /* rows keep their full height, and the scene picks the largest cards that fit them (table3d.js, fitCards) */
@@ -3001,7 +3004,7 @@ body.three .table .elim small { font-size: 14px; color: var(--text); }
 
 /* the life badge and the piles are dark in both themes, so their lettering is pale in both */
 .life small, .board .life[data-hand]::after, .pile b, .pile small { color: var(--ink-hi); }
-.pile { width: 47px; } .pile small { font-size: 7.5px; letter-spacing: 0; } .cface small, .cface b { font-size: max(11px, .8em); }
+.pile { width: 47px; } .pile small { letter-spacing: 0; } .cface small, .cface b { font-size: max(11px, .8em); }
 /* the 3D table's boards are dark whatever the theme */
 :root[data-theme="light"] body.three .table .board :is(.pname, .pname b, .bhead > .meta, .mana) { color: var(--ink-hi); }
 /* seat colors as lettering on the pale page: the same hue, dark enough to read */

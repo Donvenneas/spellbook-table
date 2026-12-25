@@ -21,8 +21,8 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 | 7. Rules and cards | done 2026-12-25 | 1.119.0 | "Phase 7" | `program/PHASE-07-RULES.md` |
 | 8. Game modes | done 2026-12-25 | 1.120.0 | "Phase 8" | `program/PHASE-08-MODES.md` |
 | 9. Progression and collection | done 2026-12-25 | 1.121.0 | "Phase 9" | `program/PHASE-09-PROGRESSION.md` |
-| 10. QA, performance, security | in progress | | | |
-| 11. Release | not started | | | |
+| 10. QA, performance, security | done 2026-12-25 | 1.122.0 | "Phase 10" | `program/PHASE-10-QA.md` |
+| 11. Release | in progress | | | |
 
 ## Baseline (2026-12-24, 1.112.0)
 

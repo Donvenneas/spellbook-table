@@ -6,12 +6,12 @@ import { Game } from './engine.js';
 import { Agent, guessStyle } from './ai.js';
 import { HumanAgent } from './human.js';
 import { RemoteUI } from './net.js';
-import { unproxy, esc } from './util.js';
+import { unproxy, esc, plainOf } from './util.js';
 import { BRACKET_NOISE } from './brackets.js';
 import { giveSkill } from './aiskill.js';
 import { tableSpellbook } from './replaydata.js';
 
-const plain = html => { const d = document.createElement('div'); d.innerHTML = html; return d.textContent; };
+const plain = plainOf;
 
 // Answers recorded for people (you, hotseat players, online friends) are played back; if they run out,
 // the AI decides (the same way a loaded replay works)

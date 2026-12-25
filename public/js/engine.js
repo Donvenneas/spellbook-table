@@ -20,6 +20,7 @@ import * as S from './stack.js';
 import { formatOf } from './formats.js';
 import { withOverride } from './overrides.js';
 import * as C65 from './cards65.js';
+import * as C66 from './cards66.js';
 import { forbids } from './forbids.js';
 import { costProblems } from './costs.js';
 import { switched52 } from './layers.js';
@@ -182,7 +183,7 @@ export const PHASES = [
 // tutor mana value limits, spell mana "for each"), Ertai Resurrected and Allosaurus Shepherd. Replays at 4-63 play as before)
 // (rules 65, program Phase 7) tokens have the colors and card types they are created with (111.3), and the misreadings the
 // word check of tests/coverage.mjs finds: cards65.js. Replays at 4-64 play as before)
-export const RULES = 65;
+export const RULES = 66;
 
 
 
@@ -660,6 +661,8 @@ export class Game {
     if (o.fx.tDmg55?.self && fits(o.fx.tDmg55)) return true;
     if (o.zone !== 'battlefield') return false;
     if (this.attachments(o).some(a => a.fx.tDmg55?.attached && fits(a.fx.tDmg55))) return true;
+    // (while the AI plans a fight, a board without such an effect is looked through once, not once a creature)
+    if (!this.evalMemo('tDmg55', () => this.alive().some(q => q.battlefield.some(s => s.fx.tDmg55?.who)))) return false;
     return this.alive().some(q => q.battlefield.some(s => {
       const x = s.fx.tDmg55;
       return x?.who && (x.who === 'each' || s.controller === o.controller) && (!x.yourTurn || this.active === s.controller) && fits(x);
@@ -1115,6 +1118,7 @@ export class Game {
   draw(p, n = 1, quiet = false) { return zones.draw(this, p, n, quiet); }
   destroy(o, noRegen = false) { return zones.destroy(this, o, noRegen); }
   // A regeneration shield (701.15): instead of being destroyed, tap it, remove its damage and take it out of combat
+  leaveCombat66(o) { zones.leaveCombat66(this, o); }
   regenerate(o) { return zones.regenerate(this, o); }
   // A creature died (700.4): its own "when ~ dies" and every "whenever a creature dies" watcher trigger
   /** @param {any} o @param {any} [snap] */
@@ -1306,6 +1310,8 @@ export class Game {
     if (this.rules >= 60) this.midCast60 = null;
     // (a bestow or mutate attempt that didn't go through leaves the card as it was)
     if (o.zone === 'hand') { if (o.bestowed) this.unbestow(o); o.mutateOnto = null; }
+    // (rules 66) the targets count from the start: Killian takes {2} off before "can it be paid for" is asked
+    if (this.rules >= 66) this.castChoice50 = { o, targets: choice.targets || null };
     const mode = choice.mode || this.castMode(p, o);
     if (!mode) return false;
     // (rules 20) timing, unless an effect is casting it (choice.mode: cascade, rebound, suspend, "cast it now")
@@ -1446,6 +1452,13 @@ export class Game {
       x = choice.x ?? (this.rules >= 5 && maxX > 0 ? Math.min(maxX, Math.max(0, await (p.agent.chooseSpellXAsync ? p.agent.chooseSpellXAsync(this, p, o, maxX) : p.agent.chooseSpellX ? p.agent.chooseSpellX(this, p, o, maxX) : maxX))) : maxX);
       // (an AI pilot doesn't cast an X spell for X = 0: it would do nothing)
       if (this.rules >= 5 && x === 0 && choice.x == null && !p.agent.human && !o.fx.type.permanent) return false;
+    }
+    // (rules 66) "pay X life" (Toxic Deluge): X is the life the caster chooses to pay; an AI that gains nothing from any X
+    // doesn't cast it
+    if (this.rules >= 66 && o.fx.xLife66) {
+      const maxX = C66.maxLifeX66(this, p);
+      x = Math.min(maxX, Math.max(0, choice.x ?? await (p.agent.chooseSpellXAsync ? p.agent.chooseSpellXAsync(this, p, o, maxX) : C66.lifeX66(p.agent, this, p, o))));
+      if (x === 0 && choice.x == null && !p.agent.human) return false;
     }
     // (rules 12) Phyrexian symbols: the caster chooses which to pay with life, before anything is paid
     // (rules 33: a bargain or emerge sacrifice can't also pay mana)
@@ -1609,6 +1622,7 @@ export class Game {
       this.emit('life', { p: p.idx, d: -o.fx.lifeCost });
       this.log(`${this.pn(p)} pays ${o.fx.lifeCost} life to cast ${this.cn(o)}`, { kind: 'minor' });
     }
+    if (this.rules >= 66 && o.fx.xLife66 && x > 0) await this.payCosts(p, o, { life: x }, o);
     // Additional costs (601.2f): sacrifice a creature, discard a card… and flashback's own non-mana costs
     // (Phase 2D-6, rules 25: Mox Diamond's land is discarded as it enters, a replacement; not as it is cast)
     if (o.fx.addCost && !(this.rules >= 25 && o.fx.moxDiamond25)) await this.payCosts(p, o, o.fx.addCost, o);
@@ -2621,6 +2635,7 @@ export class Game {
   // Pay the non-mana costs; choices go to the player (a human seat is asked, the AI gives up its least useful)
   async payCosts(p, o, c, spell = null) {
     if (!c) return;
+    c = C66.costNow66(p, c);
     const pool = this.costPools(p, o, c, spell);
     const worst = (cards, n, text) => (p.agent.chooseCostAsync ? p.agent.chooseCostAsync(this, p, cards, n, text)
       : Promise.resolve([...cards].sort((a, b) => keep(a) - keep(b)).slice(0, n)));

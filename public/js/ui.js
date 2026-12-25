@@ -3,7 +3,7 @@ import { PHASES } from './engine.js';
 import { describeFx, droppedSentences } from './effects.js';
 import { STYLES } from './ai.js';
 import { combosFor, RESULT_TEXT } from './combos.js';
-import { esc, symbolize, cardFace, outShort } from './util.js';
+import { esc, plainOf, symbolize, cardFace, outShort } from './util.js';
 import { Rules } from './rules.js';
 import { preview as battlePreview } from './combatai.js';
 import { Fx, motionOff } from './fx.js';
@@ -254,7 +254,7 @@ export class TableView {
         <div class="handrow"></div>
         <div class="piles">
           <button class="pile lib" data-zone="library" title="Library: click to see how many cards are left (and the top card, when you may look at it)"><span class="pimg"></span><b class="n-library">0</b><small>Library</small></button>
-          <button class="pile gy" data-zone="graveyard" title="Graveyard: click to look through it"><span class="pimg"></span><b class="n-graveyard">0</b><small>Graveyard</small></button>
+          <button class="pile gy" data-zone="graveyard" title="Graveyard: click to look through it"><span class="pimg"></span><b class="n-graveyard">0</b><small>Grave</small></button>
           <button class="pile ex" data-zone="exile" title="Exile: click to look through it"><span class="pimg"></span><b class="n-exile">0</b><small>Exile</small></button>
           <b class="n-hand" hidden>0</b>
         </div>
@@ -728,7 +728,7 @@ export class TableView {
         const art = it.o.card.art || it.o.card.imgSmall;
         return `<div class="sp-item ${it.countered ? 'countered' : ''} ${i === 0 && !it.countered ? 'next' : ''}" style="--pc:${it.p.color}" data-iid="${it.o.iid}" data-aim="${aim.map(t => t.obj ? `o${t.obj.iid}` : t.player != null ? `p${t.player}` : '').join(' ')}">
           <span class="sp-n">${i + 1}</span><span class="sp-art">${art ? `<img decoding="async" src="${esc(art)}" alt="">` : ''}${i === 0 && !it.countered ? '<em>Next</em>' : ''}</span><span class="sp-text"><b>${esc(it.o.card.name)}</b>${it.ability ? ` <i>${esc(String(it.label || 'ability').slice(0, 40))}</i>` : ''}
-          <small><span class="sp-kind">${kind}</span> · ${esc(it.p.name)}${tg.length ? ` → ${tg.map(t => { const d = document.createElement('div'); d.innerHTML = t; return esc(d.textContent); }).join(', ')}` : ''}${it.countered ? ' · countered' : i === 0 ? ' · resolves next' : ''}</small></span></div>`;
+          <small><span class="sp-kind">${kind}</span> · ${esc(it.p.name)}${tg.length ? ` → ${tg.map(t => esc(plainOf(t))).join(', ')}` : ''}${it.countered ? ' · countered' : i === 0 ? ' · resolves next' : ''}</small></span></div>`;
       }).join('')}${prioLine}${waiting ? `<div class="sp-wait">${waiting} trigger${waiting === 1 ? '' : 's'} waiting to go on the stack</div>` : ''}`;
     // (Round 12, item 2181) "N on the stack" beside the action bar; it (or the S key) folds the stack panel away and back
     this.stackChip(items.length);
@@ -1062,8 +1062,8 @@ export function installLifeHistory(getView) {
 
 // A log line as one plain sentence: tags dropped, pictures (mana symbols) replaced by their names
 function plainText(html) {
-  const d = document.createElement('div');
-  d.innerHTML = html;
+  const t = document.createElement('template'), d = t.content;
+  t.innerHTML = html;
   d.querySelectorAll('img').forEach(i => i.replaceWith(i.alt ? ` ${i.alt} ` : ''));
   return (d.textContent || '').replace(/\s+/g, ' ').trim();
 }

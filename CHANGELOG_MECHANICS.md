@@ -4,6 +4,20 @@ Every mechanic implemented or fixed in the mechanics audit (asked for 2026-11-24
 rules version that gates it (older replays play the old way), the files changed, the tests added and what the suites
 showed. The project-wide history stays in `ROADMAP.md`.
 
+## Phase 10: old defects and dead cards (rules 66, version 1.122.0, 2026-12-25)
+
+ROADMAP item 2710; report `program/PHASE-10-QA.md`; code in `cards66.js` and hooks named `…66`.
+
+- Last-known information (603.10a, 707.2): a stolen creature's dies trigger and the "creature you control dies" watchers go to its last
+  controller; a Clone has the dies trigger it copied. God-Eternals use a "may" trigger when they die or are exiled.
+- Combat (506.4, 506.4c): a creature that changes controllers leaves combat; an attacker whose planeswalker left deals no damage; ninjutsu keeps
+  the attacked planeswalker (702.49c).
+- Players leaving (610.3, 800.4a, 113.7a): Banishing Light's card returns; abilities other players control stay on the stack.
+- The legend rule is a choice (704.5j). Killian's discount counts before "can it be paid for".
+- Pay X life (Toxic Deluge, Fire Covenant), life by commander colors (War Room), Animate Dead, Dance of the Dead and Necromancy.
+- The AI chump-blocks with several creatures when one is not enough and blocks lethal poison.
+- Tests: 20 in `tests/interactions.mjs` (P10), 2 in `tests/ai.mjs`. Golden games at rules 4 to 65 unchanged.
+
 ## Phase 7: cards that played wrong while counted "full" (rules 65, version 1.119.0, 2026-12-25)
 
 ROADMAP item 2707; report `program/PHASE-07-RULES.md`; code in `public/js/cards65.js` and hooks named `…65`.

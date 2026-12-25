@@ -1,594 +1,66 @@
 {
- "version": "1.121.0",
- "round": "Round 9",
+ "version": "1.122.0",
+ "round": "Round 15: the 11-phase program",
  "items": [
   {
-   "n": 736,
-   "section": "Deck audits",
-   "title": "Audit every card of a Commander deck (Zirda, the Dawnwaker artifact combo) and fix the ones not played as printed (asked 2026-11-30).",
-   "done": "1.92.0 (rules 51)."
-  },
-  {
-   "n": 737,
-   "section": "Interface",
-   "title": "A way back to the start menu or the setup screen from the end-of-game results (asked 2026-12-02).",
-   "done": "1.92.1."
-  },
-  {
-   "n": 738,
-   "section": "Interface",
-   "title": "Ship the card database in the shared package so card data works offline on any PC (asked 2026-12-04).",
-   "done": "1.93.0."
-  },
-  {
-   "n": 739,
-   "section": "Interface",
-   "title": "Every set and every printing in the offline card database, checked against Scryfall, with a read-out of every set and card (asked 2026-12-05).",
-   "done": "1.94.0."
-  },
-  {
-   "n": 740,
-   "section": "Interface",
-   "title": "At startup, update the card list when a new set has come out; offline, wait for the connection (asked 2026-12-05). FORGE-STUDY.md studies the open-source Forge engine (GPL: ideas only, nothing copied) and lists 40 ideas, F1 to F40, with their status (F33 to F40 from a second look).",
-   "done": "1.95.0."
-  },
-  {
-   "n": 741,
-   "section": "Ideas from the Forge study",
-   "title": "Study Forge's engine and AI and build the ideas worth having (asked 2026-12-05: \"f1-f32\").",
-   "done": "1.96.0 (rules 52)."
-  },
-  {
-   "n": 742,
-   "section": "Ideas from the Forge study",
-   "title": "Momir Basic (FORGE-STUDY F24): a random creature of mana value X from the whole card database, kept in the replay.",
-   "done": "rules 53."
-  },
-  {
-   "n": 743,
-   "section": "Ideas from the Forge study",
-   "title": "Vanguard avatars (FORGE-STUDY F26): starting hand size and life changes, the avatar's ability.",
-   "done": "rules 54."
-  },
-  {
-   "n": 744,
-   "section": "Ideas from the Forge study",
-   "title": "A puzzle editor (FORGE-STUDY F27): build a board by clicks and save it as a puzzle file.",
-   "done": "Puzzles → Make a puzzle… is now built by clicks (public/js/puzzleedit.js; it replaces item 130's text boxes): \"Add here\" on any zone (battlefield, hand, graveyard, exile, library top in order, rest of library) or Pick for the commander, a c"
-  },
-  {
-   "n": 755,
-   "section": "Ideas from the Forge study",
-   "title": "Combat damage by toughness (F468): \"assigns combat damage equal to its toughness rather than its power\" is not read anywhere; 23 Commander-legal cards (Arcades, the Strategist, Doran, the Siege Tower, Ghalta the Immovable).",
-   "done": "1.97.0 (rules 55)."
-  },
-  {
-   "n": 735,
-   "section": "Cards read at last",
-   "title": "Every card the reader read nothing of, and the rest of the restriction fixes (asked 2026-11-28).",
-   "done": "1.91.0 (rules 50)."
-  },
-  {
-   "n": 734,
-   "section": "Card restrictions",
-   "title": "Restrictions the reader skipped, so cards played stronger than printed (asked 2026-11-26, after the mechanics audit).",
-   "done": "1.90.0 (rules 49)."
-  },
-  {
-   "n": 733,
-   "section": "Un-set pieces",
-   "title": "Attractions; Contraptions and Stickers decided, items 708 and 714 (asked 2026-11-26, mechanics batch 19).",
-   "done": "1.89.0 (rules 48)."
-  },
-  {
-   "n": 732,
-   "section": "Layers, the rest",
-   "title": "Copy, control and color effects by timestamp, the rest of AUDIT-ROADMAP 212 (asked 2026-11-26, mechanics batch 21).",
-   "done": "1.88.0 (rules 47)."
-  },
-  {
-   "n": 731,
-   "section": "Casting keywords",
-   "title": "Prowl, freerunning, web-slinging and assist, the rest of item 701 (asked 2026-11-26, mechanics batch 20).",
-   "done": "1.87.0 (rules 46)."
-  },
-  {
-   "n": 730,
-   "section": "Known approximations",
-   "title": "Necropotence, Sylvan Library, extra turns, the round limit, AUDIT-ROADMAP 214 (asked 2026-11-26, mechanics batch 18).",
-   "done": "1.86.0 (rules 45)."
-  },
-  {
-   "n": 729,
-   "section": "Ability words",
-   "title": "The conditions after ability words, item 709 (asked 2026-11-26, mechanics batch 17).",
-   "done": "1.85.0 (rules 44)."
-  },
-  {
-   "n": 728,
-   "section": "Universes Beyond keywords and token kinds",
-   "title": "Living metal, more than meets the eye, job select, teamwork, storied, beam me up, expend, Lander and Mutagen tokens, prepared, items 706, 711 and 712 (asked 2026-11-26, mechanics batch 16).",
-   "done": "1.84.0 (rules 43)."
-  },
-  {
-   "n": 727,
-   "section": "Keyword actions",
-   "title": "Fateseal, detain, behold, time travel, harness, villainous choice, recruit, empower Jace, assimilate, item 707 (asked 2026-11-26, mechanics batch 15).",
-   "done": "1.83.0 (rules 42)."
-  },
-  {
-   "n": 726,
-   "section": "Exile and hidden information",
-   "title": "Cipher, ingest, ripple, demonstrate, forecast, item 705 (asked 2026-11-25, mechanics batch 14).",
-   "done": "1.82.0 (rules 41)."
-  },
-  {
-   "n": 725,
-   "section": "Layers",
-   "title": "Layers: abilities taken away, AUDIT-ROADMAP 212 (asked 2026-11-25, mechanics batch 13).",
-   "done": "1.81.0 (rules 40)."
-  },
-  {
-   "n": 722,
-   "section": "Counters and permanents",
-   "title": "Counters and permanents, item 704 (asked 2026-11-25, mechanics batch 10).",
-   "done": "1.78.0 (rules 37)."
-  },
-  {
-   "n": 721,
-   "section": "Combat",
-   "title": "Banding and \"bands with other\", the rest of item 703 (asked 2026-11-25, mechanics batch 9).",
-   "done": "1.77.0 (rules 36)."
-  },
-  {
-   "n": 720,
-   "section": "Combat",
-   "title": "Combat keywords, item 703 without banding (asked 2026-11-25, mechanics batch 8).",
-   "done": "1.76.0 (rules 35)."
-  },
-  {
-   "n": 724,
-   "section": "Casting",
-   "title": "Gift (asked 2026-11-25, mechanics batch 12).",
-   "done": "1.80.0 (rules 39)."
-  },
-  {
-   "n": 723,
-   "section": "Casting",
-   "title": "Splice onto Arcane (asked 2026-11-25, mechanics batch 11).",
-   "done": "1.79.0 (rules 38)."
-  },
-  {
-   "n": 719,
-   "section": "Casting",
-   "title": "Casting and returning from the graveyard, item 702 with disturb, harmonize and paradigm (asked 2026-11-25, mechanics batch 7).",
-   "done": "1.75.0 (rules 34)."
-  },
-  {
-   "n": 718,
-   "section": "Casting",
-   "title": "Optional costs and copies when casting, the first part of item 701 (asked 2026-11-25, mechanics batch 6).",
-   "done": "1.74.0 (rules 33)."
-  },
-  {
-   "n": 700,
-   "section": "Checks of rarely mentioned mechanics",
-   "title": "Check the mechanics that are only mentioned once or twice and may not really work: Level Up (702.87), Casualty (702.153), Disturb (702.146), Squad (702.157), Haunt (702.55), Epic (702.50), Offering (702.48), Surge (702.117), Incubate (701.53), Collect Evidence (701.59) and Paradigm (702.192, 0 of 3 snapshot cards full). Mark each as working (with a test) or move it into the items below.",
-   "done": "1.73.0 (mechanics batch 5, rules 32)."
-  },
-  {
-   "n": 713,
-   "section": "Checks of rarely mentioned mechanics",
-   "title": "Check the mechanics mentioned only once in the code and may not really work: Bargain (702.166), Strive, Chroma, Kinship, Compleated (702.150), Augment and Host, Sneak (702.190), Harmonize (702.180) and Renew. Mark each as working (with a test) or fix it.",
-   "done": "1.73.0 (mechanics batch 5, rules 32)."
-  },
-  {
-   "n": 716,
-   "section": "Damage",
-   "title": "Damage to permanents through the replacement loop, and prevention cards (asked 2026-11-25, mechanics batch 4).",
-   "done": "1.72.0 (rules 31)."
-  },
-  {
-   "n": 715,
-   "section": "Counters",
-   "title": "Counter doublers on every kind of counter (asked 2026-11-25, mechanics batch 3).",
-   "done": "1.71.0 (rules 30)."
-  },
-  {
-   "n": 710,
-   "section": "Counters",
-   "title": "Counter kinds with their own rules: stun (122.1d), shield (122.1c), finality (122.1h), rad (122.1i and 729) and hone counters (122.1j), and experience counters.",
-   "done": "1.70.0 (rules 28 and 29)."
-  },
-  {
-   "n": 771,
-   "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
-   "title": "Every target goes through the same legality check, whoever chose it (rules tests R29, R30; studio S1-1).",
-   "done": "1.98.0 (rules 56)."
-  },
-  {
-   "n": 772,
-   "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
-   "title": "A friend at the manual tabletop could write HTML into every page through a life or poison move (studio S1-5, found by security-auditor).",
-   "done": "1.98.0."
-  },
-  {
-   "n": 773,
-   "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
-   "title": "Hashaton, Scarab's Fist's {2}{U} payment crashed the payment planner (fuzz seed 90039).",
-   "done": "1.98.0 (rules 56)."
-  },
-  {
-   "n": 774,
-   "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
-   "title": "Engine modules no longer import engine.js back (studio S1-2, ARCHITECTURE_AUDIT A-1).",
-   "done": "1.98.0."
-  },
-  {
-   "n": 775,
-   "section": "Studio Sprint 1 (asked for 2026-12-06: \"start Sprint 1\"; plan and reports in `studio/`)",
-   "title": "Measure how many \"full\" cards really play as printed, and how strong each AI level is (studio S1-3, S1-4).",
-   "done": "15 of 25 sampled \"full\" cards from the top 500 play as printed (60%); the 10 others are in `tests/known-defects.json`."
-  },
-  {
-   "n": 776,
-   "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
-   "title": "The AI plays its combos with discipline (studio S2-1, found by ai-evaluator).",
-   "done": "1.99.0 (rules 57)."
-  },
-  {
-   "n": 777,
-   "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
-   "title": "Ten cards the coverage report counted \"full\" now play as printed (studio S2-2, card-fixer).",
-   "done": "1.99.0 (rules 57)."
-  },
-  {
-   "n": 778,
-   "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
-   "title": "Updates and the tunnel tool are really verified, and a slow friend can't freeze the server (studio S2-3, S2-5; AUDIT-ROADMAP 203).",
-   "done": "1.99.0."
-  },
-  {
-   "n": 779,
-   "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
-   "title": "Hidden cards stay hidden in other seats' views (studio S2-4, security S-6, S-7).",
-   "done": "1.99.0 (rules 57)."
-  },
-  {
-   "n": 780,
-   "section": "Studio Sprint 2 (asked for 2026-12-06: \"sprint 2\"; plan and reports in `studio/`)",
-   "title": "Targets of triggered abilities and of copies are checked like a spell's (studio S2-6, rules-judge T-1).",
-   "done": "1.99.0 (rules 57)."
-  },
-  {
-   "n": 781,
-   "section": "Studio Sprint 3 (asked for 2026-12-07: \"sprint 3\"; plan and reports in `studio/`)",
-   "title": "A spell or ability whose targets all stopped fitting its words doesn't resolve, and a counter's words limit its target (studio S3-4, rules tests R28, R31).",
-   "done": "1.100.0 (rules 58)."
-  },
-  {
-   "n": 782,
-   "section": "Studio Sprint 3 (asked for 2026-12-07: \"sprint 3\"; plan and reports in `studio/`)",
-   "title": "Modal cards read every printed mode (studio S3-1, card-fixer; reviewed by coverage-auditor and rules-judge).",
-   "done": "1.100.0 (rules 58)."
-  },
-  {
-   "n": 783,
-   "section": "Studio Sprint 3 (asked for 2026-12-07: \"sprint 3\"; plan and reports in `studio/`)",
-   "title": "The look-ahead knows combos and stops on very large boards (studio S3-2, AI-4 and AI-6; measured by ai-evaluator).",
-   "done": "1.100.0 (rules 58)."
-  },
-  {
-   "n": 784,
-   "section": "Studio Sprint 3 (asked for 2026-12-07: \"sprint 3\"; plan and reports in `studio/`)",
-   "title": "A real online game between two browsers on this PC (studio S3-3, MULTIPLAYER_AUDIT M-1).",
-   "done": "1.100.0."
-  },
-  {
-   "n": 785,
-   "section": "Studio Sprint 4 (asked for 2026-12-07: \"sprint 4\"; plan and reports in `studio/`)",
-   "title": "Modal triggered and activated abilities choose their modes as they go on the stack (studio S4-1, 700.2b; reviewed by rules-judge).",
-   "done": "1.101.0 (rules 59)."
-  },
-  {
-   "n": 786,
-   "section": "Studio Sprint 4 (asked for 2026-12-07: \"sprint 4\"; plan and reports in `studio/`)",
-   "title": "The last six modal cards (studio S4-2, card-fixer; checked by coverage-auditor).",
-   "done": "1.101.0 (rules 59)."
-  },
-  {
-   "n": 787,
-   "section": "Studio Sprint 4 (asked for 2026-12-07: \"sprint 4\"; plan and reports in `studio/`)",
-   "title": "Additional costs are paid after the card is on the stack (studio S4-4, rule 601.2a, rules test R04, the last known rules deviation).",
-   "done": "1.101.0 (rules 59)."
-  },
-  {
-   "n": 788,
-   "section": "Studio Sprint 4 (asked for 2026-12-07: \"sprint 4\"; plan and reports in `studio/`)",
-   "title": "The AI at pods: combo threats, Pact of Negation, hidden cards in the look-ahead (studio S4-3; measured by ai-evaluator).",
-   "done": "1.101.0 (rules 59)."
-  },
-  {
-   "n": 789,
-   "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
-   "title": "Six card misreads from the Sprint 4 coverage sample (studio S5-2, card-fixer; checked by coverage-auditor).",
-   "done": "1.102.0 (rules 60)."
-  },
-  {
-   "n": 790,
-   "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
-   "title": "A player with hexproof can't be targeted by opponents (studio S5-4, 702.11c; reviewed by rules-judge).",
-   "done": "1.102.0 (rules 60)."
-  },
-  {
-   "n": 791,
-   "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
-   "title": "The AI's counters, combos and blocks (studio S5-3, AI-8; measured by ai-evaluator).",
-   "done": "1.102.0 (rules 60)."
-  },
-  {
-   "n": 792,
-   "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
-   "title": "Mode buttons show each mode as printed (studio S5-5).",
-   "done": "1.102.0."
-  },
-  {
-   "n": 793,
-   "section": "Studio Sprint 5 (asked for 2026-12-07: \"sprint 5\"; plan and reports in `studio/`)",
-   "title": "Commit // Memory on a commander sent to the command zone (fuzz seed 7049).",
-   "done": "1.102.0 (rules 60)."
-  },
-  {
-   "n": 794,
-   "section": "Studio Sprint 6 (asked for 2026-12-09: \"Start Sprint 6\"; plan and reports in `studio/`)",
-   "title": "The eleven card misreads of the Sprint 5 coverage sample, and Blackblade Reforged (studio S6-1, card-fixer; reviewed by rules-judge).",
-   "done": "1.103.0 (rules 61)."
-  },
-  {
-   "n": 795,
-   "section": "Studio Sprint 6 (asked for 2026-12-09: \"Start Sprint 6\"; plan and reports in `studio/`)",
-   "title": "The coverage family check: the patterns behind the misreads (studio S6-2, coverage-auditor and card-fixer).",
-   "done": "1.103.0 (rules 61)."
-  },
-  {
-   "n": 796,
-   "section": "Studio Sprint 6 (asked for 2026-12-09: \"Start Sprint 6\"; plan and reports in `studio/`)",
-   "title": "The AI's responses, counter wars and new choices (studio S6-3, AI-11, AI-12; measured by ai-evaluator).",
-   "done": "1.103.0 (rules 61)."
-  },
-  {
-   "n": 797,
-   "section": "Studio Sprint 7 (asked for 2026-12-09: \"Finish 6, then start sprint 7\"; plan and reports in `studio/`)",
-   "title": "Variable mana amounts and mana abilities with costs or unusual output (studio S7-1, card-fixer; reviewed by rules-judge, checked by coverage-auditor).",
-   "done": "1.104.0 (rules 62)."
-  },
-  {
-   "n": 798,
-   "section": "Studio Sprint 7 (asked for 2026-12-09: \"Finish 6, then start sprint 7\"; plan and reports in `studio/`)",
-   "title": "The other misreads of the Sprint 6 family check (studio S7-2, card-fixer).",
-   "done": "1.104.0 (rules 62)."
-  },
-  {
-   "n": 799,
-   "section": "Studio Sprint 7 (asked for 2026-12-09: \"Finish 6, then start sprint 7\"; plan and reports in `studio/`)",
-   "title": "Each instance of ward is its own trigger (studio S7-3, 702.21b; rules-judge's Sprint 6 note).",
-   "done": "1.104.0 (rules 62)."
-  },
-  {
-   "n": 800,
-   "section": "Studio Sprint 7 (asked for 2026-12-09: \"Finish 6, then start sprint 7\"; plan and reports in `studio/`)",
-   "title": "The AI with the Sprint 7 cards (studio S7-4, ai-evaluator: 300 cEDH and 200 random-deck pods, no slowdown, replays at rules 61 identical).",
-   "done": "1.104.0 (rules 62)."
-  },
-  {
-   "n": 801,
-   "section": "Studio Sprint 8 (asked for 2026-12-10: \"Finish 7, then start sprint 8\"; plan and reports in `studio/`)",
-   "title": "MISREAD checks for the shared misreads the coverage samples keep finding (studio S8-1).",
-   "done": "1.105.0."
-  },
-  {
-   "n": 802,
-   "section": "Studio Sprint 8 (asked for 2026-12-10: \"Finish 7, then start sprint 8\"; plan and reports in `studio/`)",
-   "title": "A person's own mana choices (studio S8-2, 106.1b; rules-judge's Sprint 7 note).",
-   "done": "1.105.0 (rules 63)."
-  },
-  {
-   "n": 803,
-   "section": "Studio Sprint 8 (asked for 2026-12-10: \"Finish 7, then start sprint 8\"; plan and reports in `studio/`)",
-   "title": "Mana and land-type leftovers (studio S8-3, card-fixer).",
-   "done": "1.105.0 (rules 63)."
-  },
-  {
-   "n": 804,
-   "section": "Studio Sprint 9 (asked for 2026-12-11: \"Start sprint 9; use only necessary agents to complete the task\"; plan and reports in `studio/`)",
-   "title": "The ten misread families of the second unbiased sample (studio S9-1; done inline: the Agent tool was switched off in auto mode).",
-   "done": "1.106.0 (rules 64)."
-  },
-  {
-   "n": 805,
-   "section": "Studio Sprint 9 (asked for 2026-12-11: \"Start sprint 9; use only necessary agents to complete the task\"; plan and reports in `studio/`)",
-   "title": "Ertai Resurrected and Allosaurus Shepherd (studio S9-2).",
-   "done": "1.106.0 (rules 64)."
-  },
-  {
-   "n": 806,
-   "section": "Studio Sprint 9 (asked for 2026-12-11: \"Start sprint 9; use only necessary agents to complete the task\"; plan and reports in `studio/`)",
-   "title": "Speed: the AI's card values and keyword checks (studio S9-3). Studied by playing: its lobby and table setup (bracket and level, budget ceiling, \"don't make me play against…\" strategies, bots that give up their seat), the deck chooser (curve, Game Changers, interaction against healthy ranges, whether a deck fits the table), the opening-hand screen (lands, ramp, plays by turn three, average mana value, colors, a verdict, the commander's likely turn), the table itself (phase strip, hand filters, undo and redo, keyboard keys, turn timer) and the loss screen (\"rewind time\"). Ideas only, in our own words and code; nothing copied. Spellbook Table already had brackets, deck health, undo, rewinds and keyboard keys.",
-   "done": "1.106.0."
-  },
-  {
-   "n": 2101,
-   "section": "Round 12: ideas from studying an online Commander table (asked for 2026-12-24: \"Study this site and gameplay fully, and then incorporate what you can into the game\", playmanafold.com)",
-   "title": "Opening-hand read at the keep / mulligan question.",
-   "done": "1.107.0."
-  },
-  {
-   "n": 2102,
-   "section": "Round 12: ideas from studying an online Commander table (asked for 2026-12-24: \"Study this site and gameplay fully, and then incorporate what you can into the game\", playmanafold.com)",
-   "title": "Table rules: strategies kept off the table.",
-   "done": "1.107.0."
-  },
-  {
-   "n": 2103,
-   "section": "Round 12: ideas from studying an online Commander table (asked for 2026-12-24: \"Study this site and gameplay fully, and then incorporate what you can into the game\", playmanafold.com)",
-   "title": "Take back the last decision from the results screen.",
-   "done": "1.110.0."
-  },
-  {
-   "n": 2601,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Audit of the graphics, a benchmark, and the plan. Done: `GRAPHICS.md`, `tests/bench3d.mjs`.",
-   "done": ""
-  },
-  {
-   "n": 2602,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "One list of events for picture and sound. Done: `stage3.js`, `director3.js`; games are identical with and without it (`tests/stage.mjs`).",
-   "done": ""
-  },
-  {
-   "n": 2603,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Reading a card for its look. Done: `cardlook3.js`: colors, school of spell, kind of creature.",
-   "done": ""
-  },
-  {
-   "n": 2604,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Spell effects by school and color. Done: `spells3.js`; thrown spells travel to what they hit.",
-   "done": ""
-  },
-  {
-   "n": 2605,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Card materials. Done: Bevelled edges, holographic, etched and foil finishes, art that moves.",
-   "done": ""
-  },
-  {
-   "n": 2606,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Creatures by kind. Done: `creatures3.js`: 16 kinds with their own idle, attack, arrival and fall.",
-   "done": ""
-  },
-  {
-   "n": 2607,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Combat. Done: Keyword marks, knockback, trample, unblocked power over each player.",
-   "done": ""
-  },
-  {
-   "n": 2608,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Eight battlefields. Done: `arenas3.js`: forest, volcano, ice, arcane, dark, celestial, sea, ruins; they take on the color of spells.",
-   "done": ""
-  },
-  {
-   "n": 2609,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Camera. Done: Subtle, Cinematic or Off; Alt+wheel, Alt+drag, Alt+0.",
-   "done": ""
-  },
-  {
-   "n": 2610,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Finishing. Done: Light shafts, haze, reflections, rings that bend the picture, a Reduced flashes setting.",
-   "done": ""
-  },
-  {
-   "n": 2611,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Quality levels and settings. Done: Ultra to Low, and twelve single settings in Display.",
-   "done": ""
-  },
-  {
-   "n": 2612,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Interface (start menu and board rows; the other screens keep their page design). Done: A battlefield behind the start menu (`menu3.js`); board rows in 3D fit their cards without overlapping.",
-   "done": ""
-  },
-  {
-   "n": 2613,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Sounds matched to effects. Done: 26 new sounds and a background for each battlefield.",
-   "done": ""
-  },
-  {
-   "n": 2614,
-   "section": "Round 14: 3D graphics and effects overhaul (asked for 2026-12-24; version 1.112.0; audit, design, numbers and limits in `GRAPHICS.md`)",
-   "title": "Tests, benchmark, documentation. Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.",
-   "done": ""
+   "n": 2710,
+   "section": "",
+   "title": "Phase 10: quality, performance and security.",
+   "done": "rules 66 repairs 8 old rules defects (death triggers of stolen creatures and Clones, damage after a planeswalker left, Banishing Light when its player leaves, stolen blockers, the legend rule asks) and makes Toxic Deluge, Animate Dead and D"
   },
   {
    "n": 2709,
-   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
-   "title": "Phase 9: progression and collection. Done: Progress has Overview, Statistics and 29 achievements in 8 groups; statistics cover every game, not only the last 500; the collection is a searchable card list with counts, stars, tags and decks; library decks can be copied and exported; one-file backup and restore; a check that finds and repairs damaged records (`program/PHASE-09-PROGRESSION.md`, `node tests/progress.mjs`).",
-   "done": ""
+   "section": "",
+   "title": "Phase 9: progression and collection.",
+   "done": "Progress has Overview, Statistics and 29 achievements in 8 groups; statistics cover every game, not only the last 500; the collection is a searchable card list with counts, stars, tags and decks; library decks can be copied and exported; on"
   },
   {
    "n": 2708,
-   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
-   "title": "Phase 8: game modes. Done: Vintage and restricted cards, custom formats (2 to 6 players, life, hands, lands in play, deck rules, ban and allow lists), six lessons (combat abilities, triggers, the stack, priority, commander damage, card engines), the Sun-crowned puzzle made solvable, a full row for the third board; `tests/modes.mjs` plays every format on its own (1.120.0, `program/PHASE-08-MODES.md`).",
-   "done": ""
+   "section": "",
+   "title": "Phase 8: game modes.",
+   "done": "Vintage and restricted cards, custom formats (2 to 6 players, life, hands, lands in play, deck rules, ban and allow lists), six lessons (combat abilities, triggers, the stack, priority, commander damage, card engines), the Sun-crowned puzzl"
   },
   {
    "n": 2707,
-   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
-   "title": "Phase 7: rules and card compatibility. Done: 1.119.0 (rules 65). The readings of 275 of the 3,500 most played Commander cards are closer to print; fetch lands, tokens, myriad, amass, eminence, \"for each\", clones and tutors fixed; 67 new tests; report in `program/PHASE-07-RULES.md`.",
-   "done": ""
+   "section": "",
+   "title": "Phase 7: rules and card compatibility.",
+   "done": "1.119.0 (rules 65)."
   },
   {
    "n": 2706,
-   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
-   "title": "Phase 6: multiplayer. Done: 1.118.0. Answers survive bad connections (sent until the host has them, late copies refused), a restarted local server opens the room again with the same links, friends see when the host's page is gone, resumed games are checked against a fingerprint of every turn, a connection history, call limits, and a stress test on all three servers. Report: `program/PHASE-06-MULTIPLAYER.md`, design: `MULTIPLAYER.md`.",
-   "done": ""
+   "section": "",
+   "title": "Phase 6: multiplayer.",
+   "done": "1.118.0."
   },
   {
    "n": 2705,
-   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
-   "title": "Phase 5: AI. Done: 1.117.0. Six levels that overlook what learners overlook, four new personalities (Control, Value, Political, Casual), the attack that finishes a player found with any number of creatures, no kingmaking, a benchmark (`tests/aibench.mjs`) and `AI.md`. Report: `program/PHASE-05-AI.md`.",
-   "done": ""
+   "section": "",
+   "title": "Phase 5: AI.",
+   "done": "1.117.0."
   },
   {
    "n": 2704,
-   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
-   "title": "Phase 4: interface. Done: 1.116.0. Settings in seven sections with a search, Find anything (Ctrl+K), the setup screen in four groups, a block planner, armies as one chip, your board across the near side with three players, interface size up to 150%, and the light theme's life totals, piles and buttons can be read. Report: `program/PHASE-04-INTERFACE.md`.",
-   "done": ""
+   "section": "",
+   "title": "Phase 4: interface.",
+   "done": "1.116.0."
   },
   {
    "n": 2703,
-   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
-   "title": "Phase 3: audio. Done: 1.115.0. One mixer with master and ambience faders, six music scenes that follow the game, weather and small sounds of places, near and far, priority among sounds, sounds made on another core. The first compile of the 3D shaders no longer freezes the page. Report: `program/PHASE-03-AUDIO.md`.",
-   "done": ""
+   "section": "",
+   "title": "Phase 3: audio.",
+   "done": "1.115.0."
   },
   {
    "n": 2702,
-   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
-   "title": "Phase 2: animation and gameplay integration. Done: 1.114.0. Big moments take turns by importance (`reel3.js`), commander casts, major spells, the winning blow, eliminations and Victory or Defeat are shown, copies are told, an Animation speed setting, Esc skips. Report: `program/PHASE-02-ANIMATION.md`.",
-   "done": ""
+   "section": "",
+   "title": "Phase 2: animation and gameplay integration.",
+   "done": "1.114.0."
   },
   {
    "n": 2701,
-   "section": "Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)",
-   "title": "Phase 1: 3D graphics and effects. Done: 1.113.0. The card inspector in 3D (`inspect3.js`), the camera coming down to a new game's table, the flat table for computers that can't keep up, readable mana symbols in card details, benchmarks on more setups (`program/PHASE-01-GRAPHICS.md`).",
-   "done": ""
-  },
-  {
-   "n": 2501,
-   "section": "Round 13: the table in 3D (asked for 2026-12-24: \"Make Spelltable a 3d version with its graphics like many triple a games and use 3d effects for all animations with high-quality sounds\")",
-   "title": "The table as a real 3D scene.",
-   "done": "1.111.0."
-  },
-  {
-   "n": 2502,
-   "section": "Round 13: the table in 3D (asked for 2026-12-24: \"Make Spelltable a 3d version with its graphics like many triple a games and use 3d effects for all animations with high-quality sounds\")",
-   "title": "Every table animation in 3D.",
-   "done": "1.111.0."
-  },
-  {
-   "n": 2503,
-   "section": "Round 13: the table in 3D (asked for 2026-12-24: \"Make Spelltable a 3d version with its graphics like many triple a games and use 3d effects for all animations with high-quality sounds\")",
-   "title": "High-quality sounds. The work list is in `DESIGN-ROADMAP.md` (items 220 to 380, self-contained so another chat or model can take any item; its \"Rules for every session\" and \"Suggested order\" come first). Tick the items there. When the first one is finished, start a \"## Round 8\" section above this one and add each finished item to it with its \"Done:\" note: the What's new window lists the newest \"## Round\" section, so an empty one would leave that window blank.",
-   "done": "1.111.0."
+   "section": "",
+   "title": "Phase 1: 3D graphics and effects.",
+   "done": "1.113.0."
   }
  ]
 }

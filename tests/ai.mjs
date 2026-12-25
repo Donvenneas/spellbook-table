@@ -940,6 +940,17 @@ await test('45. Modes: Crux of Fate with an own Dragon destroys the non-Dragon c
     why: 'The wipe value counted the Dragon among its own losses although "non-Dragon creatures" spares it, so the mode scored -100 and no mode was chosen.' });
 });
 
+await test('46. Blocks: two chump blockers together when one is not enough (rules 66, Phase 10)', async () => {
+  const run = async rules => { const g = await scenario([{ battlefield: ['Hill Giant', 'Hill Giant', 'Hill Giant'] }, { life: 4, battlefield: ['Llanowar Elves', 'Grizzly Bears'] }], { rules }); const at = P(g, 0).battlefield; at.forEach(o => { o.attacking = 1; }); return (await P(g, 1).agent.declareBlockers(g, P(g, 1), at)).length; };
+  decision({ state: 'P2 at 4 life with Llanowar Elves and Grizzly Bears; three Hill Giants attack', legal: ['no block', 'one block', 'two blocks'], expected: [2, 0], actual: [await run(66), await run(65)],
+    why: 'One chump block leaves 6 damage, two leave 3. The search moved one blocker at a time and saw no gain in the first (rules 65).' });
+});
+await test('47. Blocks: poison that would be lethal is blocked (rules 66, Phase 10)', async () => {
+  const run = async rules => { const g = await scenario([{ battlefield: ['Skithiryx, the Blight Dragon'] }, { battlefield: ['Giant Spider'] }], { rules }); P(g, 1).poison = 9; const at = P(g, 0).battlefield; at.forEach(o => { o.attacking = 1; }); return (await P(g, 1).agent.declareBlockers(g, P(g, 1), at)).length; };
+  decision({ state: 'P2 at 40 life and 9 poison with Giant Spider; Skithiryx attacks', legal: ['no block', 'block'], expected: [1, 0], actual: [await run(66), await run(65)],
+    why: 'Infect was scored as 4 damage out of 40 life.' });
+});
+
 for (const [name, e] of results) console.log(`${e ? 'FAIL' : 'ok  '}  ${name}${e ? `\n        ${e.message}` : ''}`);
 const bad = results.filter(r => r[1]).length;
 console.log(`AI decisions: ${results.length} tests, ${results.length - bad} passed, ${bad} failed (${decisions.length} decisions recorded).`);

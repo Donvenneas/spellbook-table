@@ -394,6 +394,8 @@ function Get-LanAnswer([string[]]$lines, [byte[]]$buf) {
       $status = $res[0]; $type = 'application/json'; $body = [Text.Encoding]::UTF8.GetBytes($res[1])
     } else {
       if ($path -eq '/') { $path = '/play.html' }
+      # (Round 15, Phase 10) no drive letters, file streams (index.html::$DATA) or control characters
+      if ($path -match '[:\x00-\x1f]') { $path = '/not found' }
       $full = [IO.Path]::GetFullPath((Join-Path $Root ($path.TrimStart('/') -replace '/', '\')))
       # (item 202: compared as files, so "/INDEX.HTML" or "/./index.html" is the host's page too)
       $hostPage = [IO.Path]::GetFullPath((Join-Path $Root 'index.html'))
@@ -556,7 +558,9 @@ try {
         # Deck library: plain-text decklists in data\decks (same as the .exe)
         $dir = Join-Path $PSScriptRoot 'data\decks'
         $safe = (($req.QueryString['name'] + '') -replace "[^\w ,.'&+()-]", '').Trim().TrimStart('.')
-        if ($safe.Length -gt 80) { $safe = $safe.Substring(0, 80) }
+        if ($safe.Length -gt 80) { $safe = $safe.Substring(0, 80).Trim() }
+        # (Phase 10) names Windows keeps for devices can't be files
+        if ($safe -match '^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$') { $safe = '' }
         if ($req.HttpMethod -eq 'GET') {
           $items = @()
           if (Test-Path $dir) {
@@ -690,6 +694,8 @@ try {
       }
       else {
         if ($path -eq '/') { $path = '/index.html' }
+        # (Round 15, Phase 10) no drive letters, file streams (index.html::$DATA) or control characters
+        if ($path -match '[:\x00-\x1f]') { $path = '/not found' }
         $full = [IO.Path]::GetFullPath((Join-Path $Root ($path.TrimStart('/') -replace '/', '\')))
         if (-not $full.StartsWith($Root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path $full -PathType Leaf)) {
           Send-Text $ctx 404 'Not found'

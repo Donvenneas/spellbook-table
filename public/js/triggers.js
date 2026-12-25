@@ -11,7 +11,7 @@ import { shuffle, esc, makeRng, yieldTick } from './util.js';
 import { loopWatch, loopEnded, backstop, preferredFirst } from './loops.js';
 import { stamp, targetOk56, legalPick57, stillLegal58 } from './stack.js';
 import { refreshLayers40 } from './layers.js';
-import { enchantOk61, riotAsk61 } from './zones.js';
+import { enchantOk61, riotAsk61, releaseHeld66 } from './zones.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
 
@@ -889,12 +889,34 @@ function sbaOnce(g) {
       // (Sakashima, Mirror Gallery: the legend rule doesn't apply)
       if (!q.battlefield.some(s => s.fx.noLegendRule)) for (const o of q.battlefield) if (o.fx.type.legendary) (legends[o.card.name] ||= []).push(o);
       for (const group of Object.values(legends)) if (group.length > 1) {
-        for (const o of group.slice(0, -1)) { g.move(o, 'graveyard'); g.log(`${g.cn(o)} is put into the graveyard (legend rule)`, { rule: '704.5j' }); }
+        // (rules 66, 704.5j) its controller chooses the one to keep: a person was asked (legendAsk66), the AI keeps the one worth
+        // more (counters and what is attached count), the newest of equals
+        const keep66 = g.rules >= 66 ? group.find(o => o.legendKeep66) || legendBest66(g, q, group) : null;
+        for (const o of keep66 ? group.filter(o => o !== keep66) : group.slice(0, -1)) { g.move(o, 'graveyard'); g.log(`${g.cn(o)} is put into the graveyard (legend rule)`, { rule: '704.5j' }); }
         again = true;
       }
     }
   }
   return again;
+}
+/** @param {import('./engine.js').Game} g @param {any} q @param {any[]} group */
+function legendBest66(g, q, group) {
+  const worth = (/** @type {any} */ o) => q.agent.value(g, o) + (o.counters || 0) + g.attachments(o).filter((/** @type {any} */ a) => a.controller === q.idx).length * 2 + ((o.loyalty || 0) + (o.isCommander ? 1 : 0)) / 2;
+  return group.reduce((best, o) => (worth(o) >= worth(best) ? o : best));
+}
+// (rules 66, 704.5j) people with two legendary permanents of the same name choose which one stays, before the check
+/** @param {import('./engine.js').Game} g */
+async function legendAsk66(g) {
+  for (const q of g.alive()) {
+    if (!q.agent.legendKeepAsync66 || q.battlefield.some(s => s.fx.noLegendRule)) continue;
+    /** @type {Map<string, any[]>} */ const names = new Map();
+    for (const o of q.battlefield) if (o.fx.type.legendary) { const l = names.get(o.card.name); if (l) l.push(o); else names.set(o.card.name, [o]); }
+    for (const group of names.values()) {
+      if (group.length < 2 || group.some(o => o.legendKeep66)) continue;
+      const keep = await q.agent.legendKeepAsync66(g, q, group);
+      for (const o of group) o.legendKeep66 = o === keep;
+    }
+  }
 }
 /** @param {import('./engine.js').Game} g */
 export async function sba(g) {
@@ -913,7 +935,9 @@ export async function sba(g) {
   for (const q of g.players) q.sorceryLocked = g.opponents(q).some(x => x.battlefield.some(s => s.fx.oppSorcery));
   if (g.kingdoms) K.tick(g);
   for (let guard = 0; guard < 25 && !g.over; guard++) {
+    if (g.rules >= 66 && !g.sim) await legendAsk66(g);
     let changed = g.sbaPass();
+    if (g.rules >= 66) for (const q of g.players) for (const o of q.battlefield) if (o.legendKeep66) o.legendKeep66 = false;
     refreshLayers40(g);
     g.refreshUB43();
     if (await g.commanderChoices()) changed = true;
@@ -995,10 +1019,12 @@ export function lose(g, q, reason, rule) {
     back.battlefield.push(o);
     g.log(`${g.cn(o)} returns to its owner, ${g.pn(back)}`, { kind: 'minor', rule: '800.4a' });
   }
+  const held66 = [...leaving, ...(g.rules >= 66 ? g.players.flatMap(r => r.battlefield.filter(o => o.owner === q.idx)) : [])];
   for (const o of leaving) g.leaveBattlefield(o);
   // Their cards that someone else controls leave too
   for (const r of g.players) for (const o of [...r.battlefield]) if (o.owner === q.idx) { r.battlefield.splice(r.battlefield.indexOf(o), 1); g.leaveBattlefield(o); o.zone = 'gone'; }
   if (g.rules >= 18) leaveGame18(g, q);
+  releaseHeld66(g, held66);
   g.emit('loss', q);
   // A monarch who leaves the game passes the title to the active player (or the next one) (724.4)
   if (g.monarch === q.idx) { const n = g.players[g.active].lost ? g.players[g.nextAlive(g.active)] : g.players[g.active]; g.monarch = null; if (!n.lost) g.setMonarch(n, `${q.name} left the game`); }
@@ -1025,7 +1051,8 @@ export function lose(g, q, reason, rule) {
 function leaveGame18(g, q) {
   let n = 0;
   for (const it of g.stack) {
-    if (it.left || (it.p !== q && it.o?.owner !== q.idx)) continue;
+    // (rules 66, 113.7a, 800.4a) an ability another player controls stays, whoever owned its source; a spell goes with its owner
+    if (it.left || (it.p !== q && (it.o?.owner !== q.idx || (g.rules >= 66 && it.kind !== 'spell')))) continue;
     it.left = it.countered = true; n++;
   }
   for (let i = g.queue.length - 1; i >= 0; i--) if (g.queue[i].p === q) { g.queue.splice(i, 1); n++; }

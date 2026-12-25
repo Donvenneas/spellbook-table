@@ -42,6 +42,11 @@ export function shuffle(a, rand = Math.random) {
   return a;
 }
 
+/** The text of some HTML, without building a live page element: a picture in it is never asked for and nothing in it can
+ * run (outside a page, in the tests: the tags are cut out) @param {string} html */
+export const plainOf = html => { if (typeof document === 'undefined') return String(html).replace(/<[^>]*(?:>|$)/g, ''); const t = document.createElement('template'); t.innerHTML = html; return t.content.textContent || ''; };
+/** HTML with every tag but <b> cut out, an unfinished one at the end too (item S-9) @param {string} html */
+export const onlyBold = html => String(html).replace(/<(?!\/?b>)[^>]*(?:>|$)/g, '');
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }

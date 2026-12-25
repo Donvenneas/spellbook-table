@@ -55,13 +55,22 @@ export function checkInvariants(g, afterSba = false) {
 
 const LAYER_KWS = ['flying', 'trample', 'haste', 'hexproof', 'indestructible', 'deathtouch', 'lifelink', 'vigilance', 'menace', 'first strike', 'double strike'];
 export function layerOrderIssues(g) {
-  const creatures = g.players.flatMap(p => p.battlefield.filter(o => o.fx.type.creature));
+  // (Phase 10: hundreds of tokens that are the same in everything a continuous effect reads are looked at once, and the
+  // board's facts are gathered once for each order; seed 817001 spent 200 of its 213 seconds here)
+  const hosts = new Set(g.players.flatMap(p => p.battlefield.map(o => o.attachedTo).filter(Boolean))), kinds = new Set();
+  const creatures = g.players.flatMap(p => p.battlefield.filter(o => {
+    if (!o.fx.type.creature) return false;
+    if (!o.token || hosts.has(o) || o.attachedTo) return true;
+    const k = [o.card.name, o.controller, o.owner, o.counters, o.tempP, o.tempT, o.tapped, o.sick, o.attacking, o.damage, [...(o.tempKw || [])], [...(o.permKw || [])], o.animPT?.ts, o.set50?.ts, o.ts > 0, JSON.stringify(o.named || 0), Object.keys(o).length].join('|');
+    return !kinds.has(k) && !!kinds.add(k);
+  }));
   if (!creatures.length) return [];
   const sig = o => [g.power(o), g.toughness(o), ...LAYER_KWS.map(k => (g.has(o, k) ? 1 : 0))].join(',');
-  const before = creatures.map(sig);
+  const read = () => g.withEvalCache(() => creatures.map(sig));
+  const before = read();
   for (const p of g.players) p.battlefield.reverse();
   let after;
-  try { after = creatures.map(sig); } finally { for (const p of g.players) p.battlefield.reverse(); }
+  try { after = read(); } finally { for (const p of g.players) p.battlefield.reverse(); }
   const out = [];
   creatures.forEach((o, i) => { if (before[i] !== after[i]) out.push(`${o.card.name} reads ${before[i]} or ${after[i]} depending on the order of the battlefield (power, toughness, ${LAYER_KWS.join('/')})`); });
   return out;
@@ -103,7 +112,11 @@ export function watchGame(g) {
     // (worked out before the cast: the cost as it stands now)
     const mode = (o.zone === 'hand' || o.zone === 'command') && !o.fx.type.land ? choice.mode || g.castMode(p, o) : null;
     const plain = mode && !mode.alt && !g.infinite(p) && o.card.manaCost;
+    // (with the targets it is cast at: Killian, Ink Duelist takes {2} off a spell that targets a creature)
+    const before = g.castChoice50;
+    if (plain && g.rules >= 50) g.castChoice50 = { o, targets: choice.targets || null };
     const { c, extra } = plain ? g.costOf(p, o) : { c: null, extra: 0 };
+    g.castChoice50 = before;
     const need = c ? c.generic + c.pips.filter(x => !/\/P|^P$/i.test(String(x))).length + (extra || 0) : 0;
     const outer = paying;
     if (plain) paying = { o, spent: 0 };

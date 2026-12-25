@@ -140,6 +140,14 @@ function defenderScore(g, q, agent, plan, nextHit) {
   }
   let s = -lifeCost(g, q, Math.max(0, (r.toPlayer.get(q.idx) || 0) - offWalkers), nextHit, agent.combatTune?.life ?? LIFE_K) - walkerCost;
   s -= cmdCost(r.cmd.get(q.idx) || 0);
+  if (g.rules >= 66) {
+    // (Phase 10) a block that isn't enough by itself still counts for something, so two that are enough together are found
+    // (4 life, three attackers with 3 power, two chump blockers: before, no block at all); and poison kills as life does
+    const over = Math.max(0, (r.toPlayer.get(q.idx) || 0) - offWalkers) - q.life;
+    if (over >= 0) s -= 25 * (over + 1);
+    const venom = plan.reduce((n, { a }) => { const d = r.byAttacker.get(a) || 0; return n + (d ? (has(g, a, 'infect') ? d : 0) + (a.fx.kwN?.toxic || 0) : 0); }, 0);
+    if (venom) { const left = (g.format?.poison || 10) - (q.poison || 0) - venom; s -= left <= 0 ? 1000 + 25 * -left : venom * 6 / left; }
+  }
   for (const o of r.dead) {
     if (o.controller === q.idx) s -= keyValue(agent, g, o) + (g.rules >= 60 ? manaLoss60(g, q, o) : 0);
     else s += (agent.value(g, o) + agent.comboDanger(g, o)) * 0.9;
@@ -151,7 +159,12 @@ export function bestBlocks(g, q, attackers, agent, { quick = false } = {}) {
   const blockers = q.battlefield.filter(o => o.fx.type.creature && !o.tapped && !has(g, o, 'cantblock'));
   const nextHit = nextHitOn(g, q, g.players[attackers[0]?.controller]);
   const assign = new Map(blockers.map(b => [b, null]));
-  const plan = () => attackers.map(a => ({ a, target: q.idx, blockers: blockers.filter(b => assign.get(b) === a) }));
+  // (Phase 10: one walk over the blockers, not one for each attacker; the same lists in the same order)
+  const plan = () => {
+    const by = new Map();
+    for (const b of blockers) { const a = assign.get(b); if (a) { const l = by.get(a); if (l) l.push(b); else by.set(a, [b]); } }
+    return attackers.map(a => ({ a, target: q.idx, blockers: by.get(a) || [] }));
+  };
   let best = defenderScore(g, q, agent, plan(), nextHit);
   const tryIt = (changes) => {
     const old = changes.map(([b]) => [b, assign.get(b)]);

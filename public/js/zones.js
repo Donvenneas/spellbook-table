@@ -109,11 +109,16 @@ export function move(g, o, to, opts = {}) {
   if (from === 'battlefield') {
     // What the permanent was like as it left (undying, persist, modular and "when it leaves" look back at it)
     const ctl = g.players[o.controller];
-    snap = { counters: o.counters, minus: !!o.hadMinus, controller: o.controller, blitzed: !!o.blitzed, granted };
+    snap = { counters: o.counters, minus: !!o.hadMinus, controller: o.controller, blitzed: !!o.blitzed, granted, fx: o.fx };
     ctl.leftTurn = g.turn;
+    // (rules 66) Animate Dead and kin: "when this leaves the battlefield, that creature's controller sacrifices it"; off the
+    // battlefield it is no Aura with a creature of its own any more
+    if (o.animate66) { g.queue.push({ o, effects: [{ k: 'sacThat66', since: 66, ...o.animate66 }], label: 'leaves the battlefield', p: ctl }); o.animate66 = null; o.fx = o.card.fx; }
     for (const w of [...(o.fx.watch || []), ...(g.rules >= 7 ? o.fx.watch7 || [] : [])]) if (w.ev === 'ltb' || (w.ev === 'selfGy' && to === 'graveyard')) g.queue.push({ o, effects: w.effects, label: w.ev === 'ltb' ? 'leaves the battlefield' : 'put into a graveyard', p: ctl });
     // (Phase 2E-4, rules 26) a "when this dies" trigger it gained this turn (Not Dead After All)
     if (died && g.rules >= 26 && o.tempDies26?.turn === g.turn) { g.queue.push({ o, effects: [{ k: 'returnSelf', counters: o.tempDies26.counters || 0, tapped26: o.tempDies26.tapped }], label: 'dies (gained this turn)', p: ctl }); o.tempDies26 = null; }
+    // (rules 66) the God-Eternals: a "you may" trigger when it dies or is exiled, not a replacement (effects.js godEternal)
+    if (g.rules >= 66 && o.fx.godEternal && !o.token && (to === 'graveyard' || to === 'exile') && (!died || !g.alive().some(q => q.battlefield.some(s => s.fx.noDieCreature)))) g.queue.push({ o, effects: [{ k: 'eternal66', from: to }], label: died ? 'dies trigger' : 'exiled', p: ctl });
     if (died) for (const a of g.attachments(o)) for (const w of a.fx.watch || []) if (w.ev === 'attachedDies') g.queue.push({ o: a, effects: w.effects, label: `${o.card.name} died`, p: g.players[a.controller], trig: { o, p: o.controller } });
     // (rules 62, Sprint 7) Kaya's Ghostform: "When enchanted permanent dies or is put into exile" (effects.js exile62)
     if (!died && to === 'exile' && g.rules >= 62) for (const a of g.attachments(o)) for (const w of a.fx.watch || []) if (w.ev === 'attachedDies' && w.exile62) g.queue.push({ o: a, effects: w.effects, label: `${o.card.name} was exiled`, p: g.players[a.controller], trig: { o, p: o.controller, exile62: true } });
@@ -623,7 +628,7 @@ export function regenerate(g, o) {
   if (!(o.regen > 0)) return false;
   o.regen--;
   Object.assign(o, { tapped: true, damage: 0, deathtouched: false, attacking: null, blocking: null, blockedBy: [], blocked: false });
-  g.log(`${g.cn(o)} regenerates`, { kind: 'minor', rule: '701.15a' });
+  g.log(`${g.cn(o)} regenerates`, { kind: 'minor', rule: '701.19a' });
   return true;
 }
 // A creature died (700.4): its own "when ~ dies" and every "whenever a creature dies" watcher trigger
@@ -631,7 +636,12 @@ export function regenerate(g, o) {
 export function noteDeath(g, o, snap = {}) {
   // (Hushbringer, rules 6: a creature dying triggers nothing, its own undying and persist included)
   if (g.rules >= 6 && o.fx.type.creature && g.alive().some(q => q.battlefield.some(s => s.fx.noDieCreature))) { if (o.fx.kwN?.modular && snap.counters > 0) o.lastCounters = snap.counters; return; }
-  g.trigger(o, 'dies');
+  // (rules 66, 603.10a, 707.2) its own "when this dies" looks back at the permanent as it was: the player who controlled it
+  // gets the trigger (a stolen Solemn Simulacrum), and a Clone has the ability it copied. Before, it was read after the
+  // card was itself again, in its owner's hands.
+  const last66 = g.rules >= 66 && snap.controller != null ? snap : null;
+  if (last66) dies66(g, o, last66); else g.trigger(o, 'dies');
+  const died66 = last66 ? last66.controller : o.controller;
   const p = g.players[o.owner];
   // Undying and persist bring it back with a counter, if it didn't already have one (702.93, 702.79)
   const undying = snap.granted ? snap.granted.undying : o.fx.kw.has('undying');
@@ -665,15 +675,47 @@ export function noteDeath(g, o, snap = {}) {
   for (const q of g.alive()) for (const w of q.battlefield) {
     const d = w.fx.onDeath;
     if (!d || (d.other && w === o)) continue;
-    if (d.who === 'yours' && o.controller !== q.idx) continue;
-    if (d.who === 'opponents' && o.controller === q.idx) continue;
+    if (d.who === 'yours' && died66 !== q.idx) continue;
+    if (d.who === 'opponents' && died66 === q.idx) continue;
     if (d.nontoken && o.token) continue;
     if (d.what && !g.isA(o, d.what)) continue;
     if (d.without && o.fx.kw.has(d.without)) continue;
     if (d.turnOnce9 && !g.onceOk(w, 'death')) continue;
-    g.queue.push({ o: w, effects: d.effects, label: `${o.card.name} died`, p: q, trig: { o, p: o.controller } });
+    g.queue.push({ o: w, effects: d.effects, label: `${o.card.name} died`, p: q, trig: { o, p: died66 } });
     // Teysa Karlov: death triggers happen an additional time
-    if (q.battlefield.some(x => x.fx.deathTwice)) g.queue.push({ o: w, effects: d.effects, label: `${o.card.name} died (again)`, p: q, trig: { o, p: o.controller } });
+    if (q.battlefield.some(x => x.fx.deathTwice)) g.queue.push({ o: w, effects: d.effects, label: `${o.card.name} died (again)`, p: q, trig: { o, p: died66 } });
+  }
+}
+/** @param {import('./engine.js').Game} g @param {any} o @param {any} was */
+function dies66(g, o, was) {
+  const effects = was.fx?.dies, p = g.players[was.controller];
+  if (!effects?.length || !p || (effects.every((/** @type {any} */ e) => e.harness42) && !o.harnessed42)) return;
+  const h = g.humilitySource();
+  if (h && h !== o) return;
+  g.queue.push({ o, kind: 'dies', effects, p });
+}
+// (rules 66, 506.4) a creature that changes controllers, and a planeswalker or battle that does, leaves combat; what it
+// blocked stays blocked. Before, a stolen blocker still dealt and took combat damage.
+/** @param {import('./engine.js').Game} g @param {any} o */
+export function leaveCombat66(g, o) {
+  if (g.rules >= 66) Object.assign(o, { attacking: null, attackingObj: null, blocking: null, blockedBy: [], blocked: false });
+}
+// (rules 66, 610.3) what these permanents exiled "until this leaves the battlefield" comes back as their controller leaves
+// the game too (Banishing Light); a card of a player who is gone doesn't
+/** @param {import('./engine.js').Game} g @param {any[]} gone */
+export function releaseHeld66(g, gone) {
+  if (g.rules < 66) return;
+  for (const o of gone) {
+    const held = o.holds || [];
+    o.holds = null;
+    for (const iid of held) {
+      const c = g.objects.get(iid);
+      if (!c || c.zone !== 'exile' || g.players[c.owner]?.lost) continue;
+      g.log(`${g.cn(c)} returns to the battlefield now that ${g.cn(o)} is gone`, { kind: 'minor', rule: '610.3' });
+      c.mayPlay = null;
+      g.move(c, 'battlefield', { under: c.owner });
+      g.trigger(c, 'etb');
+    }
   }
 }
 /** @param {import('./engine.js').Game} g */

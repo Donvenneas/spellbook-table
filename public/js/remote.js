@@ -1,7 +1,7 @@
 // The page a friend opens to play one seat of a game hosted on someone else's PC.
 // It polls the host for this seat's view of the table and any question waiting for this player,
 // draws the table with the same look as the host, and sends answers back.
-import { esc, symbolize, store, installImageFallback, outShort, reactionAllowed } from './util.js';
+import { esc, onlyBold, symbolize, store, installImageFallback, outShort, reactionAllowed } from './util.js';
 import { startI18n } from './i18n.js';
 import { startModals, askUser } from './dialogs.js';
 import { renderTabletop } from './manual.js';
@@ -391,7 +391,7 @@ let draftShown = null;
 function renderDraftPick() {
   const d = question.draft;
   draftShown = question.id;
-  $('abText').innerHTML = `${question.text.replace(/<(?!\/?b>)[^>]*>/g, '')} <span class="muted">(${d.picks.length} picked so far)</span>
+  $('abText').innerHTML = `${onlyBold(question.text)} <span class="muted">(${d.picks.length} picked so far)</span>
     <div class="lim-grid draft-pack">${d.pack.map(c => `<div class="lim-card" data-pick="${esc(c.name)}" title="${esc(c.name)}">${c.img ? `<img decoding="async" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy">` : ''}<span class="lim-name">${esc(c.name)}</span></div>`).join('')}</div>
     ${d.picks.length ? `<p class="muted">Your picks: ${d.picks.map(esc).join(', ')}</p>` : ''}`;
   $('abButtons').innerHTML = ''; $('abButtons').dataset.v = '';
@@ -413,7 +413,7 @@ function renderQuestion() {
   const raw = String(question.text);
   const read = raw.indexOf('<div class="hr-fan"') >= 0 ? raw.indexOf('<div class="hr-fan"') : raw.indexOf('<div class="hand-read');
   const plain = read >= 0 ? (raw.match(/data-plain="([^"]*)"/)?.[1] || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : '';
-  const text = (read >= 0 ? raw.slice(0, read) : raw).replace(/<(?!\/?b>)[^>]*>/g, '') + (plain ? ` <span class="muted">${esc(plain)}</span>` : '');
+  const text = onlyBold(read >= 0 ? raw.slice(0, read) : raw) + (plain ? ` <span class="muted">${esc(plain)}</span>` : '');
   // (item 2127) the keep question says what happens when time runs out
   const keepQ = /Opening hand/.test(raw);
   const left = Math.max(0, Math.round(question.timeout - (Date.now() - seenAt) / 1000));

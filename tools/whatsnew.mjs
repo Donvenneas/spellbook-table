@@ -5,11 +5,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const roadmap = readFileSync('ROADMAP.md', 'utf8').split(/\r?\n/);
 const version = readFileSync('VERSION', 'utf8').trim();
-const starts = roadmap.map((l, i) => (/^## Round \d+/.test(l) ? i : -1)).filter(i => i >= 0);
-const from = starts.at(-1);
-const to = roadmap.findIndex((l, i) => i > from && /^## /.test(l));
+// (rounds are ## up to Round 9 and ### after it, not always in order: the newest is the one with the highest number)
+const rounds = roadmap.map((l, i) => ({ i, m: l.match(/^(##|###) Round (\d+)/) })).filter(r => r.m).sort((a, b) => +a.m[2] - +b.m[2]);
+const { i: from, m: head } = rounds.at(-1);
+const to = roadmap.findIndex((l, i) => i > from && (/^## /.test(l) || (head[1] === '###' && /^### /.test(l))));
 const block = roadmap.slice(from, to < 0 ? undefined : to);
-const round = block[0].replace(/^## /, '').replace(/\s*\(.*$/, '');
+const round = block[0].replace(/^#+ /, '').replace(/\s*\(.*$/, '');
 const items = [];
 let cur = null, section = '';
 for (const line of block.slice(1)) {
@@ -26,7 +27,7 @@ for (const line of block.slice(1)) {
   }
   if (!cur) continue;
   const t = line.trim();
-  if (/^- Done/.test(t)) { cur.done = t.replace(/^- Done[^:]*:\s*/, ''); cur.inDone = true; }
+  if (/^(- )?Done/.test(t)) { cur.done = t.replace(/^(- )?Done[^:]*:\s*/, ''); cur.inDone = true; }
   else if (cur.inDone && t && !t.startsWith('- ')) cur.done += ` ${t}`;
   else if (!cur.inDone && t && !t.startsWith('- ')) cur.title += ` ${t}`;
   else cur.inDone = false;
