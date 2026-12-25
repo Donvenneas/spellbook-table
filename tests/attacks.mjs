@@ -5,6 +5,7 @@
 import { scenario, P, find, all, errors, logText } from './scenario.mjs';
 import { HumanAgent } from '../public/js/human.js';
 import { attackOptions, whyCantAttack, targetRefusal, planToDecl, spreadEvenly, aiPlan, declToRecord, recordToDecl, planSummary } from '../public/js/attackplan.js';
+import { forecast } from '../public/js/blockplan.js';
 
 const filter = process.argv[2] ? new RegExp(process.argv[2], 'i') : null;
 let pass = 0, fail = 0;
@@ -222,6 +223,48 @@ await test('Remember the last attack', async () => {
   await g.combat(P(g, 0));
   expect(a.lastAttack?.get(bs[0].iid) === 'p1' && a.lastAttack?.get(bs[1].iid) === 'p3' && !a.lastAttack.has(bs[2].iid), 'last attack not kept');
   return 'kept for the next combat';
+});
+
+// ---------- blocks (1.116.0, blockplan.js)
+const defend = async (mine, theirs, answer) => {
+  const g = await scenario([{ battlefield: theirs }, { battlefield: mine }]);
+  ready(g);
+  human(g, 0, () => ({ data: { attack: declToRecord(planToDecl(g, P(g, 0), new Map(attackOptions(g, P(g, 0)).eligible.map(x => [x.iid, 'p1'])))) } }));
+  const h = human(g, 1, (t, o) => (/being attacked|Block which/.test(t) ? answer(g, t, o) : { button: o.buttons.find(b => b.primary)?.value ?? o.buttons[0]?.value }));
+  await g.combat(P(g, 0));
+  expect(!errors(g).length, errors(g).join('\n'));
+  return { g, h };
+};
+await test('block planner: every block in one answer, two on one attacker', async () => {
+  const { g, h } = await defend(bears(3), ['Hill Giant', 'Serra Angel'], g => ({ data: { block: all(g, 1, 'Grizzly Bears').slice(0, 2).map(b => [b.iid, find(g, 0, 'Hill Giant').iid]) } }));
+  expect(!find(g, 0, 'Hill Giant'), 'two bears did not kill the Hill Giant');
+  expect(P(g, 1).life === 36, `life ${P(g, 1).life}, expected 36 (the Angel came through)`);
+  expect(h.asked.filter(a => /being attacked/.test(a.text)).length === 1, 'asked more than once');
+});
+await test('block planner: illegal pairs in an answer are dropped', async () => {
+  const { g } = await defend(['Grizzly Bears'], ['Serra Angel'], g => ({ data: { block: [[find(g, 1, 'Grizzly Bears').iid, find(g, 0, 'Serra Angel').iid], [99999, 1], 'x', [null, 2]] } }));
+  expect(P(g, 1).life === 36, 'a bear blocked a flyer');
+});
+await test('block planner: the old answers still work (one creature, then its attacker)', async () => {
+  let k = 0;
+  const { g } = await defend(['Grizzly Bears'], ['Hill Giant'], g => [{ obj: find(g, 1, 'Grizzly Bears') }, { obj: find(g, 0, 'Hill Giant') }, { button: 'done' }][Math.min(k++, 2)]);
+  expect(!find(g, 1, 'Grizzly Bears') && P(g, 1).life === 40, 'the block did not happen');
+});
+await test('block planner: the forecast agrees with the combat that is played', async () => {
+  const boards = [[['Grizzly Bears'], ['Hill Giant']], [bears(2), ['Hill Giant']], [['Typhoid Rats'], ['Shivan Dragon']], [['Wall of Omens'], ['Grizzly Bears']], [['Serra Angel'], ['Serra Angel']], [['Llanowar Elves'], ['Colossal Dreadmaw']], [[...bears(2), 'Hill Giant'], ['Colossal Dreadmaw']]];
+  let n = 0;
+  for (const [mine, theirs] of boards) {
+    let said = null, a = null;
+    let built; try { built = await defend(mine, theirs, (g, _t, _o) => { a = P(g, 0).battlefield.find(o => o.attacking != null); const bs = P(g, 1).battlefield.filter(b => g.canBlock(b, a)); const f = forecast(g, a, bs); said = { dies: f.dies, lost: f.lost.map(b => b.iid).sort(), life: P(g, 1).life - f.through }; return { data: { block: bs.map(b => [b.iid, a.iid]) } }; }); } catch (e) { if (/no card|not in|unknown card|missing/i.test(e.message)) continue; throw e; }
+    const { g } = built;
+    if (!said) continue;
+    const gone = o => !g.players.some(p => p.battlefield.includes(o));
+    expect(said.dies === gone(a), `${mine} against ${theirs}: said the attacker ${said.dies ? 'dies' : 'lives'}`);
+    expect(said.life === P(g, 1).life, `${mine} against ${theirs}: said ${said.life} life, it is ${P(g, 1).life}`);
+    n++;
+  }
+  expect(n >= 5, `only ${n} boards could be built`);
+  return `${n} boards`;
 });
 
 console.log(`\nAttacks: ${pass} passed, ${fail} failed`);

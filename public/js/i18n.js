@@ -15,6 +15,7 @@ const T = {
   'Batch': ['Lote', 'Série', 'Serie', 'Lote'],
   'Tournament': ['Torneo', 'Tournoi', 'Turnier', 'Torneio'],
   'Display': ['Pantalla', 'Affichage', 'Anzeige', 'Exibição'],
+  'Settings': ['Ajustes', 'Réglages', 'Einstellungen', 'Configurações'],
   'History': ['Historial', 'Historique', 'Verlauf', 'Histórico'],
   'Progress': ['Progreso', 'Progression', 'Fortschritt', 'Progresso'],
   'Start': ['Empezar', 'Démarrer', 'Starten', 'Iniciar'],

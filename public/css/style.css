@@ -83,9 +83,7 @@
 :root[data-theme="light"] .le.trigger { color: #6a46c9; }
 :root[data-theme="light"] .le.combo { color: #8a5a00; }
 :root[data-theme="light"] .le.politics { color: #1f6f9e; }
-:root[data-theme="light"] .phase-track .ph.on { color: #fff; }
 :root[data-theme="light"] .seat-status .combos { color: #8a5a00; }
-:root[data-theme="light"] .life { background: #ffffff; }
 :root[data-theme="light"] .bhead { background: rgba(0, 0, 0, .03); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -632,8 +630,6 @@ mark { background: rgba(201,162,75,.35); color: inherit; border-radius: 2px; }
 .modal-head h2 { margin: 0 0 4px; font-size: 20px; }
 .modal-head p { margin: 0; max-width: 680px; }
 .modal-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 12px 20px 18px; flex-wrap: wrap; }
-.setup-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; max-width: 470px; }
-.setup-actions a.btn { text-decoration: none; color: inherit; }
 .bookmarklet { margin: 0 20px 6px; font-size: 12.5px; }
 .bookmarklet summary { cursor: pointer; color: var(--muted); }
 .bookmarklet p { margin: 6px 0; }
@@ -702,7 +698,6 @@ mark { background: rgba(201,162,75,.35); color: inherit; border-radius: 2px; }
   .board { min-height: 260px; }
   .sidebar { height: 380px; }
   .modal-head { padding-left: 16px; padding-right: 16px; }
-  .setup-actions { align-items: stretch; width: 100%; }
   .action-bar { bottom: 8px; }
   .turninfo { min-width: 0; overflow-x: auto; }
   .seats, .modal-head, .modal-foot { padding-left: 16px; padding-right: 16px; }
@@ -771,7 +766,6 @@ mark { background: rgba(201,162,75,.35); color: inherit; border-radius: 2px; }
 }
 .life.low { color: #ffd2d6; animation: lowLife 1.4s ease-in-out infinite; }
 @keyframes lowLife { 50% { box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 0 22px rgba(255,93,108,.7); } }
-:root[data-theme="light"] .life { color: #fff; }
 /* Phase tracker: glowing steps */
 .phase-track { background: linear-gradient(180deg, #1c2029, #13161c); box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 2px 10px rgba(0,0,0,.35); }
 .phase-track .ph.on { box-shadow: 0 0 14px -2px var(--pc, var(--accent)); }
@@ -2932,3 +2926,103 @@ body.three .table .elim { background: none; backdrop-filter: none; text-shadow: 
 body.three .table .elim small { font-size: 14px; color: var(--text); }
 /* phones: the row of boards scrolls inside the table's area instead of widening the page */
 @media (max-width: 600px) { .table-wrap { min-width: 0; } }
+
+/* =========================================================================================
+   Program phase 4: Settings in sections, Find anything, the setup screen in groups, sizes that can be read and hit.
+   ========================================================================================= */
+/* gold buttons on the light page: a gradient dark enough for the pale lettering along its whole height (4.5:1) */
+:root[data-theme="light"]:not([data-skin]) .btn.primary:not(.danger), :root[data-theme="light"]:not([data-skin]) .btn.primary:not(.danger):hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 97%, #fff), var(--accent) 45%, var(--accent-2)); }
+.prog-tab.primary[aria-selected="true"], .prog-tab.primary.active { color: var(--on-accent); }
+:root[data-theme="light"]:not([data-skin]) :is(.sm-slide small, .wiz-rec) { color: var(--accent-2); }
+
+/* Settings */
+.settings16 { width: min(980px, 100%); height: min(760px, 100%); display: grid; grid-template-columns: 190px minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; column-gap: 20px; overflow: hidden; }
+.settings16 > .modal-x-row { position: absolute; top: 0; right: 0; } .settings16, .find-card { position: relative; }
+.settings16 > h2, .settings16 > .modal-foot { grid-column: 1 / -1; }
+.settings16 > #setFind { grid-column: 1 / -1; margin-bottom: 12px; }
+.settings16 > .set-nav { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; margin: 0; padding: 0 14px 0 0; border: 0; border-right: 1px solid var(--line); overflow: auto; }
+.set-nav .btn { text-align: left; justify-content: flex-start; border-color: transparent; white-space: normal; }
+.set-nav .btn.active { background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); border-color: var(--accent); color: var(--gold-hi); font-weight: 600; }
+.set-pages { overflow: auto; padding-right: 10px; }
+.set-page h3 { margin: 4px 0 8px; font-size: 16px; } .set-page h3 .muted { display: block; font: 400 12.5px var(--font-body); letter-spacing: 0; text-transform: none; margin-top: 2px; }
+/* a row: what it is on the left, its control on the right, the explanation underneath */
+.settings16 .disp-row:not(.disp-block) { margin: 0; padding: 10px 2px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.settings16 .disp-row[hidden] { display: none; }
+.settings16 .disp-row:not(.disp-block) > :is(select, input, .seg) { order: 1; margin-left: auto; }
+.settings16 .disp-row > select { max-width: 60%; } .settings16 .disp-row > input[type="range"] { width: 200px; }
+.settings16 .disp-row > input[type="checkbox"] { width: 20px; height: 20px; }
+.settings16 .disp-row > .mono { order: 2; min-width: 44px; text-align: right; }
+.settings16 .disp-row:not(.disp-block) > .muted:not(.mono) { order: 3; flex-basis: 100%; font-size: 12px; }
+.settings16 .disp-block { padding: 10px 2px; } .settings16 .disp-block > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+.found16 { background: color-mix(in srgb, var(--accent) 20%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+#displayModal.see-table .settings16 { width: min(620px, 100%); grid-template-columns: 140px minmax(0, 1fr); }
+
+/* Find anything */
+.sm-find { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--panel) 80%, transparent); color: var(--muted); font: inherit; cursor: pointer; }
+.sm-find:hover { border-color: var(--accent); color: var(--text); }
+.find-modal { align-items: flex-start; padding-top: 12vh; z-index: var(--z-over-modal); }
+.find-card { width: min(640px, 100%); display: flex; flex-direction: column; max-height: 70vh; overflow: hidden; }
+.find-card > .modal-x-row { position: absolute; top: 4px; right: 0; } .find-top #btnFindClose { display: none; }
+.find-top { display: flex; gap: 8px; padding: 12px 56px 12px 12px; border-bottom: 1px solid var(--line); } .find-top .input { flex: 1; font-size: 16px; min-height: 40px; }
+.find-list { overflow: auto; padding: 6px; }
+.find-kind { padding: 8px 10px 4px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.find-row { display: flex; gap: 10px; align-items: baseline; padding: 8px 10px; border-radius: var(--r-md); cursor: pointer; }
+.find-row .muted { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-row:hover { background: var(--hover); }
+.find-row[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 20%, var(--panel-2)); box-shadow: inset 3px 0 0 var(--accent); }
+.find-none { padding: 14px; }
+
+/* The setup screen in four groups */
+.setup-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 4px 24px 8px; }
+.setup-group { padding: 10px 14px 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: color-mix(in srgb, var(--panel-2) 55%, transparent); min-width: 0; }
+.setup-group h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: .08em; }
+.setup-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 0; } .setup-row a.btn { text-decoration: none; color: inherit; }
+.setup-card > .table-line { margin: 0; padding: 2px 24px 8px; }
+
+/* the button that starts the game is always in sight */
+.setup-card > .modal-foot { position: sticky; bottom: 0; z-index: 5; background: var(--panel); border-top: 1px solid var(--line); }
+.setup-group .btn { min-height: 30px; padding-block: 4px; }
+/* a board as wide as the table: creatures on their own line, artifacts and lands side by side, so nothing is squeezed */
+@media (min-width: 1201px) {
+  body:not(.three) .table:is([data-n="2"], [data-n="3"]:has(.board.you)) :is(.board.you, .table[data-n="2"] .board) .field { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  body:not(.three) .table:is([data-n="2"], [data-n="3"]:has(.board.you)) :is(.board.you, .table[data-n="2"] .board) .row.creatures { grid-column: 1 / -1; }
+}
+/* the planners: many alike as one chip with a number */
+.atk-group { grid-template-columns: 1fr 64px; cursor: default; } .atk-all { min-height: 28px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.atk-group .atk-n { width: 64px; } .atk-group > .btn.small { grid-column: 1 / -1; justify-self: start; margin-top: 4px; }
+
+/* Three at the table: your board has the whole near side, instead of leaving a quarter of the screen empty */
+@media (min-width: 901px) { body:not([data-view="focus"]) .table[data-n="3"]:has(.board.you) .board.you { grid-column: 1 / -1; } }
+
+/* the life badge and the piles are dark in both themes, so their lettering is pale in both */
+.life small, .board .life[data-hand]::after, .pile b, .pile small { color: var(--ink-hi); }
+.pile { width: 47px; } .pile small { font-size: 7.5px; letter-spacing: 0; } .cface small, .cface b { font-size: max(11px, .8em); }
+/* the 3D table's boards are dark whatever the theme */
+:root[data-theme="light"] body.three .table .board :is(.pname, .pname b, .bhead > .meta, .mana) { color: var(--ink-hi); }
+/* seat colors as lettering on the pale page: the same hue, dark enough to read */
+:root[data-theme="light"]:not([data-skin]) :is(.pn, body:not(.three) .style-badge, body:not(.three) .cmdzone .zlabel, .first12 small, .turn-banner small) { color: color-mix(in srgb, var(--pc) 42%, var(--text)); }
+:root[data-theme="light"]:not([data-skin]) .bld-checks li.no { color: color-mix(in srgb, var(--warn) 75%, var(--text)); }
+.lc-t { font-size: 11px; } 
+#limSet, #limCode, #collectionFile, label:has(> input[type="checkbox"]) { min-height: 24px; }
+.sm-main small { color: var(--text); } .empty-state .btn { color: var(--text); }
+
+/* Small print is 11 pixels or more, and what you click is 24 or more */
+:is(.sm-slide small, .stat-l, .cc-l, .tr-w, .wiz-rec, .wiz-tile-name, .report-table th, .brand .tag, .zlabel, .hf-title, .hf-chip, .style-badge, .chip14, .life small, .credit, footer.credit, .wiz-card small, .setup-card small, .results-card small) { font-size: max(11px, .78em); }
+.life-graph text { font-size: 11px; }
+.hf-chip, .phase-track .ph, .linkish, .btn.tiny { min-height: 24px; } .btn.tiny { min-width: 24px; }
+.sm-dot { position: relative; } .sm-dot::after { content: ""; position: absolute; inset: -8px; }
+.sm-dots { gap: 16px; } .ab-grip { min-width: 24px; } .wiz-help { min-width: 24px; min-height: 24px; }
+#bldKeep { min-height: 24px; } input[type="range"], input[type="file"] { min-height: 24px; } select.input, input.input { min-height: 28px; }
+.table-bracket, label:has(> #bldLegal) { min-height: 24px; }
+
+/* Interface size: menus, windows and bars (the boards have Card size) */
+body.ui-scaled :is(.modal-card, .sm-inner, .topbar, .timeline, .sidebar, .action-bar, .stack-panel) { zoom: var(--ui); }
+body.ui-scaled .modal-card { max-height: calc((100vh - 32px) / var(--ui)); }
+body.ui-scaled .find-card { max-height: calc(70vh / var(--ui)); }
+
+@media (max-width: 900px) { .setup-groups { grid-template-columns: 1fr; padding-inline: 16px; } }
+@media (max-width: 700px) {
+  .settings16 { display: flex; flex-direction: column; height: 100%; }
+  .settings16 > .set-nav { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 8px; overflow: auto; flex: none; } .set-nav .btn { white-space: nowrap; }
+  .set-pages { flex: 1; padding-right: 0; } .sm-find kbd { display: none; } .find-modal { padding-top: 8px; }
+}

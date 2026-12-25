@@ -676,6 +676,63 @@ async function suite() {
 
   // (1.111.0) the 3D table: every card the page shows is in the scene and still takes the click where it is drawn; Off puts
   // the flat table back exactly as it was
+  await check('Keyboard only: a land is played, a creature cast and the attack declared without the mouse', async () => {
+    await puzzle([
+      { name: 'You', commander: KENRITH, battlefield: ['Forest', 'Forest', 'Hill Giant'], hand: ['Forest', 'Grizzly Bears'] },
+      { name: 'Opponent', commander: KENRITH, life: 20, battlefield: ['Island'] },
+    ], 'Keys');
+    const g = T.game(), me = g.players[0], press = key => (D.activeElement || D.body).dispatchEvent(new W.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const pick = name => { const o = me.hand.find(x => x.card.name === name), el = o && view().cards.get(o.iid); expect(el && el.tabIndex === 0, `${name} can't be reached with Tab`); el.focus(); expect(D.activeElement === el, `${name} does not take the focus`); press('Enter'); };
+    pick('Forest'); await waitFor(() => me.battlefield.filter(o => o.card.name === 'Forest').length === 3, 'the land'); await settle();
+    pick('Grizzly Bears'); await waitFor(() => me.battlefield.some(o => o.card.name === 'Grizzly Bears'), 'the creature', 8000); await settle();
+    /** @type {HTMLElement | null} */ (D.activeElement)?.blur(); press('Enter');
+    await waitFor(() => D.querySelector('.atk-plan'), 'the attack planner', 8000);
+    const chip = /** @type {HTMLElement} */ (D.querySelector('.atk-chip:not(.off)')); chip.focus(); chip.click(); await sleep(60);
+    expect(D.activeElement?.closest?.('.atk-plan'), 'the focus left the planner after a choice');
+    /** @type {HTMLElement} */ (D.querySelector('.atk-lane-head')).click(); await sleep(60);
+    /** @type {HTMLElement} */ (D.querySelector('.atk-acts .primary')).click();
+    await waitFor(() => g.players[1].life === 17, 'three damage', 8000);
+    return 'land, creature and attack; 3 damage dealt';
+  });
+
+  await check('Settings: sections, search, and a control keeps its value', async () => {
+    const modal = D.getElementById('displayModal'), find = /** @type {HTMLInputElement} */ (D.getElementById('setFind'));
+    D.getElementById('btnDisplay').click();
+    await waitFor(() => !modal.hidden, 'the settings');
+    const rows = () => [...modal.querySelectorAll('.set-page:not([hidden]) .disp-row:not([hidden])')];
+    const tabs = [...modal.querySelectorAll('#setNav button')];
+    for (const b of tabs) { /** @type {any} */ (b).click(); expect(rows().length > 0, `${b.textContent} is empty`); expect(modal.querySelectorAll('.set-page:not([hidden])').length === 1, `${b.textContent} shows more than its own section`); }
+    const type = v => { find.value = v; find.dispatchEvent(new W.Event('input', { bubbles: true })); };
+    type('volume'); expect(rows().length === 4, `"volume" finds ${rows().length} rows, not the 4 volumes`);
+    type('zzqx'); expect(!rows().length && !D.getElementById('setNone').hidden, 'nonsense finds something, or says nothing');
+    type(''); expect(rows().length > 0, 'an empty search shows nothing');
+    const ui = /** @type {HTMLSelectElement} */ (D.getElementById('dispUi')), was = ui.value;
+    ui.value = '1.25'; ui.dispatchEvent(new W.Event('change', { bubbles: true }));
+    expect(D.body.classList.contains('ui-scaled') && T.prefs.uiScale === '1.25', 'the interface size did not change');
+    ui.value = was; ui.dispatchEvent(new W.Event('change', { bubbles: true }));
+    D.getElementById('btnDisplayClose').click();
+    return `${tabs.length} sections, ${modal.querySelectorAll('.set-page .disp-row').length} settings`;
+  });
+
+  await check('Find anything: Ctrl+K opens it, a setting and a screen are found by name and opened with Enter', async () => {
+    const box = D.getElementById('findModal'), input = /** @type {HTMLInputElement} */ (D.getElementById('findInput'));
+    const seek = async v => {
+      D.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+      await waitFor(() => !box.hidden, 'the finder');
+      input.value = v; input.dispatchEvent(new W.Event('input', { bubbles: true }));
+      await waitFor(() => D.querySelector('.find-row'), `a result for "${v}"`, 6000);
+      const first = D.querySelector('.find-row b')?.textContent || '';
+      input.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await sleep(150);
+      return first;
+    };
+    expect(/Music volume/.test(await seek('music volume')) && !D.getElementById('displayModal').hidden, 'the setting did not open');
+    D.getElementById('btnDisplayClose').click();
+    expect(/Help/.test(await seek('help')) && !D.getElementById('helpModal').hidden, 'Help did not open');
+    D.getElementById('btnHelpClose').click();
+    return 'a setting and a screen opened';
+  });
+
   await check('3D table: switched on and off, each card drawn where it is clicked', async () => {
     const sel = /** @type {HTMLSelectElement} */ (D.getElementById('look_three')), before = sel.value, three = T.table3d;
     const pick = async v => { sel.value = v; sel.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(1200); };

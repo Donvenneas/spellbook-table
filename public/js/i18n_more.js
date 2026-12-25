@@ -4,7 +4,7 @@
 
 // English → [it, ja]
 export const IT_JA = {
-  'Decks': ['Mazzi', 'デッキ'], 'Batch': ['Serie', '一括'], 'Tournament': ['Torneo', 'トーナメント'], 'Display': ['Schermo', '表示'],
+  'Decks': ['Mazzi', 'デッキ'], 'Batch': ['Serie', '一括'], 'Tournament': ['Torneo', 'トーナメント'], 'Display': ['Schermo', '表示'], 'Settings': ['Impostazioni', '設定'],
   'History': ['Cronologia', '履歴'], 'Progress': ['Progressi', '進行'], 'Start': ['Inizia', '開始'], 'Pause': ['Pausa', '一時停止'],
   'Resume': ['Riprendi', '再開'], 'Step': ['Passo', 'ステップ'], 'Speed': ['Velocità', '速度'], 'Reveal hands': ['Mostra le mani', '手札を公開'],
   'Explain': ['Spiega', '解説'], 'Follow': ['Segui', '追従'], 'Sound': ['Suono', 'サウンド'], 'Stops': ['Stop', '停止'], '⏸ Stops': ['⏸ Stop', '⏸ 停止'],

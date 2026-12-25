@@ -34,12 +34,12 @@ function measure() {
   };
   const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
   const over = (a, b) => [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
-  // the color behind an element, or null when a picture or a gradient is behind it (then it is judged by eye)
+  // the colors behind an element (a gradient has several), or null when a picture is behind it (then it is judged by eye)
   const behind = e => {
-    const stack = [];
-    for (let n = e; n; n = n.parentElement) { const s = getComputedStyle(n), c = parse(s.backgroundColor); if (s.backgroundImage !== 'none') return null; if (c && c[3] > 0) { stack.push(c); if (c[3] >= 0.99) break; } }
-    if (!stack.length || stack.at(-1)[3] < 0.99) return null;
-    let b = [255, 255, 255, 1]; for (const c of stack.reverse()) b = over(c, b); return b;
+    const stack = []; let stops = null;
+    for (let n = e; n; n = n.parentElement) { const s = getComputedStyle(n), c = parse(s.backgroundColor); if (s.backgroundImage !== 'none') { const g = /url\(/.test(s.backgroundImage) ? [] : (s.backgroundImage.match(/rgba?\([^)]+\)|color\(srgb [^)]+\)/g) || []).map(parse).filter(Boolean); if (!g.length || g.some(x => x[3] < 0.99)) { if (!g.length || g.some(x => x[3] > 0.35)) return null; } else { stops = g; break; } } if (c && c[3] > 0) { stack.push(c); if (c[3] >= 0.99) break; } }
+    if (!stops && (!stack.length || stack.at(-1)[3] < 0.99)) return null;
+    stack.reverse(); return (stops || [[255, 255, 255, 1]]).map(b => stack.reduce((x, c) => over(c, x), b));
   };
   const say = e => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : ''} "${(e.textContent || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 28)}"`;
   const out = { contrast: [], unnamed: [], small: [], tiny: [], off: [] }, seen = new Set(), put = (k, key, s) => { if (seen.has(k + key)) return; seen.add(k + key); out[k].push(s); };
@@ -49,15 +49,17 @@ function measure() {
     if ([...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim().length > 1) && !e.closest('option, select')) {
       const px = parseFloat(s.fontSize); if (px < 11) put('tiny', key, `${px.toFixed(1)}px ${say(e)}`);
       const fg = parse(s.color), bg = behind(e); let dim = 1; for (let n = e; n && n !== document.body; n = n.parentElement) dim *= +getComputedStyle(n).opacity;
-      if (fg && bg && !e.closest('[disabled], [aria-disabled="true"]')) {
-        const a = lum(over([fg[0], fg[1], fg[2], fg[3] * dim], bg)), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), big = px >= 24 || (px >= 18.5 && +s.fontWeight >= 700);
+      if (fg && fg[3] > 0 && bg && !e.closest('[disabled], [aria-disabled="true"]')) {
+        const ratio = Math.min(...bg.map(x => { const a = lum(over([fg[0], fg[1], fg[2], fg[3] * dim], x)), b = lum(x); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); })), big = px >= 24 || (px >= 18.5 && +s.fontWeight >= 700);
         if (ratio < (big ? 3 : 4.5)) put('contrast', key + s.color, `${ratio.toFixed(2)} ${say(e)}`);
       }
     }
     if (e.matches('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab], [tabindex="0"]')) {
       const name = e.getAttribute('aria-label') || e.getAttribute('title') || e.textContent.trim() || (e.id && document.querySelector(`label[for="${CSS.escape(e.id)}"]`)?.textContent) || e.closest('label')?.textContent.trim() || (e.getAttribute('aria-labelledby') || '').split(' ').map(i => document.getElementById(i)?.textContent || '').join('') || e.getAttribute('placeholder');
       if (!name) put('unnamed', key + e.id, say(e));
-      const t = e.closest('label')?.getBoundingClientRect() || r; if ((t.width < 23.5 || t.height < 23.5) && s.display !== 'inline') put('small', key, `${Math.round(t.width)}x${Math.round(t.height)} ${say(e)}`);
+      const l = e.closest('label')?.getBoundingClientRect(), after = getComputedStyle(e, '::after'), grow = after.content !== 'none' && after.position === 'absolute' ? -2 * Math.min(0, parseFloat(after.top) || 0) : 0, wide = after.content !== 'none' && after.position === 'absolute' ? -2 * Math.min(0, parseFloat(after.left) || 0) : 0;
+      // (a label counts as part of its control; so does an invisible margin drawn with ::after)
+      const t = { width: Math.max(r.width + wide, l?.width || 0), height: Math.max(r.height + grow, l?.height || 0) }; if ((t.width < 23.5 || t.height < 23.5) && s.display !== 'inline') put('small', key, `${Math.round(t.width)}x${Math.round(t.height)} ${say(e)}`);
     }
     if (r.right > innerWidth + 2 && !e.closest('.table-wrap')) { let held = false; for (let n = e.parentElement; n && !held; n = n.parentElement) held = /auto|scroll|hidden|clip/.test(getComputedStyle(n).overflowX); if (!held) put('off', key, `${Math.round(r.right - innerWidth)}px ${say(e)}`); }
   }
@@ -83,7 +85,7 @@ async function worker(k, jobs, results) {
         await send('Page.navigate', { url: `${base}/?uitest` }); await nap(300);
         await ev(`(async()=>{for(let i=0;i<120&&!window.ctTest;i++) await new Promise(r=>setTimeout(r,100));})()`);
         const r0 = await ev(SCREENS[name]); if (r0?.exceptionDetails) throw new Error(r0.exceptionDetails.exception?.description?.split('\n')[0] || 'failed to open');
-        await nap(name === 'results' ? 4500 : name === 'table' ? 2500 : 1300);
+        await nap(name === 'results' ? 4500 : name === 'table' ? 2500 : name === 'builder' ? 4000 : 1300);
         const r = (await ev(`(${measure})()`)).result?.value; if (!r) throw new Error('not measured');
         results.push({ name, size, theme, ...r });
         if (folder) writeFileSync(join(folder, `${name}-${size}-${theme}.jpg`), Buffer.from((await send('Page.captureScreenshot', { format: 'jpeg', quality: 72 })).data, 'base64'));

@@ -21,7 +21,7 @@ import { boosterData, boosterPacker } from './boosters.js';
 import { combosIn, fetchSpellbook, fetchSpellbookBracket, almostCombos, comboPlay } from './combos.js';
 import { pinCards, pinReport } from './scryfall.js';
 import { REPLAY_FORMAT, snapshotDecks, tableSpellbook, checkReplay, readingChanges, replayShapeProblem } from './replaydata.js';
-import { coverage } from './effects.js';
+import { coverage, analyzeCard } from './effects.js';
 import { TableView, installPreview, installDetails, installLifeHistory, foldTurn, Sound } from './ui.js';
 import { Music } from './music.js';
 import { Mixer } from './mixer3.js';
@@ -88,6 +88,7 @@ import { tableText, dealRoles } from './kingdoms.js';
 import { setsState, checkSets, draftableSets, setsReleasedAfter, bundledSets } from './sets.js';
 import { bulkInfo, bulkMeta, downloadBulk, removeBulk, dailyBulk, loadBulk, importBundled, importBundledPrints, printsInfo, downloadPrints, removePrints } from './bulk.js';
 import { revealedCards, aiSideboard, swapText } from './match.js';
+import { startSettings, showSettings, settingEntries, startFinder, plain, score } from './screens16.js';
 
 /** @type {(id: string) => any} */
 const $ = id => document.getElementById(id);
@@ -1354,13 +1355,13 @@ function showResults() {
   autosave();   // (a finished game is no longer offered to resume)
   const ranked = [...game.players].sort((a, b) => (a.place || 9) - (b.place || 9));
   const extras14 = resultsExtras14({ game, view, setup, rank: setup.rank14 && setup.human >= 0 && setup.seats[setup.human]?.deck ? { ...setup.rank14, after: mastery(learnAs(setup.seats[setup.human].deck)).level, rankName: deckRank } : null });
-  $('resultsBody').innerHTML = extras14 + `<h2>${game.winners?.length > 1 ? `🏆 ${esc(game.winners.map(w => w.name).join(', '))} win!` : game.winner ? `${esc(game.winner.name)} wins!` : 'Draw'}</h2>` + ranked.map(p => `
+  $('resultsBody').innerHTML = extras14 + `<h2>${game.winners?.length > 1 ? `🏆 ${esc(game.winners.map(w => w.name).join(', '))} win!` : game.winner ? `${esc(game.winner.name)} ${game.winner.name === 'You' ? 'win' : 'wins'}!` : 'Draw'}</h2>` + ranked.map(p => `
     <div class="standing" style="--pc:${p.color}">
       <div class="place">${p.place || '–'}</div>
       <div class="avatar" style="background-image:url('${p.art || ''}')"></div>
       <div class="meta"><b>${esc(p.name)}</b> — ${esc(p.deckName)}<br>
         ${p.lost ? esc(p.lossReason) : `${p.life} life remaining`} · ${p.stats.spells} spells cast · ${p.stats.damage} damage dealt${p.stats.combos ? ` · ${p.stats.combos} combo${p.stats.combos === 1 ? '' : 's'}` : ''}</div>
-    </div>`).join('') + `<p class="muted">${game.turn} turns over ${game.round} rounds.</p>` + gameReport(game) + matchSummary()
+    </div>`).join('') + `<p class="muted">${game.turn} turn${game.turn === 1 ? '' : 's'} over ${game.round} round${game.round === 1 ? '' : 's'}.</p>` + gameReport(game) + matchSummary()
     + (setup.progressNote?.lines.length ? `<div class="match-box">${setup.progressNote.lines.join('<br>')}</div>` : '')
     + (setup.leagueResult ? `<div class="match-box">Limited league: <b>${setup.leagueResult.wins}–${setup.leagueResult.losses}</b>${setup.leagueResult.over ? (setup.leagueResult.wins >= 7 ? ' 🏆 seven wins: the league is complete.' : ' — three losses end this league. Draft again for a new one.') : ''} · rating ${setup.leagueResult.rating} (${setup.leagueResult.delta >= 0 ? '+' : ''}${setup.leagueResult.delta})${!setup.leagueResult.over ? ' <button class="btn small primary" id="btnLeagueNext">Next league opponent</button>' : ''}</div>` : '');
   // In an unfinished match the next step is the next game, not a rematch
@@ -1557,6 +1558,9 @@ function applyDisplay(initial = false) {
   document.body.classList.toggle('contrast', !!prefs.contrast);
   document.documentElement.style.setProperty('--text-scale', prefs.textScale || '1');
   document.body.classList.toggle('text-scaled', !!prefs.textScale);
+  // (phase 4) the size of menus, windows and bars; the boards keep theirs, so cards stay where they are clicked
+  document.documentElement.style.setProperty('--ui', prefs.uiScale || '1');
+  document.body.classList.toggle('ui-scaled', !!prefs.uiScale);
   const colors = prefs.cb ? CB_COLORS : SEAT_COLORS;
   allSeats.forEach((s, i) => { s.color = colors[i]; });
   // A game in progress switches colors too (boards, log and arrows read the player's color)
@@ -1618,6 +1622,8 @@ $('btnDisplay').addEventListener('click', () => {
   $('dispReadable').checked = !!prefs.readable;
   $('dispContrast').checked = !!prefs.contrast;
   $('dispText').value = prefs.textScale || '';
+  $('dispUi').value = prefs.uiScale || '';
+  showSettings('general');
   renderCosmetics();
   $('displayModal').hidden = false;
 });
@@ -1628,6 +1634,8 @@ $('displayModal').addEventListener('change', () => {
   store('ct.prefs', prefs);
   applyDisplay();
 });
+$('dispUi').addEventListener('change', () => { prefs.uiScale = $('dispUi').value; if (!prefs.uiScale) delete prefs.uiScale; store('ct.prefs', prefs); applyDisplay(); });
+startSettings();
 $('btnDisplayClose').addEventListener('click', () => { $('displayModal').hidden = true; });
 // (Round 12, items 2136 to 2170) Table and motion: each select and switch is saved and shown at once; the window lets
 // the table show through while a game is on (item 2144)
@@ -1646,7 +1654,7 @@ function syncLook() {
   $('threeSay').textContent = table3d.status();
   $('lookPresetSay').textContent = pr === 'custom' ? 'Custom: you changed a setting below. Pick a preset to start from it again.' : pr === 'auto' ? `Auto: ${PRESETS[prefs.lookAutoPick || 'balanced']?.label || ''}, from the device check.` : '';
 }
-$('look12').addEventListener('change', e => {
+$('displayModal').addEventListener('change', e => {
   const t = /** @type {HTMLInputElement} */ (e.target);
   if (t.id.startsWith('look_') && t.tagName === 'SELECT') prefs[t.id] = t.value;
   else if (t.id === 'look_glow' || t.id === 'look_depth') prefs[t.id] = t.checked ? 'on' : 'off';
@@ -1660,7 +1668,7 @@ $('look12').addEventListener('change', e => {
   if (PRESET_KEYS.some(k => t.id === 'look_' + k) || t.id === 'lookPerf') prefs.lookAuto = false;
   store('ct.prefs', prefs);
   applyDisplay(true); syncLook(); view?.render();
-});
+}, true);
 $('lookPreset').addEventListener('click', async e => {
   const b = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-preset]') : null);
   if (!b) return;
@@ -4645,7 +4653,7 @@ installImageFallback((host, img) => {
   const o = iid ? game?.objects.get(iid) : null;
   return o && !o.faceDown ? o.card : null;
 });
-installDetails(iid => game?.objects.get(iid), () => view);
+const openDetails = installDetails(iid => game?.objects.get(iid), () => view);
 renderSeats();
 if (location.protocol === 'file:') $('setupStatus').textContent = 'Open this game with Spellbook Table.exe or start.bat. Deck import needs its local server.';
 // First visit: a short tour of the setup screen (remembered; the Tour button shows it again)
@@ -5151,6 +5159,7 @@ const SHORTCUTS = [
     ['H', 'Hold priority after your own spells (from the next game)'],
     ['G, X, L', 'Open your graveyard, exile or library'],
     ['?', 'This list'],
+    ['Ctrl+K', 'Find a screen, setting, deck, card or help topic'],
     ['Shift+K', 'Change the look: Grimoire dark, Grimoire light, then each skin'],
     ['Alt+wheel, Alt+drag', 'On the 3D table: come nearer, and move the view while near'],
     ['Alt+0', 'On the 3D table: back to the whole table'],
@@ -5336,6 +5345,29 @@ async function renderRecentDecks() {
     return `<div class="sm-deck"><span class="spine" style="--spine:${spine}"></span><button class="sm-deck-main" data-deck="${esc(d.name)}" title="Open the deck library on this deck"><b>${esc(d.name)}</b><small>${esc(cmd.join(' + ') || 'No commander')} · ${esc(dayText(d.modified))}</small></button><span class="sm-deck-meta">${cols.length ? symbolize(cols.map(c => `{${c}}`).join('')) : ''}</span><span class="sm-deck-acts"><button class="btn small primary" data-deck-act="play" data-name="${esc(d.name)}" title="Put this deck in seat 1 and open the setup screen">Play</button><button class="btn small" data-deck-act="edit" data-name="${esc(d.name)}" title="Open this deck in the deck builder">Edit</button><button class="btn small" data-deck-act="view" data-name="${esc(d.name)}" title="Charts, combos and checks for this deck">View</button><button class="btn small ghost" data-deck-act="tune" data-name="${esc(d.name)}" title="Suggestions, goals and read-outs for this deck">Tune</button></span></div>`;
   }).join('');
 }
+// Find anything (Ctrl+K, and the button on the start menu; design item 269)
+const openFinder = startFinder({
+  async entries() {
+    const out = [], had = new Set();
+    for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#startMenu .sm-grid [data-go], #startMenu .sm-foot [data-go], #startMenu .sm-cta [data-go]'))) {
+      const go = b.dataset.go || ''; if (!go || had.has(go) || b.hidden) continue; had.add(go);
+      // (over a game, a place that would leave the table is not offered)
+      if (game && !game.over && $('startMenu').hidden && !['help', 'display', 'keys', 'library', 'progress', 'report', 'updates', 'puzzles'].includes(go)) continue;
+      out.push({ kind: 'Screen', name: b.querySelector('b')?.textContent || b.textContent?.trim() || go, note: b.querySelector('small')?.textContent || b.title, words: go, weight: 1.15, run: () => b.click() });
+    }
+    out.push(...settingEntries(() => $('btnDisplay').click()));
+    try { for (const d of await listDecks()) out.push({ kind: 'Deck', name: d.name, note: commandersOf(d.text).join(' + '), words: commandersOf(d.text).join(' '), run: () => { $('librarySearch').value = d.name; $('btnLibrary').click(); } }); } catch { /* the library needs the local server */ }
+    try { const h = await (await fetch('data/help.json')).json(); for (const s of h.sections) out.push({ kind: 'Help', name: s.title, note: s.parent || '', words: '', weight: .9, run: () => openHelp(s.title) }); } catch { /* help can't be read */ }
+    return out;
+  },
+  async cards(q) {
+    const all = await loadBulk(); if (!all) return [];
+    const want = plain(q), out = [], had = new Set();
+    for (const c of all) { if (!plain(c.name).includes(want) || had.has(c.name)) continue; had.add(c.name); out.push({ c, s: score(c.name, q) }); }
+    return out.sort((a, b) => b.s - a.s || (a.c.edhrec_rank ?? 1e9) - (b.c.edhrec_rank ?? 1e9)).slice(0, 6).map(({ c }) => ({ kind: 'Card', name: c.name, note: c.type_line || '', run: async () => { try { const card = normalize(c); openDetails({ card, fx: card.fx || analyzeCard(card), zone: '' }); } catch (err) { notice(`Couldn't open ${c.name}: ${err.message}`, { tone: 'bad' }); } } }));
+  },
+});
+$('smFind').addEventListener('click', openFinder);
 $('startMenu').addEventListener('click', e => {
   const act = e.target.closest('[data-deck-act]');
   if (act) { recentDeckAct(act.dataset.deckAct, act.dataset.name, act); return; }

@@ -15,8 +15,8 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 | 1. 3D graphics and effects | done 2026-12-24 | 1.113.0 | "Phase 1" | `program/PHASE-01-GRAPHICS.md` |
 | 2. Animation and gameplay | done 2026-12-25 | 1.114.0 | "Phase 2" | `program/PHASE-02-ANIMATION.md` |
 | 3. Audio | done 2026-12-25 | 1.115.0 | "Phase 3" | `program/PHASE-03-AUDIO.md` |
-| 4. Interface | in progress | | | |
-| 5. AI | not started | | | |
+| 4. Interface | done 2026-12-25 | 1.116.0 | "Phase 4" | `program/PHASE-04-INTERFACE.md` |
+| 5. AI | in progress | | | |
 | 6. Multiplayer | not started | | | |
 | 7. Rules and cards | not started | | | |
 | 8. Game modes | not started | | | |
@@ -55,3 +55,10 @@ copied, `data/` never read). The gate for every phase is `node tests/all.mjs`, t
 - Tests: 45 of 45 Node runs (34 suites; new audio.mjs with 13 tests); self-test 19 of 19 in both browsers. The interface test failed once in Chrome:
   its 3D check expected a new battlefield at once. The check now waits (15 s at most); rerun: 23 passed, 0 failed, 1 not run in both.
 - Left: nobody has listened to the music; it was checked by measurement only.
+
+## Phase 4 (2026-12-25, 1.116.0)
+
+- Found with a new measuring tool (`tests/uiaudit.mjs`): 74 findings on 17 screens; the worst, life totals white on white in the light theme.
+- New systems: `screens16.js` (Settings sections and search, Find anything), `blockplan.js` (block planner).
+- Tests: 45 of 45 Node runs; interface page 26 passed, 0 failed, 1 not run and self-test 19 of 19, in Chrome and Firefox; screen audit down to 1 finding.
+- Left: no people have tried it; new labels are English only; loading rows (239) and seat cards (274) not built.

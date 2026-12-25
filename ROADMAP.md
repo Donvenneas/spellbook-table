@@ -1998,6 +1998,8 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
 ### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 2704. Phase 4: interface.
+  Done: 1.116.0. Settings in seven sections with a search, Find anything (Ctrl+K), the setup screen in four groups, a block planner, armies as one chip, your board across the near side with three players, interface size up to 150%, and the light theme's life totals, piles and buttons can be read. Report: `program/PHASE-04-INTERFACE.md`.
 - [x] 2703. Phase 3: audio.
   Done: 1.115.0. One mixer with master and ambience faders, six music scenes that follow the game, weather and small sounds of places, near and far, priority among sounds, sounds made on another core. The first compile of the 3D shaders no longer freezes the page. Report: `program/PHASE-03-AUDIO.md`.
 - [x] 2702. Phase 2: animation and gameplay integration.

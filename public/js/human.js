@@ -15,6 +15,7 @@ import { DEALS } from './opening12.js';
 import { targetFits, legalTargets, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
 import { canAnnounce, announceLabel, announceHuman } from './kingdomsPlay.js';
 import { attackPlanner, declToRecord, recordToDecl } from './attackplan.js';
+import { blockPlanner, blocksToRecord, recordToBlocks } from './blockplan.js';
 import { aiBands36, validBand36 } from './combat.js';
 import { runLoopBlock, loopPanel, previewLoop, LoopProgress, actionText, clampReps } from './looprun.js';
 
@@ -1193,9 +1194,15 @@ export class HumanAgent extends Agent {
     for (;;) {
       const free = q.battlefield.filter(o => o.fx.type.creature && !o.tapped && !blocks.some(b => b.b === o) && attackers.some(a => g.canBlock(o, a)));
       const incoming = attackers.reduce((s, a) => s + g.power(a), 0);
-      const r = await this.ui.ask(`<b>You're being attacked</b> by ${attackers.map(a => esc(a.card.name)).join(', ')} (${incoming} power). Click one of your creatures to block with it.`, {
-        objs: free, buttons: [{ label: blocks.length ? 'Done blocking' : 'No blocks', value: 'done', primary: true }, { label: 'Let the AI block', value: 'ai' }],
+      // (with nothing able to block, the plain question is enough)
+      const usePanel = !!this.ui.panels && !this.ui.replaying && free.length > 0;
+      const r = await this.ui.ask(`<b>You're being attacked</b> by ${attackers.map(a => esc(a.card.name)).join(', ')} (${incoming} power). ${usePanel ? 'Select your creatures (here or on your board), then click the attacker they block.' : 'Click one of your creatures to block with it.'}`, {
+        objs: usePanel ? [...free, ...attackers] : free, buttons: [{ label: blocks.length ? 'Done blocking' : 'No blocks', value: 'done', primary: true, hidden: usePanel }, { label: 'Let the AI block', value: 'ai', hidden: usePanel }],
+        panel: usePanel ? (host, answer) => { const api = blockPlanner(host, { g, q, attackers, view: this.ui.view, done: v => answer({ block: v === 'ai' ? 'ai' : blocksToRecord(v) }) }); return { onObj: o => api.toggle(o), key: e => { if (e.key === 'Enter') { api.confirm(); return true; } return false; }, api }; } : null,
       });
+      for (const o of free) this.ui.view?.cards.get(o.iid)?.classList.remove('chosen');
+      // (1.116.0) the planner's answer: every block at once, checked against the game as it is
+      if (r.data?.block !== undefined) return r.data.block === 'ai' ? super.declareBlockers(g, q, attackers) : recordToBlocks(g, q, attackers, r.data.block);
       if (r.button === 'ai') return super.declareBlockers(g, q, attackers);
       if (!r.obj) return blocks;
       const b = r.obj;
