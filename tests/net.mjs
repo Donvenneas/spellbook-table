@@ -31,6 +31,24 @@ await test('A button index out of range, or not a whole number, is "cancel"', as
   eq(await ask({ button: 'constructor' }, { buttons }), { button: 'cancel' }, 'a word');
 });
 
+// (security S1-5) the manual tabletop: a friend's move is applied by the host, then drawn into every page
+const { Tabletop } = await import('../public/js/manual.js');
+const deck = { commanders: [], cards: [{ card: { name: 'Forest' }, qty: 5 }] };
+const table2 = () => new Tabletop([{ name: 'Host', color: '#888', deck }, { name: 'Friend', color: '#888', deck, remote: true }]);
+await test('Tabletop: a friend\'s life or poison move must be a small whole number', async () => {
+  const t = table2();
+  const html = '<form method=post action="/api/room/close"><button>x</button></form>';
+  eq([t.apply(1, { k: 'life', p: 1, d: html }), t.apply(1, { k: 'poison', p: 1, d: { x: 1 } }), t.apply(1, { k: 'life', p: 1, d: 1e9 }), t.apply(1, { k: 'life', p: 1, d: 1.5 })], [false, false, false, false], 'refused');
+  eq([t.players[1].life, t.players[1].poison], [40, 0], 'unchanged');
+  eq(t.apply(1, { k: 'life', p: 1, d: -3 }), true, 'a real move'); eq(t.players[1].life, 37, 'life');
+});
+await test('Tabletop: seats are whole-number indexes; a token carries no picture but the War Bear', async () => {
+  const t = table2();
+  eq([t.apply(1, { k: 'cmd', p: 1, from: '__proto__', d: 1 }), t.apply(1, { k: 'life', p: '1', d: 1 }), t.apply(1, { k: 'life', p: 0, d: 1 })], [false, false, false], 'refused');
+  eq(t.apply(1, { k: 'token', p: 1, name: 'Soldier', img: '/api/room/close' }), true, 'token made');
+  eq(t.players[1].zones.battlefield.at(-1).img, '', 'no picture');
+});
+
 for (const [name, e] of results) console.log(`${e ? 'FAIL' : 'ok  '}  ${name}${e ? `\n        ${e.message}` : ''}`);
 const bad = results.filter(r => r[1]).length;
 console.log(`Online seats: ${results.length} tests, ${results.length - bad} passed, ${bad} failed.`);

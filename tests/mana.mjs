@@ -6,7 +6,7 @@
 import { scenario, find, P, logText, errors, settle, card } from './scenario.mjs';
 import { RULES, parseCost } from '../public/js/engine.js';
 import { HumanAgent } from '../public/js/human.js';
-import { watchGame } from '../public/js/invariants.js';
+import { watchGame, layerOrderIssues } from '../public/js/invariants.js';
 
 const only = process.argv[2];
 const results = [];
@@ -206,6 +206,21 @@ await test('The rules checker counts life-paid symbols as paid (no false "mana" 
   const found = watchGame(g);
   await cast(g, 'Dismember', { targets: [{ obj: bears(g) }], phyLife: 2 });
   eq([...found.keys()].filter(k => k.startsWith('mana')), [], 'mana findings');
+});
+await test('The rules checker knows Killian: Vindicate at a creature costs {2} less, at a land it does not', async () => {
+  const g = await table(['Swamp', 'Plains', 'Swamp', 'Killian, Ink Duelist'], ['Vindicate']), found = watchGame(g);
+  ok(await cast(g, 'Vindicate', { targets: [{ obj: bears(g) }] }), 'cast'); eq(tapped(g).length, 2, 'lands tapped');
+  eq([...found.keys()].filter(k => k.startsWith('mana')), [], 'mana findings');
+  const g2 = await table(['Swamp', 'Plains', 'Killian, Ink Duelist'], ['Vindicate'], { opp: ['Forest'] });
+  ok(!await cast(g2, 'Vindicate', { targets: [{ obj: P(g2, 1).battlefield[0] }] }), 'cast at a land with two lands');
+});
+await test('The rules checker still finds a power that depends on the order of the battlefield, among tokens too', async () => {
+  const g = await table(['Swamp', ...Array(30).fill('Hill Giant'), 'Serra Angel']);
+  eq(layerOrderIssues(g), [], 'a sound board');
+  for (const o of P(g, 0).battlefield.slice(2)) o.token = true;
+  eq(layerOrderIssues(g), [], 'the same board as tokens');
+  g.powerNow = o => g.players[o.controller].battlefield.indexOf(o);
+  ok(layerOrderIssues(g).some(x => /Hill Giant/.test(x)) && layerOrderIssues(g).some(x => /Serra Angel/.test(x)), 'nothing found');
 });
 await test('Rules 11 (old replays): Phyrexian symbols need their color and {2/W} needs white, as before', async () => {
   const g = await table(['Swamp'], ['Dismember'], { rules: 11 });

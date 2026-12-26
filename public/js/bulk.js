@@ -210,7 +210,7 @@ export async function downloadPrints(onStatus, { info: known = null } = {}) {
 export function loadPrints() {
   if (prints) return Promise.resolve(prints);
   // (not saved here yet: the printings that came with the game are saved first, when there are some)
-  if (!readPMeta()?.on || !readPMeta()?.count) return importBundledPrints().then(() => prints);
+  if (!readPMeta()?.on || !readPMeta()?.count) return importBundledPrints().then(n => (n && !prints && readPMeta()?.count ? loadPrints() : prints));
   pLoading ||= (async () => {
     const db = await openDb(PDB);
     if (!db) return null;
@@ -250,7 +250,7 @@ function use(list) {
 export function loadBulk() {
   if (cards) return Promise.resolve(cards);
   // (not saved here yet: the card database that came with the game is saved first, when there is one)
-  if (!bulkEnabled() || !readMeta()?.count) return importBundled().then(() => cards);
+  if (!bulkEnabled() || !readMeta()?.count) return importBundled().then(n => (n && !cards && readMeta()?.count ? loadBulk() : cards));
   loading ||= (async () => {
     const db = await openDb();
     if (!db) return null;
@@ -333,7 +333,9 @@ export function importBundled(onStatus) {
       writeMeta({ on: true, bundled: true, at: Date.now(), checked: Date.now(), updated: info.updated, count: list.length, schema: CARD_SCHEMA,
         source: `Bundled with the game (${String(info.source || 'Scryfall bulk data').slice(0, 80)})`, invalid: report.invalid, duplicates: report.duplicateIds, importMs: Date.now() - t0 });
       loading = null;
-      use(list);
+      // (Round 15, Phase 10) saved, not kept: the first session held 269 MB of cards nobody had asked for. loadBulk reads them
+      // back when they are needed; where the note above can't be saved, they stay in memory.
+      if (!readMeta()?.count) use(list);
       return list.length;
     } catch { return null; }
   })();
@@ -371,7 +373,7 @@ export function importBundledPrints(onStatus) {
       writePMeta({ on: true, bundled: true, at: Date.now(), updated: info.updated, count: list.length, schema: CARD_SCHEMA,
         source: 'Bundled with the game (Scryfall bulk data: default-cards)', invalid: report.invalid, importMs: Date.now() - t0 });
       pLoading = null;
-      prints = list;
+      if (!readPMeta()?.count) prints = list;
       return list.length;
     } catch { return null; }
   })();

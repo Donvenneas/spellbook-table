@@ -1,6 +1,7 @@
 // Your progress, all offline and kept in the browser profile (inside the game folder's data\ when
 // started from Spellbook Table.exe): the ranked ladder against the AI, daily and weekly challenges
 // with a streak, and badges. Nothing is bought or spent: badges are only for show.
+import { eventNow } from './records12.js';
 import { store } from './util.js';
 
 const LADDER = 'ct.ladder';
@@ -116,22 +117,35 @@ function challengeState(now = Date.now()) {
   if (s.week !== week) { s.week = week; s.weekly = pickN(WEEKLY, 2, `w${week}`).map(c => ({ id: c.id, n: 0, done: false, seen: [] })); }
   s.streak ||= { count: 0, last: null, best: 0 };
   s.completed ||= 0;
+  eventSlot(s, now);
   return s;
 }
-const templ = id => DAILY.find(c => c.id === id) || WEEKLY.find(c => c.id === id);
+// (Round 12, item 2284) event weekends: one extra challenge from Friday to Sunday, chosen by the calendar. Nothing to buy.
+const EVENT_TESTS = { draftwknd: r => r.won && !!r.draft, b2wknd: r => r.won && r.bracket === 2, quickwknd: r => r.won && r.rounds <= 7 };
+const EVENT = Object.keys(EVENT_TESTS).map(id => ({ id: `ev-${id}`, text: '', need: 1, test: EVENT_TESTS[id] }));
+const templ = id => DAILY.find(c => c.id === id) || WEEKLY.find(c => c.id === id) || EVENT.find(c => c.id === id);
+function eventSlot(s, now = Date.now()) {
+  const ev = eventNow(new Date(now));
+  if (!ev.live) { s.event = null; return null; }
+  const key = `ev-${ev.id}`;
+  if (s.event?.id !== key || s.event.from !== ev.starts.getTime()) s.event = { id: key, n: 0, done: false, from: ev.starts.getTime() };
+  return ev;
+}
 
 export function challenges() {
   const s = challengeState();
   store(CHALLENGES, s);
   const view = list => list.map(c => ({ ...c, text: templ(c.id)?.text || c.id, need: templ(c.id)?.need || 1 }));
-  return { daily: view(s.daily), weekly: view(s.weekly), streak: s.streak, completed: s.completed, day: s.day, week: s.week };
+  const ev = eventNow();
+  const event = s.event ? { ...s.event, text: ev.text, name: ev.name, need: 1, countdown: ev.countdown } : null;
+  return { daily: view(s.daily), weekly: view(s.weekly), event, next: ev.live ? null : { name: ev.name, countdown: ev.countdown }, streak: s.streak, completed: s.completed, day: s.day, week: s.week };
 }
 
 // A finished game you played: progress every open challenge; returns what was just completed
 export function recordChallenges(r) {
   const s = challengeState();
   const done = [];
-  for (const c of [...s.daily, ...s.weekly]) {
+  for (const c of [...s.daily, ...s.weekly, ...(s.event ? [s.event] : [])]) {
     if (c.done) continue;
     const t = /** @type {any} */ (templ(c.id));
     if (!t) continue;
@@ -141,7 +155,7 @@ export function recordChallenges(r) {
       c.n = c.seen.length;
     } else if (t.add) c.n += t.add(r) || 0;
     else if (t.test(r)) c.n++;
-    if (c.n >= t.need) { c.n = t.need; c.done = true; s.completed++; done.push(t.text); }
+    if (c.n >= t.need) { c.n = t.need; c.done = true; s.completed++; done.push(t.text || eventNow().text); }
   }
   // The streak: days in a row with at least one daily challenge done
   if (s.daily.some(c => c.done) && s.streak.last !== s.day) {

@@ -4,6 +4,71 @@ Every mechanic implemented or fixed in the mechanics audit (asked for 2026-11-24
 rules version that gates it (older replays play the old way), the files changed, the tests added and what the suites
 showed. The project-wide history stays in `ROADMAP.md`.
 
+## Phase 10: old defects and dead cards (rules 66, version 1.122.0, 2026-12-25)
+
+ROADMAP item 2710; report `program/PHASE-10-QA.md`; code in `cards66.js` and hooks named `…66`.
+
+- Last-known information (603.10a, 707.2): a stolen creature's dies trigger and the "creature you control dies" watchers go to its last
+  controller; a Clone has the dies trigger it copied. God-Eternals use a "may" trigger when they die or are exiled.
+- Combat (506.4, 506.4c): a creature that changes controllers leaves combat; an attacker whose planeswalker left deals no damage; ninjutsu keeps
+  the attacked planeswalker (702.49c).
+- Players leaving (610.3, 800.4a, 113.7a): Banishing Light's card returns; abilities other players control stay on the stack.
+- The legend rule is a choice (704.5j). Killian's discount counts before "can it be paid for".
+- Pay X life (Toxic Deluge, Fire Covenant), life by commander colors (War Room), Animate Dead, Dance of the Dead and Necromancy.
+- The AI chump-blocks with several creatures when one is not enough and blocks lethal poison.
+- Tests: 20 in `tests/interactions.mjs` (P10), 2 in `tests/ai.mjs`. Golden games at rules 4 to 65 unchanged.
+
+## Phase 7: cards that played wrong while counted "full" (rules 65, version 1.119.0, 2026-12-25)
+
+ROADMAP item 2707; report `program/PHASE-07-RULES.md`; code in `public/js/cards65.js` and hooks named `…65`.
+
+- Fetch lands stay until their ability is used and cost 1 life. Tokens have their printed colors, types and tapped or attacking
+  state. "For each …" is counted for every kind of effect. Myriad works (it did nothing). Amass grows one Army.
+- Protection from Equipment and Auras, clones that copy only what they may and add what they say, tutors with a mana value, power or
+  toughness limit, wheels that no longer draw twice, "choose one that hasn't been chosen", goading Auras, ward—sacrifice.
+- Trigger words: eminence from the command zone (Edgar Markov), "artifact or creature", the second spell each turn, landfall doubled
+  by Ancient Greenwarden and Traveling Chocobo.
+- 169 cards have an entry of their own, and the readings of 275 of the 3,500 snapshot cards changed.
+- Tests: 67 new. Golden games at rules 4 to 64 unchanged.
+
+## Rules 56 to 64 (versions 1.98.0 to 1.112.0)
+
+Not logged here at the time. Each is described in `ROADMAP.md` and in the code by its rules number: search `rules 56` to
+`rules 64` in `public/js/`, and the tests named after them in `tests/interactions.mjs`.
+
+## Combat damage by toughness (rules 55, version 1.97.0, 2026-12-06)
+
+ROADMAP item 755, FORGE-CHECKLIST.md F468 (found by checking the Forge checklist).
+
+- "Assigns combat damage equal to its toughness rather than its power" (510.1a) was not read anywhere: Doran, the Siege
+  Tower, Arcades, the Strategist, Assault Formation, Ghalta the Immovable, Baldin, Gauntlets of Light, Bark of Doran,
+  Solid Footing, Streetwise Negotiator and the rest of the 23 Commander-legal cards. Read in effects.js
+  (toughDamageLine55, the registry kind toughDmg55 for Plagon and Bill the Pony), applied by Game.dmgPower in the combat
+  damage step and in the AI's combat estimates. Arcades also lets creatures with defender attack.
+- Not read: Walking Bulwark's activated ability; crewing, saddling and stationing with toughness (Giant Ox, Interface Ace,
+  Tapestry Warden's second line).
+- Tests: 10 in tests/interactions.mjs, with rules 54 checks. Golden games at rules 4-54 unchanged.
+
+## Ideas from the Forge study (rules 52, version 1.96.0, 2026-12-05)
+
+ROADMAP item 741, FORGE-STUDY.md F1 to F32 (ideas only: Forge is GPL, nothing copied).
+
+- Effect registry (`registry.js`): a kind keeps its resolution, targets, description and AI worth in one entry; asked
+  before resolve.js's switches, so a new kind needs no new branch.
+- Card overrides as data (`overrides.js`, used by Game.mk from rules 52): Inspiring Call (drew for every creature →
+  only those with +1/+1 counters, which gain indestructible), Taunt from the Rampart ("can't block until your next turn"
+  was unread), Destiny Spinner (the land animation was unread).
+- "Can't" rules in one place (`forbids.js`): attack, block, cast, gain life, draw.
+- Cost parts as a table (`costs.js`), unchanged answers; `Game.whyCantActivate` for the card details window.
+- Layer 7d (613.4d): "switch target creature's power and toughness until end of turn" (Twisted Image), applied after
+  every other power and toughness change.
+- 616.1 order as tiers in replacements.js (self-replacement, control, copy, the rest); no outcome change today.
+- "Whenever one or more creatures you control deal combat damage to a player" triggered once per creature → once
+  (Professional Face-Breaker, Grim Hireling, Grazilaxx, Frostcliff Siege, Knuckles the Echidna). "Whenever one or more
+  … you control with power 2 or less / mana value 3 or less enter" never triggered (the words stayed in the creature
+  kind) → read apart and triggers once (Welcoming Vampire, Enduring Innocence, Tocasia's Welcome).
+- Tests: tests/forge.mjs (25), each outcome change with its rules 51 check. Golden games at rules 4-51 unchanged.
+
 ## A deck audited card by card (rules 51, version 1.92.0, 2026-11-30)
 
 ROADMAP item 736. Asked: audit every card of a Bracket 5 Zirda, the Dawnwaker artifact deck (100 cards) and fix the ones

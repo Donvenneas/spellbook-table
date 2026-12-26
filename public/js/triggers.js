@@ -1,15 +1,17 @@
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
+import * as C65 from './cards65.js';
 // Triggered abilities (603) and state-based actions (704), losing and winning.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
-import { parseCost, COLORS, Abort } from './engine.js';
+import { parseCost, COLORS, Abort, lkiIs, wayMatch } from './basics.js';
 import { analyzeCard, needsTarget, needsTargetIn, condText } from './effects.js';
 import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './combos.js';
 import { shuffle, esc, makeRng, yieldTick } from './util.js';
 import { loopWatch, loopEnded, backstop, preferredFirst } from './loops.js';
-import { stamp } from './stack.js';
+import { stamp, targetOk56, legalPick57, stillLegal58 } from './stack.js';
 import { refreshLayers40 } from './layers.js';
+import { enchantOk61, riotAsk61, releaseHeld66 } from './zones.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
 
@@ -251,7 +253,7 @@ export function extraTriggers(g, t) {
     const d = s.fx.trigTwice;
     if (!d) continue;
     if (d.kind === 'enter') {
-      const entered = t.kind === 'etb' ? o : t.ev === 'enter' ? t.trig?.o : null;
+      const entered = t.kind === 'etb' ? o : t.ev === 'enter' ? t.trig?.o : t.land65 || null;
       if (entered && entered.controller === p.idx && g.spellIs(entered, d.what || 'permanent')) n++;
     } else if (d.kind === 'attack') { if (t.kind === 'attack' || t.ev === 'allyAttacks' || t.ev === 'youAttack') n++; }
     else if (d.kind === 'any') { if (o.zone === 'battlefield' && (!d.other || o !== s) && (!d.what || g.fits(o, d.what, d.with))) n++; }
@@ -277,6 +279,8 @@ export function fire(g, ev, info = {}) {
     const ws = g.rules >= 25 && s.tempWatch?.turn === g.turn ? [...(s.fx.watch || []), ...s.tempWatch.list.filter((/** @type {any} */ w) => !(w.playerOnly && info.target == null))] : s.fx.watch;
     if (ws?.length && one(q, s, ws) === false) return;
   }
+  // (rules 54, Vanguard) the avatars' triggers, from the command zone (902.7)
+  if (g.vg54) for (const q of g.alive()) { const s = q.vanguard54; if (s?.fx.watch?.length && one(q, s, s.fx.watch) === false) return; }
   /** @returns {boolean | void} */
   function one(q, s, ws) {
     if (ev === 'enter' && g.etbSuppressed(q)) return;
@@ -288,7 +292,10 @@ export function fire(g, ev, info = {}) {
       // "Whenever one or more …" triggers once for a batch of events still waiting to resolve
       // (Phase 2D-3, rules 25: combat damage from the whole batch to that player adds up: "the amount of damage those
       // creatures dealt to that player", Quartzwood Crasher)
-      if (w.once) { const it = g.queue.find(x => x.w === w && x.o === s); if (it) { if (g.rules >= 25 && ev === 'allyCombat' && it.trig && it.trig.target === info.target && it.trig !== info) it.trig = { ...it.trig, n: (it.trig.n || 0) + (info.n || 0) }; continue; } }
+      if (w.once || (w.once52 && g.rules >= 52)) { const it = g.queue.find(x => x.w === w && x.o === s); if (it) { if (g.rules >= 25 && ev === 'allyCombat' && it.trig && it.trig.target === info.target && it.trig !== info) it.trig = { ...it.trig, n: (it.trig.n || 0) + (info.n || 0) };
+        // (rules 62, Sprint 7) "Whenever one or more artifacts you control enter, … deals that much damage" (Ingenious
+        // Artillerist): "that much" is how many entered together
+        if (g.rules >= 62 && ev === 'enter' && it.trig && it.trig !== info && it.trig.o !== info.o) it.trig = { ...it.trig, n: (it.trig.n ?? 1) + 1 }; continue; } }
       // (rules 9) "This ability triggers only once each turn"
       if (w.turnOnce9 && !g.onceOk(s, `w${ws.indexOf(w)}`)) continue;
       // (rules 7: no fixed cap on legitimate loops; flushTriggers tells an endless mandatory loop from a long chain)
@@ -332,6 +339,34 @@ export function fits(g, o, what, w) {
   if ((m = w.match(/that are (\w+) and\/or tokens/))) return !!o.token || g.isA(o, m[1].replace(/s$/, ''));
   return true;
 }
+// (rules 61) Subtypes that aren't creature types: a changeling (or "all creature types") doesn't have them (702.73a, 205.3)
+const NON_CREATURE_SUB61 = new Set(['equipment', 'vehicle', 'food', 'treasure', 'clue', 'blood', 'gold', 'powerstone', 'fortification', 'contraption', 'attraction', 'incubator', 'map', 'spacecraft', 'aura', 'saga', 'class', 'room', 'shrine', 'curse', 'cartouche', 'rune', 'background', 'case', 'role', 'shard', 'forest', 'island', 'swamp', 'mountain', 'plains', 'desert', 'gate', 'lair', 'locus', 'cave', 'sphere', 'town', 'mine', 'tower', 'power-plant', "urza's"]);
+/** @param {import('./engine.js').Game} g @param {any} o @param {string} x */
+const subOk61 = (g, o, x) => (NON_CREATURE_SUB61.has(x) ? (/^(forest|island|swamp|mountain|plains)$/.test(x) ? !!o.fx.type.land && g.isA(o, x) : o.fx.subtypes.includes(x)) : g.isA(o, x));
+// (rules 61, Sprint 6) Does the permanent o that entered fit an "enter" watcher's words? The words are read apart: the
+// kinds ("artifact or creature", "angel or cleric", "artifact creature or vehicle", "black creature": each alternative's
+// words all hold), "you control" / "an opponent controls", "of the chosen type" (s.chosenType) and "with power N or
+// greater", "with mana value N or greater", "with flying". Before, every word had to be a type or subtype of o, so
+// compound words never matched (and a changeling matched them all).
+/** @param {import('./engine.js').Game} g @param {any} s @param {any} q @param {any} o @param {string} what */
+export function enterFits61(g, s, q, o, what) {
+  let w = String(what || 'creature').toLowerCase().trim(), m;
+  let withPart = null, chosen = false, ctl = null;
+  if ((m = w.match(/^(.*?) ((?:with|without) .+)$/))) { w = m[1]; withPart = m[2]; }
+  if ((m = w.match(/^(.*?) of the chosen (?:creature )?type$/))) { w = m[1]; chosen = true; }
+  if ((m = w.match(/^(.*?) (you control|an opponent controls|your opponents control|you don't control)$/))) { w = m[1]; ctl = m[2] === 'you control' ? 'you' : 'opp'; }
+  if (ctl === 'you' && o.controller !== q.idx) return false;
+  if (ctl === 'opp' && o.controller === q.idx) return false;
+  if (chosen && !(s.chosenType && g.isA(o, s.chosenType))) return false;
+  const COLOR = /** @type {Record<string, string>} */ ({ white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' });
+  const word = (/** @type {string} */ x) => (x in COLOR ? g.colorsOf(o).includes(COLOR[x]) : x === 'colorless' ? !g.colorsOf(o).length
+    : x === 'multicolored' ? g.colorsOf(o).length > 1 : x.startsWith('non-') ? !g.isA(o, x.slice(4)) : x === 'commander' ? !!o.isCommander : subOk61(g, o, x === 'elve' || x === 'elves' ? 'elf' : x));
+  const alts = w.split(/,? or |, /).map(a => a.trim()).filter(Boolean);
+  if (!alts.some(a => a.split(/\s+/).every(word))) return false;
+  if (!withPart) return true;
+  if ((m = withPart.match(/^with mana value (\d+) or (greater|less)$/))) return m[2] === 'greater' ? (o.card.cmc || 0) >= +m[1] : (o.card.cmc || 0) <= +m[1];
+  return fits(g, o, null, withPart);
+}
 /** @param {import('./engine.js').Game} g */
 export function whoOk(g, w, q, i) { return w.who === 'you' ? i === q.idx : w.who === 'opp' ? i !== q.idx : true; }
 /** @param {import('./engine.js').Game} g */
@@ -350,6 +385,8 @@ export function watchLabel(g, ev, info) {
 export function watchMatches(g, w, s, q, info) {
   // (rules 50) cards50.js watchers decide for themselves
   if (w.m50) return C50.match50(g, w, s, q, info);
+  // (rules 59, S4-2) watchers that decide for themselves (Tiller Engine, Parapet Thrasher: cards51.js match59)
+  if (w.m59 && g.rules >= 59) return C51.match59(g, w, s, q, info);
   const mine = info.p === q.idx;
   if (w.self && info.o !== s) return false;
   // A background's granted trigger needs a commander on the battlefield
@@ -370,7 +407,7 @@ export function watchMatches(g, w, s, q, info) {
       if (w.self) return true;
       return w.ctl === 'opp' ? info.by === q.idx && info.o.controller !== q.idx : info.o.controller === q.idx;
     case 'gyLeave': return info.p === q.idx && (!w.what || !!info.o.fx.type[w.what]);
-    case 'toGy': return g.whoOk(w, q, info.p) && (!w.what || !!info.o.fx.type[w.what]) && (!w.fromBf || info.from === 'battlefield');
+    case 'toGy': return g.whoOk(w, q, info.p) && (!w.what || !!info.o.fx.type[w.what]) && (!w.fromBf || info.from === 'battlefield') && !(w.notBf65 && info.from === 'battlefield');
     case 'selfGy': case 'cycled': case 'untapped': case 'level': return !w.n || info.n === w.n;
     case 'tapped': return w.self || (info.o.controller === q.idx && g.isA(info.o, w.what));
     case 'noncombat': return info.p === q.idx && info.target !== q.idx;
@@ -380,6 +417,8 @@ export function watchMatches(g, w, s, q, info) {
       if (w.what) return info.o.controller === q.idx && g.isA(info.o, w.what);
       return true;
     case 'targeted':
+      // (rules 59) "becomes the target of a spell an opponent controls" (Tectonic Giant)
+      if (w.oppSpell59 && (g.rules < 59 || !info.spell59 || info.p === q.idx)) return false;
       if (w.what) return info.o.controller === q.idx && g.isA(info.o, w.what) && (!w.byOpp || info.p !== q.idx);
       return true;
     case 'leaveBf': {
@@ -393,14 +432,23 @@ export function watchMatches(g, w, s, q, info) {
       if (w.noDie && info.to === 'graveyard' && o.fx.type.creature) return false;
       return g.fits(o, w.what);
     }
-    case 'sac': return (w.who === 'you' ? mine : w.who === 'opp' ? !mine : true) && g.isA(info.o, w.what === 'token' ? 'token' : w.what);
+    case 'sac': return (w.who === 'you' ? mine : w.who === 'opp' ? !mine : true) && (w.any65 ? w.any65.some((/** @type {string} */ x) => g.isA(info.o, x)) : g.isA(info.o, w.what === 'token' ? 'token' : w.what));
     case 'enter': {
       const o = info.o;
       if (w.other && o === s) return false;
+      // (rules 52, FORGE-STUDY F7) the creature kind, controller and "with power / mana value N or less" read apart
+      if (g.rules >= 52 && w.what52) {
+        if (w.nontoken && o.token) return false;
+        if ((w.ctl52 === 'you') !== (o.controller === q.idx)) return false;
+        const mv = w.with52.match(/^mana value (\d+) or less$/);
+        return g.isA(o, w.what52) && (mv ? (o.card.cmc || 0) <= +mv[1] : g.fits(o, null, w.with52));
+      }
       if (w.commander && !o.isCommander) return false;
       if (w.nontoken && o.token) return false;
       if (w.ctl === 'you' && o.controller !== q.idx) return false;
       if (w.ctl === 'opp' && o.controller === q.idx) return false;
+      // (rules 61, Sprint 6) the watcher's words read apart (enterFits61); Charismatic Conqueror: only one entering untapped
+      if (g.rules >= 61) return !(w.untapped61 && o.tapped) && enterFits61(g, s, q, o, w.what);
       return g.isA(o, w.what);
     }
     case 'upkeep': case 'endStep': case 'begCombat':
@@ -411,6 +459,7 @@ export function watchMatches(g, w, s, q, info) {
       if (w.min && info.n < w.min) return false;
       if (w.selfAttacking && s.attacking == null) return false;
       if (w.atMe && !(info.os || []).some(o => o.attacking === q.idx)) return false;
+      if (w.atMe65 && (info.os || []).filter((/** @type {any} */ o) => o.attacking === q.idx).length < w.atMe65) return false;
       if (!w.what && !w.with) return true;
       const n = (info.os || []).filter(o => g.fits(o, w.what, w.with)).length;
       return n ? { ...info, n } : false;
@@ -428,6 +477,7 @@ export function watchMatches(g, w, s, q, info) {
       if (w.nth && info.nth !== w.nth) return false;
       if (w.ownTurn && g.active !== info.p) return false;
       if (w.notHand && info.from === 'hand') return false;
+      if (w.mv65 && !C65.mvFits65(g, w.mv65, info.o, s)) return false;
       return w.what === 'any' || g.spellIs(info.o, w.what);
     default: return true;
   }
@@ -443,6 +493,7 @@ export function evalCond(g, p, src, c, ctx = {}) {
     case 'gy': return p.graveyard.length >= c.n;
     // (rules 51) cards51.js conditions (Liberator's mana spent, Tataru Taru's "isn't that player's turn")
     case 'c51': return C51.cond51(g, p, src, c, ctx);
+    case 'f65': return C65.cond65(g, p, src, c, ctx);
     // (rules 49) activation conditions (effects.js cond49)
     case 'selfPower49': return !!src && g.power(src) >= c.n;
     case 'gyPermTypes49': return new Set(p.graveyard.flatMap(o => ['creature', 'artifact', 'enchantment', 'planeswalker', 'land', 'battle'].filter(t => o.fx.type[t]))).size >= c.n;
@@ -500,7 +551,12 @@ export function evalCond(g, p, src, c, ctx = {}) {
     case 'teamwork': return g.rules >= 43 ? !!src?.teamwork43 : g.rules < 17 ? true : g.rules >= 25 ? false : !ctx.resolving;
     // (rules 42, 701.64b) harnessed
     case 'harnessed': return g.rules >= 42 && !!src?.harnessed42;
-    case 'control': return bf.filter(o => (!c.other || o !== src) && g.isA(o, c.what)).length >= (c.n === 'X' ? 1 : c.n);
+    case 'control': {
+      // (rules 62, Sprint 7) Maze's End: "ten or more Gates with different names": the names are counted
+      const dn62 = g.rules >= 62 && typeof c.what === 'string' ? c.what.match(/^([a-z]+?)s? with different names?$/) : null;
+      if (dn62) return new Set(bf.filter(o => (!c.other || o !== src) && g.isA(o, dn62[1])).map(o => o.card.name)).size >= (c.n === 'X' ? 1 : c.n);
+      return bf.filter(o => (!c.other || o !== src) && g.isA(o, c.what)).length >= (c.n === 'X' ? 1 : c.n);
+    }
     // (item 206, rules 17) A condition read since the audit is checked through its reading (c.r). One that still can't
     // be read is not met when a conditional effect resolves (ctx.resolving: the effect is reported, never assumed);
     // elsewhere, and in games at rules 16 and earlier, it counts as met as before.
@@ -519,7 +575,12 @@ export function evalCond(g, p, src, c, ctx = {}) {
     case 'coin': return ctx.resolving ? (g.rand() < 0.5) === !!c.win : !!c.win;
     // (Phase 2F-5, rules 27) "When ~ dies, if it was a creature" (the Enduring cycle): "it" is the source as it last existed
     // on the battlefield (src.lki, 608.2h) when no other object triggered the ability; before, this was never met
-    case 'trigIs':
+    case 'trigIs': {
+      // (rules 62, Sprint 7) "Exile target card from a graveyard. If it was a creature card, …" (Scavenging Ooze, General's
+      // Enforcer): "it" is the card this ability just exiled (ctx.trail); before, never met
+      const ex62 = !ctx.trig?.o && g.rules >= 62 ? (ctx.trail || []).filter((/** @type {any} */ m) => m.from === 'graveyard' && m.to === 'exile').slice(-1)[0] : null;
+      if (ex62) return c.types.some((/** @type {string} */ t) => ex62.o.fx.type[t]);
+    }
       if (!ctx.trig?.o && g.rules >= 27 && src && src.zone !== 'battlefield' && src.lki?.types) return c.types.some((/** @type {string} */ t) => src.lki.types[t]);
       return !!ctx.trig?.o && c.types.some(t => ctx.trig.o.fx.type[t]);
     case 'wasCast': return !!src?.wasCast;
@@ -604,10 +665,42 @@ export async function stackAbility(g, p, src, effects, label, kind = 'ability', 
   const item = await putAbility(g, p, src, effects, label, kind, trig, x, pre);
   if (item) await resolveAbility(g, item);
 }
+// (rules 59, 700.2b) a modal triggered or activated ability's modes are chosen as it is put on the stack, before its
+// targets (601.2b-c by way of 602.2b and 603.3c), not as it resolves: the opponents see the modes and targets while
+// they can respond. A mode with no legal target can't be chosen; with no mode left the trigger is removed (603.3c).
+// (rules 58 and before: the { k: 'modal' } effect chooses on resolution, resolve.js)
+// (activated: a person's Cancel cancels the activation, and modesNow59 returns null)
+/** @param {import('./engine.js').Game} g @param {any[]} effects @param {boolean} [activated] @returns {Promise<any[] | null>} */
+export async function modesNow59(g, p, src, effects, activated = false) {
+  if (g.rules < 59 || !effects?.some((/** @type {any} */ e) => e?.k === 'modal')) return effects;
+  const out = [];
+  for (const e of effects) {
+    if (e?.k !== 'modal') { out.push(e); continue; }
+    // (rules 65) "choose one that hasn't been chosen (this turn)": only the modes left
+    const m = e.once65 ? C65.modesLeft65(g, src, e) : e;
+    if (!m.modes.length) continue;
+    const asked = p.agent.chooseModesAsync ? await p.agent.chooseModesAsync(g, p, src, m, activated) : undefined;
+    if (asked === null && activated) return null;
+    const got = asked || p.agent.chooseModes(g, p, src, m);
+    if (e.once65) C65.modesUsed65(g, src, e, got);
+    out.push(...got);
+  }
+  return out;
+}
 // Put an ability on the stack: targets (pre: already chosen, 602.2b at rules 15), ward, the stack object. Returns it,
 // or null (nothing to do, or countered by ward).
 /** @param {import('./engine.js').Game} g @param {any} [trig] @param {any[] | null} [pre] */
 export async function putAbility(g, p, src, effects, label, kind = 'ability', trig = null, x = 0, pre = null) {
+  // (rules 59) the trigger's event, while its modes and targets are chosen ("target artifact that opponent controls")
+  const prevTrig = g.trig59;
+  if (g.rules >= 59) g.trig59 = trig;
+  try {
+    return await putAbility0(g, p, src, effects, label, kind, trig, x, pre);
+  } finally { if (g.rules >= 59) g.trig59 = prevTrig; }
+}
+/** @param {import('./engine.js').Game} g @param {any} [trig] @param {any[] | null} [pre] */
+async function putAbility0(g, p, src, effects, label, kind = 'ability', trig = null, x = 0, pre = null) {
+  if (!pre) effects = /** @type {any[]} */ (await modesNow59(g, p, src, effects));
   if (!effects?.length) return null;
   // (a human player is asked; the AI answers straight away)
   const targets = [];
@@ -619,6 +712,18 @@ export async function putAbility(g, p, src, effects, label, kind = 'ability', tr
       g.pickedTargets = targets;
       for (const e of effects) targets.push(needsTargetIn(e, g.rules) ? await (p.agent.chooseTargetAsync?.(g, p, e, src) ?? p.agent.chooseTarget(g, p, e, src)) : null);
     } finally { g.xNow = null; g.pickedTargets = null; }
+    // (rules 57, studio T-1) a triggered or activated ability's targets are checked like a spell's: an illegal pick is
+    // replaced by a legal target when there is one (601.2c); with none, a required target removes the ability (603.3d)
+    // and an "up to" target is left empty
+    if (g.rules >= 57) for (let i = 0; i < targets.length; i++) {
+      const t = targets[i];
+      if (!t || t.none || t.spell || targetOk56(g, p, src, effects[i], t)) continue;
+      const alt = legalPick57(g, p, src, effects[i], t);
+      g.log(`${g.cn(src)}: ${g.tname(t) || 'that'} is not a legal target${alt ? `; it targets ${g.tname(alt)} instead` : ''}`, { kind: 'minor', rule: alt ? '601.2c' : '603.3d' });
+      if (alt) { targets[i] = alt; continue; }
+      if (!effects[i]?.upTo) { g.log(`${g.cn(src)}: no legal target, so the ability is removed`, { kind: 'minor', rule: '603.3d' }); return null; }
+      targets[i] = { none: true, dropped57: true };
+    }
   }
   if (!g.payWard(p, targets, src)) return null;
   for (const t of targets) if (t?.obj) g.fire('targeted', { o: t.obj, p: p.idx });
@@ -626,6 +731,9 @@ export async function putAbility(g, p, src, effects, label, kind = 'ability', tr
   const item = stamp(g, { o: src, p, x, targets, effects, ability: true, label, countered: false, kind, trig }, kind, { x });
 
   g.stack.push(item);
+  // (rules 59, coverage-auditor) "choose one that hasn't been chosen this turn" (Parapet Thrasher): the mode counts as
+  // chosen once the ability is on the stack, even if it is countered or its target goes away (700.2b)
+  if (g.rules >= 59) for (const e of effects) if (e?.slot59 != null) C51.markSlot59(g, src, e);
   const tgtText = targets.filter(t => t && !t.none).map(t => g.tname(t)).join(', ');
   g.log(`${g.cn(src)} — ${esc(label)}${tgtText ? ` targeting ${tgtText}` : ''}`, { kind: kind === 'trigger' ? 'trigger' : 'minor', rule: kind === 'trigger' ? '603.3' : null });
   await g.beat(0.5);
@@ -641,7 +749,7 @@ export async function resolveAbility(g, item) {
   if (item.countered) { item.status = 'countered'; return; }
   const chosen = targets.filter(t => t && !t.none);
   // (Phase 2E-3, rules 26: "This ability still resolves if its target becomes illegal", Gilded Drake)
-  if (chosen.length && chosen.every(t => !g.validTarget(t, p, src)) && !(g.rules >= 26 && (effects || []).some((/** @type {any} */ e) => e.resolvesAnyway26))) {
+  if (chosen.length && targets.every((/** @type {any} */ t, /** @type {number} */ i) => !t || t.none || !stillLegal58(g, p, src, effects?.[i], t)) && !(g.rules >= 26 && (effects || []).some((/** @type {any} */ e) => e.resolvesAnyway26))) {
     item.status = 'fizzled';
     g.log(`${g.cn(src)}'s ability does nothing: its target is no longer legal`, { rule: '608.2b', kind: 'minor' });
     return;
@@ -664,14 +772,16 @@ export function sbaPass(g) {
 }
 /** @param {import('./engine.js').Game} g */
 export function sbaFacts(g) {
-  const anthem = new Set();
+  /** @type {Map<number, any[]>} (each player's permanents with an anthem, in battlefield order) */ const anthem = new Map();
+  // (what is attached to what, listed once: a scan of the whole board for each creature made a thousand Scute Swarms crawl)
+  /** @type {Map<any, any[]>} */ const att = new Map();
   let attach = false, oppAnthem = false;
   for (const q of g.players) for (const o of q.battlefield) {
-    if (o.attachedTo) attach = true;
-    if (o.fx.anthem) anthem.add(q.idx);
+    if (o.attachedTo) { attach = true; const l = att.get(o.attachedTo); if (l) l.push(o); else att.set(o.attachedTo, [o]); }
+    if (o.fx.anthem) { const l = anthem.get(q.idx); if (l) l.push(o); else anthem.set(q.idx, [o]); }
     if (o.fx.oppAnthem) oppAnthem = true;
   }
-  return { attach, anthem, oppAnthem };
+  return { attach, att, anthem, oppAnthem };
 }
 /** @param {import('./engine.js').Game} g */
 function sbaPass0(g) {
@@ -760,6 +870,13 @@ function sbaOnce(g) {
           if (o.bestowed) { g.unbestow(o); g._sbaFacts = sbaFacts(g); } else g.move(o, 'graveyard');
           again = true;
         }
+        // (rules 61, Sprint 6, 303.4c, 704.5m) an Aura attached to something its enchant words don't allow (Utopia Sprawl on
+        // a land that stopped being a Forest when Yavimaya left) is put into its owner's graveyard
+        else if (g.rules >= 61 && o.fx.type.aura && o.zone === 'battlefield' && o.attachedTo?.zone === 'battlefield' && !o.bestowed && enchantOk61(g, o, o.attachedTo) === false) {
+          g.log(`${g.cn(o)} is put into the graveyard: it can't enchant ${g.cn(o.attachedTo)}`, { rule: '704.5m', kind: 'minor' });
+          g.move(o, 'graveyard');
+          again = true;
+        }
         // Equipment on something that is no longer a creature (a Vehicle after the turn it was crewed, an animated
         // land or artifact) becomes unattached and stays on the battlefield (704.5n; found by the fuzz games)
         if (g.rules >= 5 && o.fx.type.equipment && o.zone === 'battlefield' && o.attachedTo?.zone === 'battlefield' && !o.attachedTo.fx.type.creature) {
@@ -772,15 +889,39 @@ function sbaOnce(g) {
       // (Sakashima, Mirror Gallery: the legend rule doesn't apply)
       if (!q.battlefield.some(s => s.fx.noLegendRule)) for (const o of q.battlefield) if (o.fx.type.legendary) (legends[o.card.name] ||= []).push(o);
       for (const group of Object.values(legends)) if (group.length > 1) {
-        for (const o of group.slice(0, -1)) { g.move(o, 'graveyard'); g.log(`${g.cn(o)} is put into the graveyard (legend rule)`, { rule: '704.5j' }); }
+        // (rules 66, 704.5j) its controller chooses the one to keep: a person was asked (legendAsk66), the AI keeps the one worth
+        // more (counters and what is attached count), the newest of equals
+        const keep66 = g.rules >= 66 ? group.find(o => o.legendKeep66) || legendBest66(g, q, group) : null;
+        for (const o of keep66 ? group.filter(o => o !== keep66) : group.slice(0, -1)) { g.move(o, 'graveyard'); g.log(`${g.cn(o)} is put into the graveyard (legend rule)`, { rule: '704.5j' }); }
         again = true;
       }
     }
   }
   return again;
 }
+/** @param {import('./engine.js').Game} g @param {any} q @param {any[]} group */
+function legendBest66(g, q, group) {
+  const worth = (/** @type {any} */ o) => q.agent.value(g, o) + (o.counters || 0) + g.attachments(o).filter((/** @type {any} */ a) => a.controller === q.idx).length * 2 + ((o.loyalty || 0) + (o.isCommander ? 1 : 0)) / 2;
+  return group.reduce((best, o) => (worth(o) >= worth(best) ? o : best));
+}
+// (rules 66, 704.5j) people with two legendary permanents of the same name choose which one stays, before the check
+/** @param {import('./engine.js').Game} g */
+async function legendAsk66(g) {
+  for (const q of g.alive()) {
+    if (!q.agent.legendKeepAsync66 || q.battlefield.some(s => s.fx.noLegendRule)) continue;
+    /** @type {Map<string, any[]>} */ const names = new Map();
+    for (const o of q.battlefield) if (o.fx.type.legendary) { const l = names.get(o.card.name); if (l) l.push(o); else names.set(o.card.name, [o]); }
+    for (const group of names.values()) {
+      if (group.length < 2 || group.some(o => o.legendKeep66)) continue;
+      const keep = await q.agent.legendKeepAsync66(g, q, group);
+      for (const o of group) o.legendKeep66 = o === keep;
+    }
+  }
+}
 /** @param {import('./engine.js').Game} g */
 export async function sba(g) {
+  // (rules 61) riot choices of people whose creatures entered without being cast (zones.js riot61), before anything else
+  if (g.rules >= 61 && g.riotLater61?.length) await riotAsk61(g);
   // (rules 40) abilities removed or restored by layer effects that started or stopped (layers.js)
   refreshLayers40(g);
   // (rules 43) living metal and storied (Game.refreshUB43)
@@ -794,7 +935,9 @@ export async function sba(g) {
   for (const q of g.players) q.sorceryLocked = g.opponents(q).some(x => x.battlefield.some(s => s.fx.oppSorcery));
   if (g.kingdoms) K.tick(g);
   for (let guard = 0; guard < 25 && !g.over; guard++) {
+    if (g.rules >= 66 && !g.sim) await legendAsk66(g);
     let changed = g.sbaPass();
+    if (g.rules >= 66) for (const q of g.players) for (const o of q.battlefield) if (o.legendKeep66) o.legendKeep66 = false;
     refreshLayers40(g);
     g.refreshUB43();
     if (await g.commanderChoices()) changed = true;
@@ -876,10 +1019,12 @@ export function lose(g, q, reason, rule) {
     back.battlefield.push(o);
     g.log(`${g.cn(o)} returns to its owner, ${g.pn(back)}`, { kind: 'minor', rule: '800.4a' });
   }
+  const held66 = [...leaving, ...(g.rules >= 66 ? g.players.flatMap(r => r.battlefield.filter(o => o.owner === q.idx)) : [])];
   for (const o of leaving) g.leaveBattlefield(o);
   // Their cards that someone else controls leave too
   for (const r of g.players) for (const o of [...r.battlefield]) if (o.owner === q.idx) { r.battlefield.splice(r.battlefield.indexOf(o), 1); g.leaveBattlefield(o); o.zone = 'gone'; }
   if (g.rules >= 18) leaveGame18(g, q);
+  releaseHeld66(g, held66);
   g.emit('loss', q);
   // A monarch who leaves the game passes the title to the active player (or the next one) (724.4)
   if (g.monarch === q.idx) { const n = g.players[g.active].lost ? g.players[g.nextAlive(g.active)] : g.players[g.active]; g.monarch = null; if (!n.lost) g.setMonarch(n, `${q.name} left the game`); }
@@ -906,10 +1051,18 @@ export function lose(g, q, reason, rule) {
 function leaveGame18(g, q) {
   let n = 0;
   for (const it of g.stack) {
-    if (it.left || (it.p !== q && it.o?.owner !== q.idx)) continue;
+    // (rules 66, 113.7a, 800.4a) an ability another player controls stays, whoever owned its source; a spell goes with its owner
+    if (it.left || (it.p !== q && (it.o?.owner !== q.idx || (g.rules >= 66 && it.kind !== 'spell')))) continue;
     it.left = it.countered = true; n++;
   }
   for (let i = g.queue.length - 1; i >= 0; i--) if (g.queue[i].p === q) { g.queue.splice(i, 1); n++; }
+  // (rules 60) a spell of theirs, or one they own, whose costs were being paid: it isn't on the stack yet (engine.js
+  // cast). A card they own leaves the game; another player's card they were casting is exiled (800.4a).
+  const mc = g.rules >= 60 ? g.midCast60 : null;
+  if (mc && mc.o.zone === 'stack' && (mc.p === q || mc.o.owner === q.idx)) {
+    if (mc.o.owner === q.idx) mc.o.zone = 'gone'; else g.move(mc.o, 'exile');
+    n++;
+  }
   if (n) g.log(`${g.pn(q)}'s spells and abilities leave the stack`, { rule: '800.4a', kind: 'minor' });
   for (const zone of ['hand', 'library', 'graveyard', 'exile']) {
     for (const o of q[zone]) { if (o.owner === q.idx) o.zone = 'gone'; }
@@ -936,31 +1089,8 @@ export function finish(g, winner, why, team = null) {
   g.emit('update');
 }
 
-// (Phase 2D-1) Was the moved object (with the facts kept as it moved: m.lki) a "what": land, nonland, creature, a
-// Desert, legendary…
-/** @param {any} m @param {string} what @returns {boolean} */
-export function lkiIs(m, what) {
-  const k = m.lki, o = m.o;
-  const types = k?.types || o.fx.type, subs = k?.subtypes || o.fx.subtypes || [];
-  if (/^non-?/.test(what)) return !lkiIs(m, what.replace(/^non-?/, ''));
-  if (what === 'permanent') return !!(types.artifact || types.creature || types.enchantment || types.land || types.planeswalker || types.battle);
-  if (what === 'card') return true;
-  if (['artifact', 'creature', 'enchantment', 'land', 'planeswalker', 'instant', 'sorcery', 'battle', 'legendary', 'basic'].includes(what)) return !!types[what];
-  return subs.includes(what) || subs.includes(what.replace(/s$/, ''));
-}
-// (Phase 2D-1) The zone change this ability made that a "this way" condition asks about (or null): the first one from
-// the zone and to the zone it names, of the kind it names (and of the ability's controller's for "if you can't")
-/** @param {import('./engine.js').Game} g @param {any} p @param {any} c @param {any} ctx */
-export function wayMatch(g, p, c, ctx) {
-  for (const m of ctx.trail || []) {
-    if (c.from && m.from !== c.from) continue;
-    if (c.to && !(Array.isArray(c.to) ? c.to.includes(m.to) : m.to === c.to)) continue;
-    if (c.mine && m.ctl !== p.idx) continue;
-    if (!lkiIs(m, c.what)) continue;
-    return m;
-  }
-  return null;
-}
+// lkiIs and wayMatch live in basics.js (ARCHITECTURE_AUDIT A-1); re-exported for older imports
+export { lkiIs, wayMatch };
 // (Phase 2D-1, rules 25) An ability that is one "if" with no "otherwise" is an intervening-if ability (603.4). Its
 // condition is checked when it triggers when the condition can be read and is about the game as it is (not about
 // what the ability itself will do: "this way", the costs paid, a coin flip, X).

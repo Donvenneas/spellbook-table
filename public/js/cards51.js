@@ -6,6 +6,8 @@
 // through the hooks below (each checks g.rules >= 51).
 
 import { shuffle } from './util.js';
+import { tokenFx } from './zones.js';
+import * as R from './replacements.js';
 
 /** @typedef {import('./engine.js').Game} Game */
 
@@ -194,6 +196,14 @@ export function targets51(g, p, e) {
   if (e.tg === 'nonland') return { objs: all.filter(o => !o.fx.type.land && g.canTarget(p, o)) };
   if (e.tg === 'opp') return { players: g.opponents(p).map(q => q.idx) };
   if (e.tg === 'player') return { players: g.alive().map(q => q.idx) };
+  // (rules 59) the targets of the rules 59 overrides (Hullbreaker Horror, Will of the Abzan, Thraben Charm, Parapet
+  // Thrasher, Charming Scoundrel)
+  if (g.rules >= 59) { const t59 = targets59(g, p, e, all, src); if (t59) return t59; }
+  // (rules 60) Blackblade Reforged's Equip {7}
+  if (g.rules >= 60) { const t60 = targets60(g, p, e, src); if (t60) return t60; }
+  // (rules 58) Glissa Sunslayer's permanent, Power Conduit's artifact
+  if (e.tg === 'permanent' && g.rules >= 58) return { objs: all.filter(o => g.canTarget(p, o)) };
+  if (e.tg === 'artifact' && g.rules >= 58) return { objs: all.filter(o => o.fx.type.artifact && g.canTarget(p, o)) };
   return {};
 }
 /** @param {Game} g @param {any} p @param {any} e @param {any} src */
@@ -202,6 +212,9 @@ export function aiTarget51(g, p, e, src) {
   let t;
   try { t = targets51(g, p, e); } finally { g.targetSrc = prev; }
   const objs = t.objs || [];
+  if (g.rules >= 60) { const t60 = aiTarget60(g, p, e, objs, src); if (t60 !== undefined) return t60; }
+  if (g.rules >= 59) { const t59 = aiTarget59(g, p, e, objs, src); if (t59 !== undefined) return t59; }
+  if (g.rules >= 58) { const t58 = aiTarget58(g, p, e, objs); if (t58 !== undefined) return t58; }
   const manaOf = (/** @type {any} */ o) => (o.fx.mana ? g.manaAmount(p, o) : 0);
   if (e.tg === 'artOrCreature' || e.tg === 'otherArtifact') {
     // (untap: our tapped mana rock that makes the most, else our tapped creature)
@@ -214,6 +227,7 @@ export function aiTarget51(g, p, e, src) {
     const o = best(g, p, cr) || worst(g, p, objs.filter((/** @type {any} */ x) => !hasManaAbility(x))) || worst(g, p, objs);
     return o ? { obj: o } : null;
   }
+  if (e.tg === 'creature' && e.id === 'fell57') { const o = fellPick(g, p, objs).o; return o ? { obj: o } : null; }
   if (e.tg === 'creature') {
     const foes = objs.filter((/** @type {any} */ o) => o.controller !== p.idx);
     // (Mjölnir: the creature 4 damage kills; Talon Gates: the best creature an opponent has)
@@ -228,6 +242,9 @@ export function aiTarget51(g, p, e, src) {
 }
 /** @param {Game} g @param {any} p @param {any} src @param {any} e */
 export function value51(g, p, src, e) {
+  { const v = value60(g, p, src, e); if (v !== undefined) return v; }
+  { const v = value59(g, p, src, e); if (v !== undefined) return v; }
+  { const v = value58(g, p, src, e); if (v !== undefined) return v; }
   switch (e.id) {
     case 'tezUntap': return 1.5;
     case 'tezEmblem': return 8;
@@ -249,13 +266,76 @@ export function value51(g, p, src, e) {
     case 'untapOther': return 1;
     case 'phaseOut': return 1;
     case 'tappedTreasure': return 1;
+    // (rules 57) Fell the Mighty, Expel the Interlopers
+    case 'fell57': return fellPick(g, p, g.players.flatMap(q => q.battlefield).filter((/** @type {any} */ o) => o.fx.type.creature && g.canTarget(p, o))).v;
+    case 'expel57': return expelPick(g, p).v;
     default: return 0;
   }
 }
 
+// ---------- (rules 57, studio S2-2) wipes with a condition: overrides.js wipe57, Fell the Mighty, Expel the Interlopers
+/** Destroy (or exile) every permanent that fits, all at the same time (resolve.js 'wipe'); how many went
+ * @param {any} g @param {any} p @param {any} src @param {any} e @param {(o: any) => boolean} fits */
+export function wipeWhere57(g, p, src, e, fits) {
+  let n = 0;
+  // (which ones is settled before any goes: a lord leaving doesn't change the others' power mid-way)
+  const hit = g.alive().flatMap((/** @type {any} */ q) => q.battlefield).filter(fits);
+  g.together(() => {
+    for (const o of hit) {
+      if (o.zone !== 'battlefield') continue;
+      if (e.mode === 'exile') { g.move(o, 'exile'); n++; } else if (g.destroy(o, !!e.noRegen9 || !!e.noRegen25)) n++;
+    }
+  });
+  return n;
+}
+/** @param {Game} g @param {any} o Fell the Mighty: the creatures with power greater than o's */
+const fellFits = (g, o) => { const pw = g.power(o); return (/** @type {any} */ c) => c.fx.type.creature && g.power(c) > pw; };
+/** @param {Game} g @param {number} n Expel the Interlopers: the creatures with power n or greater */
+const expelFits = (g, n) => (/** @type {any} */ c) => c.fx.type.creature && g.power(c) >= n;
+/** The AI's number for Expel the Interlopers (the best wipe; ties: the larger number, which takes less) @param {Game} g */
+function expelPick(g, p) {
+  let best = 10, bv = -Infinity;
+  for (let n = 10; n >= 0; n--) { const v = wipeWorth57(g, p, expelFits(g, n)); if (v > bv) { bv = v; best = n; } }
+  return { n: best, v: bv };
+}
+/** The AI's target for Fell the Mighty: the creature that makes the best wipe @param {Game} g */
+function fellPick(g, p, objs) {
+  let best = null, bv = -Infinity;
+  for (const o of objs) { const v = wipeWorth57(g, p, fellFits(g, o)); if (v > bv || (v === bv && best && g.power(o) < g.power(best))) { bv = v; best = o; } }
+  return { o: best, v: bv };
+}
+/** The AI's worth of a wipe that takes these permanents (as ai.js values 'wipe') @param {any} g @param {any} p @param {(o: any) => boolean} fits @param {string} mode */
+export function wipeWorth57(g, p, fits, mode = 'destroy') {
+  const dies = (/** @type {any} */ o) => fits(o) && (mode === 'exile' || !g.has(o, 'indestructible'));
+  const theirs = g.opponents(p).reduce((/** @type {number} */ s, /** @type {any} */ q) => s + q.battlefield.filter(dies).reduce((/** @type {number} */ a, /** @type {any} */ o) => a + p.agent.value(g, o), 0), 0);
+  const mine = p.battlefield.filter(dies).reduce((/** @type {number} */ a, /** @type {any} */ o) => a + p.agent.value(g, o), 0);
+  const net = theirs - mine * 1.5;
+  return net <= 8 ? -100 : net * 0.6;
+}
+
+
 // ---------- effects
 /** @type {Record<string, (g: Game, p: any, src: any, e: any, ctx: any, tgt: any, X: (n: any) => number) => Promise<void> | void>} */
 const RUN = {
+  // (rules 57) Fell the Mighty: destroy all creatures with power greater than the target creature's power
+  fell57(g, p, src, e, ctx, tgt) {
+    const o = tgt?.obj;
+    if (g.rules < 57 || !o || o.zone !== 'battlefield' || !o.fx.type.creature) return;
+    const pw = g.power(o);
+    const n = wipeWhere57(g, p, src, { mode: 'destroy' }, fellFits(g, o));
+    g.log(`${g.cn(src)} destroys all creatures with power greater than ${pw} (${g.cn(o)}'s) — ${n} gone`, { kind: 'removal' });
+  },
+  // (rules 57) Expel the Interlopers: a number from 0 to 10, then destroy all creatures with at least that much power
+  async expel57(g, p, src) {
+    if (g.rules < 57) return;
+    let n = expelPick(g, p).n;
+    if (p.agent.human && p.agent.ui && !g.sim) {
+      const r = await p.agent.ui.ask(`${g.cn(src)}: choose a number (creatures with that much power or more are destroyed)`, { buttons: Array.from({ length: 11 }, (_, k) => ({ label: String(k), value: k })) });
+      if (Number.isInteger(r?.button) && r.button >= 0 && r.button <= 10) n = r.button;
+    }
+    const k = wipeWhere57(g, p, src, { mode: 'destroy' }, expelFits(g, n));
+    g.log(`${g.pn(p)} chooses ${n}: ${g.cn(src)} destroys all creatures with power ${n} or greater — ${k} gone`, { kind: 'removal' });
+  },
   tezUntap(g, p, src, e, ctx, tgt) {
     const o = tgt?.obj;
     if (!o || o.zone !== 'battlefield') return;
@@ -398,6 +478,8 @@ const RUN = {
     if (src.castAlt !== 'flashback' && src.castFrom !== 'graveyard') return;
     if (!(await mayDo(g, p, `${g.cn(src)}: copy it (cast from a graveyard)?`, true))) return;
     g.log(`${g.pn(p)} copies ${g.cn(src)}`, { kind: 'minor', rule: '707.10' });
+    // (rules 60, coverage-auditor) the copy triggers "cast or copy" magecraft
+    if (g.rules >= 60) magecraftCopy60(g, p, src);
     await g.runEffects(p, src, [{ k: 'reanimate', types: ['creature', 'artifact', 'enchantment', 'planeswalker', 'land'], maxMv: 3, tr25: { mv: { max: 3 } } }]);
   },
   stones(g, p, src, e, ctx, tgt) {
@@ -415,10 +497,696 @@ const RUN = {
     g.untapObj(o);
     g.log(`${g.cn(src)} untaps ${g.cn(o)}`, { kind: 'minor' });
   },
+  ...RUN58(),
+  ...RUN59(),
+  ...RUN60(),
 };
+
+// ---------- rules 58 (studio S3-1): the modes of modal cards the reader dropped (overrides.js entries with since: 58)
+const on58 = (/** @type {Game} */ g) => g.rules >= 58;
+const HARMFUL58 = new Set(['-1/-1', 'stun', 'rad', 'poison', 'age', 'time']);
+/** The kinds of counters on a permanent (as resolve.js proliferate30 counts them) @param {any} o */
+const counterKinds58 = o => [...(o.counters > 0 ? ['+1/+1'] : o.counters < 0 ? ['-1/-1'] : []), ...(o.fx.type.planeswalker && o.loyalty > 0 ? ['loyalty'] : []), ...(o.timeCounters > 0 ? ['time'] : []),
+  ...(o.fx.type.battle && o.defense > 0 ? ['defense'] : []), ...Object.entries(o.named || {}).filter(([, v]) => Number(v) > 0).map(([k]) => k)];
+/** Creatures p controls that aren't of the tribe e.not ("non-Human creatures you control") @param {Game} g @param {any} e */
+const notTribe58 = (g, p, e) => p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && !(e.not && g.isA(o, e.not)));
+/** Return of the Wildspeaker's draw @param {Game} g */
+const maxPow58 = (g, p, e) => Math.max(0, ...notTribe58(g, p, e).map((/** @type {any} */ o) => g.power(o)));
+/** The creatures attacking now other than src (Ghalta and Mavren) @param {Game} g */
+const otherAttackers58 = (g, src) => g.alive().flatMap(q => q.battlefield).filter((/** @type {any} */ o) => o.fx.type.creature && o.attacking != null && o !== src);
+/** What an edict58 makes q sacrifice from @param {any} q @param {string} what */
+const edictPool58 = (q, what) => q.battlefield.filter((/** @type {any} */ o) => (what === 'planeswalker' ? o.fx.type.planeswalker : o.fx.type.creature && o.token));
+/** Rakdos Charm: what each creature dealing 1 damage to its controller costs p's opponents, less what it costs p @param {Game} g */
+const hurtWorth58 = (g, p) => g.opponents(p).reduce((s, q) => s + q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature).length * (q.life <= q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature).length ? 10 : 0.7), 0)
+  - p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature).length * (p.life <= p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature).length ? 100 : 0.9);
+function RUN58() {
+  /** @type {Record<string, (g: Game, p: any, src: any, e: any, ctx: any, tgt: any, X: (n: any) => number) => Promise<void> | void>} */
+  const R = {
+    // Return of the Wildspeaker: "Draw cards equal to the greatest power among non-Human creatures you control."
+    drawMaxPow58(g, p, src, e) {
+      if (!on58(g)) return;
+      const n = maxPow58(g, p, e);
+      if (n > 0) g.draw(p, n); else g.log(`${g.cn(src)}: ${g.pn(p)} controls no non-${e.not} creature with power above 0, no cards`, { kind: 'minor' });
+    },
+    // Return of the Wildspeaker: "Non-Human creatures you control get +3/+3 until end of turn."
+    teamPump58(g, p, src, e) {
+      if (!on58(g)) return;
+      const objs = notTribe58(g, p, e);
+      for (const o of objs) { o.tempP += e.p; o.tempT += e.t; }
+      g.log(`${g.cn(src)}: ${objs.length} non-${e.not} creature${objs.length === 1 ? '' : 's'} ${g.pn(p)} controls get +${e.p}/+${e.t} until end of turn`, { kind: 'minor' });
+    },
+    // Rakdos Charm: "Exile target player's graveyard."
+    exileGyOf58(g, p, src, e, ctx, tgt) {
+      const q = on58(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      const n = q.graveyard.length;
+      for (const o of [...q.graveyard]) g.move(o, 'exile');
+      g.log(`${g.cn(src)} exiles ${g.pn(q)}'s graveyard (${n} card${n === 1 ? '' : 's'})`, { kind: 'removal' });
+    },
+    // Rakdos Charm: "Each creature deals 1 damage to its controller." (each creature is the source: lifelink, infect)
+    selfHurt58(g, p, src) {
+      if (!on58(g)) return;
+      const objs = g.alive().flatMap(q => q.battlefield).filter((/** @type {any} */ o) => o.fx.type.creature);
+      for (const o of objs) { const q = g.players[o.controller]; if (q && !q.lost) g.damagePlayer(q, 1, o, false); }
+      g.log(`${g.cn(src)}: each creature deals 1 damage to its controller (${objs.length} creature${objs.length === 1 ? '' : 's'})`, { kind: 'damage' });
+    },
+    // Prismari Command: "Target player draws two cards, then discards two cards."
+    async loot58(g, p, src, e, ctx, tgt) {
+      const q = on58(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      g.draw(q, e.n || 2);
+      const cards = (await q.agent.chooseDiscard(g, q, Math.min(e.n || 2, q.hand.length))) || [];
+      g.discard(q, cards);
+    },
+    // Prismari Command: "Target player creates a Treasure token."
+    async treasureFor58(g, p, src, e, ctx, tgt) {
+      const q = on58(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      await g.doEffect(q, src, { k: 'treasure', n: 1 }, {}, 0);
+    },
+    // Sheoldred's Edict: "Each opponent sacrifices a creature token / a planeswalker of their choice."
+    async edict58(g, p, src, e) {
+      if (!on58(g)) return;
+      for (const q of g.opponents(p)) {
+        const pool = edictPool58(q, e.what);
+        const [o] = await pick(g, q, pool, 1, `${g.cn(src)}: choose a ${e.what === 'planeswalker' ? 'planeswalker' : 'creature token'} to sacrifice`, () => [worst(g, q, pool)].filter(Boolean));
+        if (o) g.sacrifice(q, o);
+      }
+    },
+    // Glissa Sunslayer: "Remove up to three counters from target permanent." (a person picks each one, or stops)
+    async rmCounters58(g, p, src, e, ctx, tgt) {
+      const o = on58(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield') return;
+      const took = [];
+      for (let k = 0; k < (e.n || 3); k++) {
+        const kinds = counterKinds58(o);
+        if (!kinds.length) break;
+        let kind = null;
+        if (p.agent.human && p.agent.ui && !g.sim) {
+          const r = await p.agent.ui.ask(`${g.cn(src)}: remove a counter from ${g.cn(o)} (${took.length} removed)`, { buttons: [...kinds.map(x => ({ label: `${x} counter`, value: x })), { label: 'Stop', value: '' }] });
+          kind = kinds.includes(r?.button) ? r.button : null;
+        } else {
+          // (the AI: helpful counters off an opponent's permanent, harmful ones off its own)
+          const mine = o.controller === p.idx;
+          kind = (mine ? kinds.filter(x => HARMFUL58.has(x)) : ['loyalty', '+1/+1', ...kinds].filter(x => kinds.includes(x) && !HARMFUL58.has(x)))[0] || null;
+        }
+        if (!kind) break;
+        if (kind === '+1/+1') o.counters--; else if (kind === '-1/-1') o.counters++; else if (kind === 'loyalty') o.loyalty--;
+        else if (kind === 'time') o.timeCounters--; else if (kind === 'defense') o.defense--; else o.named[kind]--;
+        took.push(kind);
+      }
+      g.log(took.length ? `${g.cn(src)} removes ${took.length} counter${took.length === 1 ? '' : 's'} from ${g.cn(o)} (${took.join(', ')})` : `${g.cn(src)}: no counters removed from ${g.cn(o)}`, { kind: 'minor' });
+    },
+    // Crux of Fate: "Destroy all Dragon creatures."
+    async wipeTribe58(g, p, src, e) {
+      if (!on58(g)) return;
+      const n = wipeWhere57(g, p, src, { mode: 'destroy' }, (/** @type {any} */ o) => o.fx.type.creature && g.isA(o, e.tribe));
+      g.log(`${g.cn(src)} destroys all ${e.tribe} creatures — ${n} gone`, { kind: 'removal' });
+      await g.beat(0.8);
+    },
+    // Ghalta and Mavren: "Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the
+    // greatest power among other attacking creatures." (it attacks a player or planeswalker the others attack: 508.4)
+    async dino58(g, p, src) {
+      if (!on58(g)) return;
+      const others = otherAttackers58(g, src);
+      const x = Math.max(0, ...others.map((/** @type {any} */ o) => g.power(o)));
+      const before = new Set(p.battlefield);
+      await g.doEffect(p, src, { k: 'token', n: 1, p: x, t: x, desc: 'green dinosaur', kw: ['trample'] }, {}, 0);
+      const made = p.battlefield.filter((/** @type {any} */ o) => !before.has(o) && o.token);
+      /** @type {Map<string, any>} */
+      const at = new Map();
+      for (const o of others) { const key = `${o.attacking}:${o.attackingObj?.iid ?? ''}`; const v = at.get(key) || { attacking: o.attacking, attackingObj: o.attackingObj || null, n: 0 }; v.n++; at.set(key, v); }
+      let where = [...at.values()].sort((a, b) => b.n - a.n)[0] || null;
+      if (where && at.size > 1 && p.agent.human && p.agent.ui && !g.sim) {
+        const list = [...at.values()];
+        const r = await p.agent.ui.ask(`${g.cn(src)}: what does the Dinosaur attack?`, { buttons: list.map((v, i) => ({ label: v.attackingObj ? g.cn(v.attackingObj) : g.pn(g.players[v.attacking]), value: i })) });
+        if (Number.isInteger(r?.button) && list[r.button]) where = list[r.button];
+      }
+      for (const m of made) {
+        if (where && m.zone === 'battlefield') Object.assign(m, { tapped: true, attacking: where.attacking, attackingObj: where.attackingObj, blockedBy: [], blocked: false });
+        else if (m.zone === 'battlefield') m.tapped = true;
+      }
+      if (made.length) g.log(`${g.pn(p)} creates ${made.length === 1 ? 'a' : made.length} tapped${where ? ' and attacking' : ''} ${x}/${x} Dinosaur token${made.length === 1 ? '' : 's'} with trample (${g.cn(src)})`, { kind: 'minor' });
+    },
+    // Drown in Dreams: "Target player draws X cards."
+    drawT58(g, p, src, e, ctx, tgt, X) {
+      const q = on58(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      g.draw(q, Math.max(0, X(e.n)));
+    },
+    // Drown in Dreams: "Target player mills twice X cards." (the engine's mill: Bruvac and the like apply)
+    async millT58(g, p, src, e, ctx, tgt, X) {
+      if (!on58(g) || tgt?.player == null) return;
+      await g.doEffect(p, src, { k: 'mill', who: 'target player', n: Math.max(0, X(e.n)) * (e.mult || 1) }, { targets: [tgt] }, 0);
+    },
+    // Bow of Nylea: "Put up to four target cards from your graveyard on the bottom of your library in any order." (the
+    // cards are picked as it resolves, as the engine does for graveyard targets; the order picked is the order put)
+    async gyBottom58(g, p, src, e) {
+      if (!on58(g)) return;
+      const pool = p.graveyard.filter((/** @type {any} */ o) => o !== src);
+      const got = await pick(g, p, pool, e.n || 4, `${g.cn(src)}: choose up to ${e.n || 4} cards to put on the bottom of your library`, () => [...pool].sort((a, b) => p.agent.value(g, b) - p.agent.value(g, a)).slice(0, e.n || 4));
+      for (const c of got) if (c.zone === 'graveyard') g.move(c, 'library', { bottom: true });
+      g.log(`${g.pn(p)} puts ${got.length} card${got.length === 1 ? '' : 's'} from their graveyard on the bottom of their library (${g.cn(src)})`, { kind: 'minor' });
+    },
+    // Eldrazi Confluence: "Target creature gets +3/-3 until end of turn."
+    ptMod58(g, p, src, e, ctx, tgt) {
+      const o = on58(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield') return;
+      o.tempP += e.p; o.tempT += e.t;
+      g.log(`${g.cn(o)} gets ${e.p >= 0 ? '+' : ''}${e.p}/${e.t >= 0 ? '+' : ''}${e.t} until end of turn (${g.cn(src)})`, { kind: e.t < 0 ? 'removal' : 'minor' });
+    },
+    // Tooth and Nail: "Search your library for up to two creature cards, reveal them, put them into your hand, then
+    // shuffle." (one search: Aven Mindcensor's top four and Opposition Agent apply, as for resolve.js 'tutor')
+    async tutorN58(g, p, src, e) {
+      if (!on58(g)) return;
+      g.fire('search', { p: p.idx });
+      let pool = p.library.filter((/** @type {any} */ x) => (e.types || []).some((/** @type {string} */ t) => x.fx.type[t]));
+      if (g.opponents(p).some(q => q.battlefield.some((/** @type {any} */ s) => s.fx.searchTop4))) { const top = new Set(p.library.slice(-4)); pool = pool.filter((/** @type {any} */ x) => top.has(x)); }
+      const got = await pick(g, p, pool, e.n || 2, `${g.cn(src)}: choose up to ${e.n || 2} ${(e.types || []).join(' or ')} cards`, () => [...pool].sort((a, b) => p.agent.value(g, b) + mv(b) * 0.3 - p.agent.value(g, a) - mv(a) * 0.3).slice(0, e.n || 2));
+      const agent = g.opponents(p).find(q => q.battlefield.some((/** @type {any} */ o) => o.fx.searchHate));
+      shuffle(p.library, g.rand);
+      for (const c of got) g.move(c, agent ? 'exile' : 'hand');
+      if (agent && got.length) g.log(`${g.pn(agent)}'s Opposition Agent controls the search: ${got.map((/** @type {any} */ c) => g.cn(c)).join(', ')} exiled instead`, { kind: 'removal' });
+      else g.log(got.length ? `${g.pn(p)} searches for ${got.map((/** @type {any} */ c) => g.cn(c)).join(' and ')} and puts ${got.length === 1 ? 'it' : 'them'} into their hand` : `${g.cn(src)}: ${g.pn(p)} finds nothing`, { kind: 'minor' });
+    },
+    // Power Conduit: "Put a charge counter on target artifact."
+    chargeOn58(g, p, src, e, ctx, tgt) {
+      const o = on58(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield' || !o.fx.type.artifact) return;
+      const k = g.moreCounters(o, 1, 'charge');
+      (o.named ||= {}).charge = (o.named.charge || 0) + k;
+      g.log(`${g.cn(o)} gets ${k === 1 ? 'a' : k} charge counter${k === 1 ? '' : 's'} (${g.cn(src)})`, { kind: 'minor' });
+    },
+    // Tectonic Giant: "Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you
+    // may play that card." (the other stays exiled)
+    async tectonic58(g, p, src) {
+      if (!on58(g)) return;
+      const got = p.library.slice(-2).reverse();
+      for (const c of got) g.move(c, 'exile');
+      const [c] = await pick(g, p, got, 1, `${g.cn(src)}: choose the card you may play until the end of your next turn`, () => [best(g, p, got)].filter(Boolean));
+      if (c) c.mayPlay = { p: p.idx, until: g.turn + g.alive().length, free: false };
+      g.log(`${g.pn(p)} exiles ${got.map((/** @type {any} */ x) => g.cn(x)).join(', ')}${c ? ` and may play ${g.cn(c)} until the end of their next turn` : ''} (${g.cn(src)})`, { kind: 'minor' });
+    },
+    // Naya Charm: "Return target card from a graveyard to its owner's hand." (picked as it resolves, as the engine does
+    // for graveyard targets)
+    async gyToHand58(g, p, src) {
+      if (!on58(g)) return;
+      const pool = g.players.flatMap(q => q.graveyard).filter((/** @type {any} */ o) => o !== src);
+      const own = pool.filter((/** @type {any} */ o) => o.owner === p.idx);
+      const [c] = await pick(g, p, pool, 1, `${g.cn(src)}: choose a card in a graveyard to return to its owner's hand`, () => [best(g, p, own.length ? own : pool)].filter(Boolean));
+      if (!c || c.zone !== 'graveyard') return;
+      g.move(c, 'hand');
+      g.log(`${g.cn(src)} returns ${g.cn(c)} to ${g.pn(g.players[c.owner])}'s hand`, { kind: 'minor' });
+    },
+    // Naya Charm: "Tap all creatures target player controls." (each one that becomes tapped is a 'tapped' event)
+    tapAllOf58(g, p, src, e, ctx, tgt) {
+      const q = on58(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      const objs = q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && !o.tapped);
+      for (const o of objs) { o.tapped = true; g.fire('tapped', { o, p: o.controller }); }
+      g.log(`${g.cn(src)} taps all creatures ${g.pn(q)} controls (${objs.length})`, { kind: 'removal' });
+    },
+    // Kogla and Yidaro's channel: "Shuffle this card into your library from your graveyard" (only from the graveyard)
+    shuffleSelf58(g, p, src) {
+      if (!on58(g) || src.zone !== 'graveyard') return;
+      const q = g.players[src.owner];
+      g.move(src, 'library');
+      shuffle(q.library, g.rand);
+      g.log(`${g.pn(q)} shuffles ${g.cn(src)} into their library`, { kind: 'minor' });
+    },
+    // Eldrazi Confluence: "Exile target nonland permanent, then return it to the battlefield tapped under its owner's
+    // control." (any player's permanent; a token exiled stays gone, 111.7)
+    blinkAny58(g, p, src, e, ctx, tgt) {
+      const o = on58(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield' || o.fx.type.land) return;
+      if (o.token) { g.move(o, 'exile'); g.log(`${g.cn(src)} exiles ${g.cn(o)} (a token: it doesn't return)`, { kind: 'removal' }); return; }
+      const owner = g.players[o.owner];
+      g.move(o, 'exile', { stay: true });
+      if (!owner || owner.lost || o.zone !== 'exile') return;
+      o.controller = owner.idx;
+      g.move(o, 'battlefield', { tapped: true });
+      g.log(`${g.cn(src)} exiles ${g.cn(o)} and returns it to the battlefield tapped under ${g.pn(owner)}'s control`, { kind: 'minor' });
+      g.trigger(o, 'etb');
+    },
+  };
+  return R;
+}
+/** (rules 58) The X the AI is weighing for an X spell (its candidate, or what its mana pays after the rest of the cost) @param {Game} g */
+const x58 = (g, p, src) => p.agent.xOverride ?? g.xNow ?? Math.max(0, g.availableMana(p) - mv(src || g.targetSrc));
+/** (rules 58) What the targets chosen so far for this spell already take (Game.pickedTargets) @param {Game} g */
+const taken58 = g => new Set((g.pickedTargets || []).map((/** @type {any} */ t) => t?.obj).filter(Boolean));
+/** (rules 58) The AI's target for a rules 58 effect, or undefined when the usual choice (aiTarget51) applies
+ * @param {Game} g @param {any} p @param {any} e @param {any[]} objs */
+function aiTarget58(g, p, e, objs) {
+  const opps = [...g.opponents(p)];
+  switch (e.id) {
+    case 'exileGyOf58': { const q = opps.sort((a, b) => b.graveyard.length - a.graveyard.length || a.idx - b.idx)[0]; return q ? { player: q.idx } : null; }
+    // (Drown in Dreams' draw: always itself; value58 keeps the mode out when X would empty its library)
+    case 'drawT58': return { player: p.idx };
+    case 'millT58': { const q = opps.sort((a, b) => a.library.length - b.library.length || a.idx - b.idx)[0]; return q ? { player: q.idx } : null; }
+    case 'tapAllOf58': {
+      const pow = (/** @type {any} */ q) => q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && !o.tapped).reduce((s, /** @type {any} */ o) => s + g.power(o), 0);
+      const q = opps.sort((a, b) => pow(b) - pow(a) || a.idx - b.idx)[0];
+      return q ? { player: q.idx } : null;
+    }
+    case 'blinkAny58': {
+      // (an opponent's token is gone for good; else our own permanent whose enter ability is worth repeating)
+      const free = objs.filter(o => !taken58(g).has(o) && o !== g.targetSrc && !o.fx.type.land);
+      const tok = best(g, p, free.filter(o => o.token && o.controller !== p.idx));
+      if (tok) return { obj: tok };
+      const own = free.filter(o => o.controller === p.idx && !o.token && o.fx.etb?.length && !o.fx.etb.some((/** @type {any} */ x) => x.k === 'blink' || (x.k === 'c51' && x.id === 'blinkAny58')));
+      const o = own.sort((a, b) => p.agent.value(g, b) - p.agent.value(g, a))[0];
+      return o ? { obj: o } : null;
+    }
+    case 'ptMod58': {
+      // (+3/-3: a creature of an opponent's it kills, not one an earlier choice already aims at)
+      const o = best(g, p, objs.filter(o => !taken58(g).has(o) && o.controller !== p.idx && g.toughness(o) - (o.damage || 0) + e.t <= 0 && !g.has(o, 'indestructible')));
+      return o ? { obj: o } : null;
+    }
+    case 'rmCounters58': {
+      const helpful = (/** @type {any} */ o) => counterKinds58(o).filter(k => !HARMFUL58.has(k)).length;
+      const o = best(g, p, objs.filter(o => o.controller !== p.idx && helpful(o) > 0)) || best(g, p, objs.filter(o => o.controller === p.idx && counterKinds58(o).some(k => HARMFUL58.has(k))));
+      return o ? { obj: o } : null;
+    }
+    case 'chargeOn58': {
+      const own = objs.filter(o => o.controller === p.idx);
+      const o = own.sort((a, b) => (b.named?.charge || 0) - (a.named?.charge || 0) || p.agent.value(g, b) - p.agent.value(g, a))[0];
+      return o ? { obj: o } : null;
+    }
+    default: return undefined;
+  }
+}
+/** (rules 58) The AI's worth of a rules 58 effect, or undefined @param {Game} g @param {any} p @param {any} src @param {any} e */
+function value58(g, p, src, e) {
+  if (!on58(g)) return undefined;
+  const all = g.players.flatMap(q => q.battlefield);
+  switch (e.id) {
+    case 'drawMaxPow58': return maxPow58(g, p, e) * 0.9;
+    case 'teamPump58': return notTribe58(g, p, e).length * (g.active === p.idx && g.phase === 'main1' ? 1 : 0.4);
+    case 'exileGyOf58': return Math.max(0, ...g.opponents(p).map(q => q.graveyard.length * 0.15));
+    case 'selfHurt58': return hurtWorth58(g, p);
+    case 'loot58': return 1;
+    case 'treasureFor58': return 1;
+    case 'edict58': return g.opponents(p).reduce((s, q) => { const o = worst(g, q, edictPool58(q, e.what)); return s + (o ? Math.max(0.5, p.agent.value(g, o) * 0.5) : 0); }, 0) || -1;
+    case 'rmCounters58': return aiTarget58(g, p, e, all.filter(o => g.canTarget(p, o))) ? 1.5 : 0;
+    case 'wipeTribe58': return wipeWorth57(g, p, (/** @type {any} */ o) => o.fx.type.creature && g.isA(o, e.tribe));
+    case 'dino58': return Math.max(0, ...otherAttackers58(g, src).map((/** @type {any} */ o) => g.power(o))) * 0.8;
+    // (Drown in Dreams: its own draw only while X leaves a card in the library; the mill by how much of the smallest
+    // opposing library it takes)
+    case 'drawT58': { const x = x58(g, p, src); return x > 0 && x < p.library.length ? x * 0.8 : -5; }
+    case 'millT58': { const x = x58(g, p, src) * (e.mult || 1); const lib = Math.min(...g.opponents(p).map(q => q.library.length)); return x <= 0 ? 0 : x >= lib ? 12 : x * 0.15; }
+    case 'gyBottom58': return 0.05;
+    case 'ptMod58': { const t = aiTarget58(g, p, e, all.filter(o => o.fx.type.creature && g.canTarget(p, o))); return t?.obj ? p.agent.value(g, t.obj) * 0.9 : 0; }
+    case 'tutorN58': return 3;
+    case 'chargeOn58': return p.battlefield.some((/** @type {any} */ o) => o.fx.type.artifact && (o.named?.charge || 0) > 0) ? 0.3 : 0;
+    case 'tectonic58': return 1.2;
+    case 'blinkAny58': { const prev = g.targetSrc; g.targetSrc = src; try { const t = aiTarget58(g, p, e, all.filter(o => !o.fx.type.land && g.canTarget(p, o))); return t?.obj ? (t.obj.token && t.obj.controller !== p.idx ? p.agent.value(g, t.obj) * 0.9 : 1) : 0; } finally { g.targetSrc = prev; } }
+    case 'gyToHand58': { const o = best(g, p, p.graveyard.filter((/** @type {any} */ x) => x !== src)); return o ? Math.max(0.3, p.agent.value(g, o) * 0.4) : 0; }
+    case 'tapAllOf58': {
+      // (nothing to tap is worth nothing)
+      if (!g.opponents(p).some(q => q.battlefield.some((/** @type {any} */ o) => o.fx.type.creature && !o.tapped))) return 0;
+      return g.active === p.idx && g.phase === 'main1' ? 1.5 : 0.3;
+    }
+    default: return undefined;
+  }
+}
+// ---------- rules 59 (studio S4-2): the engine pieces the last dropped modes needed (overrides.js entries with since: 59)
+//   spellNotMine59  "target spell you don't control" (Hullbreaker Horror): a { spell } target, like a counterspell's
+//   oppAny59 / playerAny59  "any number of target opponents / players": the effect is written once per possible target
+//                   (e.i = 0, 1, …, each "up to one"); each copy offers the players the earlier copies haven't taken, and
+//                   none once an earlier copy was left without one (601.2c: the number of targets is announced first)
+//   slot59          "choose one that hasn't been chosen this turn" (Parapet Thrasher): a mode whose source chose it this
+//                   turn has no legal target (resolve.js modeLegal58), so it can't be chosen again (700.2)
+//   role59          a Role token (111.10q, 303.7) attached to target creature you control (Charming Scoundrel)
+const on59 = (/** @type {Game} */ g) => g.rules >= 59;
+/** The spells on the stack p doesn't control (abilities aren't spells) @param {Game} g */
+const oppSpells59 = (g, p) => g.stack.filter((/** @type {any} */ it) => !it.ability && !it.countered && it.p && it.p.idx !== p.idx);
+/** The players an "any number of target …" copy may still take (null: no list, the copy is free to pick anyone)
+ * @param {Game} g @param {any} e @param {number[]} pool */
+function anyLeft59(g, e, pool) {
+  const picked = g.pickedTargets;
+  if (!picked) return pool;
+  // (the copy before this one was left without a target: no more targets are announced)
+  if (e.i > 0) { const prev = picked[picked.length - 1]; if (!prev || prev.none || prev.player == null) return []; }
+  const taken = new Set(picked.filter(t => t?.player != null).map(t => t.player));
+  return pool.filter(i => !taken.has(i));
+}
+/** Has this mode of src's ability been chosen this turn (resolved, or still on the stack)? @param {Game} g @param {any} src @param {any} e */
+function slotUsed59(g, src, e) {
+  if (!src) return false;
+  if (src.modes59?.turn === g.turn && src.modes59.slots.includes(e.slot59)) return true;
+  return g.stack.some((/** @type {any} */ it) => it.ability && it.o === src && (it.effects || []).some((/** @type {any} */ x) => x?.k === 'c51' && x.slot59 === e.slot59));
+}
+/** @param {Game} g @param {any} src @param {any} e */
+export function markSlot59(g, src, e) {
+  if (!src) return;
+  if (src.modes59?.turn !== g.turn) src.modes59 = { turn: g.turn, slots: [] };
+  if (!src.modes59.slots.includes(e.slot59)) src.modes59.slots.push(e.slot59);
+}
+/** (rules 59) The targets of a rules 59 effect, or null when another rule applies @param {Game} g @param {any} p @param {any} e @param {any[]} all @param {any} src */
+function targets59(g, p, e, all, src) {
+  if (e.slot59 != null && slotUsed59(g, src, e)) return { objs: [] };
+  switch (e.tg) {
+    // (a spell is a { spell } target: no list for a person to click; with no such spell the mode has no legal target)
+    case 'spellNotMine59': return oppSpells59(g, p).length ? {} : { objs: [] };
+    case 'oppAny59': return { players: anyLeft59(g, e, g.opponents(p).map(q => q.idx)) };
+    case 'playerAny59': return { players: anyLeft59(g, e, g.alive().map(q => q.idx)) };
+    case 'ownCreature59': return { objs: p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && g.canTarget(p, o)) };
+    // ("target artifact that opponent controls": the opponent the trigger is about, g.trig59 while its targets are
+    // chosen; checked again as it resolves)
+    case 'thatOppArtifact59': {
+      const who = /** @type {any} */ (g).trig59?.target;
+      return { objs: all.filter(o => o.fx.type.artifact && (who != null ? o.controller === who : o.controller !== p.idx) && g.canTarget(p, o)) };
+    }
+    // (a mode with no target of its own, only "hasn't been chosen this turn": no list, so it can be chosen)
+    case 'modeFree59': return {};
+    default: return null;
+  }
+}
+/** The players an "any number" copy aims at, best first, for the AI @param {Game} g @param {any} e @param {number[]} pool @param {(q: any) => number} score */
+function anyPick59(g, e, pool, score) {
+  // (no new target as it resolves: the targets were announced as it was cast)
+  if (!g.pickedTargets && e.i > 0) return null;
+  const q = pool.map(i => g.players[i]).filter(x => x && !x.lost && !(x.shield >= g.turn) && score(x) > 0).sort((a, b) => score(b) - score(a) || a.idx - b.idx)[0];
+  return q ? { player: q.idx } : null;
+}
+/** Will of the Abzan: the creature an opponent sacrifices (one with the greatest power; theirs to choose among those) @param {Game} g @param {any} q */
+const maxPowPool59 = (g, q) => { const cr = q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature); const top = Math.max(-Infinity, ...cr.map((/** @type {any} */ o) => g.power(o))); return cr.filter((/** @type {any} */ o) => g.power(o) === top); };
+/** What Will of the Abzan's first mode takes from q, for the AI @param {Game} g */
+const abzanWorth59 = (g, p, q) => { const o = worst(g, q, maxPowPool59(g, q)); return (o ? Math.max(1, p.agent.value(g, o) * 0.7) : 0) + (q.life <= 3 ? 30 : 1); };
+/** Thraben Charm's damage: twice the creatures p controls @param {any} p */
+const twiceCreatures59 = p => 2 * p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature).length;
+/** @param {Game} g @param {any} p @param {any} it */
+const spellWorth59 = (g, p, it) => mv(it.o) + (it.o.fx.type.creature || it.o.fx.type.planeswalker ? 1.5 : 0) + (it.o.fx.spell || []).filter((/** @type {any} */ x) => ['counter', 'remove', 'wipe', 'win', 'steal'].includes(x.k)).length * 2;
+/** (rules 59) The AI's target for a rules 59 effect, or undefined @param {Game} g @param {any} p @param {any} e @param {any[]} objs @param {any} src */
+function aiTarget59(g, p, e, objs, src) {
+  switch (e.id) {
+    case 'bounceSpell59': { const it = [...oppSpells59(g, p)].sort((a, b) => spellWorth59(g, p, b) - spellWorth59(g, p, a))[0]; return it ? { spell: it } : null; }
+    case 'abzanEdict59': return anyPick59(g, e, targets59(g, p, e, [], src)?.players || [], q => abzanWorth59(g, p, q));
+    case 'exileGyAny59': return anyPick59(g, e, (targets59(g, p, e, [], src)?.players || []).filter(i => i !== p.idx), q => q.graveyard.length);
+    case 'dmgTwice59': {
+      const n = twiceCreatures59(p), foes = objs.filter(o => o.controller !== p.idx && g.canTarget(p, o));
+      const o = best(g, p, foes.filter(o => g.toughness(o) - (o.damage || 0) <= n && !g.has(o, 'indestructible'))) || best(g, p, foes);
+      return o ? { obj: o } : null;
+    }
+    case 'role59': {
+      // (a creature of ours without a Role of ours already: a second one replaces the first, 303.7a)
+      const mine = objs.filter(o => o.controller === p.idx);
+      const fresh = mine.filter(o => !g.attachments(o).some((/** @type {any} */ a) => a.fx.subtypes.includes('role') && a.controller === p.idx));
+      const o = best(g, p, fresh.length ? fresh : mine);
+      return o ? { obj: o } : null;
+    }
+    case 'destroyThatArt59': { const o = best(g, p, objs.filter(o => o.controller !== p.idx)); return o ? { obj: o } : null; }
+    case 'dmgOtherOpps59': case 'impulse59': return null;
+    default: return undefined;
+  }
+}
+/** (rules 59) The AI's worth of a rules 59 effect, or undefined @param {Game} g @param {any} p @param {any} src @param {any} e */
+function value59(g, p, src, e) {
+  if (!on59(g)) return undefined;
+  switch (e.id) {
+    case 'bounceSpell59': { const it = aiTarget59(g, p, e, [], src); return it?.spell ? spellWorth59(g, p, it.spell) * 0.8 : 0; }
+    // (the copies share out the opponents: copy i is worth the i-th best)
+    case 'abzanEdict59': { const v = g.opponents(p).filter(q => !(q.shield >= g.turn)).map(q => abzanWorth59(g, p, q)).sort((a, b) => b - a); return v[e.i] || 0; }
+    case 'exileGyAny59': { const v = g.opponents(p).map(q => q.graveyard.length * 0.15).sort((a, b) => b - a); return v[e.i] || 0; }
+    case 'dmgTwice59': {
+      const n = twiceCreatures59(p);
+      const o = best(g, p, g.players.flatMap(q => q.battlefield).filter((/** @type {any} */ x) => x.fx.type.creature && x.controller !== p.idx && g.canTarget(p, x) && g.toughness(x) - (x.damage || 0) <= n && !g.has(x, 'indestructible')));
+      return o ? p.agent.value(g, o) * 0.9 : 0;
+    }
+    case 'untapThat59': return g.active === p.idx ? 0.8 : 0.4;
+    case 'role59': return p.battlefield.some((/** @type {any} */ o) => o.fx.type.creature) ? 1.5 + g.opponents(p).length * 0.2 : 0;
+    case 'destroyThatArt59': { const t = aiTarget59(g, p, e, targets59(g, p, e, g.players.flatMap(q => q.battlefield), src)?.objs || [], src); return t?.obj ? Math.max(0.5, p.agent.value(g, t.obj)) : 0; }
+    case 'dmgOtherOpps59': { const who = /** @type {any} */ (g).trig59?.target; return g.opponents(p).filter(q => q.idx !== who).reduce((s, q) => s + (q.life <= 4 ? 20 : 1.6), 0); }
+    case 'impulse59': return 1.2;
+    default: return undefined;
+  }
+}
+/** (rules 59) A Role token of this kind attached to the creature host, through the token replacement effects (Doubling
+ * Season: two, the older put into the graveyard by 303.7a; Chatterfang: Squirrels as well) @param {Game} g */
+async function makeRole59(g, p, src, host, role) {
+  const TEXT = { wicked: 'Enchant creature\nEnchanted creature gets +1/+1.\nWhen this Aura is put into a graveyard from the battlefield, each opponent loses 1 life.' };
+  const text = /** @type {Record<string, string>} */ (TEXT)[role];
+  if (!text) return;
+  const name = role[0].toUpperCase() + role.slice(1);
+  const ev = await R.replaceAsync(g, { type: 'tokens', p, groups: [{ kind: 'role', n: 1 }] }, R.tokenDefs(g, { p }), R.tokenScore, p, R.tokenText);
+  for (const x of ev.groups) {
+    const n = Math.min(Math.max(0, x.n), 40);
+    for (let k = 0; k < n; k++) {
+      if (x.kind === 'role') {
+        if (host.zone !== 'battlefield') break;
+        const card = { name, frontName: name, typeLine: 'Token Enchantment — Aura Role', manaCost: '', cmc: 0, text, fullText: text, keywords: [], produced: [], art: src.card.art, isToken: true, colorIdentity: [], colors: [] };
+        /** @type {any} */ (card).fx = tokenFx(card);
+        const o = g.mk(card, p, { token: true });
+        o.zone = 'battlefield'; o.ts = ++g.tsN; o.attachedTo = host;
+        p.battlefield.push(o);
+        g.entered(o);
+        g.log(`${g.pn(p)} creates a ${name} Role token attached to ${g.cn(host)} (${g.cn(src)})`, { kind: 'minor' });
+        // (303.7a, 704.5z) the other Roles p controls on that permanent go to the graveyard: the newest stays
+        for (const r of g.players.flatMap(q => q.battlefield).filter((/** @type {any} */ r) => r !== o && r.attachedTo === host && r.controller === p.idx && r.fx.subtypes.includes('role'))) {
+          g.move(r, 'graveyard');
+          g.log(`${g.cn(r)} is put into the graveyard: ${g.cn(host)} has a newer Role of ${g.pn(p)}'s`, { kind: 'minor', rule: '704.5z' });
+        }
+      } else if (x.kind === 'creature' || x.kind === 'thopter') g.createToken(p, x.spec, src);
+      else if (x.kind === 'squirrel') g.createToken(p, { p: 1, t: 1, desc: 'green squirrel', kw: [] }, src);
+      else if (x.kind === 'treasure') g.createTreasure(p, src);
+      else g.createArtifactToken(p, x.kind, src);
+    }
+  }
+}
+function RUN59() {
+  /** @type {Record<string, (g: Game, p: any, src: any, e: any, ctx: any, tgt: any, X: (n: any) => number) => Promise<void> | void>} */
+  const R59 = {
+    // Hullbreaker Horror: "Return target spell you don't control to its owner's hand." Not a counter: a spell that
+    // can't be countered goes too, and nothing "counters" it. It leaves the stack as the counterspell's Remand does
+    // (engine.js: countered with toHand); a spell cast with flashback is exiled instead (702.34a); a copy ceases to exist
+    bounceSpell59(g, p, src, e, ctx, tgt) {
+      const it = on59(g) ? tgt?.spell : null;
+      if (!it || !g.stack.includes(it) || it.ability || it.countered) return;
+      if (!it.p || it.p.idx === p.idx) { g.log(`${g.cn(src)}: ${g.cn(it.o)} is not a legal target (you control it)`, { kind: 'minor', rule: '608.2b' }); return; }
+      const alt = it.paid?.alt;
+      it.countered = true; it.bounced59 = true;
+      if (alt === 'flashback' || alt === 'jumpstart' || alt === 'harmonize34' || alt === 'beam43' || it.o.castAftermath) it.toExile = true; else it.toHand = true;
+      g.log(`${g.cn(src)} returns ${g.cn(it.o)} to its owner's hand${it.toExile ? ' — cast with flashback, it is exiled instead' : ''}`, { kind: 'removal' });
+      g.emit('update');
+    },
+    // Will of the Abzan: "Any number of target opponents each sacrifice a creature with the greatest power among
+    // creatures that player controls and lose 3 life." (each copy is one of those opponents; a player once only)
+    async abzanEdict59(g, p, src, e, ctx, tgt) {
+      const q = on59(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost || q.idx === p.idx) return;
+      const done = (ctx.any59 ||= {})[e.grp59 || 'abzan'] ||= [];
+      if (done.includes(q.idx)) return;
+      done.push(q.idx);
+      const pool = maxPowPool59(g, q);
+      if (pool.length) {
+        const [o] = pool.length > 1 ? await pick(g, q, pool, 1, `${g.cn(src)}: choose a creature with the greatest power to sacrifice`, () => [worst(g, q, pool)].filter(Boolean)) : pool;
+        const s = o || worst(g, q, pool);
+        if (s) g.sacrifice(q, s);
+      } else g.log(`${g.cn(src)}: ${g.pn(q)} controls no creature to sacrifice`, { kind: 'minor' });
+      await g.doEffect(p, src, { k: 'loseLife', n: 3 }, { targets: [{ player: q.idx }] }, 0);
+    },
+    // Thraben Charm: "~ deals damage equal to twice the number of creatures you control to target creature." (counted
+    // as it resolves)
+    async dmgTwice59(g, p, src, e, ctx, tgt) {
+      const o = on59(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield' || !o.fx.type.creature) return;
+      await g.doEffect(p, src, { k: 'damage', n: twiceCreatures59(p), to: 'target creature' }, { ...ctx, targets: [tgt] }, 0);
+    },
+    // Thraben Charm: "Exile any number of target players' graveyards." (each copy is one of those players)
+    exileGyAny59(g, p, src, e, ctx, tgt) {
+      const q = on59(g) && tgt?.player != null ? g.players[tgt.player] : null;
+      if (!q || q.lost) return;
+      const done = (ctx.any59 ||= {})[e.grp59 || 'gy'] ||= [];
+      if (done.includes(q.idx)) return;
+      done.push(q.idx);
+      const n = q.graveyard.length;
+      for (const o of [...q.graveyard]) g.move(o, 'exile');
+      g.log(`${g.cn(src)} exiles ${g.pn(q)}'s graveyard (${n} card${n === 1 ? '' : 's'})`, { kind: 'removal' });
+    },
+    // Tiller Engine: "Untap that land." (the land that entered tapped)
+    untapThat59(g, p, src, e, ctx) {
+      const o = on59(g) ? ctx?.trig?.o : null;
+      if (!o || o.zone !== 'battlefield' || !o.tapped) return;
+      g.untapObj(o);
+      g.log(`${g.cn(src)} untaps ${g.cn(o)}`, { kind: 'minor' });
+    },
+    // Parapet Thrasher: "Destroy target artifact that opponent controls." (the opponent the Dragons dealt damage to)
+    destroyThatArt59(g, p, src, e, ctx, tgt) {
+      const o = on59(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield' || !o.fx.type.artifact) return;
+      const who = ctx?.trig?.target;
+      if (who != null ? o.controller !== who : o.controller === p.idx) { g.log(`${g.cn(src)}: ${g.cn(o)} is not a legal target (not that opponent's)`, { kind: 'minor', rule: '608.2b' }); return; }
+      if (g.destroy(o)) g.log(`${g.cn(src)} destroys ${g.cn(o)}`, { kind: 'removal' });
+    },
+    // Parapet Thrasher: "This creature deals 4 damage to each other opponent." (other than the one dealt combat damage)
+    dmgOtherOpps59(g, p, src, e, ctx) {
+      if (!on59(g)) return;
+      const who = ctx?.trig?.target;
+      for (const q of g.opponents(p)) if (q.idx !== who && !q.lost) { g.damagePlayer(q, 4, src, false); g.log(`${g.cn(src)} deals 4 damage to ${g.pn(q)}`, { kind: 'damage' }); }
+    },
+    // Parapet Thrasher: "Exile the top card of your library. You may play it this turn."
+    async impulse59(g, p, src, e, ctx) {
+      if (!on59(g)) return;
+      await g.doEffect(p, src, { k: 'impulse', n: 1 }, { ...ctx, targets: [] }, 0);
+    },
+    // Charming Scoundrel: "Create a Wicked Role token attached to target creature you control."
+    async role59(g, p, src, e, ctx, tgt) {
+      const o = on59(g) ? tgt?.obj : null;
+      if (!o || o.zone !== 'battlefield' || !o.fx.type.creature || o.controller !== p.idx) return;
+      await makeRole59(g, p, src, o, e.role || 'wicked');
+    },
+  };
+  return R59;
+}
+/** (rules 59) A watcher that decides for itself whether its event triggers it (triggers.js watchMatches, w.m59), or false
+ * @param {Game} g @param {any} w @param {any} s the watching permanent @param {any} q its controller @param {any} info */
+export function match59(g, w, s, q, info) {
+  if (!on59(g)) return false;
+  const o = info?.o;
+  switch (w.m59) {
+    // Tiller Engine: "Whenever a land you control enters tapped"
+    case 'enteredTapped59': return !!o && o.zone === 'battlefield' && !!o.fx.type.land && o.controller === q.idx && !!o.tapped;
+    // (rules 60) Amulet of Vigor: "Whenever a permanent you control enters tapped" (any permanent, not only lands)
+    case 'enteredTappedAny60': return g.rules >= 60 && !!o && o.zone === 'battlefield' && o.controller === q.idx && !!o.tapped;
+    // Parapet Thrasher: "Whenever one or more Dragons you control deal combat damage to an opponent": once for each
+    // opponent dealt damage by the batch (a trigger waiting for that opponent takes the rest)
+    case 'dragonsHitOpp59': {
+      if (!o || o.controller !== q.idx || !g.isA(o, 'dragon') || info.target == null || !(info.n > 0)) return false;
+      if (!g.opponents(q).some(x => x.idx === info.target)) return false;
+      if (g.queue.some((/** @type {any} */ x) => x.w === w && x.o === s && x.trig?.target === info.target)) return false;
+      return { ...info };
+    }
+    default: return false;
+  }
+}
+// ---------- rules 60 (studio S5-2): the misreads of the Sprint 4 coverage sample (tests/known-defects.json before)
+//   mustAttackOpp60  "Creatures your opponents control attack this turn if able" (Bident of Thassa): not goad, they may
+//                    attack anyone, the activator included
+//   equip60          Blackblade Reforged's "Equip {7}" (any creature you control; its fx.equip is "Equip legendary
+//                    creature {3}", fx.equipLegend60)
+//   treeMana60       Three Tree City's "{2}, {T}: Choose a color. Add an amount of mana of that color equal to the number
+//                    of creatures you control of the chosen type."
+//   attachPer60      "Equipped creature gets +1/+1 for each land you control" (attachPT60, asked by cards50.js pt50)
+//   onCast.copy60    magecraft: "whenever you cast or copy an instant or sorcery spell" (magecraftCopy60)
+const on60 = (/** @type {Game} */ g) => g.rules >= 60;
+const COLOR_NAME60 = /** @type {Record<string, string>} */ ({ W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green' });
+/** (rules 60) The targets of a rules 60 effect, or null @param {Game} g @param {any} p @param {any} e @param {any} src */
+function targets60(g, p, e, src) {
+  if (e.tg === 'equipTarget60') return { objs: p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && o !== src && g.canTarget(p, o, src)) };
+  return null;
+}
+/** (rules 60) The AI's target for a rules 60 effect, or undefined @param {Game} g @param {any} p @param {any} e @param {any[]} objs @param {any} src */
+function aiTarget60(g, p, e, objs, src) {
+  if (e.id !== 'equip60') return undefined;
+  const o = best(g, p, objs.filter(x => x !== src?.attachedTo));
+  return o ? { obj: o } : null;
+}
+/** (rules 60) The creatures of Three Tree City's chosen type you control @param {any} p @param {any} src */
+export const treeCount60 = (p, src) => (src?.chosenType ? p.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && (o.fx.subtypes.includes(src.chosenType) || o.fx.kw.has('changeling'))).length : 0);
+/** (rules 60) The color the AI wants most: the colored symbols of the spells in its hand and command zone @param {any} p */
+export function wantColor60(p) {
+  /** @type {Record<string, number>} */ const n = { W: 0, U: 0, B: 0, R: 0, G: 0 };
+  for (const c of [...p.hand, ...p.command]) if (!c.fx.type.land) for (const m of String(c.card.manaCost || '').matchAll(/\{([WUBRG])(?:\/[WUBRGP2])?\}/g)) n[m[1]]++;
+  const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0];
+  if (top && top[1] > 0) return top[0];
+  return COLORS.find(c => (p.commanders || []).some((/** @type {any} */ k) => (k.colorIdentity || []).includes(c))) || 'W';
+}
+/** (rules 60) The AI's worth of a rules 60 effect, or undefined @param {Game} g @param {any} p @param {any} src @param {any} e */
+function value60(g, p, src, e) {
+  if (!on60(g)) return undefined;
+  switch (e.id) {
+    // (worth something only on an opponent's turn before its attacks: they must attack, maybe into our blockers)
+    case 'mustAttackOpp60': {
+      const q = g.players[g.active];
+      if (!q || q.idx === p.idx || !['upkeep', 'draw', 'main1', 'begCombat'].includes(g.phase)) return 0;
+      return 0.3 * q.battlefield.filter((/** @type {any} */ o) => o.fx.type.creature && !o.tapped).length;
+    }
+    case 'equip60': {
+      if (src?.attachedTo?.zone === 'battlefield') return 0;
+      // (a legendary creature takes the cheaper Equip legendary creature {3})
+      if (p.battlefield.some((/** @type {any} */ o) => o.fx.type.creature && o.fx.type.legendary)) return 0;
+      const t = aiTarget60(g, p, e, targets60(g, p, { tg: 'equipTarget60' }, src)?.objs || [], src);
+      return t?.obj ? 1 + 0.4 * p.battlefield.filter((/** @type {any} */ o) => o.fx.type.land).length : 0;
+    }
+    case 'treeMana60': {
+      // (like addManaN: worth it when the mana unlocks something in hand; the {2} and the land's own {C} are spent)
+      const n = treeCount60(p, src), avail = g.availableMana(p), after = avail - 3 + n;
+      if (n <= 3) return 0;
+      const unlocks = [...p.hand, ...p.command].some((/** @type {any} */ o) => !o.fx.type.land && mv(o) > avail && mv(o) <= after && (p.agent.value(g, o) >= 3 || p.agent.pieceWorth?.(g, p, o)));
+      return unlocks ? n : 0;
+    }
+    default: return undefined;
+  }
+}
+function RUN60() {
+  /** @type {Record<string, (g: Game, p: any, src: any, e: any, ctx: any, tgt: any, X: (n: any) => number) => Promise<void> | void>} */
+  const R60 = {
+    // Bident of Thassa: "Creatures your opponents control attack this turn if able." The creatures there as it resolves
+    // (611.2c); they attack any player or planeswalker they could (combat.js mustAttack27), not only goaded away from you
+    mustAttackOpp60(g, p, src) {
+      if (!on60(g)) return;
+      const objs = g.opponents(p).flatMap(q => q.battlefield).filter((/** @type {any} */ o) => o.fx.type.creature);
+      for (const o of objs) o.mustAttack27 = g.turn;
+      g.log(`${g.cn(src)}: ${objs.length} creature${objs.length === 1 ? '' : 's'} ${g.pn(p)}'s opponents control attack this turn if able`, { kind: 'minor' });
+    },
+    // Blackblade Reforged: "Equip {7}" (702.6a: attach to target creature you control; as equipAttach resolves)
+    equip60(g, p, src, e, ctx, tgt) {
+      const o = on60(g) ? tgt?.obj : null;
+      if (src.zone !== 'battlefield' || src.controller !== p.idx || !o || o.zone !== 'battlefield' || o.controller !== p.idx || !o.fx.type.creature || o === src) { g.log(`${g.cn(src)}: equip does nothing`, { kind: 'minor', rule: '701.3b' }); return; }
+      if (src.attachedTo === o) return;
+      g.attachEquipment(p, src, o);
+    },
+    // Three Tree City: "Choose a color. Add an amount of mana of that color equal to the number of creatures you control
+    // of the chosen type." (a person chooses the color; the AI the color its hand needs most)
+    async treeMana60(g, p, src) {
+      if (!on60(g)) return;
+      const n = treeCount60(p, src);
+      let col = wantColor60(p);
+      if (p.agent.human && p.agent.ui && !g.sim) {
+        const r = await p.agent.ui.ask(`${g.cn(src)}: choose a color (${n} mana)`, { buttons: COLORS.map(c => ({ label: COLOR_NAME60[c], value: c })) });
+        if (COLORS.includes(r?.button)) col = r.button;
+      }
+      for (let k = 0; k < n; k++) p.pool.push({ colors: [col] });
+      g.log(`${g.pn(p)} chooses ${COLOR_NAME60[col]} and adds ${n} ${COLOR_NAME60[col]} mana (${g.cn(src)}: ${src.chosenType || 'no creature type'})`, { kind: 'minor' });
+      g.emit('update');
+    },
+  };
+  return R60;
+}
+/** (rules 60) "Equipped creature gets +1/+1 for each land you control" (Blackblade Reforged): what the Equipment
+ * attached to o adds ("you" is the Equipment's controller), or null @param {Game} g @param {any} o */
+export function attachPT60(g, o) {
+  if (!on60(g) || o.zone !== 'battlefield') return null;
+  let p = 0, t = 0;
+  for (const a of g.attachments(o)) {
+    const per = a.fx.attachPer60;
+    if (!per) continue;
+    const q = g.players[a.controller];
+    const k = q ? q.battlefield.filter((/** @type {any} */ x) => g.isA(x, per.what)).length : 0;
+    p += per.p * k; t += per.t * k;
+  }
+  return p || t ? { p, t } : null;
+}
+/** (rules 60; magecraft is an ability word, 207.2c) Copying an instant or sorcery spell triggers "whenever you cast or copy" abilities of
+ * the copier's permanents (Storm-Kiln Artist, Archmage Emeritus, Professor Onyx): one trigger per copy @param {Game} g
+ * @param {any} q the player who copies @param {any} o the spell copied */
+export function magecraftCopy60(g, q, o) {
+  if (!on60(g) || !q || q.lost || !o?.fx || !(o.fx.type.instant || o.fx.type.sorcery)) return;
+  for (const s of q.battlefield) {
+    if (s === o) continue;
+    for (const oc of [...(s.fx.onCast27 || []), s.fx.onCast]) {
+      if (!oc?.copy60 || !(oc.what === 'instant or sorcery' || oc.what === 'any' || g.spellIs(o, oc.what))) continue;
+      if (oc.turnOnce9 && !g.onceOk(s, 'cast')) continue;
+      g.queue.push({ o: s, effects: oc.effects, label: `${o.card.name} was copied`, p: q, trig: { o, p: q.idx } });
+    }
+  }
+}
 /** @param {Game} g @param {any} p @param {any} src @param {any} e @param {any} ctx @param {any} tgt @param {(n: any) => number} X */
 export async function run51(g, p, src, e, ctx, tgt, X) {
   if (!on51(g)) return;
+  // (rules 59) "choose one that hasn't been chosen this turn": this mode of the source's ability has now been chosen
+  if (g.rules >= 59 && e.slot59 != null) markSlot59(g, src, e);
   const f = RUN[e.id];
   if (f) await f(g, p, src, e, ctx, tgt, X);
 }
@@ -488,7 +1256,7 @@ export const castBan51 = (g, p, o) => on51(g) && g.ncSilenced51?.[p.idx] === g.t
 /** An activated ability (not a mana ability) that can't be activated: Grand Abolisher, Disruptor Flute @param {Game} g */
 export function abilityBan51(g, p, o, ab) {
   if (!on51(g)) return false;
-  const manaAb = (ab?.effects || []).length > 0 && ab.effects.every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN');
+  const manaAb = (ab?.effects || []).length > 0 && ab.effects.every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN' || (g.rules >= 60 && e.k === 'c51' && e.id === 'treeMana60'));
   if (g.active !== p.idx && (o.fx.type.artifact || o.fx.type.creature || o.fx.type.enchantment) && g.players[g.active]?.battlefield.some((/** @type {any} */ s) => s.fx.abolisher51)) return true;
   if (!manaAb && g.alive().some(q => q.battlefield.some((/** @type {any} */ s) => s.fx.fluteLock51 && s.chosenName51 === o.card.name))) return true;
   return false;
@@ -502,6 +1270,9 @@ export function damageOps51(g, src) {
 }
 /** Equip worthy (Mjölnir): a legendary non-Villain creature that's red and/or white @param {Game} g */
 export function equipOk51(g, eq, target) {
+  // (rules 60) Blackblade Reforged: its equip ability (fx.equip) is "Equip legendary creature {3}"; Equip {7} is an
+  // ability of its own (equip60)
+  if (g.rules >= 60 && eq.fx.equipLegend60 && !target?.fx?.type?.legendary) return false;
   if (!on51(g) || !eq.fx.worthy51) return true;
   const cols = g.colorsOf(target);
   return !!target.fx.type.legendary && !target.fx.subtypes.includes('villain') && (cols.includes('R') || cols.includes('W'));

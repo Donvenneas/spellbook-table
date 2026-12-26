@@ -71,8 +71,12 @@ jobs:
         run: node tests/abilities.mjs
       - name: AI decisions (mana, threats, combat, responses, combos, multiplayer, reliability, strengths)
         run: node tests/ai.mjs
+      - name: AI levels and personalities
+        run: node tests/aiskill.mjs
       - name: Online seats (a friend's answer is checked against what was asked; fake room)
         run: node tests/net.mjs
+      - name: Online tables under stress (Round 15, Phase 6)
+        run: node tests/netstress.mjs
       - name: Multiplayer and Commander (turn order, losing together, leaving the game, conceding, tax, damage, views)
         run: node tests/multiplayer.mjs
       - name: Card data (identity, Scryfall requests, card database, bulk file updates, faces, pictures, offline)
@@ -87,6 +91,26 @@ jobs:
         run: node tests/csslint.mjs
       - name: Skin contrast
         run: node tests/skins-contrast.mjs
+      - name: Ideas from the Forge study (registry, overrides, can't rules, layer 7d, pilots, hints, Tiny Leaders)
+        run: node tests/forge.mjs
+      - name: Momir Basic (random creatures saved in replays)
+        run: node tests/momir.mjs
+      - name: 3D table (camera, spells, creatures, battlefields, sounds, dice)
+        run: node tests/three.mjs
+      - name: 3D table events (games are the same with and without them)
+        run: node tests/stage.mjs
+      - name: Audio
+        run: node tests/audio.mjs
+      - name: Table helpers (hand read, table rules, deals and d20, deck chooser, Commander Draft, records)
+        run: node tests/tablehelp.mjs
+      - name: Vanguard (avatars, hand and life modifiers, abilities from the command zone)
+        run: node tests/vanguard.mjs
+      - name: Game modes (every format on its own, custom formats, Limited, lessons, puzzles)
+        run: node tests/modes.mjs
+      - name: Progression (statistics, achievements, collection, deck import and export, backup, restore, repair)
+        run: node tests/progress.mjs
+      - name: Stress (huge boards, long stacks, token floods)
+        run: node tests/stress.mjs
 
   selftest:
     # (item 177) server.py and the self-test on Linux and macOS (the game's Mac and Linux path)
@@ -120,6 +144,12 @@ jobs:
           python server.py --no-browser --port 8777 > server.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:8777/ > /dev/null && exit 0; sleep 1; done
           cat server.log; exit 1
+
+      # (Round 15, Phase 6) the server's limits and refusals, and a whole online game on a bad connection
+      - name: server.py's online seats
+        run: |
+          node tests/servers.mjs http://localhost:8777
+          node tests/netstress.mjs --real http://localhost:8777
 
       - name: Run the self-test
         run: python tests/selftest_ci.py --url http://localhost:8777

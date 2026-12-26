@@ -4,12 +4,20 @@
 import * as K from './kingdomsPlay.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
-import { parseCost } from './engine.js';
+import { myriad65 } from './cards65.js';
+import { parseCost } from './basics.js';
 import { esc } from './util.js';
 
 /** @param {import('./engine.js').Game} g */
 export async function combat(g, p) {
   g.setPhase('combat');
+  // (Round 12, item 2182) the combat step, for the phase strip only (nothing reads it)
+  g.combatStep12 = 'attackers';
+  // (rules 65) which combat of the turn this is, for "if it's the first combat phase of the turn"; Auras that goad
+  if (g.rules >= 65) {
+    g.combats65 = { turn: g.turn, n: g.combats65?.turn === g.turn ? g.combats65.n + 1 : 1 };
+    for (const o of p.battlefield) { const a = g.attachments(o).find((/** @type {any} */ x) => x.fx.goadAttached65); if (a) o.goaded = { by: a.controller, until: g.turn }; }
+  }
   g.fire('begCombat', { p: p.idx });
   // (rules 51) Tezzeret, Cruel Captain's emblem
   C51.begCombat51(g, p);
@@ -83,7 +91,7 @@ export async function combat(g, p) {
     // (rules 50) a vow counter: it can't attack that player (Promise of Loyalty)
     if (g.rules >= 50) decl = decl.filter(d => !C50.attackBan50(g, d.o, d.target));
   }
-  if (!decl.length) { await g.beat(0.3); return; }
+  if (!decl.length) { g.combatStep12 = null; await g.beat(0.3); return; }
   for (const d of decl) {
     Object.assign(d.o, { attacking: d.target, attackingObj: d.obj || null, blockedBy: [], blocked: false });
     if (!g.has(d.o, 'vigilance')) { d.o.tapped = true; g.fire('tapped', { o: d.o, p: p.idx }); }
@@ -97,12 +105,16 @@ export async function combat(g, p) {
   if (g.rules >= 36) await formBands36(g, p, decl);
   await g.beat(1.4);
   p.attackedTurn = g.turn;
+  // (rules 65) how often each creature attacked this turn ("whenever ~ attacks for the first time each turn": Aurelia)
+  if (g.rules >= 65) for (const d of decl) d.o.attacks65 = { turn: g.turn, n: d.o.attacks65?.turn === g.turn ? d.o.attacks65.n + 1 : 1 };
   // (Phase 2D-8: how many creatures attacked this turn, for Windbrisk Heights)
   if (p.attackCount25?.turn !== g.turn) p.attackCount25 = { turn: g.turn, n: 0 };
   p.attackCount25.n += decl.length;
   g.attackKeywords(p, decl);
   if (g.rules >= 35) await attackKeywords35(g, p, decl);
   if (g.rules >= 5) await g.enlist(p, decl);
+  // (rules 65) myriad (702.116): before, the word was read and nothing happened
+  if (g.rules >= 65) myriad65(g, p, decl.map(d => d.o));
   for (const d of decl) {
     g.trigger(d.o, 'attack');
     // (rules 35) "whenever ~ attacks while saddled"
@@ -115,6 +127,7 @@ export async function combat(g, p) {
   if (g.over) return;
   const attackers = () => p.battlefield.filter(o => o.attacking != null);
 
+  g.combatStep12 = 'blockers';
   for (const q of g.order(p.idx)) {
     if (q === p || q.lost) continue;
     let mine = attackers().filter(a => a.attacking === q.idx);
@@ -186,11 +199,13 @@ export async function combat(g, p) {
   if (g.over) return;
   const participants = () => [...attackers(), ...g.players.flatMap(q => q.battlefield.filter(o => o.blocking != null))];
   const fsStep = participants().some(o => g.has(o, 'first strike') || g.has(o, 'double strike'));
+  g.combatStep12 = 'damage';
   if (fsStep) { await g.combatDamage(p, true, true); await g.sba(); if (g.over) return; }
   await g.combatDamage(p, false, fsStep);
   await g.sba();
   // (Phase 2E-4, rules 26) "At end of combat, exile this token" (Delina, Wild Mage's copies)
   if (g.rules >= 26) for (const o of (g.endCombat26 || []).splice(0)) if (o.zone === 'battlefield') { g.log(`${g.cn(o)} is exiled at end of combat`, { kind: 'minor' }); g.move(o, 'exile'); }
+  g.combatStep12 = 'end';
   // Decayed (702.147): sacrificed at end of combat after it attacked
   for (const o of attackers()) if (g.has(o, 'decayed')) g.sacrifice(p, o, ' (decayed)');
   for (const q of g.players) for (const o of q.battlefield) Object.assign(o, { attacking: null, blocking: null, blockedBy: [], blocked: false });
@@ -357,10 +372,11 @@ export async function ninjutsu(g, p, ninja, out) {
   const plan = cost && g.planPayment(p, parseCost(cost), 0);
   if (!plan || !(ninja.zone === 'hand' || (ninja.zone === 'command' && !ninja.fx.ninjutsu)) || out.zone !== 'battlefield' || out.blocked) return false;
   g.commitPayment(p, plan);
-  const target = out.attacking;
+  const target = out.attacking, obj66 = g.rules >= 66 ? out.attackingObj || null : null;
   g.move(out, 'hand');
   g.move(ninja, 'battlefield', { tapped: true });
-  Object.assign(ninja, { attacking: target, blockedBy: [], blocked: false });
+  // (rules 66, 702.49c) it attacks the planeswalker the returned creature attacked
+  Object.assign(ninja, { attacking: target, blockedBy: [], blocked: false, ...(g.rules >= 66 ? { attackingObj: obj66 } : {}) });
   g.log(`${g.pn(p)} returns ${g.cn(out)} to hand and ninjutsus in ${g.cn(ninja)}, attacking ${g.pn(g.players[target])}`, { kind: 'combat', rule: '702.49a' });
   g.trigger(ninja, 'etb');
   await g.sba();
@@ -394,14 +410,17 @@ export async function combatDamage(g, p, first, hadFirst) {
   const evs = [];
   const atk36 = p.battlefield.filter(o => o.attacking != null), done36 = new Set();
   for (const a of atk36) {
-    const blockers = a.blockedBy.filter(b => b.zone === 'battlefield');
+    const blockers = a.blockedBy.filter(b => b.zone === 'battlefield' && (g.rules < 66 || b.blocking != null));
+    // (rules 66, 506.4c) the planeswalker or battle it attacked is gone, or another player's: it deals no damage to its
+    // player instead
+    const lost66 = g.rules >= 66 && a.attackingObj && (a.attackingObj.zone !== 'battlefield' || (a.attackingObj.fx.type.planeswalker && a.attackingObj.controller !== a.attacking));
     if (deals(a)) {
-      let dmg = g.power(a);
+      let dmg = g.dmgPower(a);
       const tr = g.has(a, 'trample'), dt = g.has(a, 'deathtouch');
       if (dmg > 0) {
         const def = n => (a.attackingObj?.zone === 'battlefield' ? { src: a, obj: a.attackingObj, n, attacked: true } : { src: a, player: a.attacking, n });
-        if (!a.blocked) evs.push(def(dmg));
-        else if (!blockers.length) { if (tr) evs.push(def(dmg)); }
+        if (!a.blocked) { if (!lost66) evs.push(def(dmg)); }
+        else if (!blockers.length) { if (tr && !lost66) evs.push(def(dmg)); }
         else if (g.rules >= 36 && banded36(g, blockers)) {
           // (rules 36, 702.22j) blocked by a creature with banding: the defending player divides the damage among the
           // blockers as they choose (none tramples over)
@@ -416,7 +435,7 @@ export async function combatDamage(g, p, first, hadFirst) {
           // rest goes to the player once every blocker has been assigned lethal damage (702.19c). Rules 4: in order.
           const plan = g.rules >= 5 && (blockers.length > 1 || tr) && p.agent.assignCombatDamage
             ? g.validDamagePlan(await p.agent.assignCombatDamage(g, p, a, blockers, dmg, tr, dt), blockers, dmg, tr, dt) : null;
-          if (plan) { for (const x of plan) if (x.n > 0) evs.push(x.obj ? { src: a, obj: x.obj, n: x.n } : def(x.n)); }
+          if (plan) { for (const x of plan) if (x.n > 0 && (x.obj || !lost66)) evs.push(x.obj ? { src: a, obj: x.obj, n: x.n } : def(x.n)); }
           else {
             blockers.forEach((b, k) => {
               if (dmg <= 0) return;
@@ -425,19 +444,19 @@ export async function combatDamage(g, p, first, hadFirst) {
               evs.push({ src: a, obj: b, n: amt });
               dmg -= amt;
             });
-            if (dmg > 0 && tr) evs.push(def(dmg));
+            if (dmg > 0 && tr && !lost66) evs.push(def(dmg));
           }
         }
       }
     }
     for (const b of blockers) {
-      if (!deals(b) || g.power(b) <= 0) continue;
-      if (g.rules < 36) { evs.push({ src: b, obj: a, n: g.power(b) }); continue; }
+      if (!deals(b) || g.dmgPower(b) <= 0) continue;
+      if (g.rules < 36) { evs.push({ src: b, obj: a, n: g.dmgPower(b) }); continue; }
       // (rules 36) a creature blocking a band deals its damage once, divided among the attackers it blocks: by the
       // attacking player when one of them has banding (702.22k), else by its controller (510.1d)
       if (done36.has(b)) continue;
       done36.add(b);
-      const tg = atk36.filter(x => x.zone === 'battlefield' && x.blockedBy.includes(b)), n = g.power(b), bdt = g.has(b, 'deathtouch');
+      const tg = atk36.filter(x => x.zone === 'battlefield' && x.blockedBy.includes(b)), n = g.dmgPower(b), bdt = g.has(b, 'deathtouch');
       if (tg.length <= 1) { evs.push({ src: b, obj: a, n }); continue; }
       const who = banded36(g, tg) ? p : g.players[b.controller];
       const ask = who === p ? p.agent.divideBandDamage36?.(g, p, b, tg, n, bdt) : who.agent.assignCombatDamage?.(g, who, b, tg, n, false, bdt);

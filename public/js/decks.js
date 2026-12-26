@@ -1,6 +1,7 @@
 // Deck import: Archidekt, Moxfield, MTGGoldfish, TappedOut URLs or a pasted decklist.
 import { fetchCollection, randomDeck, randomConstructed, randomVariant } from './scryfall.js';
-import { formatOf, checkDeck, commanderOk } from './formats.js';
+import { formatOf, baseKey, checkDeck, commanderOk } from './formats.js';
+import { fitRandomDeck, houseBans } from './houserules.js';
 import { randomSealed } from './limited.js';
 import { metaDeck, decklistByLink } from './cedhdata.js';
 import { combosIn } from './combos.js';
@@ -254,23 +255,34 @@ async function resolve(parsed, onStatus, format = 'commander') {
 
 // bracket (1–5) only shapes generated decks: an empty seat or "random". Bracket 5 means a real
 // tournament list from EDHTop16; 1–4 build from Scryfall's EDHREC rankings within that bracket's limits.
-export async function loadDeck(source, onStatus, { bracket = null, budget = 'any', format = 'commander' } = {}) {
+// avoid: table rules (tablerules.js) random decks keep clear of
+export async function loadDeck(source, onStatus, { bracket = null, budget = 'any', format = 'commander', avoid = [] } = {}) {
   const f = formatOf(format);
   const s = source.trim();
+  // (Phase 8) a custom format: a random deck is built for the base format, then made to fit; a list is checked against it
+  if (f.house && (!s || s.toLowerCase() === 'random')) {
+    let d = null;
+    for (let i = 0; i < 4 && (!d || d.commanders.some(c => houseBans(f, c.name))); i++) d = await loadDeck(source, onStatus, { bracket, budget, format: f.base, avoid });
+    if (!d) throw new Error('No deck could be built.');
+    d = { ...fitRandomDeck(d, f), format };
+    d.warnings = checkDeck(d, format);
+    return d;
+  }
   // A manual table takes any deck: a Commander list if it has a commander, otherwise as a 60-card list
   if (f.anyDeck) {
-    if (!s || /^random$/i.test(s)) return { ...(await randomDeck(onStatus, null, { combosIn })), format };
-    try { return await loadDeck(s, onStatus, { bracket, budget, format: 'commander' }).then(d => ({ ...d, format, warnings: [] })); }
+    if (!s || /^random$/i.test(s)) return { ...(await randomDeck(onStatus, null, { combosIn, avoid })), format };
+    try { return await loadDeck(s, onStatus, { bracket, budget, format: 'commander', avoid }).then(d => ({ ...d, format, warnings: [] })); }
     catch (e) { if (!/commander/i.test(e.message)) throw e; return loadConstructed(s, onStatus, 'limited').then(d => ({ ...d, format, warnings: [] })); }
   }
   if (!f.commander) return loadConstructed(s, onStatus, format);
   // Brawl, Pauper Commander, Oathbreaker: random decks for the variant (no brackets or EDHTop16 lists).
   // (Kingdoms decks are plain Commander decks.)
-  if (format !== 'commander' && format !== 'commander1v1' && !f.roles && !f.planar) {
-    if (!s || s.toLowerCase() === 'random') return { ...(await randomVariant(onStatus, format, { combosIn })), format };
+  const kind = baseKey(format);
+  if (kind !== 'commander' && kind !== 'commander1v1' && !f.roles && !f.planar) {
+    if (!s || s.toLowerCase() === 'random') return { ...(await randomVariant(onStatus, kind, { combosIn, avoid })), format };
     if (/^(edhtop16|cedh)$|^edhtop16:|edhtop16\.com|topdeck\.gg/i.test(s)) throw new Error(`EDHTop16 decks are Commander decks. Switch the format to Commander to use them.`);
   }
-  if (!s || s.toLowerCase() === 'random') return bracket === 5 ? fromEdhtop16(null, onStatus) : randomDeck(onStatus, bracket, { combosIn, budget });
+  if (!s || s.toLowerCase() === 'random') return bracket === 5 ? fromEdhtop16(null, onStatus) : randomDeck(onStatus, bracket, { combosIn, budget, avoid });
   let m;
   // cEDH: "edhtop16" or "cedh" (a random meta deck), "edhtop16:Commander Name", or an EDHTop16 / TopDeck.gg decklist link
   if (/^(edhtop16|cedh)$/i.test(s)) return fromEdhtop16(null, onStatus);
@@ -321,10 +333,13 @@ export async function loadDeck(source, onStatus, { bracket = null, budget = 'any
 
 // Decks for a format without a commander (Standard, Modern, Pauper…): the same sites and pasted lists,
 // sideboards kept, and random decks built for the format
+const MOMIR_LIST = '12 Plains\n12 Island\n12 Swamp\n12 Mountain\n12 Forest';
 async function loadConstructed(s, onStatus, format) {
   const f = formatOf(format);
   const text = parsed => resolve(parsed, onStatus, format);
   const paste = t => parseText(t, { commander: false });
+  // (Momir Basic) "random" is 12 of each basic land; a pasted list of basics works too
+  if (f.momir && (!s || s.toLowerCase() === 'random')) return { ...(await text(paste(MOMIR_LIST))), deckName: 'Momir Basic lands', format };
   if (!s || s.toLowerCase() === 'random') {
     // Limited: a sealed pool from a recent set, built into a 40-card deck (the rest is the sideboard)
     if (!f.legal) return { ...(await randomSealed(onStatus)), format };

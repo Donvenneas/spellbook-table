@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- (the join code is in this page's address: no other site is told the address) -->
+  <meta name="referrer" content="same-origin">
   <title>Spellbook Table · Join</title>
   <link rel="icon" href="favicon.ico">
+  <link rel="manifest" href="manifest.json">
   <link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/cinzel.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
@@ -21,6 +24,7 @@
     <div class="controls">
       <span id="connLabel" class="muted"></span>
       <button id="btnConcede" class="btn small ghost" title="Concede: your seat leaves the game and the others play on" hidden>Concede</button>
+      <button id="btnLeave12" class="btn small ghost" title="Leave the table: the AI keeps playing your seat for you" hidden>Leave the table</button>
       <button id="btnAskUndo" class="btn small ghost" title="Ask the host to take back your last decision">Undo my last decision</button>
       <select id="friendSkin" class="input" aria-label="Skin" title="The look of this page (saved on this device)"><option value="">Host's skin</option><option value="grimoire">Grimoire</option><option value="nightspire">Nightspire</option><option value="highkeep">Highkeep</option><option value="brass">Brass Meridian</option><option value="vellum">Vellum night</option><option value="plain">Plain</option></select>
       <button id="btnTheme" class="btn ghost" title="Switch between dark and light" aria-label="Switch between dark and light">☀</button>
@@ -65,7 +69,7 @@
     </div>
   </div>
 
-  <footer class="credit">Card images and data © Wizards of the Coast, provided by Scryfall. This fan-made tool isn't affiliated with or endorsed by Wizards of the Coast.</footer>
+  <footer class="credit">Spellbook Table is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. Card data and pictures by Scryfall.</footer>
   <script type="module" src="js/remote.js"></script>
 </body>
 </html>

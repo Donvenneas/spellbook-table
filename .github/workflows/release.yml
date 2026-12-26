@@ -49,10 +49,24 @@ jobs:
           # The same zip under its name before 1.69.0, so update addresses saved in older copies keep working
           Copy-Item -LiteralPath '..\spellbook-table.zip' -Destination '..\commander-table.zip'
           Set-Content -LiteralPath '..\commander-table.zip.sha256' -Value "$hash  commander-table.zip" -Encoding ascii -NoNewline
+          # (item 203) the checksum also goes in the release notes: the .sha256 file sits on the same host as the zip, so
+          # it only proves a download is whole; the Updates window shows the SHA-256 and asks the person to compare it
+          # with this one before Install
+          $notes = @(
+            '### SHA-256 checksum',
+            '',
+            'Compare this with the SHA-256 the Updates window shows before you press Install:',
+            '',
+            '```',
+            "spellbook-table.zip: $hash",
+            "commander-table.zip: $hash",
+            '```'
+          ) -join "`n"
+          Set-Content -LiteralPath '..\release-notes.md' -Value $notes -Encoding utf8
 
       - name: Publish the release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create $env:GITHUB_REF_NAME spellbook-table.zip spellbook-table.zip.sha256 commander-table.zip commander-table.zip.sha256 --repo $env:GITHUB_REPOSITORY --title "Spellbook Table $($env:GITHUB_REF_NAME.TrimStart('v'))" --generate-notes
+          gh release create $env:GITHUB_REF_NAME spellbook-table.zip spellbook-table.zip.sha256 commander-table.zip commander-table.zip.sha256 --repo $env:GITHUB_REPOSITORY --title "Spellbook Table $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file release-notes.md --generate-notes

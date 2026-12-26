@@ -49,6 +49,11 @@ export class Tabletop {
   apply(who, a) {
     const P = this.players;
     const mine = p => !!p && (who == null || p.idx === who);
+    // (security S1-5) a friend's move is untrusted: amounts are small whole numbers and seats are whole-number indexes,
+    // or the move is refused (a string here was once written into every page as HTML)
+    if (!a || typeof a !== 'object') return false;
+    if (['life', 'poison', 'cmd', 'counter'].includes(a.k) && !(Number.isInteger(a.d) && Math.abs(a.d) <= 1000)) return false;
+    for (const key of a.k === 'give' ? ['p', 'from', 'to'] : ['p', 'from']) if (a[key] != null && !(Number.isInteger(a[key]) && a[key] >= 0 && a[key] < P.length)) return false;
     const named = (c, z) => (c.faceDown && z === 'battlefield' ? 'a face-down card' : c.name);
     switch (a.k) {
       case 'move': {
@@ -148,7 +153,9 @@ export class Tabletop {
         const p = P[a.p];
         if (!mine(p)) return false;
         const name = String(a.name || 'Token').slice(0, 40);
-        p.zones.battlefield.push({ id: nextId++, name, img: a.img || '', big: '', type: 'Token', owner: p.idx, tapped: false, counters: 0, faceDown: false, token: true });
+        // (security S1-5) the only picture a token move may carry is the War Bear role art
+        const img = a.img === roleArt('warbear') ? a.img : '';
+        p.zones.battlefield.push({ id: nextId++, name, img, big: '', type: 'Token', owner: p.idx, tapped: false, counters: 0, faceDown: false, token: true });
         this.say(`${p.name} creates a ${name} token`);
         return true;
       }
@@ -258,7 +265,7 @@ export function renderTabletop(root, v, { canAct, act, viewers = null, onView = 
     return `<span class="mt-role t-${r.type}" title="${esc(`${r.name}: ${r.text}`)}">${p.role.up ? '' : '🔒 '}${esc(r.name)} · ${ROLE_TYPES[r.type]}</span>`;
   };
   const cardHtml = (c, owner, zone) => `<div class="mt-card ${c.tapped ? 'tapped' : ''} ${c.token ? 'token' : ''} ${c.faceDown ? 'facedown' : ''}" data-id="${c.id}" data-owner="${owner}" data-zone="${zone}" title="${esc(c.name)}${c.type ? ` · ${esc(c.type)}` : ''}">
-    ${c.faceDown && !c.img ? '<span class="back mt-back"></span>' : c.img ? `<img decoding="async" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy">` : `<span class="mt-name">${esc(c.name)}</span>`}${c.counters ? `<b class="mt-ctr">${c.counters > 0 ? '+' : ''}${c.counters}</b>` : ''}${c.faceDown && c.img ? '<b class="mt-fd">face down</b>' : ''}</div>`;
+    ${c.faceDown && !c.img ? '<span class="back mt-back"></span>' : c.img ? `<img decoding="async" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy">` : `<span class="mt-name">${esc(c.name)}</span>`}${c.counters ? `<b class="mt-ctr">${c.counters > 0 ? '+' : ''}${esc(String(c.counters))}</b>` : ''}${c.faceDown && c.img ? '<b class="mt-fd">face down</b>' : ''}</div>`;
   const pile = (list, owner, zone) => (Array.isArray(list) ? list.map(c => cardHtml(c, owner, zone)).join('') : '<span class="back"></span>'.repeat(Math.min(list, 10)) + (list > 10 ? ` <small>${list}</small>` : ''));
   const can = i => canAct(i);
   const btn = (act, p, label, extra = '') => `<button class="btn small" data-act="${act}" data-p="${p}" ${extra}>${label}</button>`;
@@ -292,9 +299,9 @@ export function renderTabletop(root, v, { canAct, act, viewers = null, onView = 
       ${btn('peekDone', v.seat, 'Done')}${btn('peekDone', v.seat, 'Done and shuffle', 'data-shuffle="1"')}</div>` : ''}
     <div class="mt-boards">${v.players.map(p => `<div class="mt-board ${p.idx === v.active ? 'active' : ''} ${p.eliminated ? 'out' : ''}" style="--pc:${p.color}">
       <div class="mt-head"><b>${esc(p.name)}</b>${p.remote ? ' <small class="muted">online</small>' : ''} ${roleBadge(p)}${p.eliminated ? ' <b class="bad">eliminated</b>' : ''}
-        <span class="mt-life">${can(p.idx) ? btn('life', p.idx, '−5', 'data-d="-5"') + btn('life', p.idx, '−', 'data-d="-1"') : ''} ❤ ${p.life} ${can(p.idx) ? btn('life', p.idx, '+', 'data-d="1"') + btn('life', p.idx, '+5', 'data-d="5"') : ''}</span>
-        <span class="mt-life">${can(p.idx) ? btn('poison', p.idx, '−', 'data-d="-1"') : ''} ☠ ${p.poison} ${can(p.idx) ? btn('poison', p.idx, '+', 'data-d="1"') : ''}</span>
-        ${Object.entries(p.cmd || {}).filter(([, n]) => n).map(([f, n]) => `<span class="mt-cmd" title="Commander damage from ${esc(v.players[f]?.name || '')}">⚔ ${esc(v.players[f]?.name || '')} ${n}</span>`).join('')}
+        <span class="mt-life">${can(p.idx) ? btn('life', p.idx, '−5', 'data-d="-5"') + btn('life', p.idx, '−', 'data-d="-1"') : ''} ❤ ${esc(String(p.life))} ${can(p.idx) ? btn('life', p.idx, '+', 'data-d="1"') + btn('life', p.idx, '+5', 'data-d="5"') : ''}</span>
+        <span class="mt-life">${can(p.idx) ? btn('poison', p.idx, '−', 'data-d="-1"') : ''} ☠ ${esc(String(p.poison))} ${can(p.idx) ? btn('poison', p.idx, '+', 'data-d="1"') : ''}</span>
+        ${Object.entries(p.cmd || {}).filter(([, n]) => n).map(([f, n]) => `<span class="mt-cmd" title="Commander damage from ${esc(v.players[f]?.name || '')}">⚔ ${esc(v.players[f]?.name || '')} ${esc(String(n))}</span>`).join('')}
       </div>
       ${can(p.idx) ? `<div class="mt-tools">${btn('draw', p.idx, 'Draw')}${btn('draw', p.idx, 'Draw 7', 'data-n="7"')}${btn('drawN', p.idx, 'Draw X…')}${btn('mulligan', p.idx, 'Mulligan')}${btn('untapAll', p.idx, 'Untap all')}${btn('shuffle', p.idx, 'Shuffle')}${btn('lookN', p.idx, 'Look at top…')}${btn('search', p.idx, 'Search')}${btn('millN', p.idx, 'Mill…')}${btn('token', p.idx, 'Token…')}${btn('handPublic', p.idx, p.handPublic ? 'Hide hand' : 'Reveal hand')}
         <select class="input mt-cmdsel" data-p="${p.idx}" title="Commander damage you took"><option value="">Commander damage…</option>${others(p).map(q => `<option value="${q.idx}">from ${esc(q.name)} +1</option><option value="${q.idx}:-1">from ${esc(q.name)} −1</option>`).join('')}</select>
@@ -302,8 +309,8 @@ export function renderTabletop(root, v, { canAct, act, viewers = null, onView = 
       ${p.command.length ? `<div class="mt-zone"><span class="zlabel">Command</span>${pile(p.command, p.idx, 'command')}</div>` : ''}
       <div class="mt-zone mt-bf"><span class="zlabel">Battlefield</span>${pile(p.battlefield, p.idx, 'battlefield')}</div>
       <div class="mt-row">
-        <div class="mt-zone"><span class="zlabel">Hand · ${Array.isArray(p.hand) ? p.hand.length : p.hand}${p.handPublic ? ' (revealed)' : ''}</span>${pile(p.hand, p.idx, 'hand')}</div>
-        <div class="mt-zone mt-small"><span class="zlabel">Library · ${p.library}</span></div>
+        <div class="mt-zone"><span class="zlabel">Hand · ${Array.isArray(p.hand) ? p.hand.length : esc(String(p.hand))}${p.handPublic ? ' (revealed)' : ''}</span>${pile(p.hand, p.idx, 'hand')}</div>
+        <div class="mt-zone mt-small"><span class="zlabel">Library · ${esc(String(p.library))}</span></div>
         <div class="mt-zone mt-small"><span class="zlabel">Graveyard · ${p.graveyard.length}</span>${pile(p.graveyard.slice(-8), p.idx, 'graveyard')}</div>
         <div class="mt-zone mt-small"><span class="zlabel">Exile · ${p.exile.length}</span>${pile(p.exile.slice(-8), p.idx, 'exile')}</div>
       </div></div>`).join('')}</div>

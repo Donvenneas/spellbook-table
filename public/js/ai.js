@@ -3,18 +3,75 @@
 // Beyond combat they assemble known combos, tutor for missing pieces, hold pieces until the
 // combo can win, bait out counterspells, fight counter wars, break opponents' combos, and
 // spend mana they held up on instants at the end of other players' turns.
-import { parseCost } from './engine.js';
+import { lifeX66 } from './cards66.js';
+import { parseCost } from './basics.js';
+import { moodKnobs, styleKnobs } from './pilots.js';
+import { aiHint } from './aihints.js';
+import { aiWorthOf, effectDef } from './registry.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
-import { spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits } from './resolve.js';
+import { targetLegal, spellFits, counterFits, targetFits, matchesWhat, withKinds, cantBeCountered, tutorFits, modeLegal58, modeCount58, hexPlayer60 } from './resolve.js';
+import { needsTargetIn } from './effects.js';
 import { combosIn, comboState, comboBlocked, comboPlay } from './combos.js';
 import { esc } from './util.js';
-import { bestAttacks, bestBlocks } from './combatai.js';
+import { bestAttacks, bestBlocks, finisher } from './combatai.js';
+import { PERSONAS, notices, misjudge, liking, wildAttack, wildBlocks } from './aiskill.js';
 import { knownType, isKing, comboSpares } from './kingdomsPlay.js';
 import { lookAheadPlay, lookAheadRespond, lookAheadAttacks, lookAheadEot } from './lookahead.js';
+// (Sprint 4) the look-ahead entry points, called through this object so tests/hidden.mjs can ask each decision again
+/** (rules 60) can the pieces of a ready combo still to be cast not all be cast this turn? @param {any} g @param {any} p @param {any} st */
+export function comboCapped60(g, p, st) {
+  const toCast = (st.found || []).map((/** @type {any} */ f) => f.o).filter((/** @type {any} */ o) => o && o.zone !== 'battlefield' && !o.fx.type.land);
+  if (!toCast.length) return false;
+  if (toCast.some((/** @type {any} */ o) => g.spellCapped(p, o))) return true;
+  for (const q of g.alive()) for (const s of q.battlefield) {
+    const cap = s.fx.spellCap;
+    if (!cap) continue;
+    const kind = cap === 'any' ? () => true : cap === 'noncreature' ? (/** @type {any} */ o) => !o.fx.type.creature : (/** @type {any} */ o) => !o.fx.type.artifact;
+    if (g.castThisTurn(p).filter(kind).length + toCast.filter(kind).length > 1) return true;
+  }
+  return false;
+}
+// (rules 61, AI-11) The colors that the pieces still to be cast of a ready combo need (every piece found and usable,
+// or on the stack as our spell; the pieces in hand or the command zone): a response keeps them back when paying generic
+// mana (a Thalia-taxed Pact of Negation is paid with a Bayou, not the Island Thassa's Oracle needs)
+export function comboKeep61(g, p) {
+  const keep = new Set();
+  for (const combo of p.combos || []) {
+    if (comboScore(combo, p) < 500) continue;
+    const st = comboState(g, p, combo);
+    // (a piece we cast that is on the stack, being protected, counts as found)
+    const lc = (/** @type {any} */ s) => String(s || '').toLowerCase();
+    const onStack = (/** @type {any} */ f) => g.stack.some((/** @type {any} */ s) => s.p === p && !s.ability && s.o && [lc(s.o.card.name), lc(s.o.card.frontName)].includes(lc(f.name)));
+    if (!st.missing.every(onStack)) continue;
+    for (const f of st.found) if (f.o && (f.zone === 'hand' || f.zone === 'command') && !f.o.fx.type.land)
+      for (const c of parseCost(f.o.card.manaCost || '').pips.flat()) if ('WUBRG'.includes(c)) keep.add(c);
+  }
+  return keep;
+}
+// (rules 61, ai-evaluator S6, AI-12) What the pieces still to be cast of a combo whose missing pieces are our spells on
+// the stack cost (Thassa's Oracle while Demonic Consultation is fought over), or null when no such combo
+export function comboRest61(g, p) {
+  const lc = (/** @type {any} */ s) => String(s || '').toLowerCase();
+  for (const combo of p.combos || []) {
+    if (comboScore(combo, p) < 500) continue;
+    const st = comboState(g, p, combo);
+    if (!st.missing.length) continue;
+    if (!st.missing.every((/** @type {any} */ f) => g.stack.some((/** @type {any} */ s) => s.p === p && !s.ability && s.o && [lc(s.o.card.name), lc(s.o.card.frontName)].includes(lc(f.name))))) continue;
+    const total = { generic: 0, pips: /** @type {any[]} */ ([]), x: 0 };
+    for (const f of st.found) if (f.o && (f.zone === 'hand' || f.zone === 'command') && !f.o.fx.type.land) {
+      const { c, extra } = g.costOf(p, f.o);
+      total.generic += c.generic + extra; total.pips.push(...c.pips);
+    }
+    return total;
+  }
+  return null;
+}
+export const LA = { play: lookAheadPlay, respond: lookAheadRespond, attacks: lookAheadAttacks, eot: lookAheadEot };
 import { DUNGEONS, roomEffects } from './dungeons.js';
 import { AI_LOOP_REPS } from './loops.js';
 import { threatMult } from './threat.js';
+import { canMomir, momirMaxX, momirActivate } from './momir.js';
 
 // Kingdoms: how much this pilot wants to fight player q, by its own role and what it can see of q's
 function kingdomsWeight(g, me, q) {
@@ -56,11 +113,15 @@ export const STYLES = {
   defensive: 'Defensive',
   combo: 'Combo',
   cedh: 'cEDH',
+  control: 'Control',
+  value: 'Value',
+  political: 'Political',
+  casual: 'Casual',
 };
 
 // Pilots that check their main-phase plays by look-ahead (lookahead.js) when the table has it switched on
 // (Setup: "AI look-ahead"). Casual pilots (brackets 1 and 2) don't: they aren't meant to find the best play.
-export const LOOKAHEAD_STYLES = new Set(['cedh', 'balanced', 'combo', 'aggressive', 'defensive']);
+export const LOOKAHEAD_STYLES = new Set(['cedh', 'balanced', 'combo', 'aggressive', 'defensive', 'control', 'value', 'political']);
 export const wantsLookahead = (style, noise = 0) => LOOKAHEAD_STYLES.has(style) && noise <= 0.05;
 
 // (rules 11) After a combo made hasty copies: every creature that can attack does, the strongest first, each going to
@@ -109,7 +170,7 @@ const needsOwnTarget = e => e.k === 'pump' || e.k === 'blink' || (e.k === 'prote
 export class Agent {
   // noise: how loosely this pilot plays (low brackets play more casually; see brackets.js)
   // lookahead: check the best main-phase plays by simulating the rest of the turn (lookahead.js)
-  constructor(style = 'balanced', { noise = 0, lookahead = false } = {}) { this.style = style; this.baited = -1; this.noise = noise; this.lookahead = !!lookahead; /** AI strength handicap (main.js STRENGTH), 0–1 */ this.handicap = 0; /** item 112 experiments, off by default */ this.bluff = 0; this.trickFear = false;
+  constructor(style = 'balanced', { noise = 0, lookahead = false } = {}) { this.style = style; this.baited = -1; this.noise = noise; this.lookahead = !!lookahead; /** AI strength handicap (aiskill.js LEVELS), 0–1 */ this.handicap = 0; /** what a level notices (aiskill.js) @type {import('./aiskill.js').Skill | null} */ this.skill = null; /** a wider look-ahead (Competitive) @type {{ cands?: number, perTurn?: number, steps?: number, margin?: number, pass?: boolean, oppTurns?: boolean } | null} */ this.laWide = null; /** item 112 experiments, off by default */ this.bluff = 0; this.trickFear = false;
     // (per-deck memory, filled in by the engine from learn.js; how many look-aheads this turn)
     this.learned = null; this.laTurn = -1; this.laCount = 0;
     // (head-to-head tests switch the graveyard plans of item 107 off with this)
@@ -117,11 +178,20 @@ export class Agent {
     // (true for seats played by a person: HumanAgent)
     this.human = false;
   }
+  // Plays for the fastest win: mulligans, tutors, card engines (cEDH pilots, and any pilot at Competitive)
+  get sharp() { return this.style === 'cedh' || !!this.skill?.sharp; }
   // Combo pilots fight like defensive players: they only need to survive until the combo
-  get cstyle() { return this.style === 'combo' || this.style === 'cedh' ? 'defensive' : this.style; }
+  get cstyle() { return this.style === 'combo' || this.style === 'cedh' || this.style === 'control' ? 'defensive' : PERSONAS[this.style] ? 'balanced' : this.style; }
 
   // ---------- evaluation
   value(g, o) {
+    // (Sprint 9, speed) a creature on the battlefield is asked about some thirty keywords: the board facts those checks
+    // share are worked out once (withEvalCache: value only reads the board), and kept while a decision is planned
+    const ev = g._ev;
+    if (ev) { const m = ev.val ||= new Map(); let r = m.get(o); if (r === undefined) { r = this.value0(g, o); m.set(o, r); } return r; }
+    return o.zone === 'battlefield' && o.fx.type.creature ? g.withEvalCache(() => this.value(g, o)) : this.value0(g, o);
+  }
+  value0(g, o) {
     const f = o.fx, t = f.type;
     const onBf = o.zone === 'battlefield';
     let v = 0;
@@ -134,7 +204,8 @@ export class Agent {
     else if (t.land) v += 0.5;
     else v += 1 + (o.card.cmc || 0) * 0.5;
     if (f.anthem) v += 3;
-    if (f.mana && !t.land) v += 1.5;
+    // (rules 62, ai-evaluator S7) by the mana it makes: Priest of Titania with four Elves is worth more than one Elf
+    if (f.mana && !t.land) v += 1.5 * (g.rules >= 62 && o.zone === 'battlefield' ? Math.max(1, Math.min(6, g.manaAmount(g.players[o.controller], o) || 1)) : 1);
     if (f.upkeep.length || f.endstep.length || f.attack.length || f.abilities.length || f.watch?.length) v += 2;
     if (o.isCommander) v += 4;
     return v;
@@ -244,18 +315,27 @@ export class Agent {
   // Rhystic Study, Smothering Tithe: pay when what the watcher would get is worth more than what the
   // mana would do for us. On our own turn the mana is needed for spells (and never during a combo);
   // on someone else's turn it would mostly sit idle, so pay unless that breaks our counterspell mana.
+  // (rules 61) the colors a tax payment keeps back: those a ready or running combo still needs (resolve.js 'tax')
+  comboAvoid61(g, p) { const k = comboKeep61(g, p); return k.size ? k : null; }
   payTax(g, p, src, t) {
     const avail = g.availableMana(p);
     if (avail < t.tax || g.infinite(p)) return g.infinite(p);
     const left = avail - t.tax;
     const watcher = g.players[src.controller];
     const gift = (t.effects || []).reduce((s, e) => s + (e.k === 'draw' ? 3 : e.k === 'treasure' ? 1.5 : 1.5), 0)
-      * (g.archenemy === watcher?.idx ? 1.4 : 1) * (this.style === 'cedh' ? 1.2 : 1);
+      * (g.archenemy === watcher?.idx ? 1.4 : 1) * (this.sharp ? 1.2 : 1);
     if (g.active !== p.idx) return left >= this.reserveFor(g, p) || gift >= 4;
     // Our turn: what still needs casting?
+    // (rules 61, ai-evaluator S6) a combo under way (its missing pieces our spells on the stack) or ready: the tax is paid
+    // only if the rest of the combo can still be paid with its colors (Rhystic Study's {1} paid with the Island Thassa's
+    // Oracle needs: seeds 90059, 90138, 90215)
+    const tax61 = { generic: t.tax, pips: [], x: 0 };
+    const rest61 = g.rules >= 61 ? comboRest61(g, p) : null;
+    if (rest61) return !!g.planPayment(p, g.addCost(tax61, rest61), 0);
     const ready = this.readyCombos(g, p, 'main1');
     if (ready.some(r => r.payable)) {
       const need = ready.find(r => r.payable).cost;
+      if (g.rules >= 61) return !!g.planPayment(p, g.addCost(tax61, need), 0);
       return left >= need.generic + need.pips.length;
     }
     const wants = p.hand.filter(o => !o.fx.type.land && !!g.castMode(p, o)).map(o => o.card.cmc || 0).sort((a, b) => b - a);
@@ -266,11 +346,23 @@ export class Agent {
   }
   pickSacrifice(g, p) {
     const cs = p.battlefield.filter(o => o.fx.type.creature);
-    return cs.sort((a, b) => this.value(g, a) + this.pieceWorth(g, p, a) - this.value(g, b) - this.pieceWorth(g, p, b))[0] || null;
+    // (rules 52, FORGE-STUDY F13) card hints: creatures that come back, or whose leaving is their point, go first
+    const hint = o => (g.rules >= 52 ? aiHint(o).sacFirst || 0 : 0);
+    return cs.sort((a, b) => this.value(g, a) + this.pieceWorth(g, p, a) - hint(a) - this.value(g, b) - this.pieceWorth(g, p, b) + hint(b))[0] || null;
   }
 
   // (rules 7, combo audit) Demonic Consultation / Tainted Pact: exile the whole library when that wins — Laboratory
   // Maniac or Jace already out, or Thassa's Oracle in hand with the mana to cast it right after
+  // (rules 57) Thassa's Oracle held back: its enters trigger wouldn't win (devotion to blue, counting its own {U}{U}, below
+  // the library's size) and the deck still has Demonic Consultation, Tainted Pact or the like to empty the library later
+  oracleWaits57(g, p, o) {
+    if (!o.fx.etb.some(e => e.k === 'if' && e.cond?.c === 'oracle')) return false;
+    if (p.battlefield.some(x => x.fx.labMan)) return false;
+    const own = parseCost(o.card.manaCost).pips.filter(pip => pip.includes('U')).length;
+    if (g.dynValue(p, { dyn: 'devotion', color: 'U' }) + own >= p.library.length) return false;
+    const emptier = x => x !== o && x.fx.spell?.some(e => e.k === 'tutor' && (e.consult || e.pact));
+    return p.hand.some(emptier) || p.library.some(emptier);
+  }
   wantsEmptyLibrary(g, p, src) {
     if (p.battlefield.some(o => o.fx.labMan)) return true;
     const oracle = [...p.hand, ...p.command].find(o => o !== src && o.fx.etb.some(e => e.k === 'if' && e.cond?.c === 'oracle'));
@@ -322,6 +414,19 @@ export class Agent {
       if (answers.length) return this.pickBest(g, answers);
     }
     const lands = p.battlefield.filter(o => o.fx.type.land).length;
+    // (rules 52, FORGE-STUDY F17) a tutor plan beyond combos: short of lands with none in hand, fetch a land (one that
+    // makes a color we lack first); facing a board that could kill us next turn, fetch a sweeper
+    if (g.rules >= 52) {
+      const landsHere = lib.filter(o => o.fx.type.land);
+      if (lands <= 3 && !p.hand.some(o => o.fx.type.land) && landsHere.length) {
+        const have = new Set(p.battlefield.flatMap(o => o.fx.mana?.colors || []));
+        this.explain(g, p, 'tutors for a land: short of mana with none in hand');
+        return landsHere.find(o => (o.fx.mana?.colors || []).some(c => c !== 'C' && !have.has(c))) || landsHere[0];
+      }
+      const incoming = Math.max(0, ...g.opponents(p).map(q => q.battlefield.filter(o => o.fx.type.creature).reduce((s, o) => s + Math.max(0, g.power(o)), 0)));
+      const sweepers = lib.filter(o => o.fx.spell.some(x => x.k === 'wipe'));
+      if (incoming >= p.life && sweepers.length) { this.explain(g, p, `tutors for a sweeper: ${incoming} power could kill it next turn`); return this.pickBest(g, sweepers); }
+    }
     const pool = lib.filter(o => !o.fx.type.land && (o.card.cmc || 0) <= lands + 2);
     return this.pickBest(g, pool.length ? pool : lib.filter(o => !o.fx.type.land)) || lib[0];
   }
@@ -396,6 +501,8 @@ export class Agent {
   }
   /** @returns {any} (a seat played by a person answers later: HumanAgent overrides this with an async version) */
   keepHand(g, p) {
+    // (a lower level keeps almost any seven with a land and a spell in it)
+    if (p.hand.length >= 7 && !notices(g, this, p, 'mull', p.mulligans)) { const n = p.hand.filter(o => o.fx.type.land).length; return n > 0 && n < p.hand.length; }
     const verdict = this.keepHandRules(g, p);
     // Learned mulligans (rules 5, item 110): this deck's own record with seven-card hands of this many lands. Only
     // the first seven, and only a clear difference (8 points or more from the deck's average) changes the decision.
@@ -411,7 +518,7 @@ export class Agent {
   keepHandRules(g, p) {
     const plan = this.planScore(g, p);
     // cEDH: a hand needs to do something fast (tutors, fast mana, combo pieces, free interaction)
-    if (this.style === 'cedh' && p.mulligans < 2) {
+    if (this.sharp && p.mulligans < 2) {
       const lands = p.hand.filter(o => o.fx.type.land || (g.rules >= 5 && o.card.layout === 'modal_dfc' && o.card.altFace?.fx.type.land)).length;
       const good = p.hand.filter(o => this.pieceWorth(g, p, o) || [...o.fx.spell, ...o.fx.etb].some(e => e.k === 'tutor' || e.k === 'addMana') || (o.fx.mana && (o.card.cmc || 0) <= 2) || o.fx.altFree).length;
       return lands >= 1 && lands <= 4 && (good >= 2 || plan >= 4);
@@ -452,13 +559,25 @@ export class Agent {
     }
     return out;
   }
+  // (rules 53) Momir Basic (momir.js): once each turn, with all the mana it can pay (up to X = 12; X = 0 isn't worth a
+  // card), discarding what it would discard anyway. It never asks the card database, so replays don't depend on it.
+  async momirPlay(g, p) {
+    if (!canMomir(g, p)) return false;
+    const x = Math.min(12, momirMaxX(g, p));
+    if (x < 1) return false;
+    const card = Agent.prototype.chooseDiscard.call(this, g, p, 1)[0];
+    if (!card) return false;
+    this.explain?.(g, p, `Momir with X = ${x}: a random creature with mana value ${x}`);
+    return momirActivate(g, p, x, card);
+  }
   /** @returns {any} (a seat played by a person answers later: HumanAgent overrides this with an async version) */
   chooseDiscard(g, p, n) {
     const landsOut = p.battlefield.filter(o => o.fx.type.land).length;
     const fromGy = g.rules >= 5 && !this.noGyPlan ? this.graveyardPlan(g, p) : null;
     return [...p.hand].sort((a, b) => {
       const interaction = o => (o.fx.spell.some(e => INTERACTION.includes(e.k)) ? 3 : 0);
-      const s = o => (o.fx.type.land ? (landsOut >= 6 ? -10 : 5) : -(o.card.cmc || 0) + this.value(g, o) * 0.3 + this.pieceWorth(g, p, o) + interaction(o)) - (fromGy ? fromGy(o) : 0);
+      // (rules 52, FORGE-STUDY F13) card hints: cards better in the graveyard go first
+      const s = o => (o.fx.type.land ? (landsOut >= 6 ? -10 : 5) : -(o.card.cmc || 0) + this.value(g, o) * 0.3 + this.pieceWorth(g, p, o) + interaction(o)) - (fromGy ? fromGy(o) : 0) - (g.rules >= 52 ? aiHint(o).discardFirst || 0 : 0);
       return s(a) - s(b);
     }).slice(0, n);
   }
@@ -496,9 +615,9 @@ export class Agent {
       if (!filter(o) || !g.canTarget(p, o) || (this.fitNow && !this.fitNow(o))) continue;
       // (rules 19) a permanent already on its way out (removal aimed at it on the stack) isn't worth a second answer
       if (r19 && this.doomed(g, o)) continue;
-      let v = (this.value(g, o) + this.comboDanger(g, o)) * (rank.get(q.idx) || 1);
+      let v = (this.value(g, o) + this.comboDanger(g, o)) * (rank.get(q.idx) || 1) * misjudge(g, this, p, o);
       // (rules 19) the creature that turns its controller's next attack into a lethal one comes first
-      if (r19 && o.fx.type.creature && this.lethalKey(g, p, o, hits)) v += 25;
+      if (r19 && o.fx.type.creature && this.lethalKey(g, p, o, hits) && notices(g, this, p, 'judge', 'key')) v += 25;
       if (v > bv) { bv = v; best = o; }
     }
     return best ? { obj: best, v: bv } : null;
@@ -590,13 +709,15 @@ export class Agent {
     const prevFit = this.fitNow;
     // (item 389, rules 24) another copy of "up to two target …": not what an earlier copy already took
     const taken = e.more && g.rules >= 24 ? new Set((g.pickedTargets || []).map((/** @type {any} */ x) => x?.obj).filter(Boolean)) : null;
-    const fits = g.rules >= 17 && (e.tr || (g.rules >= 24 && e.tr24) || (g.rules >= 25 && e.tr25)) ? (/** @type {any} */ o) => targetFits(g, p, e, o, src) : null;
+    const fits = g.rules >= 17 && (e.tr || (g.rules >= 24 && e.tr24) || (g.rules >= 25 && e.tr25) || e.that65 || e.maxMv65 != null) ? (/** @type {any} */ o) => targetFits(g, p, e, o, src) : null;
     this.fitNow = taken ? (/** @type {any} */ o) => !taken.has(o) && (!fits || fits(o)) : fits;
     try { t = this.chooseTarget0(g, p, withKinds(g, e), src); } finally { g.targetSrc = prev; this.fitNow = prevFit; }
     if (t?.obj && !targetFits(g, p, e, t.obj, src)) return null;
     if (t?.obj && taken?.has(t.obj)) return null;
-    if (g.rules >= 13 && t?.player != null && t.player !== p.idx && g.players[t.player]?.shield >= g.turn) {
-      const other = g.opponents(p).filter(q => !(q.shield >= g.turn)).sort((a, b) => a.life - b.life || a.idx - b.idx)[0];
+    // (rules 60: a player with hexproof can't be targeted either)
+    const shut = (/** @type {any} */ q) => q.shield >= g.turn || hexPlayer60(g, q, p);
+    if (g.rules >= 13 && t?.player != null && t.player !== p.idx && shut(g.players[t.player])) {
+      const other = g.opponents(p).filter(q => !shut(q)).sort((a, b) => a.life - b.life || a.idx - b.idx)[0];
       return other ? { ...t, player: other.idx } : null;
     }
     return t;
@@ -666,7 +787,9 @@ export class Agent {
           // (item 389, rules 24: what the effect's words and the targets already taken allow)
           if (g.rules >= 24 && this.fitNow && !this.fitNow(o)) continue;
           // (blink-on-ETB creatures like Restoration Angel aren't counted, or the valuation would recurse)
-          const v = o.fx.etb.filter(x => x.k !== 'blink').reduce((s, x) => s + this.effectValue(g, p, o, x, false), 0);
+          // (rules 62, ai-evaluator S7) nor a free spell cast from the graveyard (Torrential Gearhulk with Ephemerate in the
+          // graveyard valued the blink, which valued Gearhulk's enter trigger, and so on until the stack overflowed: seed 95162)
+          const v = o.fx.etb.filter(x => x.k !== 'blink' && !(g.rules >= 62 && x.k === 'gyFreeCast')).reduce((s, x) => s + this.effectValue(g, p, o, x, false), 0);
           if (v > bv) { bv = v; best = o; }
         }
         return best ? { obj: best, v: bv } : null;
@@ -725,16 +848,55 @@ export class Agent {
         }
         return best;
       }
-      default: return null;
+      default: {
+        // (rules 62, rules-judge S7) an effect kind from the registry with its own targets (Jeska's Will's jeska62, Herd
+        // Heirloom's heirloom62): an object of ours, the most valuable; an opponent, the one with the most cards in hand
+        const d = g.rules >= 62 ? effectDef(e.k, g.rules) : null;
+        const t = g.rules >= 65 ? d?.targets?.(g, p, e, src) : d?.targets?.(g, p);
+        if (!t) return null;
+        const objs = (t.objs || []).filter((/** @type {any} */ o) => g.validTarget({ obj: o }, p, src));
+        // (rules 65) the kind says which target the AI wants (registry.js aiTarget); "up to one" may take none
+        if (d?.aiTarget) { const o = d.aiTarget(g, p, e, objs); return o ? { obj: o } : e.upTo ? { none: true } : null; }
+        if (objs.length) {
+          const mine = objs.filter((/** @type {any} */ o) => o.controller === p.idx);
+          const pool = mine.length ? mine : objs;
+          return { obj: pool.sort((a, b) => this.value(g, b) - this.value(g, a))[0] };
+        }
+        const qs = (t.players || []).map((/** @type {number} */ i) => g.players[i]).filter((/** @type {any} */ q) => q && !q.lost && g.validTarget({ player: q.idx }, p, src));
+        const opp = qs.filter((/** @type {any} */ q) => q.idx !== p.idx).sort((a, b) => b.hand.length - a.hand.length)[0];
+        return opp ? { player: opp.idx } : qs[0] ? { player: qs[0].idx } : null;
+      }
     }
   }
   // Modal spells: score each mode on its own and take the best ones the card allows
   chooseModes(g, p, o, modal) {
+    if (g.rules >= 58) return this.chooseModes58(g, p, o, modal);
     const scored = modal.modes.map(es => ({ es, v: es.reduce((s, e) => s + this.effectValue(g, p, o, e, true), 0) }))
       .filter(m => m.v > 0).sort((a, b) => b.v - a.v);
     // "If you control a commander as you cast it, you may choose both instead"
     const n = modal.up && g.evalCond(p, o, modal.up.cond, { kicked: o.kicked }) ? modal.up.n : modal.n;
     return scored.slice(0, n).flatMap(m => m.es);
+  }
+  // (rules 58, 700.2) The printed number of modes (fewer only where the words allow it or fewer can be chosen legally),
+  // only modes with legal targets, the same mode again where the card allows it (700.2d: Eldrazi Confluence), each
+  // pick aiming at what earlier picks don't already take; the chosen modes in printed order (700.2a)
+  chooseModes58(g, p, o, modal) {
+    const { n, min, same } = modeCount58(g, p, o, modal);
+    const legal = modal.modes.filter((/** @type {any[]} */ x) => modeLegal58(g, p, o, x));
+    /** @type {any[][]} */ const picks = [];
+    /** @type {any[]} */ const taken = [];
+    const prev = g.pickedTargets;
+    try {
+      for (let k = 0; k < n; k++) {
+        g.pickedTargets = taken.map(obj => ({ obj }));
+        const pool = same ? legal : legal.filter(x => !picks.includes(x));
+        const top = pool.map(es => ({ es, v: es.reduce((s, e) => s + this.effectValue(g, p, o, e, true), 0) })).sort((a, b) => b.v - a.v)[0];
+        if (!top || (top.v <= 0 && picks.length >= min)) break;
+        picks.push(top.es);
+        if (same) for (const e of top.es) if (needsTargetIn(e, g.rules)) { const t = this.chooseTarget(g, p, e, o); if (t?.obj) { taken.push(t.obj); g.pickedTargets = taken.map(obj => ({ obj })); } }
+      }
+    } finally { g.pickedTargets = prev; }
+    return picks.sort((a, b) => modal.modes.indexOf(a) - modal.modes.indexOf(b)).flat();
   }
   // Rings of Brighthearth: copy an ability when the {2} isn't needed for something better this turn
   /** @returns {any} (a seat played by a person answers later: HumanAgent overrides this with an async version) */
@@ -788,6 +950,10 @@ export class Agent {
     if (combo.result === 'attack' && phase !== 'main1') return null;
     // (pieces that tap must be on the battlefield untapped and free of summoning sickness, and so on)
     if (comboBlocked(g, p, combo, st)) return null;
+    // (rules 60, ai-evaluator S5) a combo whose pieces still to be cast can't all be cast this turn under a "one spell each
+    // turn" limit (Archon of Emeria, Rule of Law, Ethersworn Canonist) or a casting ban isn't started: the first piece
+    // would go off alone (Demonic Consultation exiling the library while Thassa's Oracle stays in hand)
+    if (g.rules >= 60 && comboCapped60(g, p, st)) return null;
     // Unbounded mana with nothing to spend it on wins nothing: hold it until there's an outlet
     // (rules 21: a person is offered it anyway, and decides; the mana lasts the turn)
     if (combo.result === 'mana' && !g.manaOutlet(p) && !(this.human && g.rules >= 21)) return null;
@@ -853,13 +1019,17 @@ export class Agent {
     this.refused = g.rules >= 19 ? { turn: g.turn, phase, keys: new Set() } : null;
     try {
       for (let guard = 0; guard < 40 && !g.over && !p.lost; guard++) {
-        if (p.landsPlayed < g.landDrops(p)) {
+        // (rules 53, Momir Basic) with five lands out and one card left, the card is kept for Momir instead
+        if (p.landsPlayed < g.landDrops(p) && notices(g, this, p, 'land') && !(g.momir && p.hand.length <= 1 && canMomir(g, p) && p.battlefield.filter(o => o.fx.type.land).length >= 5)) {
           const land = this.chooseLand(g, p);
           if (land) { await g.playLand(p, land); continue; }
         }
-        const best = this.lookahead && !g.sim ? await lookAheadPlay(this, g, p, phase) : this.bestPlay(g, p, phase);
+        // (rules 53) Momir Basic: after the land drop, before anything else spends the mana
+        if (g.momir && (await this.momirPlay(g, p))) continue;
+        const best = this.lookahead && !g.sim ? await LA.play(this, g, p, phase) : this.bestPlay(g, p, phase);
         if (!best) break;
         const ok = await best.run();
+        if (ok && !notices(g, this, p, 'tempo')) break;
         if (ok) continue;
         if (!this.refused || this.refused.keys.size >= 2) break;
         this.refused.keys.add(best.key || best.why || '?');
@@ -911,6 +1081,8 @@ export class Agent {
     const score = o => {
       let s = 0;
       for (const c of o.fx.mana?.colors || []) if (wanted.has(c) && !have.has(c)) s += 3;
+      // (rules 52, FORGE-STUDY F18) the missing color the most cards in hand need counts for more
+      if (g.rules >= 52) s += 0.5 * Math.max(0, ...(o.fx.mana?.colors || []).filter(c => !have.has(c)).map(c => Math.min(4, p.hand.concat(p.command).filter(x => !x.fx.type.land && (x.card.manaCost || '').includes(`{${c}}`)).length)));
       if (o.fx.entersTapped) s += needNow ? -3 : 0.5;
       if (o.fx.fetch) s += 1;
       return s;
@@ -933,7 +1105,7 @@ export class Agent {
     if (this.style === 'aggressive') return 0;
     const counters = p.hand.filter(isCounter);
     const instants = p.hand.filter(o => instantSpeed(o) && !isCounter(o) && !o.fx.type.land);
-    const pool = counters.length || this.style === 'balanced' ? counters : instants;
+    const pool = PERSONAS[this.style] ? (PERSONAS[this.style].hold ? (counters.length ? counters : instants) : counters) : counters.length || this.style === 'balanced' ? counters : instants;
     let keep = pool.length ? Math.min(...pool.map(o => o.card.cmc || 0)) : 0;
     // Protection for a key card on the battlefield (commander, combo piece) is worth keeping up too
     const keyOut = p.battlefield.some(o => o.isCommander || this.pieceWorth(g, p, o));
@@ -955,7 +1127,7 @@ export class Agent {
 
   bestPlay(g, p, phase) {
     // 1. Fire a combo if one is ready and paid for
-    const ready = this.readyCombos(g, p, phase);
+    const ready = notices(g, this, p, 'combo') ? this.readyCombos(g, p, phase) : [];
     const go = ready.find(r => r.payable);
     // Short on mana for a ready combo? Cast a ritual first if that covers it
     if (!go) {
@@ -1028,6 +1200,9 @@ export class Agent {
       if (!mode && !faceMode && !bestowOk && !mutateOk) continue;
       // (an X spell with no mana for X does nothing)
       if (g.rules >= 5 && mode && !mode.alt && !o.fx.type.permanent && parseCost(o.card.manaCost).x && g.availableMana(p) - (o.card.cmc || 0) < 1) continue;
+      // (rules 57, studio AI-2) Thassa's Oracle waits while its trigger can't win and an empty-library partner is still to
+      // come (in hand or library): cast now it is only a 1/3 and the combo is gone
+      if (g.rules >= 57 && this.oracleWaits57(g, p, o)) continue;
       // A combo spell that does nothing on its own (Tainted Pact without Oracle) waits for its partner
       if (!o.fx.type.permanent && !o.fx.spell.length && this.pieceWorth(g, p, o)) continue;
       let s = mode ? this.scoreCast(g, p, o, phase) : 0;
@@ -1084,7 +1259,13 @@ export class Agent {
       // Cards exiled "until end of turn" are lost if not played now
       if (o.zone === 'exile' && o.mayPlay?.until === g.turn) s += 2;
       // A dashed or blitzed creature only fights this turn
-      if (mode.alt === 'dash' || mode.alt === 'blitz') s = phase === 'main1' ? s * 0.6 + (mode.alt === 'blitz' ? 2 : 0) : 0;
+      // (rules 63, ai-evaluator S8) warp is not dash: no haste, exiled at this turn's end step: worth only its enter and
+      // leave triggers (Anticausal Vestige), and its attack when something else gives it haste
+      if (g.rules >= 63 && mode.alt === 'dash' && o.fx.warp62) {
+        const ltb = (o.fx.watch || []).filter((/** @type {any} */ w) => w.self && w.ev === 'ltb').flatMap((/** @type {any} */ w) => w.effects || []);
+        const trig = [...(o.fx.etb || []), ...ltb, ...(o.fx.dies || [])].reduce((a, e) => a + this.effectValue(g, p, o, e, false), 0);
+        s = phase === 'main1' ? trig + (g.has(o, 'haste') ? this.value(g, o) * 0.4 : 0) : 0;
+      } else if (mode.alt === 'dash' || mode.alt === 'blitz') s = phase === 'main1' ? s * 0.6 + (mode.alt === 'blitz' ? 2 : 0) : 0;
       if (s <= 0) continue;
       const cost = mode.alt && !['free', 'pitch'].includes(mode.alt) ? g.altCost(o, mode.alt) : mode.alt ? null : parseCost(o.card.manaCost);
       const mana = cost ? cost.generic + cost.pips.length : 0;
@@ -1100,11 +1281,19 @@ export class Agent {
     if (phase === 'main1') {
       for (const eq of p.battlefield.filter(o => o.fx.equip && (!o.fx.reconfigure || g.rules >= 5))) {
         const holder = eq.attachedTo;
-        const best = this.bestOwn(g, p, o => o.fx.type.creature && !o.sick && o !== eq);
-        if (!best || holder === best || !g.planPayment(p, g.equipCost(p, eq), 0)) continue;
+        // (rules 60) Blackblade Reforged's equip line is "Equip legendary creature {3}" (overrides.js equipLegend60)
+        // (rules 61) Blackblade has two lines, {3} for a legendary creature and {7} for any: the best creature whose line we can
+        // pay, a legendary one first when the {7} can't be paid
+        const any61 = g.rules >= 61 && !!eq.fx.equipAny61;
+        const fit = (/** @type {any} */ o) => o.fx.type.creature && !o.sick && o !== eq && (any61 || !eq.fx.equipLegend60 || o.fx.type.legendary)
+          // (Phase 5) one it can target: not a creature that already wears Lightning Greaves
+          && (!this.skill || g.canTarget(p, o, eq));
+        let best = this.bestOwn(g, p, fit);
+        if (any61 && best && !g.planPayment(p, g.equipCost(p, eq, best), 0)) best = this.bestOwn(g, p, o => fit(o) && o.fx.type.legendary);
+        if (!best || holder === best || !g.planPayment(p, g.equipCost(p, eq, any61 ? best : null), 0)) continue;
         if (holder && holder.zone === 'battlefield' && !holder.sick) continue;
         const b = eq.fx.attachBuff || { p: 1, t: 1 };
-        opts.push({ s: 2 + b.p + b.t * 0.5, why: `equips ${eq.card.name} to ${best.card.name}`, run: () => g.equip(p, eq, best) });
+        opts.push({ s: 2 + b.p + b.t * 0.5, why: `equips ${eq.card.name} to ${best.card.name}`, run: async () => (await g.equip(p, eq, best)) || (!!this.skill && best.zone !== 'battlefield') /* (Skullclamp: the creature died of it, as meant) */ });
       }
       // Rooms: unlock the other door when its abilities are worth the mana
       for (const o of p.battlefield.filter(x => g.canUnlock(p, x))) {
@@ -1124,10 +1313,14 @@ export class Agent {
     }
     if (phase === 'main2') {
       // Aristocrats: sacrifice spare tokens and small creatures when the death triggers are worth more
-      for (const outlet of p.battlefield.filter(o => o.fx.sacOutlet && !o.fx.sacOutlet.mana && o.fx.sacOutlet.what !== 'artifact')) {
+      for (const outlet of [...p.battlefield, ...(g.vg54 && p.vanguard54 ? [p.vanguard54] : [])].filter(o => o.fx.sacOutlet && !o.fx.sacOutlet.mana && o.fx.sacOutlet.what !== 'artifact')) {
         const so = outlet.fx.sacOutlet;
         if ((so.tap && outlet.tapped) || (so.cost && !g.planPayment(p, parseCost(so.cost), 0))) continue;
-        const payoff = so.effects.reduce((s, e) => s + this.effectValue(g, p, outlet, e, false), 0)
+        // (rules 61, rules-judge S6) an outlet that costs life (Warren Soultrader, Yawgmoth, Razaketh) is used only with
+        // life to spare, and the life counts against the payoff
+        const life61 = g.rules >= 61 ? so.life61 || 0 : 0;
+        if (life61 && p.life - life61 < 5) continue;
+        const payoff = -life61 * 0.4 + so.effects.reduce((s, e) => s + this.effectValue(g, p, outlet, e, false), 0)
           + p.battlefield.filter(w => w.fx.onDeath && w.fx.onDeath.who !== 'opponents').reduce((s, w) => s + w.fx.onDeath.effects.reduce((a, e) => a + this.effectValue(g, p, w, e, false), 0), 0);
         const fodder = p.battlefield.filter(o => o.fx.type.creature && o !== outlet && !o.isCommander && !this.pieceWorth(g, p, o) && !o.fx.onDeath && !o.fx.sacOutlet)
           .map(o => ({ o, cost: this.value(g, o) * (o.token ? 0.5 : 1) - o.fx.dies.length * 1.5 }))
@@ -1237,6 +1430,13 @@ export class Agent {
   scoreCast(g, p, o, phase) {
     const f = o.fx, t = f.type;
     if (!t.permanent && isCounter(o)) return 0;
+    // (rules 63, ai-evaluator S8) Blood Moon hits our own nonbasic lands too (an older Prismatic Omen of ours no longer
+    // saves them: 613.7): not cast when it takes more of our lands than the opponents'
+    if (g.rules >= 63 && f.bloodMoon) {
+      const non = (/** @type {any} */ q) => q.battlefield.filter((/** @type {any} */ x) => x.fx.type.land && !x.fx.type.basic).length;
+      const theirs = Math.max(0, ...g.opponents(p).map(non)), mine = non(p);
+      if (mine > 0 && mine >= theirs) return 0;
+    }
     const round = g.round;
     let s = 0;
     if (t.creature) s += this.value(g, o);
@@ -1282,6 +1482,7 @@ export class Agent {
       const risk = this.counterRisk(g, p);
       if (risk > 0.25) s *= 1 - risk * 0.45;
     }
+    if (s > 0) s *= liking(g, this, p, o);
     return s + (o.card.cmc || 0) * 0.2;
   }
 
@@ -1290,15 +1491,19 @@ export class Agent {
     // everything they read, and keep doing so)
     if (g.rules >= 24 && e.until && g.rules >= e.until) return 0;
     if (e.since >= 24 && g.rules < e.since) return 0;
+    // (rules 52, FORGE-STUDY F14) a kind in the effect registry says what it is worth itself (registry.js aiWorth)
+    if (g.rules >= 52) { const w = aiWorthOf(g, p, e, src); if (w != null) return w; }
     // (item 389) a further target of "up to two target …": a smaller bonus, never a reason not to cast the spell
     if (e.more) return Math.max(0, this.effectValue(g, p, src, { ...e, more: false, since: 0 }, isSpell) * 0.6);
     const opps = g.opponents(p);
-    const N = v => (v === 'X' ? this.xOverride ?? Math.max(1, g.availableMana(p) - (src.card.cmc || 0)) : v && typeof v === 'object' ? g.dynValue(p, v, { src }) : v);
+    const N = v => (v === 'X' ? this.xOverride ?? (g.rules >= 66 && src.fx.xLife66 ? lifeX66(this, g, p, src) : null) ?? Math.max(1, g.availableMana(p) - (src.card.cmc || 0)) : v && typeof v === 'object' ? g.dynValue(p, v, { src }) : v);
     const myCreatures = p.battlefield.filter(o => o.fx.type.creature);
     // Life thresholds below were set for Commander's 40; L scales them to the format (0.5 at 20 life)
     const L = (g.startLife || 40) / 40;
     switch (e.k) {
-      case 'draw': return 2 * N(e.n) * (p.hand.length <= 2 ? 1.5 : 1);
+      // (rules 64, Sprint 9) "its controller draws" (Ertai Resurrected) is a card for the opponent; "draw a card for
+      // each …" is worth the count it reads now (at least one: "this way" counts are known only on resolution)
+      case 'draw': if (g.rules >= 64 && e.itsCtl64) return -1; return 2 * (g.rules >= 64 && e.nPer64 ? Math.max(1, N(e.nPer64)) : N(e.n)) * (p.hand.length <= 2 ? 1.5 : 1);
       case 'gain': return N(e.n) * (p.life < 20 * L ? 0.3 : 0.12) / L;
       case 'drain': return N(e.n) * 0.5 * opps.length;
       case 'loseLife': return N(e.n) * 0.5;
@@ -1320,7 +1525,9 @@ export class Agent {
       case 'wipe': case 'sweep': {
         const dies = o => (e.k === 'sweep' ? o.fx.type.creature && g.toughness(o) <= N(e.n) && !g.has(o, 'indestructible')
           : this.matches(o, { 'other creatures': 'creature', creatures: 'creature', 'nonland permanents': 'nonland permanent', artifacts: 'artifact', enchantments: 'enchantment', 'artifacts and enchantments': 'artifact or enchantment',
-            'nontoken creatures': 'creature', 'nonartifact creatures': 'creature', "creatures you don't control": 'creature', 'creatures your opponents control': 'creature', "nonland permanents you don't control": 'nonland permanent', planeswalkers: 'planeswalker', lands: 'land' }[e.what] || 'creature') && (e.mode === 'exile' || !g.has(o, 'indestructible')));
+            'nontoken creatures': 'creature', 'nonartifact creatures': 'creature', "creatures you don't control": 'creature', 'creatures your opponents control': 'creature', "nonland permanents you don't control": 'nonland permanent', planeswalkers: 'planeswalker', lands: 'land' }[e.what] || 'creature') && (e.mode === 'exile' || !g.has(o, 'indestructible'))
+          // (rules 58: "all non-Dragon creatures" spares the Dragons, Crux of Fate)
+          && !(g.rules >= 58 && e.notTribe && g.isA(o, e.notTribe)));
         const theirs = opps.reduce((s, q) => s + q.battlefield.filter(dies).reduce((a, o) => a + this.value(g, o) + this.comboDanger(g, o), 0), 0);
         // (one-sided wipes leave our own board alone)
         const mine = /you don't control|opponents control/.test(e.what || '') ? 0 : p.battlefield.filter(dies).reduce((a, o) => a + this.value(g, o), 0);
@@ -1341,9 +1548,11 @@ export class Agent {
       case 'treasure': return N(e.n) * 1.5;
       case 'rampLand': return g.round <= 7 ? 4 * N(e.n) + (e.bf ? 2 : 0) : 1.5;
       case 'tutor': {
+        // (rules 57, studio AI-3) Demonic Consultation / Tainted Pact can exile the whole library: only when that wins
+        if (g.rules >= 57 && (e.consult || e.pact) && !this.wantsEmptyLibrary(g, p, src)) return isSpell ? -100 : 0;
         // Worth much more when it finds the last piece of a combo
         const close = p.combos.some(c => { const m = comboState(g, p, c).missing; return m.length === 1 && m[0].zone === 'library'; });
-        return close ? (this.style === 'cedh' ? 20 : 14) : this.style === 'cedh' ? 7 : 4;
+        return close ? (this.sharp ? 20 : 14) : this.sharp ? 7 : 4;
       }
       case 'teamPump': {
         const attackers = myCreatures.filter(o => g.canAttack(o));
@@ -1373,6 +1582,12 @@ export class Agent {
         // (Jeska's Will, Sacrifice: worth it when the mana unlocks something in hand)
         if (!e.n || typeof e.n !== 'object') return 0;
         const n = g.dynValue(p, e.n, { src });
+        // (rules 63, rules-judge S8 L5) a permanent's "X mana" ability (Glittering Stockpile's sacrifice line): only when the
+        // mana unlocks something to cast (its own {T} mana is given up for it)
+        if (g.rules >= 63 && e.line63) {
+          const avail = g.availableMana(p), after63 = avail - 1 + n;
+          return [...p.hand, ...p.command].some(o => o !== src && !o.fx.type.land && (o.card.cmc || 0) > avail && (o.card.cmc || 0) <= after63 && !!g.castMode(p, o)) ? 3 + n - 1 : 0;
+        }
         const after = g.availableMana(p) - (src.card.cmc || 0) + n;
         const unlocks = [...p.hand, ...p.command].some(o => o !== src && !o.fx.type.land && (o.card.cmc || 0) > g.availableMana(p) && (o.card.cmc || 0) <= after && (this.value(g, o) >= 3 || this.pieceWorth(g, p, o)));
         return unlocks ? 3 + n - (src.card.cmc || 0) : n >= 5 ? n - (src.card.cmc || 0) : 0;
@@ -1691,10 +1906,13 @@ export class Agent {
   usableAbilities(g, p, keep = 0) {
     const out = [];
     const avail = g.availableMana(p);
-    for (const o of p.battlefield.filter(x => g.abilitiesOf(x).length && x.usedAbility !== g.turn)) {
+    // (rules 54, Vanguard: and the avatar's, from the command zone)
+    for (const o of [...p.battlefield, ...(g.vg54 && p.vanguard54 ? [p.vanguard54] : [])].filter(x => g.abilitiesOf(x).length && x.usedAbility !== g.turn)) {
       for (const ab of g.abilitiesOf(o)) {
         // (counter abilities are only for answering a spell: counterResponse)
         if (ab.counterAb) continue;
+        // (rules 63) a counting mana line made activatable for a person: the payment planner already uses it (mana.js)
+        if (ab.byHand63) continue;
         const cost = parseCost(ab.cost);
         if (keep && avail - (cost.generic + cost.pips.length) < keep) continue;
         if (!g.canActivate(p, o, ab)) continue;
@@ -1769,7 +1987,8 @@ export class Agent {
   // permanent (it stays longer); others are left alone
   timeTravel42(g, p, objs) {
     const m = new Map();
-    for (const o of objs) m.set(o, o.zone === 'exile' || o.impending > 0 ? -1 : o.fx.kwN?.vanishing ? 1 : 0);
+    // (rules 63) one onto a permanent whose mana counts its time counters (Rotating Fireplace)
+    for (const o of objs) m.set(o, o.zone === 'exile' || o.impending > 0 ? -1 : o.fx.kwN?.vanishing || (g.rules >= 63 && o.fx.mana?.dyn62?.dyn === 'timeCounters63') ? 1 : 0);
     return m;
   }
   // (701.55) facing a villainous choice: the option that costs us less. What it gives its caster counts as its value to
@@ -1962,7 +2181,7 @@ export class Agent {
       }
       if (!best && !ability && !ping) return;
       // (rules 5, item 101: a look-ahead pilot checks casting now against holding)
-      if (best && !ability && !ping && this.lookahead && !this.noLaEot && !g.sim && g.rules >= 5 && !(await lookAheadEot(this, g, q, best))) return;
+      if (best && !ability && !ping && this.lookahead && !this.noLaEot && !g.sim && g.rules >= 5 && !(await LA.eot(this, g, q, best))) return;
       g.log(`End of ${g.pn(active)}'s turn: ${g.pn(q)} ${ping ? 'uses ' + g.cn(ping.o) : 'uses mana held up'}`, { kind: 'minor' });
       if (ping) { await g.ping(q, ping.o, ping.plan.targets); continue; }
       if (ability) { await g.activate(q, ability.o, ability.ab, { x: ability.x }); continue; }
@@ -2061,7 +2280,8 @@ export class Agent {
   proposeDeal(g, p) {
     // (rules 23) "Let this resolve, I'm not winning": a no-win deal comes first when it fits
     if (g.rules >= 23) { const nw = this.noWinOffer(g, p); if (nw) return nw; }
-    if (g.alive().length < 3 || g.round - (this.lastOffer ?? -9) < 3 || g.rand() < 0.5) return null;
+    const talker = PERSONAS[this.style]?.manners === 'political';
+    if (g.alive().length < 3 || g.round - (this.lastOffer ?? -9) < (talker ? 2 : 3) || (!talker && g.rand() < 0.5)) return null;
     const free = g.opponents(p).filter(q => !g.dealBetween(p.idx, q.idx) && (p.grudge[q.idx] || 0) < 12);
     const arch = g.archenemy != null && g.archenemy !== p.idx ? g.archenemy : null;
     const cands = free.filter(q => q.idx !== arch).sort((a, b) => (p.grudge[b.idx] || 0) - (p.grudge[a.idx] || 0));
@@ -2072,6 +2292,14 @@ export class Agent {
     if (arch != null) kind = 'gangUp';
     else if (p.life === lowest && p.life <= 20 && (p.grudge[to.idx] || 0) >= 3) kind = 'tribute';
     else if (this.style === 'combo' || this.style === 'cedh') kind = this.counterOdds(g, to) > 0.15 ? 'noCounter' : null;
+    // (the political pilot asks whoever could hurt it most for a truce)
+    if (!kind && talker) {
+      const worst = cands.map(q => [q, this.nextAttackOn(g, p, q)]).sort((a, b) => b[1] - a[1])[0];
+      if (worst[1] < 4) return null;
+      this.lastOffer = g.round;
+      this.explain(g, p, `offers ${worst[0].name} a truce for 2 rounds: their creatures could hit hardest (${worst[1]} damage)`);
+      return { to: worst[0], kind: 'truce', rounds: 2 };
+    }
     if (!kind) return null;
     this.lastOffer = g.round;
     // How long to ask for: long enough to matter, short enough to be accepted
@@ -2133,6 +2361,8 @@ export class Agent {
       if (r === q || r === p || g.dealBetween(q.idx, r.idx)) continue;
       for (const o of r.battlefield) {
         if (!g.canTarget(p, o) || !targetFits(g, p, e, o, src)) continue;
+        // (rules 56, R29) only offer a target the caster could legally choose
+        if (g.rules >= 56 && !(g.validTarget({ obj: o }, p, src) && targetLegal(g, p, e, { obj: o }, src))) continue;
         const v = score(o);
         if (v > bv) { bv = v; best = o; }
       }
@@ -2153,7 +2383,7 @@ export class Agent {
     if (kind === 'noWin') {
       const danger = from.battlefield.reduce((s, o) => s + this.comboDanger(g, o), 0);
       if (q.hand.some(isCounter) && danger >= 8) return false;
-      return g.rand() < (this.style === 'aggressive' ? 0.45 : 0.75);
+      return g.rand() < styleKnobs(g, this).noWinDeal;
     }
     // Not if they're the biggest threat to us, or we were about to kill them
     if ((this.threatRank(g, q).get(from.idx) || 0) >= 1.3) return false;
@@ -2163,7 +2393,7 @@ export class Agent {
     if (kind === 'noCounter' && (q.hand.some(isCounter) || from.battlefield.some(o => this.comboDanger(g, o) >= 5))) return false;
     // Short deals are easy to agree to; long ones tie our hands
     const odds = ({ gangUp: 0.85, tribute: 0.9, noCounter: 0.5, truce: 0.75 }[kind] ?? 0.75) * (rounds <= 1 ? 1.1 : rounds >= 4 ? 0.65 : rounds === 3 ? 0.85 : 1);
-    return g.rand() < (this.style === 'aggressive' ? odds * 0.4 : odds);
+    return g.rand() < odds * styleKnobs(g, this).dealScale;
   }
   // How much we want to hit this player: the table leader is everyone's target, truce partners aren't
   politicalWeight(g, me, q) {
@@ -2180,8 +2410,13 @@ export class Agent {
   // What the engine asks (item 101: with look-ahead on, a counter-or-not choice is checked on a copy of the game first)
   /** @returns {any} */
   respondAt(g, q, item) {
-    if (this.lookahead && !this.noLaRespond && !g.sim && g.rules >= 5) return lookAheadRespond(this, g, q, item, isCounter);
-    return this.respond(g, q, item);
+    // (a lower level overlooks some spells it could answer: aiskill.js)
+    if (!notices(g, this, q, 'see', item.o?.iid)) return null;
+    const r = this.lookahead && !this.noLaRespond && !g.sim && g.rules >= 5 ? LA.respond(this, g, q, item, isCounter) : this.respond(g, q, item);
+    // (rules 61, AI-11) a spell cast in response keeps back the colors our ready combo still needs
+    if (g.rules < 61 || this.human) return r;
+    const add = (/** @type {any} */ x) => { if (x?.kind === 'cast' && !x.avoid) { const keep = comboKeep61(g, q); if (keep.size) x.avoid = keep; } return x; };
+    return r && typeof r.then === 'function' ? r.then(add) : add(r);
   }
   /** @returns {any} */
   respond(g, q, item) {
@@ -2248,13 +2483,17 @@ export class Agent {
   redirectTarget(g, p, item, idx) {
     const old = item.targets[idx];
     if (old?.player != null) {
-      const q = [...g.opponents(p)].sort((a, b) => this.threat(g, p, b) - this.threat(g, p, a))[0];
+      // (rules 56) only a player the spell could target ("target opponent" can't become its caster)
+      const okP = q => g.rules < 56 || (g.validTarget({ player: q.idx }, item.p, item.o) && targetLegal(g, item.p, item.effects?.[idx], { player: q.idx }, item.o));
+      const q = [...g.opponents(p)].filter(okP).sort((a, b) => this.threat(g, p, b) - this.threat(g, p, a))[0];
       return q ? { player: q.idx } : null;
     }
     if (old?.obj) {
       const o = old.obj;
       const kind = x => (o.fx.type.creature ? x.fx.type.creature : o.fx.type.artifact ? x.fx.type.artifact : o.fx.type.enchantment ? x.fx.type.enchantment : !x.fx.type.land);
-      const best = this.bestEnemy(g, p, x => x !== o && kind(x));
+      // (rules 56, R30) only another legal target of that spell or ability (115.7a)
+      const legal = x => g.rules < 56 || (g.validTarget({ obj: x }, item.p, item.o) && targetLegal(g, item.p, item.effects?.[idx], { obj: x }, item.o));
+      const best = this.bestEnemy(g, p, x => x !== o && kind(x) && legal(x));
       return best ? { obj: best.obj || best } : null;
     }
     return null;
@@ -2297,12 +2536,14 @@ export class Agent {
     const rank = this.threatRank(g, q).get(item.p.idx) || 1;
     const big = (spell.card.cmc || 0) >= 5 || spell.isCommander || spell.fx.type.planeswalker;
     // cEDH pilots also stop tutors and draw engines from whoever is ahead
-    const engine = this.style === 'cedh' && rank >= 1 && (spell.fx.spell.some(e => e.k === 'tutor') || spell.fx.onOppCast);
+    const engine = this.sharp && rank >= 1 && (spell.fx.spell.some(e => e.k === 'tutor') || spell.fx.onOppCast);
     return !!(combo || mineHit || targetsMe || engine || (big && rank >= 1.15) || ((spell.card.cmc || 0) >= 6 && rank >= 0.9));
   }
   counterResponse(g, q, item) {
     if (item.ability) return this.abilityCounter(g, q, item);
-    if (item.o.fx.uncounterable || g.players[item.o.owner]?.battlefield.some(o => o.fx.protectsSpells)) return null;
+    // (rules 61) which spells a Rhythm of the Wild-style permanent protects is left to cantBeCountered below (only creature
+    // spells for Rhythm): before, any such permanent kept the AI from countering every spell of its controller
+    if (item.o.fx.uncounterable || (g.rules < 61 && g.players[item.o.owner]?.battlefield.some(o => o.fx.protectsSpells))) return null;
     if (g.rules >= 19 && cantBeCountered(g, item)) { this.explain(g, q, `lets ${item.o.card.name} resolve: it can't be countered`); return null; }
     const usable = q.hand.filter(o => isCounter(o) && !!g.castMode(q, o) && this.counterUsable(g, q, o, item));
     // (rules 5, item 97: a permanent's counter ability — Glen Elendra Archmage, Siren Stormtamer — when there's no
@@ -2328,8 +2569,23 @@ export class Agent {
         || (mySpell.targets || []).some(t => t?.obj?.controller === q.idx);
       // (rules 19) a counterspell aimed at our spell that can't be countered does nothing: no need to fight
       if (g.rules >= 19 && cantBeCountered(g, mySpell)) return null;
-      if (worth) g.log(`${g.pn(q)} fights back over ${g.cn(s)}`, { kind: 'minor' });
-      return worth ? as(cheapest()) : null;
+      if (!worth) return null;
+      // (rules 61, AI-12) over a combo piece, only a counterspell that leaves the rest of the combo payable: paying Swan
+      // Song's {U} out of the {U}{U} Thassa's Oracle needs wins the fight and loses the combo
+      const rest = g.rules >= 61 ? comboRest61(g, q) : null;
+      if (rest) {
+        const fits = usable.filter(c => {
+          const mode = g.castMode(q, c);
+          const { c: base, extra } = g.costOf(q, c);
+          const own = mode?.alt ? g.altCost(c, mode.alt) : base;
+          return !!g.planPayment(q, g.addCost({ ...own, generic: own.generic + extra, x: 0 }, rest), 0);
+        }).sort((a, b) => a.card.cmc - b.card.cmc);
+        if (!fits.length) { this.explain(g, q, `lets the counter war over ${s.card.name} go: answering it would leave the rest of the combo unpaid`); return null; }
+        g.log(`${g.pn(q)} fights back over ${g.cn(s)}`, { kind: 'minor' });
+        return as(fits[0]);
+      }
+      g.log(`${g.pn(q)} fights back over ${g.cn(s)}`, { kind: 'minor' });
+      return as(cheapest());
     }
     if (item.targets.some(t => t?.spell)) {
       // Counter wars with three or more players (rules 5, item 106): someone counters a counterspell that was
@@ -2351,7 +2607,7 @@ export class Agent {
     // (the same reasons, for the checks and the explanation below)
     const rank = this.threatRank(g, q).get(item.p.idx) || 1;
     const big = (spell.card.cmc || 0) >= 5 || spell.isCommander || spell.fx.type.planeswalker;
-    const engine = this.style === 'cedh' && rank >= 1 && (spell.fx.spell.some(e => e.k === 'tutor') || spell.fx.onOppCast);
+    const engine = this.sharp && rank >= 1 && (spell.fx.spell.some(e => e.k === 'tutor') || spell.fx.onOppCast);
     // A no-counter deal holds unless the spell would win the game or wreck us; countering anyway breaks it
     const pact = g.dealBetween(q.idx, item.p.idx);
     if (pact?.kind === 'noCounter') {
@@ -2368,7 +2624,7 @@ export class Agent {
         if (saveFor) this.explain(g, q, `holds its counterspell for ${close.q.name}, who is closer to a combo`);
         return null;
       }
-      if (this.style === 'aggressive' && !mineHit && !targetsMe && g.rand() < 0.5) return null;
+      { const skip = styleKnobs(g, this).skipCounter; if (skip > 0 && !mineHit && !targetsMe && g.rand() < skip) return null; }
       // A free counterspell costs a card (Force of Will): save it for things that really matter
       const pick = usable.sort((a, b) => a.card.cmc - b.card.cmc)[0];
       if (g.castMode(q, pick)?.alt === 'pitch' && !mineHit && !targetsMe && !(big && rank >= 1.15)) return null;
@@ -2467,14 +2723,19 @@ export class Agent {
     // planner looks at nine attackers at most. Blocks, Fog, protection and damage are all left to combat.
     if (g.rules >= 11 && p.comboAttack === g.turn) return comboAlphaStrike(g, p);
     const usual = this.declareAttackersPlan(g, p);
-    if (this.lookahead && !this.noLaAttack && !g.sim && g.rules >= 5) return lookAheadAttacks(this, g, p, usual);
+    if (this.lookahead && !this.noLaAttack && !g.sim && g.rules >= 5) return LA.attacks(this, g, p, usual);
     return usual;
   }
   declareAttackersPlan(g, p) {
+    // (a lower level misjudges some combats: aiskill.js)
+    if (!notices(g, this, p, 'fight')) return wildAttack(g, p);
     // AI strength: a handicapped pilot sometimes uses the old rule-of-thumb attacks instead of the combat simulation
     if (this.handicap && g.rand() < this.handicap) return this.declareAttackersHeuristic ? this.declareAttackersHeuristic(g, p) : [];
     try {
       const { attacks, gain } = g.withEvalCache(() => bestAttacks(g, p, this, { style: this.style, noise: this.noise || 0 }));
+      // (Phase 5) an attack that finishes a player, which the planner's nine strongest attackers didn't find
+      const end = this.skill?.finish > 0 && notices(g, this, p, 'finish') ? g.withEvalCache(() => finisher(g, p, this, attacks)) : null;
+      if (end) { this.explain(g, p, `attacks ${end.who.name} with ${end.attacks.length} creature${end.attacks.length === 1 ? '' : 's'}: that is enough to finish them through their best blocks`); return end.attacks; }
       if (attacks.length) {
         const targets = [...new Set(attacks.map(x => g.players[x.target].name))];
         this.explain(g, p, `attacks ${targets.join(' and ')} with ${attacks.length} creature${attacks.length === 1 ? '' : 's'}: the combat simulation expects ${gain.toFixed(1)} value after the defenders' best blocks and the backswing`);
@@ -2486,6 +2747,7 @@ export class Agent {
     }
   }
   declareBlockers(g, q, attackers) {
+    if (!notices(g, this, q, 'fight')) return wildBlocks(g, q, attackers);
     try {
       const { blocks } = g.withEvalCache(() => bestBlocks(g, q, attackers, this));
       if ((this.noise && g.rand() < this.noise * 0.5) || (this.handicap && g.rand() < this.handicap)) return this.declareBlockersHeuristic(g, q, attackers);
@@ -2512,9 +2774,10 @@ export class Agent {
     const incoming = opps.map(q => q.battlefield.filter(o => o.fx.type.creature && !g.has(o, 'defender')).reduce((s, o) => s + g.power(o), 0));
     const danger = Math.max(0, ...incoming) + incoming.reduce((a, b) => a + b, 0) * 0.25;
     let keep = new Set();
-    if (style !== 'aggressive' && danger >= p.life * (style === 'defensive' ? 0.5 : 0.75)) {
+    const mk = moodKnobs(g, this, style);
+    if (mk.guardAt != null && danger >= p.life * mk.guardAt) {
       const guards = ready.filter(o => !g.has(o, 'vigilance')).sort((a, b) => g.toughness(b) - g.toughness(a));
-      const n = Math.ceil(guards.length * (style === 'defensive' ? 0.6 : 0.4));
+      const n = Math.ceil(guards.length * mk.guardShare);
       keep = new Set(guards.slice(0, n));
     }
     // Combo pieces stay home where they're safe
@@ -2544,7 +2807,7 @@ export class Agent {
       const killers = able.filter(b => this.canKill(g, b, o) && !g.has(o, 'indestructible'));
       const safe = killers.length === 0;
       const trade = killers.every(b => this.canKill(g, o, b) && this.value(g, b) >= this.value(g, o) * 0.8);
-      if (safe || lethal || (style === 'aggressive' && (trade || g.power(o) >= 3)) || (style === 'balanced' && trade && able.length <= 1))
+      if (safe || lethal || (mk.tradeAttack && (trade || g.power(o) >= mk.bigAttack)) || (mk.aloneTrade && trade && able.length <= 1))
         out.push({ o, target: target.idx });
     }
     // Don't swing so wide that the table kills us on the backswing (our attackers stay tapped until our untap)
@@ -2565,13 +2828,13 @@ export class Agent {
 
   estimateDamage(g, attackers, q) {
     const blockers = q.battlefield.filter(o => o.fx.type.creature && !o.tapped && !g.has(o, 'cantblock'));
-    const sorted = [...attackers].sort((a, b) => g.power(b) - g.power(a));
+    const sorted = [...attackers].sort((a, b) => g.dmgPower(b) - g.dmgPower(a));
     const used = new Set();
     let dmg = 0;
     for (const a of sorted) {
       const b = blockers.find(x => !used.has(x) && g.canBlock(x, a));
-      if (b && !g.has(a, 'menace')) { used.add(b); if (g.has(a, 'trample')) dmg += Math.max(0, g.power(a) - g.toughness(b)); }
-      else dmg += g.power(a);
+      if (b && !g.has(a, 'menace')) { used.add(b); if (g.has(a, 'trample')) dmg += Math.max(0, g.dmgPower(a) - g.toughness(b)); }
+      else dmg += g.dmgPower(a);
     }
     return dmg;
   }
@@ -2582,14 +2845,15 @@ export class Agent {
     const blocks = [];
     const sorted = [...attackers].sort((a, b) => g.power(b) - g.power(a));
     const style = this.cstyle;
+    const bk = moodKnobs(g, this, style);
     // Good blocks: kill it and live, or eat it for free
     for (const a of sorted) {
       if (g.has(a, 'menace')) continue;
       const cands = avail.filter(b => !used.has(b) && g.canBlock(b, a));
       const free = cands.filter(b => this.survives(g, b, a)).sort((x, y) => Number(this.canKill(g, y, a)) - Number(this.canKill(g, x, a)) || this.value(g, x) - this.value(g, y));
-      if (free.length && (this.canKill(g, free[0], a) || style !== 'aggressive')) { used.add(free[0]); blocks.push({ b: free[0], a }); continue; }
+      if (free.length && (this.canKill(g, free[0], a) || !bk.noExtraBlocks)) { used.add(free[0]); blocks.push({ b: free[0], a }); continue; }
       const traders = cands.filter(b => this.canKill(g, b, a) && this.value(g, a) > this.value(g, b) * 1.2 && !this.pieceWorth(g, q, b));
-      if (traders.length && style !== 'aggressive') {
+      if (traders.length && !bk.noExtraBlocks) {
         const b = traders.sort((x, y) => this.value(g, x) - this.value(g, y))[0];
         used.add(b); blocks.push({ b, a });
       }
@@ -2597,7 +2861,7 @@ export class Agent {
     // Double blocks: two creatures that together kill a big attacker, when that costs less than the attacker
     // is worth (it kills at most what its power reaches; menace attackers need two blockers anyway)
     for (const a of sorted) {
-      if (blocks.some(x => x.a === a) || style === 'aggressive') continue;
+      if (blocks.some(x => x.a === a) || bk.noExtraBlocks) continue;
       if (g.has(a, 'first strike') || g.has(a, 'double strike') || g.has(a, 'indestructible')) continue;
       const need = g.toughness(a) - a.damage;
       const cands = avail.filter(b => !used.has(b) && g.canBlock(b, a) && !this.pieceWorth(g, q, b) && !b.isCommander);
@@ -2621,9 +2885,9 @@ export class Agent {
     // or a commander is about to reach 21 commander damage
     const unblocked = () => sorted.filter(a => !blocks.some(x => x.a === a));
     const incoming = () => unblocked().reduce((s, a) => s + g.power(a), 0);
-    const cmdLethal = a => a.isCommander && (q.cmdDamage[a.iid] || 0) + g.power(a) >= (style === 'defensive' ? 18 : 21);
+    const cmdLethal = a => a.isCommander && (q.cmdDamage[a.iid] || 0) + g.power(a) >= bk.cmdLethalAt;
     const biggestOther = Math.max(0, ...g.opponents(q).filter(o => !attackers.some(a => a.controller === o.idx)).map(o => o.battlefield.filter(c => c.fx.type.creature).reduce((s, c) => s + g.power(c), 0)));
-    const buffer = style === 'defensive' ? Math.max(4, biggestOther) : Math.min(4, biggestOther);
+    const buffer = bk.bufferMax ? Math.max(4, biggestOther) : Math.min(4, biggestOther);
     for (const a of unblocked()) {
       if (!(incoming() >= q.life - buffer || cmdLethal(a))) continue;
       const cands = avail.filter(b => !used.has(b) && g.canBlock(b, a)).sort((x, y) => this.value(g, x) + this.pieceWorth(g, q, x) - this.value(g, y) - this.pieceWorth(g, q, y));

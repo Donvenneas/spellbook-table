@@ -21,15 +21,20 @@
 import { esc } from './util.js';
 
 const MAX_STEPS = 40;
+// (FORGE-STUDY F6) The order of 616.1 as a table: self-replacement effects (616.1a), then effects that decide under whose
+// control a permanent enters (616.1b, def.tier: 1), then those making it enter as a copy (616.1c, def.tier: 2), then
+// the rest, chosen by the affected player (616.1e). Effects without a tier keep the old order (self first, then any).
+export const tier616 = (/** @type {any} */ d) => (d.self ? 0 : d.tier ?? 3);
+const firstTier = (/** @type {any[]} */ open) => { const t = Math.min(...open.map(tier616)); return t < 3 ? open.filter(d => tier616(d) === t) : null; };
 const cloneEv = ev => ({ ...ev, applied: new Set(ev.applied || []), notes: [...(ev.notes || [])], opts: ev.opts ? { ...ev.opts } : ev.opts, groups: ev.groups?.map(x => ({ ...x })) });
 
 // The best final score reachable from this event for its chooser, trying every order (few effects ever apply at once)
 function bestScore(ev, defs, score, depth = 0) {
   const open = defs.filter(d => !ev.applied.has(d.id) && d.applies(ev));
   if (!open.length || depth > 6) return score(ev);
-  const selfs = open.filter(d => d.self);
+  const firsts = firstTier(open);
   let best = -Infinity;
-  for (const d of selfs.length ? selfs.slice(0, 1) : open) {
+  for (const d of firsts ? firsts.slice(0, 1) : open) {
     const next = cloneEv(ev); next.applied.add(d.id);
     best = Math.max(best, bestScore(d.apply(next) || next, defs, score, depth + 1));
   }
@@ -37,8 +42,8 @@ function bestScore(ev, defs, score, depth = 0) {
 }
 // Which of these effects applies next: [the effect, whether the choice mattered]
 function pick(ev, open, defs, score) {
-  const selfs = open.filter(d => d.self);
-  if (selfs.length) return [selfs[0], false];
+  const firsts = firstTier(open);
+  if (firsts) return [firsts[0], false];
   if (open.length === 1) return [open[0], false];
   const scored = open.map(d => { const next = cloneEv(ev); next.applied.add(d.id); return { d, s: bestScore(d.apply(next) || next, defs, score) }; });
   const top = Math.max(...scored.map(x => x.s));
@@ -110,7 +115,7 @@ export function moveDefs(g, ev) {
   if (o.fx.shuffleOnGy) defs.push({ id: 'self:shuffle', self: true, label: `${o.card.name} (shuffled into its owner's library)`, applies: e => e.to === 'graveyard' && !o.token, apply: e => { e.to = 'library'; e.opts = { ...e.opts, shuffle: true }; e.notes.push(`${o.card.name} is shuffled into its owner's library instead`); return e; } });
   // (unearth: a card returned with it is exiled instead of going anywhere else, 702.84a: decided before it "dies")
   if (o.unearthed) defs.push({ id: 'self:unearth', self: true, label: `${o.card.name} (unearth)`, applies: e => e.from === 'battlefield' && e.to !== 'exile', apply: e => { e.to = 'exile'; e.notes.push(`${o.card.name} is exiled (unearth)`); return e; } });
-  if (o.fx.godEternal) defs.push({ id: 'self:eternal', self: true, label: `${o.card.name} (third from the top)`, applies: e => e.from === 'battlefield' && (e.to === 'graveyard' || e.to === 'exile') && !o.token && !o.isCommander, apply: e => { e.to = 'library'; e.opts = { ...e.opts, third: true }; e.notes.push(`${o.card.name} is put into its owner's library third from the top instead`); return e; } });
+  if (o.fx.godEternal && g.rules < 66) defs.push({ id: 'self:eternal', self: true, label: `${o.card.name} (third from the top)`, applies: e => e.from === 'battlefield' && (e.to === 'graveyard' || e.to === 'exile') && !o.token && !o.isCommander, apply: e => { e.to = 'library'; e.opts = { ...e.opts, third: true }; e.notes.push(`${o.card.name} is put into its owner's library third from the top instead`); return e; } });
   // (rules 28, 122.1h) a permanent with a finality counter that would go to a graveyard from the battlefield is exiled
   // (rules 34, 702.146) a card cast with disturb has "if it would be put into a graveyard from anywhere, exile it instead"
   if (g.rules >= 34 && o.disturbed34) defs.push({ id: 'disturb', label: `${o.card.name} (disturbed)`, applies: e => e.to === 'graveyard', apply: e => { e.to = 'exile'; e.notes.push(`${o.card.name} is exiled instead (disturb)`); return e; } });

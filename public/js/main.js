@@ -1,16 +1,25 @@
 import { Game, Abort, RULES } from './engine.js';
 import { deckHealth, healthSuggestions, HEALTH_TEMPLATE } from './dechealth.js';
-import { preconList } from './precons.js';
+import { preconList, preconText } from './precons.js';
 import { sampleHands, goldfishRuns, atLeast } from './goldfish.js';
 import { dekXml, arenaText, checklistText } from './deckexport.js';
-import { importCollection, clearCollection, summary as collectionSummary, missingCards, hasCollection } from './collection.js';
+import { importCollection, clearCollection, summary as collectionSummary, missingCards, hasCollection, reloadCollection, exportCollection } from './collection.js';
+import { openCollView } from './collview.js';
+import { HISTORY, history as savedGames, totals, recordHistory, clearHistory, gameEntry } from './stats16.js';
+import { achievementList, checkAchievements } from './achievements.js';
+import { overviewHtml, statsHtml, achievementsHtml } from './profile16.js';
+import { makeBackup, readBackup, restoreData, backupSummary, checkData, badDecks } from './backup.js';
+import { autoBackup, listBackups, getBackup, backupToOffer, errorList, clearErrors, watchErrors, scrub } from './keepsafe.js';
 import { newCup, pairRound, recordPod, roundDone, standings, standingsText } from './friendcup.js';
 import { Agent, STYLES, guessStyle, wantsLookahead } from './ai.js';
 import { loadDeck, parseText, archidektFolder, archidektDeckText } from './decks.js';
-import { sf, fetchCollection, onNetStatus } from './scryfall.js';
+import { sf, fetchCollection, onNetStatus, normalize } from './scryfall.js';
 import { planarCards } from './planar.js';
-import { listDecks, saveDeck, deleteDeck, deckMeta, withMeta, commandersOf, versions, diffLists } from './library.js';
-import { BUILT_IN, puzzleDeckText, validPuzzle, boardToPuzzle } from './puzzles.js';
+import { momirSource } from './momir.js';
+import { vanguardCards, pickAvatars, playableAvatars, checkedAvatars, avatarLabel, avatarTitle } from './vanguard.js';
+import { listDecks, saveDeck, deleteDeck, copyName, deckMeta, withMeta, commandersOf, versions, diffLists } from './library.js';
+import { BUILT_IN, puzzleDeckText, validPuzzle, boardToPuzzle, cleanPuzzle } from './puzzles.js';
+import { initPuzzleEditor } from './puzzleedit.js';
 import { startTour } from './tour.js';
 import { buildReplayHtml } from './replayexport.js';
 import { setPool, sealedPools, runDraft, buildDeck, deckText as limitedDeckText, DECK_SIZE, SUGGESTED_SETS, makePack, buildLimited, limitedText, cubePacker, cubeNames, loadRatings } from './limited.js';
@@ -18,10 +27,17 @@ import { boosterData, boosterPacker } from './boosters.js';
 import { combosIn, fetchSpellbook, fetchSpellbookBracket, almostCombos, comboPlay } from './combos.js';
 import { pinCards, pinReport } from './scryfall.js';
 import { REPLAY_FORMAT, snapshotDecks, tableSpellbook, checkReplay, readingChanges, replayShapeProblem } from './replaydata.js';
-import { coverage } from './effects.js';
+import { coverage, analyzeCard } from './effects.js';
 import { TableView, installPreview, installDetails, installLifeHistory, foldTurn, Sound } from './ui.js';
 import { Music } from './music.js';
-import { HumanAgent, HumanUI, SeatUI } from './human.js';
+import { Mixer } from './mixer3.js';
+import { Sfx } from './sound3.js';
+import { sceneFor, tension } from './score3.js';
+import { table3d } from './table3d.js';
+import { inspect3 } from './inspect3.js';
+import { motionOff } from './fx.js';
+import { HumanAgent, HumanUI, SeatUI, setYourMoveHook } from './human.js';
+import { watchSync, cleanMarks, lastMark, marksUpTo } from './sync16.js';
 import { Room, RemoteUI, snapshot, TURN_CLOCKS, DROP_POLICIES, askDraftPick } from './net.js';
 // (a friend's time bank counts down on their board while they decide)
 setInterval(() => { if (view && game && !game.over && [...remoteUIs.values()].some(u => u.waiting && u.clockMode !== 'off')) view.render(); }, 1000);
@@ -30,23 +46,27 @@ import { recordGame, learnedSummary, learnedStyle, forgetDeck, learnAs, mastery,
 import { ladder, recordRanked, newSeason, rankOf, aiRating, PLACEMENT, challenges, recordChallenges, checkBadges, badges, BADGE_LIST } from './progress.js';
 import { CEDH_PRESETS } from './presets.js';
 import { BRACKETS, BRACKET_NOISE, estimateBracket, bracketDifferences } from './brackets.js';
-// One choice for how well the AI seats play (setup screen): mistakes on purpose (noise) and look-ahead together.
-// 'auto' keeps the bracket's noise and the look-ahead switch. Ladder ratings go by strength when one is chosen.
-const STRENGTH = {
-  // (handicap: the share of decisions a pilot makes without its best search; measured with tools/tune.mjs in 2-against-2
-  // pods of fair decks, against Strong: Beginner 38%, Casual 44%, Expert 49–51%: look-ahead adds little there)
-  beginner: { noise: 0.35, handicap: 1, lookahead: false, label: 'Beginner', rating: 1100 },
-  casual: { noise: 0.15, handicap: 0.75, lookahead: false, label: 'Casual', rating: 1300 },
-  strong: { noise: 0, lookahead: false, label: 'Strong', rating: 1550 },
-  expert: { noise: 0, lookahead: true, label: 'Expert', rating: 1750 },
-};
+import { TABLE_RULES, RULE_KEYS, cleanRules, deckBreaks, breaksText } from './tablerules.js';
+import { DEALS, DEAL_KEYS, cleanStart } from './opening12.js';
+import { tableLine, deckSummary as tableDeckSummary, fitsTable, builtVsPlays } from './table12.js';
+import { openDeckPicker, fixToFit } from './deckpick.js';
+import { boards, board, numberOne, playerLevel, eventNow, countdown as countdownTo0, FINISHES, earnedFinishes, deckRank, finishFor } from './records12.js';
+import { commanderPack, commanderPool, makePack as cmdPack, aiKeep, fitScore, popularity, roleOf, deckPanel, finishList, rng as draftRng, PACKS, KEEP, SYNERGY_RANGE, THEME_NAMES } from './cmddraft.js';
+import { MenuScene } from './menu3.js';
+import { LOOK, look, applyLook, presetOf, applyPreset, PRESETS, PRESET_KEYS, measureFps, watchFrames, installTilt } from './look12.js';
+import { showDice, firstBanner } from './dice12.js';
+// One choice for how well the AI seats play (setup screen; the numbers are in aiskill.js). 'auto' goes by the seat's bracket.
+import { LEVELS, levelOf, levelSetup, cleanSkill, giveSkill } from './aiskill.js';
+const levelNow = (/** @type {any} */ k) => LEVELS[levelOf(k) || ''] || null;
 import { topCommanders, ddbDecks, edhtop16Name, offlineSince, compareWithMeta, trendHistory } from './cedhdata.js';
 import { Rules } from './rules.js';
-import { esc, sleep, store, symbolize, makeRng, whenText, dayText, numText, installImageFallback } from './util.js';
+import { esc, plainOf, sleep, store, symbolize, makeRng, whenText, dayText, numText, installImageFallback, reactionAllowed, imgUrl } from './util.js';
 import { prefs, firstRun } from './prefs.js';
 import { SEAT_COLORS, deckText, runOnCores, gameFromSummary } from './cores.js';
 import { showImages, showStorage, openHelp } from './windows.js';
-import { FORMATS, formatOf, checkDeck } from './formats.js';
+import { FORMATS, formatOf, isFormat, baseKey, checkDeck } from './formats.js';
+import { isHouse } from './houserules.js';
+import { openHouse, formatOptions } from './houseui.js';
 import { AVATARS, BACKS, avatarById, backById, skinBack, unlocked, unlockText, pickerHtml } from './cosmetics.js';
 import { LANGS, startI18n } from './i18n.js';
 import { LESSONS, lessonsDone, markLesson, lessonPuzzle, coachHtml } from './tutorial.js';
@@ -54,13 +74,23 @@ import { CHAPTERS, storyDone, markChapter, chapterOpen, chapterPuzzle } from './
 import { DIFFICULTY, NODE, runState, stats, startRun, abandonRun, yourDeck, rivalDeck, fightLife, currentChoices, rewardChoices, fightOver, takeReward, eventFor, resolveEvent, actName, MODIFIERS, runCode, parseRunCode } from './campaign.js';
 import { encodeChallenge, decodeChallenge, challengeLink } from './challenge.js';
 import { openBuilder } from './builder.js';
+import { openDeckWizard, readingAs } from './deckwiz13.js';
+import { SIGILS, sigilsFor, sigilShown, PLAYMATS, unlockProgress, seasonMarks, eventBonus } from './looks14.js';
+import { openHostSheet } from './hostsheet14.js';
+import { budgetWord, playsByDeck, mostPlayed, preconIsUB, builderInitials, filterShelf, surprise } from './shelves14.js';
+import { friendsChecklist, newSince, TILE_SINCE, glossify } from './help14.js';
+import { startExtras14, onGame14, resultsExtras14, paceWait, quiet14, buzz14, installGameKeys14 } from './extras14.js';
+import { unpackDeck, deckFromHash } from './share13.js';
+import { tableCard, packTable, versionNote, cleanTableName } from './lobby13.js';
+import { openTables } from './tables13.js';
 import { startModals, modalOpen, askUser, notice, loadingRows, emptyState, errorBox } from './dialogs.js';
 import { lineChart, statTiles, curveChart, pipChart, typeChart, countSources, bracketScale } from './deckcharts.js';
 import { Tabletop, renderTabletop } from './manual.js';
 import { tableText, dealRoles } from './kingdoms.js';
 import { setsState, checkSets, draftableSets, setsReleasedAfter, bundledSets } from './sets.js';
-import { bulkInfo, bulkMeta, downloadBulk, removeBulk, dailyBulk, importBundled, importBundledPrints, printsInfo, downloadPrints, removePrints } from './bulk.js';
+import { bulkInfo, bulkMeta, downloadBulk, removeBulk, dailyBulk, loadBulk, importBundled, importBundledPrints, printsInfo, downloadPrints, removePrints } from './bulk.js';
 import { revealedCards, aiSideboard, swapText } from './match.js';
+import { startSettings, showSettings, settingEntries, startFinder, plain, score } from './screens16.js';
 
 /** @type {(id: string) => any} */
 const $ = id => document.getElementById(id);
@@ -79,10 +109,21 @@ class Clock {
   constructor() {
     this.speed = +$('speed').value; this.paused = false; this.credits = 0; this.aborted = false; this.waiters = [];
     this.skip = 0; this.untilTurn = false; this.untilEnd = false; this.untilLive = false; this.fast = 0;
+    /** @type {number} when the loop being shown began (item 2164) */ this.loopT0 = 0;
+    /** @type {Promise<any> | null} */ this.hold = null;
   }
   get ff() { return this.skip > 0 || this.untilTurn || this.untilEnd || this.untilLive; }
-  async beat(w = 1) {
+  // (Round 12, item 2164) inLoop: the engine is playing a recognised loop, which it times at 0; the loop playback
+  // setting decides how long it is shown for (timing only: the steps are the same)
+  async beat(w = 1, inLoop = false) {
     if (this.aborted) throw new Abort();
+    if (inLoop && !this.ff) {
+      const mode = prefs.loopPlay || 'instant';
+      if (!this.loopT0) this.loopT0 = performance.now();
+      const left = ({ quick: 5000, cinematic: 9000, calm: 9000, full: Infinity })[mode] ?? 0;
+      if (performance.now() - this.loopT0 < left) w = mode === 'full' ? 0.5 : 0.25;
+      document.body.classList.toggle('loop-calm', mode === 'calm');
+    } else if (this.loopT0) { this.loopT0 = 0; document.body.classList.remove('loop-calm'); }
     while (this.paused && this.credits <= 0 && !this.ff) {
       await new Promise(r => this.waiters.push(r));
       if (this.aborted) throw new Abort();
@@ -94,9 +135,13 @@ class Clock {
       if (this.aborted) throw new Abort();
       return;
     }
+    // (Round 12) something on screen the game waits for, such as the turn-order dice (timing only)
+    if (this.hold) { const h = this.hold; this.hold = null; await h; if (this.aborted) throw new Abort(); }
     const stepping = this.paused;
     if (stepping) this.credits--;
     await sleep(stepping ? 120 : SPEEDS[this.speed] * w);
+    // (Round 12, item 2376) the AI pace setting: a short pause on AI turns (timing only)
+    if (!stepping && !inLoop) { const pw = paceWait(game, setup, this.ff); if (pw) await sleep(pw * w); }
     if (this.aborted) throw new Abort();
   }
   wake() { const w = this.waiters; this.waiters = []; w.forEach(f => f()); }
@@ -117,11 +162,13 @@ const allSeats = SEAT_COLORS.map((color, i) => ({
   bracket: saved[i]?.bracket ?? null,
   deck: null,
   // (set later: the rival in this seat and the deck it brought, a friend's choice in the lobby)
-  /** @type {string | null} */ rivalKey: null, /** @type {string | null} */ rivalSource: null, /** @type {string | null} */ lobbyChoice: null,
+  /** @type {string | null} */ rivalKey: null, /** @type {string | null} */ rivalSource: null, /** @type {string | null} */ lobbyChoice: null, /** @type {any} (items 2106, 2113) */ lobbySummary: null, /** @type {any} */ lobbyFit: null, /** @type {string | null} (Vanguard: the avatar picked for this seat) */ vanguard: null,
 }));
 // The table's format (formats.js): seats in play are the first `seats` of the four
-let formatKey = FORMATS[(store('ct.prefs') || {}).format] ? (store('ct.prefs') || {}).format : 'commander';
+let formatKey = isFormat((store('ct.prefs') || {}).format) ? (store('ct.prefs') || {}).format : 'commander';
 const fmt = () => formatOf(formatKey);
+// Commander's own controls (brackets, precons, table rules): Commander, and custom formats built on it
+const isEdh = () => baseKey(formatKey) === 'commander';
 // How many seats the table has: the format's, or for the manual formats the number chosen (2–9, Kingdoms 5–9)
 function seatCount() {
   const f = fmt();
@@ -134,7 +181,7 @@ let seats = allSeats.slice(0, seatCount());
 function tableManual() { const f = fmt(); return !!f.manual && !(f.roles && (prefs.kingdomsMode || 'engine') === 'engine'); }
 
 function setFormat(key, { quiet = false } = {}) {
-  if (!FORMATS[key] || key === formatKey) { syncFormatUI(); return; }
+  if (!isFormat(key) || key === formatKey) { syncFormatUI(); return; }
   // Keep this format's deck sources, bring back the new format's
   savedSources[formatKey] = allSeats.map(s => s.source);
   formatKey = key;
@@ -153,7 +200,9 @@ function setFormat(key, { quiet = false } = {}) {
 // Show the controls that fit the format (brackets, cEDH and Commander-only modes for Commander)
 function syncFormatUI() {
   const f = fmt();
+  $('formatSel').innerHTML = formatOptions(formatKey);
   $('formatSel').value = formatKey;
+  $('btnHouse').textContent = f.house ? 'Edit format…' : 'Make your own…';
   $('bestOfWrap').hidden = !f.bo3;
   // Manual tables (the tabletop and Kingdoms): how many players, and the starting life
   $('tablePlayersWrap').hidden = !f.manual;
@@ -167,19 +216,22 @@ function syncFormatUI() {
     $('tableLife').value = String(prefs.tableLife || 40);
   }
   $('bestOfSel').value = String(prefs.bestOf || 1);
+  // (Vanguard: the avatars for the seats' pickers, from Scryfall once)
+  if (f.vanguard && !vanguardList.length) vanguardCards().then(l => { vanguardList = playableAvatars(l); if (fmt().vanguard) renderSeats(); }).catch(() => {});
   $('formatAbout').textContent = f.about;
-  $('setupTitle').textContent = f.manual ? `${f.roles ? 'Kingdoms' : 'Manual tabletop'}: seat ${seatCount()} decks` : f.seats === 2 ? `Seat two ${f.name} decks` : 'Seat four decks';
+  $('setupTitle').textContent = f.manual ? `${f.roles ? 'Kingdoms' : 'Manual tabletop'}: seat ${seatCount()} decks` : f.seats === 2 ? `Seat two ${f.name} decks` : `Seat ${['', '', 'two', 'three', 'four', 'five', 'six'][f.seats] || f.seats} decks`;
   $('setupIntro').textContent = f.commander
     ? "Paste a deck link from Archidekt, Moxfield, MTGGoldfish or TappedOut. You can also paste a plain decklist, or leave a seat empty to get a random deck built from Scryfall's EDHREC rankings."
     : `Paste a deck link from Archidekt, Moxfield, MTGGoldfish or TappedOut, or a decklist (MTG Arena and MTGO exports keep their sideboard). Leave a seat empty for a random ${f.name} deck.`;
   // Brackets, cEDH data, budget random decks and puzzles are Commander's own; Draft / Sealed works from
   // any format (it switches the table to Commander or Limited)
-  const edh = formatKey === 'commander';
+  const edh = isEdh();
   for (const id of ['btnCedh', 'btnMeta', 'btnBracketTable', 'btnPuzzles']) if ($(id)) $(id).hidden = !edh;
   for (const id of ['tableBracket', 'budgetMode']) if ($(id)) $(id).closest('label').hidden = !edh;
 }
 
 function renderSeats() {
+  queueMicrotask(renderTableLine);
   $('seats').innerHTML = seats.map((s, i) => `
     <div class="seat" style="--pc:${s.color}" data-i="${i}">
       <div class="seat-top">
@@ -192,8 +244,10 @@ function renderSeats() {
           <option value="human" ${s.style === 'human' || (tableManual() && s.style !== 'remote') ? 'selected' : ''}>${tableManual() ? 'Played on this PC' : 'You play this seat'}</option>
           <option value="remote" ${s.style === 'remote' ? 'selected' : ''}>A friend plays this seat (online)</option>
         </select>
-        ${(formatKey === 'commander') ? `<select class="sbracket" aria-label="Commander bracket" title="Commander bracket: shapes random decks and how sharply the AI plays">${bracketOptions(s.bracket)}</select>` : ''}
-        <button class="btn small srandom" title="${(formatKey === 'commander') ? 'Random deck (within the bracket, if one is chosen)' : `Random ${esc(fmt().name)} deck`}">Random</button>
+        ${isEdh() ? `<select class="sbracket" aria-label="Commander bracket" title="Commander bracket: shapes random decks and how sharply the AI plays">${bracketOptions(s.bracket)}</select>` : ''}
+        ${fmt().vanguard ? `<select class="savatar" aria-label="Vanguard avatar" title="This seat's Vanguard avatar: it changes the starting hand size and life, and its ability works from the command zone"><option value="">Random avatar</option>${vanguardList.map(c => `<option value="${esc(c.name)}" title="${avatarTitle(c)}" ${s.vanguard === c.name ? 'selected' : ''}>${esc(avatarLabel(c))}</option>`).join('')}</select>` : ''}
+        <button class="btn small schoose" title="Choose a deck: your library and ready decks, with stats and whether each fits this table">Change deck</button>
+        <button class="btn small srandom" title="${isEdh() ? 'Random deck (within the bracket, if one is chosen)' : `Random ${esc(fmt().name)} deck`}">Random</button>
       </div>
       <textarea class="input ssource" spellcheck="false" placeholder="${fmt().commander ? `https://archidekt.com/decks/…   ·   https://moxfield.com/decks/…   ·   or paste a list:
 1 Atraxa, Praetors' Voice *CMDR*
@@ -233,6 +287,8 @@ Sideboard
     });
     el.querySelector('.ssource').addEventListener('input', e => { s.source = e.target.value; s.deck = null; persist(); });
     el.querySelector('.sbracket')?.addEventListener('change', e => { s.bracket = e.target.value ? +e.target.value : null; if (/^(random)?$/i.test(s.source.trim())) s.deck = null; persist(); renderSeats(); });
+    el.querySelector('.savatar')?.addEventListener('change', e => { s.vanguard = e.target.value || null; });
+    el.querySelector('.schoose').addEventListener('click', () => chooseDeck(+el.dataset.i));
     el.querySelector('.srandom').addEventListener('click', () => { s.source = 'random'; s.deck = null; el.querySelector('.ssource').value = 'random'; persist(); });
   });
 }
@@ -241,18 +297,25 @@ function deckSummary(d, i) {
   const n = d.commanders.length + d.cards.reduce((a, c) => a + c.qty, 0);
   const combos = combosIn([...d.commanders, ...d.cards.map(c => c.card)], d.spellbook);
   const cov = coverage(d);
-  const cmdFormat = (formatKey === 'commander');
+  const cmdFormat = isEdh();
   const est = estimateBracket(d);
   const want = cmdFormat ? seats[i]?.bracket : null;
   const over = want && est.bracket > want;
+  // (Round 12, item 2109) at a rule 0 table, banned and non-Commander cards are allowed: their warnings become one note
+  const legal = w => /banned|not legal|isn't legal|aren't legal/i.test(w);
+  const warns = prefs.rule0 ? d.warnings.filter(w => !legal(w)) : d.warnings;
+  const rule0Note = prefs.rule0 && d.warnings.some(legal) ? '<br><span class="muted">Rule 0 table: banned and non-Commander cards allowed.</span>' : '';
+  // (item 2102) the table rules this deck breaks, with the cards that do it
+  const against = breaksText(deckBreaks(d, cleanRules(prefs.tableRules), cs => combosIn(cs, d.spellbook)));
   const side = (d.sideboard || []).reduce((a, c) => a + c.qty, 0);
   const m = mastery(learnAs(d));
   const lv = `<span class="mastery-chip" title="Deck mastery: ${m.games} games, ${m.wins} wins${m.next ? ` · ${m.span - m.into} points to level ${m.level + 1}` : ' · top level'}">Lv ${m.level}</span>`;
-  return `<span class="thumb" style="background-image:url('${deckArt(d)}')">${lv}</span>
+  // (item 2125) a loaded deck says it's ready
+  return `<span class="ready-chip" title="This seat's deck is loaded">✓ Ready</span><span class="thumb" style="background-image:url('${deckArt(d)}')">${lv}</span>
     <span><b>${esc(d.deckName)}</b> · ${n} cards${side ? ` + ${side} sideboard` : ''} · plays ${esc(STYLES[guessStyle(d)])} · <span class="${cov.pct < 70 ? 'warn' : ''}" title="Share of non-basic cards the simulator understands at least part of">${cov.pct}% understood</span>
     ${cmdFormat ? `· <span class="bracket-chip b${est.bracket}" title="${esc(est.reasons.join(' · ') || 'No Game Changers, two-card combos, extra turns or mass land destruction')}">Bracket ${est.bracket}: ${BRACKETS[est.bracket].name}</span>` : ''}${cmdFormat && d.sbBracket ? `
     <span class="bracket-chip sb ${d.sbBracket.about ? `b${d.sbBracket.about}` : 'b5'}" title="Commander Spellbook's estimate: ${esc(d.sbBracket.name)}${d.sbBracket.about ? `, roughly bracket ${d.sbBracket.about}` : ''} (${d.sbBracket.gameChangers} Game Changers, ${d.sbBracket.twoCard} two-card combos by its count)${esc(bracketDifferences(est, d.sbBracket).map(s => `\n• ${s}`).join(''))}">Spellbook: ${esc(d.sbBracket.name)}</span>${d.sbBracket.banned?.length ? ` <span class="warn">Banned in Commander: ${d.sbBracket.banned.map(esc).join(', ')}</span>` : ''}` : ''}
-    <button class="btn small sview" data-i="${i}">View deck</button> <button class="btn small sedit" data-i="${i}">Edit</button> <button class="btn small sbuild" data-i="${i}" title="Open this deck in the full-screen deck builder">Builder</button>${over ? `<br><span class="warn">This deck plays at bracket ${est.bracket}, above the seat's bracket ${want}: ${esc(est.reasons[0] || '')}</span>` : ''}${combos.length ? `<br><span class="combos">${combos.length} combo${combos.length === 1 ? '' : 's'}: ${combos.slice(0, 5).map(c => esc(c.label)).join(', ')}${combos.length > 5 ? `, and ${combos.length - 5} more` : ''}</span>` : ''}${d.warnings.length ? `<br><span class="warn">${d.warnings.slice(0, 3).map(esc).join('<br>')}</span>` : ''}</span>`;
+    <button class="btn small sview" data-i="${i}">View deck</button> <button class="btn small sedit" data-i="${i}">Edit</button> <button class="btn small sbuild" data-i="${i}" title="Open this deck in the full-screen deck builder">Builder</button>${against ? `<br><span class="warn">${esc(against)}</span>` : ''}${over ? `<br><span class="warn">This deck plays at bracket ${est.bracket}, above the seat's bracket ${want}: ${esc(est.reasons[0] || '')}</span>` : ''}${combos.length ? `<br><span class="combos">${combos.length} combo${combos.length === 1 ? '' : 's'}: ${combos.slice(0, 5).map(c => esc(c.label)).join(', ')}${combos.length > 5 ? `, and ${combos.length - 5} more` : ''}</span>` : ''}${warns.length ? `<br><span class="warn">${warns.slice(0, 3).map(esc).join('<br>')}</span>` : ''}${rule0Note}</span>`;
 }
 
 // A deck's picture: its commander, else its most-played nonland card
@@ -275,7 +338,13 @@ function seatStatus(i, html, cls = '') {
 // Load a seat's deck, then ask Commander Spellbook for every combo in it
 // (a replay from format 7 on brings the Spellbook combos it was played with: savedSpellbook, and nothing is asked)
 async function loadSeatDeck(s, status, savedSpellbook = null) {
-  s.deck = await loadDeck(s.source, status, { bracket: s.bracket, budget: prefs.budget || 'any', format: formatKey });
+  // (Round 12, item 2108) a precons-only table deals each empty or random seat an official precon (MTGJSON)
+  let source = s.source;
+  if (prefs.preconsOnly && isEdh() && /^(random)?$/i.test(String(source).trim())) {
+    const list = await preconList().catch(() => []);
+    if (list.length) source = `precon:${list[Math.floor(Math.random() * list.length)].file}`;
+  }
+  s.deck = await loadDeck(source, status, { bracket: prefs.preconsOnly ? 2 : s.bracket, budget: prefs.budget || 'any', format: formatKey, avoid: cleanRules(prefs.tableRules) });
   s.deck.format = formatKey;
   if (savedSpellbook) { s.deck.spellbook = JSON.parse(JSON.stringify(savedSpellbook)); s.deck.sbBracket = null; return s.deck; }
   status('Checking Commander Spellbook for combos…');
@@ -283,7 +352,7 @@ async function loadSeatDeck(s, status, savedSpellbook = null) {
     s.deck.warnings.push(`Couldn't reach Commander Spellbook (${e.message}), so only the built-in combo list is used.`);
   }
   // Its bracket estimate is shown next to ours (just for comparison; it doesn't change play)
-  if ((formatKey === 'commander')) try { s.deck.sbBracket = await fetchSpellbookBracket(s.deck); } catch { s.deck.sbBracket = null; }
+  if (isEdh()) try { s.deck.sbBracket = await fetchSpellbookBracket(s.deck); } catch { s.deck.sbBracket = null; }
   return s.deck;
 }
 
@@ -316,6 +385,18 @@ async function loadAll() {
     try { planarSet = await planarCards(fmt().planar, msg => { $('setupStatus').textContent = msg; }); $('setupStatus').textContent = ''; }
     catch (e) { $('setupStatus').textContent = `Couldn't fetch the ${fmt().planar === 'archenemy' ? 'scheme' : 'plane'} cards: ${e.message}`; return; }
   }
+  // Momir Basic: the random creatures come from the card database on this PC (bundled with the game, bulk.js)
+  if (fmt().momir) {
+    $('setupStatus').textContent = 'Reading the card database for Momir…';
+    const n = [...(await MOMIR_SOURCE.counts()).values()].reduce((a, b) => a + b, 0);
+    $('setupStatus').textContent = n ? '' : "Momir Basic needs the card database, and this PC doesn't have it yet: turn on the card file in the Updates window.";
+    if (!n) return;
+  }
+  // Vanguard (rules 54): each seat's avatar, picked or at random, saved in the game's setup
+  if (fmt().vanguard) {
+    try { vanguardList = playableAvatars(await vanguardCards(msg => { $('setupStatus').textContent = msg; })); vanguardSet = pickAvatars(vanguardList, seats.map(s => s.vanguard), seats.length); $('setupStatus').textContent = ''; }
+    catch (e) { $('setupStatus').textContent = `Couldn't fetch the Vanguard avatars: ${e.message}`; return; }
+  }
   $('setup').hidden = true;
   // Best of three: a new match with these decks
   match = fmt().bo3 && +prefs.bestOf === 3 ? newMatch() : null;
@@ -326,9 +407,16 @@ async function loadAll() {
 // decks: each seat's current deck and sideboard (sideboarding between games changes them);
 // games: who won each game; the winner of the match is the first to two wins
 let match = null;
+// Momir Basic (rules 53): the creature cards of the card database by mana value, read once when first needed
+const MOMIR_SOURCE = momirSource(() => loadBulk());
 // The scheme or plane cards picked for an Archenemy or Planechase table (item 160)
 /** @type {any} */
 let planarSet = null;
+// Vanguard (rules 54): the playable avatars for the seats' pickers, and the ones picked for this table (vanguard.js)
+/** @type {any[]} */
+let vanguardList = [];
+/** @type {any[] | null} */
+let vanguardSet = null;
 function newMatch() {
   return { format: formatKey, decks: seats.map(s => s.deck), originals: seats.map(s => s.deck), games: [], wins: seats.map(() => 0), firstPlayer: null, swaps: seats.map(() => []) };
 }
@@ -359,12 +447,12 @@ function newGame(opts = {}) {
       puzzle: opts.puzzle || null,
       // Expedition fights bring their own seats ({ name, deck, style, bracket })
       seats: opts.customSeats ? opts.customSeats.map((s, i) => ({ name: s.name, color: allSeats[i].color, style: s.style, deck: s.deck, bracket: s.bracket ?? null }))
-        : opts.puzzle ? opts.puzzleDecks.map((deck, i) => ({ name: opts.puzzle.players[i].name || `Player ${i + 1}`, color: allSeats[i].color, style: i === 0 ? 'human' : 'balanced', deck, bracket: null })) : seats.map((s, i) => {
+        : opts.puzzle ? opts.puzzleDecks.map((deck, i) => ({ name: opts.puzzle.players[i].name || `Player ${i + 1}`, color: allSeats[i].color, style: opts.seatStyles?.[i] || (i === 0 ? 'human' : 'balanced'), deck, bracket: null })) : seats.map((s, i) => {
         // In a match, the deck as sideboarded for this game
         const deck = match?.decks[i] || s.deck;
         // The seat's bracket (or the deck's estimated one) sets how sharply its AI plays; bracket 5 plays cEDH.
         // Outside Commander there are no brackets: the AI plays at full strength
-        const bracket = (formatKey === 'commander') ? s.bracket || estimateBracket(deck).bracket : 4;
+        const bracket = isEdh() ? s.bracket || estimateBracket(deck).bracket : 4;
         // Auto: cEDH for bracket 5, else the style this deck has won most with (learn.js), else a guess from the list
         const style = s.style === 'auto' ? (bracket === 5 ? 'cedh' : learnedStyle(learnAs(deck)) || guessStyle(deck)) : s.style;
         return { name: s.name || 'Player', color: s.color, style, deck, bracket };
@@ -372,12 +460,20 @@ function newGame(opts = {}) {
       // The format's rules, and (in a match) who goes first this game
       format: opts.format || (opts.puzzle ? 'commander' : formatKey),
       firstPlayer: opts.firstPlayer ?? null,
+      // (Round 12, opening12.js) the opening deal and the d20 turn-order roll; a loaded replay brings its own (older
+      // ones: none), puzzles and set-piece fights never use them
+      start12: opts.loadedReplay || opts.start12 !== undefined ? cleanStart(opts.start12) : opts.puzzle || opts.customSeats ? null : cleanStart(prefs.start12),
       // The engine's rules version (engine.js RULES); a loaded replay brings its own, older ones are version 4
       rules: opts.rules ?? RULES,
       // Kingdoms: the secret roles, dealt from the game's seed (so replays deal the same)
       roles: opts.roles || null,
       // Archenemy and Planechase: the scheme or plane cards (item 160; a loaded replay brings its own)
       planar: opts.planar || (formatOf(opts.format || formatKey).planar && !opts.puzzle ? planarSet : null),
+      // Vanguard (rules 54): each seat's avatar, with its text and modifiers (a loaded replay brings its own)
+      vanguard: opts.vanguard || (formatOf(opts.format || formatKey).vanguard && !opts.puzzle && !opts.customSeats ? vanguardSet : null),
+      // Momir Basic (rules 53): each random creature as it is picked, with its card data (momir.js; a loaded replay
+      // brings its own, so it plays the same creatures whatever the card database holds today)
+      momir: opts.momir ? { picks: [...opts.momir.picks] } : formatOf(opts.format || formatKey).momir && !opts.puzzle ? { picks: [] } : null,
       // Which game of a best-of-three match this is (1–3), if any
       matchGame: !opts.puzzle && !opts.customSeats && match && !opts.loadedReplay ? match.games.length + 1 : null,
       // Extra starting life per seat, a coach panel (lessons), and what happens after the game
@@ -390,11 +486,15 @@ function newGame(opts = {}) {
       remoteDecisions: opts.remoteDecisions || {},
       // "What if" (item 132): seats you took over from a point of the game ({ seat, step }); kept in replays
       takeovers: opts.takeovers || [],
+      // (Round 12, item 2114) AI seats a friend took over during the game ({ seat, step }); kept in replays
+      joins: opts.joins || [],
       // Deals offered from the chat ({ step, from, to, kind, rounds }), offered again at that step on every rebuild
       chatDeals: opts.chatDeals || [],
       replayOnly: !!opts.remoteDecisions && !opts.resumeOnline,
       // (a resumed online game reopens its room with the same seat keys, so friends' links still work: item 140)
       roomKeys: opts.roomKeys || null,
+      // (Round 12, item 2270) seats playing a deck drafted in the Commander Draft just before (for Records; changes nothing in play)
+      draft12: [...draftSeats].filter(([i, t]) => seats[i]?.source === t).map(([i]) => i),
       // Each deck's learned card bonuses as they were when the game started (replays use the same)
       learned: opts.learned || null,
       noLearning: !!opts.noLearning,
@@ -404,22 +504,25 @@ function newGame(opts = {}) {
     };
     // The decks' card data and Commander Spellbook combos as this game has them, saved in its replay (replaydata.js)
     setup.snapshot = snapshotDecks(setup.seats.map(s => s.deck));
+    setup.startedAt = Date.now();
     // Every seat played on this PC (more than one is hotseat: they pass the device between decisions)
     if (!setup.roles && formatOf(setup.format).roles) setup.roles = dealRoles(setup.seats.length, makeRng((setup.seed ^ 0x6b696e67) >>> 0));
     // AI look-ahead (lookahead.js), per seat and kept with the game, so replays play the same (older replays: off)
-    const strength = !opts.loadedReplay && !opts.puzzle ? STRENGTH[prefs.aiStrength] || null : null;
-    setup.strength = opts.loadedReplay ? opts.strength || null : strength ? prefs.aiStrength : null;
+    const strength = !opts.loadedReplay && !opts.puzzle ? levelSetup(prefs.aiStrength) : null;
+    setup.strength = opts.loadedReplay ? opts.strength || null : strength ? levelOf(prefs.aiStrength) : null;
     // (each seat's noise is kept with the game too, so a replay plays the same however the bracket is read later)
     setup.seats.forEach((s, i) => {
       s.noise = opts.noise ? opts.noise[i] || 0 : strength ? strength.noise : BRACKET_NOISE[s.bracket] || 0;
       s.handicap = opts.handicap ? opts.handicap[i] || 0 : strength?.handicap || 0;
+      // (what the pilot notices, aiskill.js; by bracket: casual brackets overlook more. Older replays and puzzles have none)
+      s.skill = opts.loadedReplay ? cleanSkill(opts.skill?.[i]) : opts.puzzle ? null : (strength || levelSetup(s.noise > 0.3 ? 'easy' : s.noise > 0.1 ? 'normal' : 'hard'))?.skill || null;
       s.lookahead = opts.lookahead ? !!opts.lookahead[i] : !opts.loadedReplay && !opts.puzzle && (strength ? strength.lookahead : prefs.lookahead !== false && wantsLookahead(s.style, s.noise));
     });
     setup.humans = setup.seats.map((s, i) => (s.style === 'human' ? i : -1)).filter(i => i >= 0);
     setup.human = setup.humans[0] ?? -1;
     setup.remote = setup.seats.map((s, i) => (s.style === 'remote' ? i : -1)).filter(i => i >= 0);
     // Ranked (progress.js ladder): exactly one seat played by you, no friends, not a puzzle or a loaded replay
-    setup.ranked = !!prefs.ranked && !setup.roles && setup.humans.length === 1 && !setup.remote.length && !setup.puzzle && !setup.loadedReplay && !opts.customSeats;
+    setup.ranked = !!prefs.ranked && !isHouse(setup.format) && !setup.roles && setup.humans.length === 1 && !setup.remote.length && !setup.puzzle && !setup.loadedReplay && !opts.customSeats;
     // (a seat keeps its rival tag only while it still holds that rival's deck)
     setup.rivalKeys = opts.puzzle || opts.customSeats ? [] : seats.map(s => (s.rivalKey && s.source === s.rivalSource ? s.rivalKey : null));
     // The stops a game started with (a loaded replay brings its own; older replays had none)
@@ -431,7 +534,10 @@ function newGame(opts = {}) {
   humanUI.onRecord = noteAnswer;
   // (a loop stopped by hand writes where it stopped into its recorded answer: save that too)
   humanUI.onAmend = autosave;
-  remoteUIs = new Map(setup.remote.map(i => {
+  // (item 2114) a seat a friend joins mid-game has a friend's connection from the start (its answers are recorded
+  // from the step they joined), but the AI plays it until then
+  const joinSeats = new Set([...(setup.joins || []).map(j => j.seat), ...(setup.joinWanted != null ? [setup.joinWanted] : [])]);
+  remoteUIs = new Map([...new Set([...setup.remote, ...joinSeats])].map(i => {
     const u = new RemoteUI(room, i, prefs.decisionTime || 120, setup.replayOnly ? 'off' : prefs.turnClock || 'off', prefs.dropPolicy || 'ai');
     u.setRecord(setup.remoteDecisions[i] ||= [], setup.replayOnly);
     u.onRecord = noteAnswer;
@@ -440,10 +546,10 @@ function newGame(opts = {}) {
   const gameSeats = setup.seats.map((s, i) => ({
     playerName: s.name, deckName: s.deck.deckName, color: s.color, commanders: s.deck.commanders, learnAs: learnAs(s.deck), cards: s.deck.cards, companion: s.deck.companion || null, attractions: s.deck.attractions || null,
     agent: setup.humans.includes(i) ? withCoach(new HumanAgent(guessStyle(s.deck), hotseat ? new SeatUI(humanUI, i, setup.seats.map(x => x.name)) : humanUI, setup.stopOpts))
-      : remoteUIs.has(i) ? new HumanAgent(guessStyle(s.deck), remoteUIs.get(i), { orderTriggers: setup.stopOpts.orderTriggers })
-      : Object.assign(new Agent(s.style, { noise: s.noise ?? (BRACKET_NOISE[s.bracket] || 0), lookahead: s.lookahead }), s.handicap ? { handicap: s.handicap } : {}),
+      : remoteUIs.has(i) && !joinSeats.has(i) ? new HumanAgent(guessStyle(s.deck), remoteUIs.get(i), { orderTriggers: setup.stopOpts.orderTriggers })
+      : giveSkill(new Agent(s.style, { noise: s.noise ?? (BRACKET_NOISE[s.bracket] || 0), lookahead: s.lookahead }), s),
   }));
-  game = new Game(gameSeats, clock, { seed: setup.seed, learned: setup.learned, noLearning: setup.noLearning || !!setup.puzzle, puzzle: setup.puzzle, format: setup.format, firstPlayer: setup.firstPlayer, lifeBonus: setup.lifeBonus, roles: setup.roles, rules: setup.rules, planar: setup.planar, spellbook: tableSpellbook(setup.seats.map(s => s.deck)) });
+  game = new Game(gameSeats, clock, { seed: setup.seed, learned: setup.learned, noLearning: setup.noLearning || !!setup.puzzle, puzzle: setup.puzzle, format: setup.format, firstPlayer: setup.firstPlayer, start12: setup.start12, lifeBonus: setup.lifeBonus, roles: setup.roles, rules: setup.rules, planar: setup.planar, vanguard: setup.vanguard, ...(setup.momir ? { momir: { picks: setup.momir.picks, source: MOMIR_SOURCE } } : {}), spellbook: tableSpellbook(setup.seats.map(s => s.deck)) });
   setup.learned ||= game.players.map(p => p.learned);
   // (item 109: what the AI remembers about the people at the table)
   for (const p of game.players) {
@@ -451,15 +557,38 @@ function newGame(opts = {}) {
     const pct = x => (x == null ? '?' : `${Math.round(x * 100)}%`);
     if (per) game.log(`The AI remembers how ${esc(p.name)} plays (${per.games} games): holds mana up on ${pct(per.hold)} of turns, uses it ${pct(per.use)} of the time, counters with it ${pct(per.counter)}; ${pct(per.chump)} of blocks are chump blocks`, { kind: 'minor' });
   }
-  if (STRENGTH[setup.strength]) game.log(`AI strength: ${STRENGTH[setup.strength].label}${STRENGTH[setup.strength].lookahead ? ' (looks ahead)' : ''}`, { kind: 'minor' });
+  if (levelNow(setup.strength)) game.log(`AI strength: ${levelNow(setup.strength)?.label}${levelNow(setup.strength)?.lookahead ? ' (looks ahead)' : ''}`, { kind: 'minor' });
   // The coach panel (lessons) shows beside the table while the game runs
   $('coach').innerHTML = setup.coach || '';
   $('coach').hidden = !setup.coach;
   game.chat = chatLog;
   game.players.forEach((p, i) => { p.art = deckArt(setup.seats[i].deck); if (setup.humans.includes(i) && avatarUrl()) p.avatar = avatarUrl(); });
+  // (Round 12, items 2169 and 2202) the holo finish your decks have earned, on their commanders (looks only)
+  game.players.forEach((p, i) => { if (!setup.humans.includes(i)) return; const k = deckKey(learnAs(setup.seats[i].deck)); p.finish12 = finishFor(prefs.finishes?.[k], mastery(learnAs(setup.seats[i].deck)).level + eventLevels14(k)); p.finishCard14 = prefs.finishCard14?.[k] || ''; });
+  // (Round 12, item 2348) each of your decks' level at the start, for the rank-up line afterwards
+  setup.rank14 = setup.human >= 0 && setup.seats[setup.human]?.deck ? { before: mastery(learnAs(setup.seats[setup.human].deck)).level, deck: setup.seats[setup.human].deck.deckName } : null;
   view = new TableView(game, els);
+  // (Round 12, fourth study) table extras: looks and help only
+  onGame14({
+    game, view, setup, level: myLevel14(), sigil: prefs.sigil14 || 'none',
+    deckLooks: i => { if (!setup.humans.includes(i) || !setup.seats[i]?.deck) return {}; const k = deckKey(learnAs(setup.seats[i].deck)); const b = prefs.deckBacks14?.[k] ? backById(prefs.deckBacks14[k]) : null; return { back: b && unlocked(b, { ...cosmeticCtx(), level: myLevel14() }) ? b.css : '', playmat: prefs.deckMats14?.[k] || '' }; },
+    isAI: i => !setup.humans.includes(i) && !setup.remote.includes(i) && !(setup.joins || []).some(j => j.seat === i),
+    isAway: i => setup.remote.includes(i) && !!remoteUIs.get(i)?.offline,
+  });
+  // (item 2173) the decks are shuffled
+  if (!opts.replay && !opts.skip) Sound.foley('shuffle');
   // (a loaded replay: what may differ from the original game; logged once the table shows the log)
   for (const n of setup.replayNotes || []) game.log(`Replay: ${esc(n)}`, { kind: 'turn' });
+  // (Phase 6) a game played again from its record is compared with the first time at every turn
+  if (!setup.puzzle && !setup.customSeats) {
+    const marks = setup.marks ||= cleanMarks(opts.marks);
+    watchSync(game, marks, opts.replay ? opts.skip || 0 : lastMark(marks), turn => {
+      const live = setup.remote.length && !setup.replayOnly;
+      game.log(`Turn ${turn} did not play back the way it was saved. ${live ? 'The table goes on from here, and friends see this table.' : 'What follows may differ from the original game.'}`, { kind: 'turn' });
+      room.note('sync', null, `Turn ${turn} did not play back the way it was saved`);
+      if (live) notice(`Turn ${turn} did not play back the way it was saved. Everyone sees the table as it is on this page.`);
+    });
+  }
   game.on('turn', () => autosave());
   fillLogSeats();
   // Ranked: no peeking at hands, no AI explanations (they reveal hands), no undo
@@ -472,6 +601,7 @@ function newGame(opts = {}) {
   remoteUIs.forEach(u => u.attach(game));
   if (opts.untilLive) clock.untilLive = true;
   $('tlUndo').hidden = !(setup.human >= 0) || !!locked;
+  $('tlRedo').hidden = $('tlUndo').hidden || !redoStack.length;
   // (conceding: for a seat you play in a game still going; not in a puzzle or a loaded replay)
   $('tlConcede').hidden = !(setup.human >= 0) || !!setup.puzzle || !!setup.loadedReplay;
   if (opts.skip) clock.skip = opts.skip;
@@ -483,6 +613,31 @@ function newGame(opts = {}) {
         done.add(d);
         g.pendingDeals.push({ from: d.from, to: d.to, kind: d.kind, rounds: d.rounds });
         g.log(`${g.pn(g.players[d.from])} will offer ${g.pn(g.players[d.to])} a ${d.rounds === 0 ? 'rest-of-round' : `${d.rounds}-round`} deal at the start of the next turn`, { kind: 'politics', p: d.from });
+      }
+      return beat0(w);
+    };
+  }
+  // (item 2114) the friend takes the seat at a beat with nothing on the stack once their page is connected; the step is
+  // recorded, and a rebuilt game or a replay switches at that same step
+  {
+    const g = game, beat0 = g.beat.bind(g), done = new Set();
+    const swap = (seat, live) => {
+      const s = setup.seats[seat], u = remoteUIs.get(seat);
+      if (!u) return;
+      g.players[seat].agent = new HumanAgent(guessStyle(s.deck), u, { orderTriggers: setup.stopOpts.orderTriggers });
+      u.attach?.(g);
+      if (!setup.remote.includes(seat)) setup.remote.push(seat);
+      g.log(`A friend takes over ${g.pn(g.players[seat])} from the AI`, { kind: 'turn' });
+      if (live) notice(`${s.name}: a friend has the seat now.`);
+    };
+    g.beat = async w => {
+      for (const t of setup.joins || []) if (!done.has(t) && g.steps >= t.step) { done.add(t); swap(t.seat, false); }
+      const want = setup.joinWanted;
+      if (want != null && !clock.ff && !setup.replayOnly && !g.stack.length && room.seen(want) >= 0 && room.seen(want) <= 12) {
+        const t = { seat: want, step: g.steps };
+        setup.joins.push(t); done.add(t); setup.joinWanted = null;
+        swap(want, true);
+        autosave();
       }
       return beat0(w);
     };
@@ -504,7 +659,40 @@ function newGame(opts = {}) {
     };
   }
   if (opts.paused) clock.paused = true;
+  // (Round 12, items 2130 to 2134) the turn-order dice, each board's roll until the first round ends, and a banner
+  // naming who goes first and why; nothing shows while a game is being rebuilt (undo, rewinds)
+  game.on('roll12', r => {
+    if (clock.ff) return;
+    Sound.foley('dice');
+    clock.hold = showDice(r.rounds, game.players.map(p => ({ name: p.name, color: p.color, art: p.avatar || p.art })), { calm: document.body.classList.contains('calm') || !!prefs.lowMotion, deep: table3d.on });
+    const last = r.rounds[r.rounds.length - 1] || [];
+    for (const rd of r.rounds) for (const x of rd) view?.boards[x.seat]?.el.setAttribute('data-roll', String((last.find(y => y.seat === x.seat) || x).roll));
+  });
+  // (item 2166) a card's die roll shows the die too (a quick one, only while watching live)
+  game.on('dieRoll', d => {
+    if (clock.ff || clock.speed >= 4) return;
+    const p = game.players[d.p];
+    Sound.foley('dice');
+    clock.hold = showDice([[{ seat: d.p, roll: d.r }]], game.players.map(q => ({ name: q.name, color: q.color, art: q.avatar || q.art })), { calm: document.body.classList.contains('calm') || !!prefs.lowMotion, quick: true, deep: table3d.on, sides: d.d, title: `${p?.name || 'A player'} rolls a d${d.d}`, sub: `Result: ${d.r}` });
+  });
+  // (Round 12, item 2167) you're out while the others play on: the table darkens with the reason and the turn, and
+  // Leave, Rewind (take back your last decision) or Stay and watch
+  let elimShown = false;
+  game.on('update', () => {
+    if (elimShown || clock.ff || game.over || !(setup.human >= 0)) return;
+    const me = game.players[setup.human];
+    if (!me?.lost || setup.humans.length > 1) return;
+    elimShown = true;
+    showElimination(me);
+  });
+  let bannerShown = false;
   game.on('turn', p => {
+    if (!bannerShown && game.turn === 1 && !clock.ff && p) {
+      bannerShown = true;
+      const why = game.turnRoll12 ? `Highest roll on the d20 (${game.turnRoll12.rounds.at(-1)?.find(x => x.seat === p.idx)?.roll})` : setup.matchGame > 1 && setup.firstPlayer != null ? 'Chosen by the loser of the last game' : game.kingdoms ? 'The King goes first' : 'Picked at random';
+      setTimeout(() => firstBanner(p.name, p.color, why), 150);
+    }
+    if (game.round >= 2) view?.boards.forEach(b => b.el.removeAttribute('data-roll'));
     // Turn clock: a friend's bank fills up at the start of each of their turns
     remoteUIs.get(p?.idx)?.refill();
     if (!setup.turnStarts.includes(game.steps)) setup.turnStarts.push(game.steps);
@@ -515,7 +703,14 @@ function newGame(opts = {}) {
     setup.total = game.steps;
     // Each game teaches the decks once (not again when it's replayed or rewound)
     // (the interface tests' games, uitest.html, are never recorded)
-    if (!setup.recorded && !setup.loadedReplay && !UITEST) { setup.recorded = true; recordGame(game); addHistory(game); }
+    if (!setup.recorded && !setup.loadedReplay && !UITEST) { setup.recorded = true;
+      // (Phase 9: a lesson or a puzzle board is not a game: it teaches the decks nothing and is not in your statistics)
+      if (!setup.puzzle || setup.puzzle.fullGame) {
+        recordGame(game);
+        recordHistory(gameEntry(game, setup, { secs: (Date.now() - (setup.startedAt || Date.now())) / 1000 }));
+      }
+      if (setup.humans.length) { const fresh = checkAchievements(); if (fresh.length) setup.achieved = fresh; }
+    }
     // A match game counts once (rewinding and replaying it doesn't add another result)
     if (setup.matchGame && match && match.games.length === setup.matchGame - 1) {
       const w = game.winner ? game.winner.idx : null;
@@ -534,8 +729,10 @@ function newGame(opts = {}) {
       setup.progressed = true;
       setup.progressNote = recordProgress(game);
     }
+    if (setup.achieved) { (setup.progressNote ||= { lines: [] }).lines.push(...setup.achieved.map(n => `🏅 Achievement: <b>${esc(n)}</b>`)); setup.achieved = null; }
     clock.untilEnd = false;
-    setTimeout(showResults, clock.ff ? 0 : 1200);
+    // (the 3D table shows the last blow and the ending first)
+    setTimeout(showResults, clock.ff ? 0 : table3d.on && !motionOff() ? 3400 : 1200);
   });
   $('btnPlay').disabled = false;
   $('btnStep').disabled = false;
@@ -546,7 +743,7 @@ function newGame(opts = {}) {
   // Keep friends' and spectators' view of the table up to date while a room is open
   const g = game;
   let timer = null;
-  const push = () => { timer = null; if (game === g && room.code) for (const i of room.seats) if (i !== -2) room.state(i, snapshot(g, i)); };
+  const push = () => { timer = null; if (game === g && room.code) { const ai14 = setup.seats.map((x, k) => k).filter(k => !setup.humans.includes(k) && !setup.remote.includes(k) && !(setup.joins || []).some(j => j.seat === k) && !g.players[k].lost); for (const i of room.seats) if (i !== -2) room.state(i, { ...snapshot(g, i), ver14: hostVer14, ai14 }); } };
   g.on('update', () => { if (room.code && !timer) timer = setTimeout(push, clock.ff ? 1500 : 350); });
   pushView = push;
   if (!live) {
@@ -584,13 +781,42 @@ setInterval(() => {
   if (send && send.g === game) room.state(-2, send.s);
 }, 2000);
 async function openRoom(seatList = [...setup.remote, -1, -2]) {
+  // (Round 12, item 2115) with spectators off, the room has no watching or streamer links
+  if (prefs.noSpectators) seatList = seatList.filter(x => x >= 0);
   const want = seatList.join(',');
   if (room.code && room.seats.join(',') === want) return true;
   const ok = await room.open(seatList, setup?.roomKeys);
   if (ok) showInvite();
   return ok;
 }
+// (Round 12, third study, items 2244 to 2266) the table you host, as a card: its name, bracket with Low / Mid / High,
+// seats with their status, table rules, budget, chat. Sent to friends' lobbies and carried in every join link.
+const BUDGET_WORDS = { casual: 'Casual budget', mid: 'Mid budget', collector: 'Collector budget', pauper: 'Pauper', noRL: 'No Reserved List' };
+function myTable() {
+  const live = !!(game && setup && !setup.replayOnly);
+  if (!room.code && !seats.some(s => s.style === 'remote') && !(live && setup.remote.length)) return null;
+  const list = live ? setup.seats : seats;
+  const powers = seats.map(s => { if (s.deck && !s.lobbySummary) lobbyLook(s); return s.lobbySummary?.power; }).filter(n => Number.isFinite(n));
+  const st = room.presence || {};
+  return {
+    name: prefs.tableName || '', host: list.find(x => x.style === 'human')?.name || '', welcome: prefs.tableWelcome14 || '',
+    bracket: +(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || null, power: powers.length ? Math.round(powers.reduce((a, b) => a + b, 0) / powers.length) : (prefs.tablePower14 ?? null),
+    rules: cleanRules(prefs.tableRules).map(k => TABLE_RULES[k].label), budget: BUDGET_WORDS[prefs.budget] || '', strict: !!prefs.strictBracket,
+    chat: prefs.tableChat === 'voice' ? 'voice' : 'text', voice: prefs.tableVoice || '',
+    started: live, over: !!game?.over, turn: game?.turn || 0, drafting: draftRunning,
+    order: live && game.turnRoll12 ? game.players.map((_, k) => game.players[(game.turnRoll12.first + k) % game.players.length].name) : null,
+    seats: list.map((x, i) => {
+      const p = live ? game.players[i] : null;
+      const friend = x.style === 'remote' || (live && (setup.joins || []).some(j => j.seat === i));
+      const away = friend && !(st[i]?.seen >= 0);
+      return { level: x.style === 'human' ? myLevel14() : null, name: x.name, color: x.color, who: x.style === 'human' ? 'host' : friend ? (away && !live ? 'open' : 'friend') : 'AI',
+        commander: (seats[i]?.deck?.commanders || []).map(c => c.name).join(' + '), deck: !!(seats[i]?.deck || seats[i]?.lobbyChoice), lost: !!p?.lost, conceded: !!p?.conceded, lossReason: p?.lossReason || '',
+        joinedAt: live && (setup.joins || []).some(j => j.seat === i) ? 1 : null };
+    }),
+  };
+}
 function showInvite() {
+  { const t = myTable(); room.frag = t ? packTable(t) : ''; }
   const link = (u, label) => `<div class="invite-link"><span class="invite-kind">${label}</span><input class="input" readonly value="${esc(u)}"><button class="btn small" data-copy="${esc(u)}">Copy</button></div>`;
   $('inviteBody').innerHTML = `
     <div class="internet-box">
@@ -600,6 +826,17 @@ function showInvite() {
            <span class="muted" id="internetStatus">Home-network links work on the same Wi-Fi. For friends anywhere, this starts a free Cloudflare tunnel (no account needed). The first time, Spellbook Table downloads Cloudflare's official tunnel tool (about 60 MB).</span>`}
     </div>
     <div class="conn-check"><button class="btn small" id="btnConnCheck">Check the connection</button> <span id="connCheck" class="muted">Tests each friend address from this PC, and the internet link through Cloudflare.</span></div>
+    <details class="net-history"><summary>Connection history</summary><p class="muted">Who joined, dropped out and came back, and answers that didn't count. Kept on this page only, until you close it.</p><ul id="netHistory16"></ul></details>
+    ${game && !game.over && setup && !setup.replayOnly && !setup.ranked ? (() => { const ai = setup.seats.map((x, i) => i).filter(i => !setup.humans.includes(i) && !setup.remote.includes(i) && !game.players[i].lost); return ai.length ? `<div class="decision-time"><b>Open an AI seat to a friend</b> <span class="muted">(the AI plays it until their page connects, then they take over; the switch is saved with the game)</span><br>${ai.map(i => `<button class="btn small" data-join12="${i}" style="border-color:${setup.seats[i].color}" ${setup.joinWanted === i ? 'disabled' : ''}>${esc(setup.seats[i].name)}${setup.joinWanted === i ? ' (waiting for them)' : ''}</button>`).join(' ')}</div>` : ''; })() : ''}
+    <div class="decision-time table-own"><b>Your table</b>
+      <label>Name <input class="input" id="tableName12" maxlength="40" placeholder="${esc((setup?.seats || seats).find(x => x.style === 'human')?.name || 'Your')}'s table" value="${esc(prefs.tableName || '')}"></label>
+      <label>Chat <select class="input" id="tableChat12"><option value="text" ${prefs.tableChat !== 'voice' ? 'selected' : ''}>Text in the game</option><option value="voice" ${prefs.tableChat === 'voice' ? 'selected' : ''}>Voice elsewhere</option></select></label>
+      <label>Welcome line <input class="input" id="tableWelcome14" maxlength="120" placeholder="Casual, no stax please" value="${esc(prefs.tableWelcome14 || '')}"></label>
+      <label><input type="checkbox" id="tableLock14" ${room.closed14 ? 'checked' : ''}> Closed to new friends <span class="muted">(seats nobody has joined get new links, kept hidden; friends already seated stay)</span></label>
+      ${prefs.tableChat === 'voice' ? `<label>Voice room link <input class="input" id="tableVoice12" placeholder="https://… (your own voice room)" value="${esc(prefs.tableVoice || '')}"></label>` : ''}
+      <span class="muted">${prefs.strictBracket ? 'Strict bracket: decks above it are turned away.' : 'Mismatch OK: decks outside the bracket may sit down.'} The name, bracket and rules travel in each link, so friends can keep it in Find a table.</span>
+      ${game && !game.over && setup?.remote.length ? '<button class="btn small" id="btnHandOver" title="Save this game for another person to host: they open the file with Load replay…, and friends rejoin with the same join codes at the new address">Hand the table over…</button>' : ''}</div>
+    <label class="decision-time"><input type="checkbox" id="allowSpectators" ${prefs.noSpectators ? '' : 'checked'}> Allow spectators <span class="muted">(watch and streamer links; from the next room)</span></label>
     <label class="decision-time">Time for each decision
       <select id="decisionTime" class="input">${[30, 60, 120, 300, 600].map(s => `<option value="${s}" ${(prefs.decisionTime || 120) === s ? 'selected' : ''}>${s < 120 ? `${s} seconds` : `${s / 60} minutes`}</option>`).join('')}</select>
       <span class="muted">After this, the AI decides for them.</span></label>
@@ -636,6 +873,7 @@ function showInvite() {
       ${lobbyOpen ? '' : `<button class="btn small ghost" data-rekey="${seat}" title="Give this seat to someone else: a new link and code; the old ones stop working">New link for someone else</button>`}
     </div>`).join('');
   $('btnConnCheck')?.addEventListener('click', connectionCheck);
+  drawHistory16();
   $('streamDelay')?.addEventListener('change', e => { prefs.streamDelay = +(/** @type {HTMLSelectElement} */ (e.target).value) || 60; store('ct.prefs', prefs); streamQ = []; });
   $('btnInternet')?.addEventListener('click', async e => {
     e.target.disabled = true;
@@ -648,8 +886,34 @@ function showInvite() {
       say(`Couldn't start internet play: ${err.message}`);
     }
   });
+  // (Round 12, items 2330, 2393, 2399) closed tables hide the links of seats nobody joined; the first-game checklist;
+  // each friend's answers so far and their last one
+  const st14 = room.presence || {};
+  if (room.closed14) document.querySelectorAll('#inviteBody .invite').forEach(box => { const s = box.querySelector('.invite-status'); const k = s?.getAttribute('data-seat'); if (k != null && !(st14[k]?.seen >= 0)) { box.querySelectorAll('.invite-link, .invite-quick').forEach(x => x.remove()); box.insertAdjacentHTML('beforeend', '<p class="muted">Closed to new friends: this seat\'s link is hidden.</p>'); } });
+  const friends14 = room.seats.filter(x => x >= 0);
+  if (friends14.length) {
+    const ck = friendsChecklist({ roomOpen: !!room.code, linkCopied: !!room.copied14, joined: friends14.filter(x => st14[x]?.seen >= 0).length, friends: friends14.length, decks: lobbyOpen ? friends14.filter(x => seats[x]?.lobbyChoice).length : friends14.length, started: !!game && !game.over });
+    $('inviteBody').insertAdjacentHTML('afterbegin', `<ol class="check14" aria-label="Playing with friends">${ck.map(c => `<li class="${c.done ? 'done' : ''}">${c.done ? '✔' : '○'} ${esc(c.text)}</li>`).join('')}</ol>`);
+    for (const x of friends14) { const u = remoteUIs.get(x); const el = document.querySelector(`.invite-status[data-seat="${x}"]`); if (u && el) el.insertAdjacentHTML('afterend', ` <small class="muted health14">${u.record.length} answer${u.record.length === 1 ? '' : 's'}${lastAnswer14[x] ? `, the last ${Math.round((Date.now() - lastAnswer14[x]) / 1000)} s ago` : ''}</small>`); }
+  }
   $('inviteModal').hidden = false;
 }
+// (item 2397) the host's version, sent with each view so a friend's page can say when it is older
+let hostVer14 = '';
+fetch('data/whatsnew.json', { cache: 'no-store' }).then(r => r.json()).then(j => { hostVer14 = String(j.version || ''); }).catch(() => {});
+let dropAsking14 = false;
+async function dropInAsk14(seat, who) {
+  if (dropAsking14 || !game || game.over || !setup || setup.humans.includes(seat) || setup.remote.includes(seat)) return;
+  dropAsking14 = true;
+  const ok = await askUser(`${String(who || 'A spectator').slice(0, 24)} asks to drop in and play ${setup.seats[seat]?.name || `seat ${seat + 1}`} (an AI seat). Open it to them? You send them the seat's link.`, { title: 'Drop in?', confirm: 'Open the seat' });
+  dropAsking14 = false;
+  if (!ok) { hostSay('The host kept that seat for the AI.'); return; }
+  showInvite();
+  setTimeout(() => /** @type {HTMLElement | null} */ (document.querySelector(`[data-join12="${seat}"]`))?.click(), 60);
+  hostSay(`The host opened ${setup.seats[seat]?.name || 'that seat'}: they'll send you its link.`);
+}
+/** @type {Record<number, number>} when each friend last answered (item 2399) */
+const lastAnswer14 = {};
 // Connection check (item 144): can the friends' addresses be reached, and what to fix when they can't. A check from
 // this PC can't see the router or another device's firewall, so the advice says what to try for each case.
 async function connectionCheck() {
@@ -691,10 +955,39 @@ $('inviteBody').addEventListener('click', async e => {
   }
   const b = e.target.closest('[data-copy]');
   if (!b) return;
+  room.copied14 = true;
   navigator.clipboard?.writeText(b.dataset.copy).then(() => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); }).catch(() => b.previousElementSibling.select());
 });
-$('inviteBody').addEventListener('change', e => {
+// (Round 12, item 2114) open an AI seat to a friend during the game: a link for that seat; they take over when they connect
+$('inviteBody').addEventListener('click', async e => {
+  const b = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-join12]') : null);
+  if (!b || !game || !setup) return;
+  const seat = +(b.dataset.join12 ?? -1);
+  if (!(seat >= 0) || setup.humans.includes(seat) || setup.remote.includes(seat)) return;
+  setup.joinWanted = seat;
+  if (!remoteUIs.has(seat)) {
+    const u = new RemoteUI(room, seat, prefs.decisionTime || 120, prefs.turnClock || 'off', prefs.dropPolicy || 'ai');
+    u.setRecord(setup.remoteDecisions[seat] ||= [], false);
+    u.onRecord = noteAnswer;
+    u.attach(game);
+    remoteUIs.set(seat, u);
+  }
+  const want = [...new Set([...setup.remote, seat, ...(setup.joins || []).map(j => j.seat)])];
+  if (await openRoom([...want, -1, -2])) { pushView(); showInvite(); notice(`Send the link for ${setup.seats[seat].name}. The AI plays that seat until they connect.`); }
+  else notice(`Online seats need Spellbook Table.exe (${room.error})`);
+});
+$('inviteBody').addEventListener('change', async e => {
   if (e.target.id === 'turnClock') { prefs.turnClock = e.target.value; store('ct.prefs', prefs); return; }
+  if (e.target.id === 'allowSpectators') { prefs.noSpectators = !e.target.checked; store('ct.prefs', prefs); return; }
+  if (e.target.id === 'tableWelcome14') { prefs.tableWelcome14 = String(e.target.value).replace(/[\u0000-\u001f\u007f<>]/g, ' ').trim().slice(0, 120); store('ct.prefs', prefs); lobbyOpen && lobbyState(); return; }
+  if (e.target.id === 'tableLock14') {
+    room.closed14 = e.target.checked;
+    if (room.closed14) { const st = room.presence || {}; for (const x of room.seats.filter(k => k >= 0 && !(st[k]?.seen >= 0))) await room.rekey(x).catch(() => {}); notice('Closed: the seats nobody joined have new, hidden links. Untick it to show them.'); }
+    showInvite(); return;
+  }
+  if (e.target.id === 'tableName12') { prefs.tableName = cleanTableName(e.target.value); store('ct.prefs', prefs); showInvite(); lobbyOpen && lobbyState(); return; }
+  if (e.target.id === 'tableChat12') { prefs.tableChat = e.target.value; store('ct.prefs', prefs); showInvite(); lobbyOpen && lobbyState(); return; }
+  if (e.target.id === 'tableVoice12') { const v = e.target.value.trim(); prefs.tableVoice = /^https:\/\/[^\s"'<>]{4,200}$/.test(v) ? v : ''; if (v && !prefs.tableVoice) notice('A voice room link has to start with https://', { tone: 'warn' }); store('ct.prefs', prefs); showInvite(); return; }
   if (e.target.id === 'dropPolicy') { prefs.dropPolicy = e.target.value; store('ct.prefs', prefs); remoteUIs.forEach(u => { u.drop = prefs.dropPolicy; }); return; }
   if (e.target.id !== 'decisionTime') return;
   prefs.decisionTime = +e.target.value;
@@ -702,11 +995,18 @@ $('inviteBody').addEventListener('change', e => {
   remoteUIs.forEach(u => { u.timeout = prefs.decisionTime; });
 });
 $('btnInviteClose').addEventListener('click', () => { $('inviteModal').hidden = true; });
+$('inviteBody').addEventListener('click', e => {
+  if (!(e.target instanceof Element) || e.target.id !== 'btnHandOver' || !game || !setup) return;
+  const keys = Object.fromEntries(setup.remote.map(i => [i, room.keys[i]]));
+  download(`table-${stamp()}.json`, JSON.stringify({ ...replayData(), roomKeys: keys, steps: game.steps, handover: true, at: Date.now() }));
+  notice('Saved. The new host opens it with Load replay… in Spellbook Table; the game resumes there and friends rejoin with the same join codes at the new host\'s address. Close this game here when they have it.', { ms: 20000 });
+});
 $('tlInvite').addEventListener('click', async () => {
   if (room.code) return showInvite();
   if (!game) return;
+  if (prefs.noSpectators) { $('tlLabel').textContent = 'Spectators are off for this table (Invite window, or the setup screen).'; return; }
   // A game without friends' seats: open a room just for spectators
-  if (await openRoom([-1, -2])) pushView();
+  if (await openRoom(setup?.remote.length && !setup.replayOnly ? undefined : [-1, -2])) pushView();
   else $('tlLabel').textContent = `Spectator links need Spellbook Table.exe (${room.error})`;
 });
 // ---------- chat and emotes between everyone at an online table (friends, spectators and you)
@@ -745,6 +1045,8 @@ const DEAL_KINDS = ['truce', 'gangUp', 'noCounter', 'tribute', 'noWin', 'draw'];
 function queueDeal(from, to, kind, rounds = 2) {
   if (!game || !DEAL_KINDS.includes(kind) || from === to || !game.players[from] || !game.players[to]) return;
   rounds = Math.max(0, Math.min(5, Number.isFinite(+rounds) ? +rounds : 2));
+  // (studio S-9) players who are out make no deals, and one offer to a player waits at a time (a replay keeps what was offered then)
+  if (!game.replayingDeals && (game.over || game.players[from].lost || game.players[to].lost || game.pendingDeals.some(d => d.from === from && d.to === to))) return;
   game.pendingDeals.push({ from, to, kind, rounds });
   // (kept with the game at the step it was offered, so replays and rebuilds offer it again at the same moment: item 139)
   if (!game.replayingDeals) (setup.chatDeals ||= []).push({ step: game.steps, from, to, kind, rounds });
@@ -760,13 +1062,25 @@ $('btnDealSend').addEventListener('click', () => {
   queueDeal(setup.human, +$('dealTo').value, $('dealKind').value, +$('dealRounds').value);
   $('dealForm').hidden = true;
 });
-$('chatBox').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b) hostSay(b.dataset.say); });
+$('chatBox').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b && reactionAllowed()) hostSay(b.dataset.say); });
 
 // ---------- lobby: friends join before the game starts and send their own decks
-let lobbyOpen = false;
+let lobbyOpen = false, lobbyHere = '';
 async function lobbyState() {
   const library = await listDecks().then(l => l.map(d => d.name)).catch(() => []);
-  for (const i of room.seats) if (i >= 0) room.state(i, { lobby: true, seat: i, name: seats[i].name, color: seats[i].color, library, chosen: seats[i].lobbyChoice || null, host: setup?.seats?.find(s => s.style === 'human')?.name || '' });
+  // (Round 12, items 2106 and 2113) the table in one line, and what each loaded deck shows the table (never its cards)
+  const table = { line: $('tableLine')?.textContent || '', bracket: +(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || null, strict: !!prefs.strictBracket };
+  for (const s of seats) if (s.deck && !s.lobbySummary) lobbyLook(s);
+  const shown = seats.map((s, i) => ({ seat: i, name: s.name, color: s.color, who: s.style === 'remote' ? 'friend' : s.style === 'human' ? 'host' : 'AI', summary: s.lobbySummary || null }));
+  { const t = myTable(); if (t) table.card = tableCard(t); room.frag = t ? packTable(t) : ''; }
+  for (const i of room.seats) if (i >= 0) room.state(i, { lobby: true, seat: i, name: seats[i].name, color: seats[i].color, library, chosen: seats[i].lobbyChoice || null, host: setup?.seats?.find(s => s.style === 'human')?.name || '', table, seats: shown, fit: seats[i].lobbyFit || null });
+}
+// (items 2106, 2113) a friend's deck: loaded once, summed up for the table, and checked against its bracket and rules
+function tableNow() { return { bracket: +(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || null, rules: cleanRules(prefs.tableRules) }; }
+function lobbyLook(s) {
+  if (!s.deck) return;
+  s.lobbySummary = tableDeckSummary(s.deck, estimateBracket, cs => combosIn(cs, s.deck.spellbook));
+  s.lobbyFit = isEdh() ? fitsTable(s.deck, tableNow(), estimateBracket, cs => combosIn(cs, s.deck.spellbook)) : { fits: true, why: [] };
 }
 $('btnLobby').addEventListener('click', async () => {
   const friends = seats.map((s, i) => (s.style === 'remote' ? i : -1)).filter(i => i >= 0);
@@ -786,7 +1100,19 @@ async function lobbyDeck(seat) {
     if (!d) return;
     source = d.text; label = `${d.name} (your library)`;
   }
-  Object.assign(seats[seat], { source, deck: null, lobbyChoice: label });
+  Object.assign(seats[seat], { source, deck: null, lobbyChoice: label, lobbySummary: null, lobbyFit: null });
+  try {
+    await loadSeatDeck(seats[seat], msg => { $('setupStatus').textContent = msg; });
+    lobbyLook(seats[seat]);
+    if (prefs.strictBracket && seats[seat].lobbyFit && !seats[seat].lobbyFit.fits) {
+      const why = seats[seat].lobbyFit.why.join(', ');
+      Object.assign(seats[seat], { source: '', deck: null, lobbyChoice: `not this deck (${why})` });
+      $('setupStatus').textContent = `${seats[seat].name}'s deck doesn't fit this table: ${why}.`;
+      persist(); if (!$('setup').hidden) renderSeats();
+      await lobbyState();
+      return;
+    }
+  } catch (e) { seats[seat].lobbyFit = { fits: false, why: [`couldn't load it: ${e.message}`] }; }
   persist();
   if (!$('setup').hidden) renderSeats();
   $('setupStatus').textContent = `${seats[seat].name} chose ${label}.`;
@@ -794,6 +1120,15 @@ async function lobbyDeck(seat) {
   if (!$('inviteModal').hidden) showInvite();
 }
 
+const hereOnce = new Set();
+// (Phase 6) the connection history in the Invite window
+function drawHistory16() {
+  const box = $('netHistory16');
+  if (!box) return;
+  const who = s => (s == null ? '' : `<b>${esc((lobbyOpen || tabletopInvite || !setup ? seats : setup.seats)[s]?.name || `Seat ${s + 1}`)}</b> `);
+  const html = room.history.slice(-40).reverse().map(e => `<li><time>${new Date(e.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time> ${who(e.seat)}${esc(e.text)}${e.n > 1 ? ` <span class="muted">×${e.n}</span>` : ''}</li>`).join('') || '<li class="muted">Nothing yet.</li>';
+  if (box.dataset.v !== html) { box.dataset.v = html; box.innerHTML = html; }
+}
 // Show who has joined, and who has left (the AI plays a disconnected seat until the friend reopens their link)
 setInterval(async () => {
   // (also shown when you play a seat yourself, for offering deals)
@@ -805,13 +1140,34 @@ setInterval(async () => {
     if (deal) { queueDeal(m.seat, +deal[1], deal[2], deal[3] ?? 2); continue; }
     // A friend concedes from their own page (the server knows the seat by its key: nobody can concede for another seat)
     if (m.seat >= 0 && m.text === '/concede') { remoteUIs.get(m.seat)?.concede(); continue; }
+    // (Round 12, item 2261) a friend leaves the table: the AI keeps their seat from now on (its answers are recorded as theirs)
+    if (m.seat >= 0 && m.text === '/leave') { remoteUIs.get(m.seat)?.leave?.(); continue; }
+    // (Round 12, item 2364) a spectator asks to drop in to an AI seat: the host decides, and opens it as in the Invite window
+    { const dm = m.seat === -1 && m.text.match(/^\/dropin (\d)$/); if (dm) { dropInAsk14(+dm[1], m.name); continue; } }
+    if (/^\/dropin\b/.test(m.text)) continue;
+    if (/^\/leave\b/.test(m.text)) continue;
     if (/^\/concede\b/.test(m.text)) continue;
     say(m.seat, m.seat >= 0 ? (game?.players[m.seat]?.name || m.name) : `${m.name || 'Spectator'} (watching)`, m.text);
   }
+  // (Phase 6) a restarted local server has forgotten the room: open it again with the same links
+  const how = await room.heal();
+  if (how === 'down') notice('The local server stopped answering. Friends can\'t reach the table until Spellbook Table is started again; this page then opens the room again by itself.');
+  if (how === 'reopened') notice('The local server was restarted. The room is open again and friends\' links on your network still work. An internet link has to be made again in the Invite window.');
+  if (how === 'taken') { notice('Another Spellbook Table window opened its own online table, so this table\'s links stopped working. Close that one, then open Invite here again.');
+    // (the seats keep their keys for then; until then nobody can answer, so the AI plays them)
+    if (setup) setup.roomKeys = { ...room.keys };
+    remoteUIs.forEach(u => { if (!u.offline) { u.offline = true; u.drop = u.drop === 'wait' ? 'ai' : u.drop; } });
+    return;
+  }
   const st = room.presence = await room.status();
-  remoteUIs.forEach(u => u.presence());
+  room.readRefusals(st);
+  for (const [seat, s] of Object.entries(st)) if (s.seen >= 0 && !hereOnce.has(`${room.keys[seat]}`)) { hereOnce.add(`${room.keys[seat]}`); room.note('join', +seat, `Joined${s.name ? ` as ${s.name}` : ''}`); }
+  // (item 2114) a seat still waiting for its friend is the AI's: no disconnect rules for it yet
+  remoteUIs.forEach(u => { if (u.seat !== setup?.joinWanted) u.presence(); });
   // Lobby: a friend sent a deck
   if (lobbyOpen) for (const [seat, s] of Object.entries(st)) if (s.deck) await lobbyDeck(+seat);
+  // (Round 12, item 2249) someone joined or left: the lobby card's seat statuses change
+  if (lobbyOpen) { const here = Object.entries(st).map(([k, v]) => `${k}:${v.seen >= 0 && v.seen < 10 ? 1 : 0}`).join(','); if (here !== lobbyHere) { lobbyHere = here; await lobbyState(); } }
   // A friend asked to undo their last decision
   for (const [seat, s] of Object.entries(st)) {
     if (!(s.undo >= 0) || $('undoAsk').dataset.seat === seat) continue;
@@ -820,6 +1176,7 @@ setInterval(async () => {
     $('undoAsk').hidden = false;
   }
   if ($('inviteModal').hidden) return;
+  drawHistory16();
   for (const [seat, s] of Object.entries(st)) {
     const el = document.querySelector(`.invite-status[data-seat="${seat}"]`);
     if (!el) continue;
@@ -926,21 +1283,27 @@ function replayData() {
     // built-in combo list's fingerprint, so it never depends on Scryfall or Spellbook answering the same later)
     app: 'spellbook-table', version: REPLAY_FORMAT, seed: setup.seed, decisions: setup.decisions,
     ...(setup.snapshot || {}),
-    ...(setup.remote.length ? { remoteDecisions: setup.remoteDecisions } : {}),
+    ...(setup.remote.length || setup.joins?.length ? { remoteDecisions: setup.remoteDecisions } : {}),
     learned: setup.learned,
     // (version 3: the format, and who went first in a best-of-three game)
     format: setup.format || 'commander', ...(setup.firstPlayer != null ? { firstPlayer: setup.firstPlayer } : {}),
     ...(setup.roles ? { roles: setup.roles } : {}),
+    ...(setup.start12 ? { start12: setup.start12 } : {}),
     // (version 4: the stops your seats played with, so your recorded answers line up again)
     stopOpts: setup.stopOpts,
     ...(setup.takeovers?.length ? { takeovers: setup.takeovers } : {}),
+    ...(setup.joins?.length ? { joins: setup.joins } : {}),
     ...(setup.chatDeals?.length ? { chatDeals: setup.chatDeals } : {}),
     // (version 6: the engine's rules version)
     rules: setup.rules,
     ...(setup.planar ? { planar: setup.planar } : {}),
+    ...(setup.vanguard ? { vanguard: setup.vanguard } : {}),
+    ...(setup.momir ? { momir: setup.momir } : {}),
     // (version 5: which AI seats looked ahead)
-    seats: setup.seats.map(s => ({ name: s.name, color: s.color, style: s.style, deckName: s.deck.deckName, deck: deckText(s.deck), ...(s.lookahead ? { lookahead: true } : {}), ...(s.noise ? { noise: s.noise } : {}), ...(s.handicap ? { handicap: s.handicap } : {}) })),
+    seats: setup.seats.map(s => ({ name: s.name, color: s.color, style: s.style, deckName: s.deck.deckName, deck: deckText(s.deck), ...(s.lookahead ? { lookahead: true } : {}), ...(s.noise ? { noise: s.noise } : {}), ...(s.handicap ? { handicap: s.handicap } : {}), ...(s.skill ? { skill: s.skill } : {}) })),
     ...(setup.strength ? { strength: setup.strength } : {}),
+    // (Phase 6) a fingerprint of the table at each turn: playing the game again checks itself against them (sync16.js)
+    ...(setup.marks && game ? { marks: marksUpTo(setup.marks, game.steps) } : {}),
   };
 }
 $('btnSaveReplay').addEventListener('click', () => {
@@ -954,7 +1317,8 @@ function autosave() {
   if (!setup || !game || setup.puzzle || setup.customSeats || setup.loadedReplay || setup.replayOnly) return;
   if (game.over) { store(AUTOSAVE, null); return; }
   // (online games keep the room's seat keys: resuming reopens the room and friends rejoin with the same links)
-  const online = setup.remote.length && room.code ? { roomKeys: Object.fromEntries(setup.remote.map(i => [i, room.keys[i]])) } : {};
+  // (the spectators' links too)
+  const online = setup.remote.length && room.code ? { roomKeys: Object.fromEntries(room.seats.filter(i => room.keys[i]).map(i => [i, room.keys[i]])) } : {};
   try { store(AUTOSAVE, { ...replayData(), ...online, steps: game.steps, at: Date.now(), turn: game.turn, names: game.players.map(p => p.name) }); } catch { /* full: skip */ }
 }
 function showResume() {
@@ -965,8 +1329,7 @@ function showResume() {
 showResume();
 $('btnExportLog').addEventListener('click', () => {
   if (!game) return;
-  const tmp = document.createElement('div');
-  const lines = game.logEntries.map(e => { tmp.innerHTML = e.html; return `${e.kind === 'turn' ? '\n' : '  '}${tmp.textContent}${e.rule ? ` [${e.rule}]` : ''}`; });
+  const lines = game.logEntries.map(e => { return `${e.kind === 'turn' ? '\n' : '  '}${plainOf(e.html)}${e.rule ? ` [${e.rule}]` : ''}`; });
   download(`commander-log-${stamp()}.txt`, lines.join('\n').trim(), 'text/plain');
 });
 $('btnLoadReplay').addEventListener('click', () => $('replayFile').click());
@@ -974,11 +1337,11 @@ $('replayFile').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  try { await loadReplayData(JSON.parse(await file.text())); } catch (err) { $('setupStatus').textContent = `Couldn't load the replay: ${err.message}`; }
+  try { const data = JSON.parse(await file.text()); await loadReplayData(data, { resume: data?.handover === true && !!data.remoteDecisions }); } catch (err) { $('setupStatus').textContent = `Couldn't load the replay: ${err.message}`; }
 });
 async function loadReplayData(data, { resume = false } = {}) {
   {
-    const rf = data.format && FORMATS[data.format] ? data.format : 'commander';
+    const rf = data.format && isFormat(data.format) ? data.format : 'commander';
     const shape = replayShapeProblem(data, formatOf(rf).seats);
     if (shape) throw new Error(shape);
     // The replay's format decides the table (Commander replays from earlier versions have none)
@@ -1009,10 +1372,10 @@ async function loadReplayData(data, { resume = false } = {}) {
     $('setup').hidden = true;
     newGame({ seed: data.seed, decisions: data.decisions || [], ...(data.remoteDecisions ? { remoteDecisions: data.remoteDecisions } : {}),
       // (replays saved before decks learned have no table, and are played without it)
-      ...(data.learned ? { learned: data.learned } : { noLearning: true }), loadedReplay: !resume, replayNotes: notes,
+      ...(data.learned ? { learned: data.learned } : { noLearning: true }), marks: data.marks, loadedReplay: !resume, replayNotes: notes,
       // (resuming: played back quickly to where it was, then paused; your answers run out there and you're asked again)
       ...(resume ? { skip: data.steps || 0, paused: true } : {}),
-      ...(resume && data.remoteDecisions ? { resumeOnline: true, roomKeys: data.roomKeys && typeof data.roomKeys === 'object' ? data.roomKeys : null } : {}), lookahead: data.seats.map(s => !!s.lookahead), ...(data.seats.some(s => s.noise != null) || data.rules >= 5 ? { noise: data.seats.map(s => s.noise || 0) } : {}), strength: data.strength || null, handicap: data.seats.map(s => s.handicap || 0), format: rf, firstPlayer: data.firstPlayer ?? null, roles: data.roles || null, rules: data.rules ?? 4, ...(data.planar?.cards ? { planar: data.planar } : {}), ...(Array.isArray(data.chatDeals) ? { chatDeals: data.chatDeals.filter(d => Number.isInteger(d?.step) && Number.isInteger(d?.from) && Number.isInteger(d?.to) && DEAL_KINDS.includes(d?.kind)).map(d => ({ step: d.step, from: d.from, to: d.to, kind: d.kind, rounds: Math.max(0, Math.min(5, +d.rounds || 0)) })) } : {}), ...(Array.isArray(data.takeovers) ? { takeovers: data.takeovers.filter(t => Number.isInteger(t?.seat) && Number.isInteger(t?.step)) } : {}), ...(data.stopOpts ? { stopOpts: data.stopOpts } : {}) });
+      ...(resume && data.remoteDecisions ? { resumeOnline: true, roomKeys: data.roomKeys && typeof data.roomKeys === 'object' ? data.roomKeys : null } : {}), lookahead: data.seats.map(s => !!s.lookahead), ...(data.seats.some(s => s.noise != null) || data.rules >= 5 ? { noise: data.seats.map(s => s.noise || 0) } : {}), strength: data.strength || null, handicap: data.seats.map(s => s.handicap || 0), skill: data.seats.map(s => s.skill || null), format: rf, firstPlayer: data.firstPlayer ?? null, start12: cleanStart(data.start12), roles: data.roles || null, rules: data.rules ?? 4, ...(data.planar?.cards ? { planar: data.planar } : {}), ...(checkedAvatars(data.vanguard, data.seats.length) ? { vanguard: checkedAvatars(data.vanguard, data.seats.length) } : {}), ...(Array.isArray(data.momir?.picks) ? { momir: data.momir } : {}), ...(Array.isArray(data.chatDeals) ? { chatDeals: data.chatDeals.filter(d => Number.isInteger(d?.step) && Number.isInteger(d?.from) && Number.isInteger(d?.to) && DEAL_KINDS.includes(d?.kind)).map(d => ({ step: d.step, from: d.from, to: d.to, kind: d.kind, rounds: Math.max(0, Math.min(5, +d.rounds || 0)) })) } : {}), ...(Array.isArray(data.takeovers) ? { takeovers: data.takeovers.filter(t => Number.isInteger(t?.seat) && Number.isInteger(t?.step)) } : {}), ...(Array.isArray(data.joins) ? { joins: data.joins.filter(t => Number.isInteger(t?.seat) && t.seat >= 0 && t.seat < data.seats.length && Number.isInteger(t?.step)) } : {}), ...(data.stopOpts ? { stopOpts: data.stopOpts } : {}) });
   }
 }
 
@@ -1046,13 +1409,14 @@ function gameReport(g) {
 function showResults() {
   autosave();   // (a finished game is no longer offered to resume)
   const ranked = [...game.players].sort((a, b) => (a.place || 9) - (b.place || 9));
-  $('resultsBody').innerHTML = `<h2>${game.winners?.length > 1 ? `🏆 ${esc(game.winners.map(w => w.name).join(', '))} win!` : game.winner ? `${esc(game.winner.name)} wins!` : 'Draw'}</h2>` + ranked.map(p => `
+  const extras14 = resultsExtras14({ game, view, setup, rank: setup.rank14 && setup.human >= 0 && setup.seats[setup.human]?.deck ? { ...setup.rank14, after: mastery(learnAs(setup.seats[setup.human].deck)).level, rankName: deckRank } : null });
+  $('resultsBody').innerHTML = extras14 + `<h2>${game.winners?.length > 1 ? `🏆 ${esc(game.winners.map(w => w.name).join(', '))} win!` : game.winner ? `${esc(game.winner.name)} ${game.winner.name === 'You' ? 'win' : 'wins'}!` : 'Draw'}</h2>` + ranked.map(p => `
     <div class="standing" style="--pc:${p.color}">
       <div class="place">${p.place || '–'}</div>
       <div class="avatar" style="background-image:url('${p.art || ''}')"></div>
       <div class="meta"><b>${esc(p.name)}</b> — ${esc(p.deckName)}<br>
         ${p.lost ? esc(p.lossReason) : `${p.life} life remaining`} · ${p.stats.spells} spells cast · ${p.stats.damage} damage dealt${p.stats.combos ? ` · ${p.stats.combos} combo${p.stats.combos === 1 ? '' : 's'}` : ''}</div>
-    </div>`).join('') + `<p class="muted">${game.turn} turns over ${game.round} rounds.</p>` + gameReport(game) + matchSummary()
+    </div>`).join('') + `<p class="muted">${game.turn} turn${game.turn === 1 ? '' : 's'} over ${game.round} round${game.round === 1 ? '' : 's'}.</p>` + gameReport(game) + matchSummary()
     + (setup.progressNote?.lines.length ? `<div class="match-box">${setup.progressNote.lines.join('<br>')}</div>` : '')
     + (setup.leagueResult ? `<div class="match-box">Limited league: <b>${setup.leagueResult.wins}–${setup.leagueResult.losses}</b>${setup.leagueResult.over ? (setup.leagueResult.wins >= 7 ? ' 🏆 seven wins: the league is complete.' : ' — three losses end this league. Draft again for a new one.') : ''} · rating ${setup.leagueResult.rating} (${setup.leagueResult.delta >= 0 ? '+' : ''}${setup.leagueResult.delta})${!setup.leagueResult.over ? ' <button class="btn small primary" id="btnLeagueNext">Next league opponent</button>' : ''}</div>` : '');
   // In an unfinished match the next step is the next game, not a rematch
@@ -1060,6 +1424,9 @@ function showResults() {
   $('btnNextGame').hidden = !more;
   $('btnRematch').hidden = !!more;
   $('btnRotateDecks').hidden = $('btnSameSeed').hidden = !!setup.puzzle || !!setup.customSeats || !!more;
+  // (item 2103) lost or drew in a game played here: take back the last decision and play on, as Undo does
+  const you = setup.human >= 0 ? game.players[setup.human] : null;
+  $('btnTakeBack').hidden = !(you && game.winner !== you && !game.winners?.includes(you) && setup.decisions?.length && !setup.remote?.length && !(setup.ranked && !setup.progressed) && !setup.matchGame && !setup.after);
   $('btnRematch').textContent = setup.matchGame && match ? 'New match' : setup.puzzle ? 'Try again' : 'Rematch';
   // Lessons, story chapters and expedition fights add their own next step
   $('resultsAfter').innerHTML = '';
@@ -1223,7 +1590,14 @@ sayRange($('speed'), `Speed: ${SPEED_NAMES[+$('speed').value]}`);
 const CB_COLORS = ['#E69F00', '#56B4E9', '#F0E442', '#CC79A7', '#009E73', '#D55E00', '#0072B2', '#999999', '#FFFFFF'];
 // (the system's "reduce motion" setting turns on Fewer animations until the player chooses otherwise)
 if (prefs.calm === undefined && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) prefs.calm = true;
+/** @type {MenuScene | null} */ let menuScene = null;
 function applyDisplay(initial = false) {
+  if (prefs.look_threeQ === 'balanced') prefs.look_threeQ = 'medium'; // (named so before 1.112.0)
+  // (Round 12) the table's look and motion (look12.js), and the 3D table (table3d.js)
+  applyLook(prefs);
+  table3d.pref = look(prefs, 'camera');
+  table3d.settings(prefs);
+  menuScene?.check();
   document.body.dataset.bg = prefs.bg || 'art';
   document.body.classList.toggle('cb', !!prefs.cb);
   document.body.classList.toggle('big', !!prefs.big);
@@ -1239,6 +1613,9 @@ function applyDisplay(initial = false) {
   document.body.classList.toggle('contrast', !!prefs.contrast);
   document.documentElement.style.setProperty('--text-scale', prefs.textScale || '1');
   document.body.classList.toggle('text-scaled', !!prefs.textScale);
+  // (phase 4) the size of menus, windows and bars; the boards keep theirs, so cards stay where they are clicked
+  document.documentElement.style.setProperty('--ui', prefs.uiScale || '1');
+  document.body.classList.toggle('ui-scaled', !!prefs.uiScale);
   const colors = prefs.cb ? CB_COLORS : SEAT_COLORS;
   allSeats.forEach((s, i) => { s.color = colors[i]; });
   // A game in progress switches colors too (boards, log and arrows read the player's color)
@@ -1257,7 +1634,9 @@ function applyDisplay(initial = false) {
 function cosmeticCtx() {
   const lv = Object.keys(store('ct.learn') || {}).reduce((m, k) => Math.max(m, mastery(k.split(' + ').map(name => ({ name }))).level), 1);
   // ('ct.history' spelled out: this runs at startup, before HISTORY is declared)
-  return { badges: badges(), games: (store('ct.history') || []).filter(h => h.seats.some(s => s.you)).length, maxMastery: lv, skinGames: prefs.skinGames || {} };
+  // (Round 12, item 2343) your level and the ranks your decks reached, for sleeves
+  const ranks = [...new Set(Object.keys(store('ct.learn') || {}).filter(k => !k.startsWith('#')).map(k => deckRank(mastery(k.split(' + ').map(name => ({ name }))).level)))];
+  return { badges: badges(), games: totals().games, maxMastery: lv, skinGames: prefs.skinGames || {}, level: playerLevel(savedGames(), 0, store('ct.statsOld')).level, ranks };
 }
 // Your avatar, on every seat you play (otherwise its commander's art)
 function avatarUrl() {
@@ -1298,6 +1677,8 @@ $('btnDisplay').addEventListener('click', () => {
   $('dispReadable').checked = !!prefs.readable;
   $('dispContrast').checked = !!prefs.contrast;
   $('dispText').value = prefs.textScale || '';
+  $('dispUi').value = prefs.uiScale || '';
+  showSettings('general');
   renderCosmetics();
   $('displayModal').hidden = false;
 });
@@ -1308,7 +1689,57 @@ $('displayModal').addEventListener('change', () => {
   store('ct.prefs', prefs);
   applyDisplay();
 });
+$('dispUi').addEventListener('change', () => { prefs.uiScale = $('dispUi').value; if (!prefs.uiScale) delete prefs.uiScale; store('ct.prefs', prefs); applyDisplay(); });
+startSettings();
 $('btnDisplayClose').addEventListener('click', () => { $('displayModal').hidden = true; });
+// (Round 12, items 2136 to 2170) Table and motion: each select and switch is saved and shown at once; the window lets
+// the table show through while a game is on (item 2144)
+const LOOK_SELECTS = ['view', 'camera', 'motion', 'closeup', 'cardText', 'entrance', 'loopPlay', 'res', 'bgGlass', ...Object.keys(LOOK).filter(k => k.startsWith('three'))];
+function syncLook() {
+  for (const k of LOOK_SELECTS) /** @type {HTMLSelectElement} */ ($('look_' + k)).value = look(prefs, k);
+  /** @type {HTMLInputElement} */ ($('look_glow')).checked = look(prefs, 'glow') === 'on';
+  /** @type {HTMLInputElement} */ ($('look_depth')).checked = look(prefs, 'depth') === 'on';
+  /** @type {HTMLInputElement} */ ($('lookPerf')).checked = !!prefs.perfMode;
+  /** @type {HTMLInputElement} */ ($('lookLowMotion')).checked = !!prefs.lowMotion;
+  /** @type {HTMLInputElement} */ ($('lookIdBand')).checked = !!prefs.idBand;
+  /** @type {HTMLInputElement} */ ($('lookFan')).checked = !!prefs.handFan;
+  /** @type {HTMLInputElement} */ ($('lookReminder')).checked = prefs.reminderText !== false;
+  const pr = prefs.lookAuto ? 'auto' : presetOf(prefs);
+  $('lookPreset').querySelectorAll('[data-preset]').forEach(b => b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.preset === pr)));
+  $('threeSay').textContent = table3d.status();
+  $('lookPresetSay').textContent = pr === 'custom' ? 'Custom: you changed a setting below. Pick a preset to start from it again.' : pr === 'auto' ? `Auto: ${PRESETS[prefs.lookAutoPick || 'balanced']?.label || ''}, from the device check.` : '';
+}
+$('displayModal').addEventListener('change', e => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (t.id.startsWith('look_') && t.tagName === 'SELECT') prefs[t.id] = t.value;
+  else if (t.id === 'look_glow' || t.id === 'look_depth') prefs[t.id] = t.checked ? 'on' : 'off';
+  else if (t.id === 'lookPerf') prefs.perfMode = t.checked;
+  else if (t.id === 'lookLowMotion') prefs.lowMotion = t.checked;
+  else if (t.id === 'lookIdBand') prefs.idBand = t.checked;
+  else if (t.id === 'lookFan') prefs.handFan = t.checked;
+  else if (t.id === 'lookReminder') prefs.reminderText = t.checked;
+  else return;
+  e.stopPropagation();
+  if (PRESET_KEYS.some(k => t.id === 'look_' + k) || t.id === 'lookPerf') prefs.lookAuto = false;
+  store('ct.prefs', prefs);
+  applyDisplay(true); syncLook(); view?.render();
+}, true);
+$('lookPreset').addEventListener('click', async e => {
+  const b = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-preset]') : null);
+  if (!b) return;
+  let k = b.dataset.preset || 'balanced';
+  prefs.lookAuto = k === 'auto';
+  if (k === 'auto') { $('deviceSay').textContent = 'Measuring…'; const r = await measureFps(); $('deviceSay').textContent = r.say; prefs.lookAutoPick = r.suggest; k = r.suggest; }
+  applyPreset(prefs, k);
+  store('ct.prefs', prefs); applyDisplay(true); syncLook(); view?.render();
+});
+$('btnDeviceCheck').addEventListener('click', async () => { $('deviceSay').textContent = 'Measuring…'; const r = await measureFps(); $('deviceSay').textContent = r.say; });
+$('btnDisplay').addEventListener('click', () => { syncLook(); $('displayModal').classList.toggle('see-table', !!game && !game.over && $('setup').hidden); });
+installTilt();
+watchFrames();
+// (item 2138) V switches the board view
+function toggleBoardView() { prefs.look_view = look(prefs, 'view') === 'focus' ? 'grid' : 'focus'; store('ct.prefs', prefs); applyLook(prefs); view?.render(); notice(prefs.look_view === 'focus' ? 'Focus view: your board large.' : 'Every board at once.', { ms: 1600 }); }
+addEventListener('resize', () => applyLook(prefs));
 // Language (i18n.js): the page reloads in the new language (a game in progress is lost, so it asks)
 $('dispLang').innerHTML = Object.entries(LANGS).map(([k, n]) => `<option value="${k}" ${(prefs.lang || 'en') === k ? 'selected' : ''}>${n}</option>`).join('');
 $('dispLang').addEventListener('change', async e => {
@@ -1328,8 +1759,346 @@ $('budgetMode').addEventListener('change', e => {
   if (!$('setup').hidden) renderSeats();
 });
 
+// Table rules (item 2102): strategies kept off the table. Random decks are built without them (empty seats and
+// "random" are dealt again); a seat whose deck uses them says so. The decks are saved with the game as usual.
+function renderTableRules() {
+  const on = cleanRules(prefs.tableRules);
+  $('tableRulesN').textContent = on.length ? `· ${on.length}` : '';
+  $('tableRulesList').innerHTML = '<p class="muted">Keep these off the table:</p>' + RULE_KEYS.map(k => `<label class="tr-item" title="${esc(TABLE_RULES[k].blurb)}"><input type="checkbox" data-tr="${k}" ${on.includes(k) ? 'checked' : ''}> <span><b>${esc(TABLE_RULES[k].label)}</b> <i class="tr-w" title="How much tables tend to mind it (our own rough 0-100 scale)">mind ${TABLE_RULES[k].weight}</i><small class="muted">${glossify(esc(TABLE_RULES[k].blurb), esc)}</small></span></label>`).join('')
+    + '<p class="muted tr-note">Random decks are built without these. Chosen decks are only pointed out.</p>';
+}
+renderTableRules();
+$('tableRulesList').addEventListener('change', e => {
+  const t = /** @type {HTMLInputElement} */ (e.target);
+  if (!t.dataset?.tr) return;
+  prefs.tableRules = [...$('tableRulesList').querySelectorAll('[data-tr]:checked')].map(x => /** @type {HTMLElement} */ (x).dataset.tr);
+  store('ct.prefs', prefs);
+  renderTableRules();
+  seats.forEach(s => { if (/^(random)?$/i.test(s.source.trim())) s.deck = null; });
+  if (!$('setup').hidden) renderSeats();
+});
+
+// Game start (Round 12, items 2104 and 2130): the opening deal and the d20 turn-order roll, saved with each game
+function renderStartOpts() {
+  const st = cleanStart(prefs.start12) || { deal: 'honest', roll: false };
+  $('dealSel').innerHTML = DEAL_KEYS.map(k => `<option value="${k}" ${st.deal === k ? 'selected' : ''} title="${esc(DEALS[k].blurb)}">${esc(DEALS[k].label)}</option>`).join('');
+  /** @type {HTMLInputElement} */ ($('rollD20')).checked = st.roll;
+}
+renderStartOpts();
+for (const id of ['dealSel', 'rollD20']) $(id).addEventListener('change', () => {
+  prefs.start12 = { deal: /** @type {HTMLSelectElement} */ ($('dealSel')).value, roll: /** @type {HTMLInputElement} */ ($('rollD20')).checked };
+  store('ct.prefs', prefs);
+});
+
+// (Round 12, item 2193) one in-game menu: the table, players, performance, sound, settings and the keys
+function tableMenuHtml() {
+  const k = (label, key, act, extra = '') => `<button class="btn ghost" role="menuitem" data-tm="${act}" ${extra}><span>${esc(label)}</span>${key ? `<kbd>${esc(key)}</kbd>` : ''}</button>`;
+  const me = game && setup?.human >= 0 ? game.players[setup.human] : null;
+  return `<div class="tm-h">Table</div>${k(clock?.paused ? 'Resume' : 'Pause', 'P', 'pause')}${k('Next step', 'N', 'step')}${k('Fast-forward to the next turn', 'F', 'ff')}${k('Pass to the end of the turn', 'E', 'eot')}${k('Show or fold the stack', 'S', 'stack')}${k('Switch the board view', 'V', 'view')}
+    <div class="tm-h">Players</div>${me && !me.lost && !game.over ? k('Concede…', '', 'concede') : '<span class="muted tm-note">You are not playing a seat.</span>'}${k('Undo my last decision', 'U', 'undo')}
+    <div class="tm-h">Performance</div>${k(`Performance mode: ${prefs.perfMode ? 'on' : 'off'}`, '', 'perf', `aria-checked="${!!prefs.perfMode}"`)}
+    <div class="tm-h">Sound</div>${k(`Sound: ${!prefs.sound ? 'muted' : prefs.soundMode === 'simple' ? 'Simple' : 'Full'} (switch)`, '', 'sound')}${k(prefs.sound ? 'Mute' : 'Unmute', 'M', 'mute')}
+    <div class="tm-h">Settings</div>${k('Display settings…', '', 'display')}${k('Stops and hold priority…', 'H', 'stops')}${k('All keyboard keys…', '?', 'keys')}`;
+}
+$('btnTableMenu').addEventListener('click', e => {
+  e.stopPropagation();
+  const m = $('tableMenu');
+  const open = m.hidden;
+  if (open) { m.innerHTML = tableMenuHtml(); const r = $('btnTableMenu').getBoundingClientRect(); m.style.top = `${Math.round(r.bottom + 4)}px`; m.style.left = `${Math.round(Math.max(8, Math.min(innerWidth - 320, r.left)))}px`; }
+  m.hidden = !open;
+  $('btnTableMenu').setAttribute('aria-expanded', String(open));
+  if (open) /** @type {HTMLElement | null} */ (m.querySelector('button'))?.focus();
+});
+document.addEventListener('click', e => { if (!$('tableMenu').hidden && !(e.target instanceof Element && e.target.closest('#tableMenu'))) { $('tableMenu').hidden = true; $('btnTableMenu').setAttribute('aria-expanded', 'false'); } });
+$('tableMenu').addEventListener('keydown', e => { if (e.key === 'Escape') { $('tableMenu').hidden = true; $('btnTableMenu').focus(); } });
+$('tableMenu').addEventListener('click', e => {
+  const b = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-tm]') : null);
+  if (!b) return;
+  e.stopPropagation();
+  $('tableMenu').hidden = true;
+  $('btnTableMenu').setAttribute('aria-expanded', 'false');
+  const act = b.dataset.tm;
+  if (act === 'pause') togglePlay();
+  else if (act === 'step') $('btnStep').click();
+  else if (act === 'ff') $('tlNext').click();
+  else if (act === 'eot') { const x = [...$('abButtons').querySelectorAll('button')].find(y => !y.hidden && /^(Pass to end of turn|End turn)/.test(y.textContent || '')); if (x) x.click(); else notice('Nothing to pass right now.'); }
+  else if (act === 'stack') view?.toggleStack();
+  else if (act === 'view') toggleBoardView();
+  else if (act === 'concede') $('tlConcede').click();
+  else if (act === 'undo') undo();
+  else if (act === 'perf') { prefs.perfMode = !prefs.perfMode; prefs.lookAuto = false; store('ct.prefs', prefs); applyLook(prefs); view?.render(); notice(`Performance mode ${prefs.perfMode ? 'on' : 'off'}.`, { ms: 1600 }); }
+  else if (act === 'sound') $('soundMode').click();
+  else if (act === 'mute') setSound(!prefs.sound);
+  else if (act === 'display') $('btnDisplay').click();
+  else if (act === 'stops') $('btnStops').click();
+  else if (act === 'keys') showShortcuts();
+});
+// (item 2194) Reload keeps your seat: the game is saved, the page reloads, and the start menu resumes it
+$('btnReloadKeep').addEventListener('click', () => {
+  if (game && !game.over) { autosave(); try { sessionStorage.setItem('ct.reloadResume', '1'); } catch { /* private mode */ } }
+  location.reload();
+});
+// (item 2195) when the page hits an error or stalls for a few seconds, offer to save a problem report (on this PC)
+{
+  let offered = false;
+  const offer = why => {
+    if (offered || UITEST) return;
+    offered = true;
+    notice(`${why} A problem report (this game's replay, the log and recent errors, without personal details) can be saved to share by hand.`, { tone: 'warn', ms: 15000, action: { label: 'Save a problem report', run: () => saveReport() } });
+  };
+  addEventListener('error', () => setTimeout(() => offer('Something went wrong on this page.'), 0));
+  addEventListener('unhandledrejection', () => setTimeout(() => offer('Something went wrong on this page.'), 0));
+  try { new PerformanceObserver(list => { if (list.getEntries().some(x => x.duration > 4000)) offer('The page stopped responding for a few seconds.'); }).observe({ type: 'longtask', buffered: false }); } catch { /* not in this browser */ }
+}
+
+// ---------- Commander Draft (Round 12, items 2168 and 2196 to 2200; cmddraft.js)
+let draftRunning = false;
+async function startCommanderDraft() {
+  draftRunning = true;
+  document.getElementById('cmdDraft')?.remove();
+  const el = document.createElement('div');
+  el.id = 'cmdDraft';
+  el.className = 'modal cd12';
+  el.hidden = true;
+  el.innerHTML = `<div class="modal-card cd12-card"><div class="cd12-head"><h2>Commander Draft</h2><span id="cdStep" class="muted"></span><button class="btn ghost small" id="cdClose">Leave the draft</button></div><div id="cdMain" class="cd12-main"></div><aside id="cdPanel" class="cd12-panel" hidden></aside></div>`;
+  document.body.append(el);
+  requestAnimationFrame(() => { el.hidden = false; });
+  const q = id => /** @type {HTMLElement} */ (el.querySelector('#' + id));
+  let left = false;
+  q('cdClose').addEventListener('click', () => { left = true; draftRunning = false; el.hidden = true; setTimeout(() => el.remove(), 0); showMenu(); });
+  const main = q('cdMain'), step = q('cdStep'), panel = q('cdPanel');
+  const say = t => { main.innerHTML = `<p class="muted cd12-say">${esc(t)}</p>`; };
+  const deps = { sf, normalize };
+  const avoid = cleanRules(prefs.tableRules);
+  const r = draftRng((Date.now() ^ 0x5eed) >>> 0);
+  const pic = c => c.imgNormal || c.imgSmall || '';
+  // (item 2168) a pack to open: drag across its top, or click it; it tears and the cards come out
+  const openPack = (label, sub) => new Promise(res => {
+    main.innerHTML = `<div class="pack12-wrap"><p class="muted">Drag across the top to tear it open, or click the pack.</p><div class="pack12" tabindex="0" role="button" aria-label="Open the ${esc(label)}"><div class="pack12-top"></div><b>${esc(label)}</b><small>${esc(sub)}</small></div></div>`;
+    const pk = /** @type {HTMLElement} */ (main.querySelector('.pack12'));
+    let x0 = null, done = false;
+    const tear = () => { if (done) return; done = true; pk.classList.add('torn'); setTimeout(res, document.body.classList.contains('calm') ? 0 : 520); };
+    pk.addEventListener('pointerdown', e => { x0 = e.clientX; });
+    pk.addEventListener('pointerup', e => { if (x0 != null && Math.abs(e.clientX - x0) > 60) tear(); else tear(); x0 = null; });
+    pk.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tear(); } });
+    pk.focus();
+  });
+  try {
+    step.textContent = 'The commander pack';
+    say('Shuffling the commander pack…');
+    const pack = await commanderPack(deps, avoid);
+    if (left) return;
+    if (pack.length < 4) throw new Error('not enough commanders came back from Scryfall');
+    await openPack('Commander pack', 'Six commanders: choose the one your deck is built around');
+    if (left) return;
+    // (item 2196) choose your commander
+    const mine = await new Promise(res => {
+      main.innerHTML = `<p>Choose the commander your deck is built around. The other three players take three of the rest.</p><div class="cd12-grid">${pack.map((x, i) => `<button type="button" class="cd12-card-pick deal" style="--d:${i}" data-i="${i}"><img src="${esc(pic(x.card))}" alt="${esc(x.card.name)}"><span>${x.rank ? `<b>${esc(popularity(x.rank))}</b> of Commander cards` : 'New or rarely played'}</span><span class="chips">${x.chips.map(c => `<i>${esc(c)}</i>`).join('')}</span></button>`).join('')}</div>`;
+      main.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => res(pack[+(/** @type {HTMLElement} */ (b).dataset.i || 0)])));
+    });
+    if (left) return;
+    // (Round 12, items 2267, 2268, 2273) friends in the open lobby draft too, on their own page: each chooses a commander
+    // from what's left, then keeps five of every pack; a pick not made in time is the best fit. AI drafters fill the rest.
+    const friends = lobbyOpen && room.code ? room.seats.filter(i => i > 0 && i < 4 && seats[i]?.style === 'remote') : [];
+    const pickTime = prefs.draftPickTime || 60;
+    const rest = pack.filter(x => x !== mine);
+    /** @type {any[]} */ const pod = [mine, null, null, null];
+    for (const fs of friends) {
+      step.textContent = `${seats[fs].name} is choosing a commander`;
+      say(`${seats[fs].name} is choosing a commander on their page…`);
+      const c = await askDraftPick(room, fs, rest.map(x => x.card), [], 'Commander Draft: choose your commander', pickTime);
+      const x = rest.find(y => y.card === c) || [...rest].sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9))[0];
+      rest.splice(rest.indexOf(x), 1);
+      pod[fs] = x;
+      if (left) return;
+    }
+    for (let i = 1; i < 4; i++) if (!pod[i]) { const x = [...rest].sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9))[0]; rest.splice(rest.indexOf(x), 1); pod[i] = x; }
+    step.textContent = 'Your pod';
+    main.innerHTML = `<h3>Four commanders, four drafts</h3><p class="muted">Each player now opens ${PACKS} packs made only for their commander.</p><div class="cd12-grid pod">${pod.map((x, i) => `<div class="cd12-card-pick deal" style="--d:${i}"><img src="${esc(pic(x.card))}" alt="${esc(x.card.name)}"><span>${i ? 'AI drafter' : '<b>You</b>'}</span></div>`).join('')}</div><p class="muted cd12-say" id="cdPoolSay">Building the packs…</p>`;
+    const states = [];
+    for (const x of pod) {
+      q('cdPoolSay') && (q('cdPoolSay').textContent = `Building the packs for ${x.card.name}…`);
+      const { themes, pool } = await commanderPool(x.card, deps, avoid);
+      if (left) return;
+      states.push({ cmd: x.card, themes, pool, picks: [], shown: [] });
+    }
+    // (items 2197 to 2199) thirteen packs: keep five of twelve, with helpers on every card and the deck panel beside
+    const me = states[0];
+    panel.hidden = false;
+    const renderPanel = () => {
+      const d = deckPanel(me);
+      const top = Math.max(1, ...d.curve);
+      panel.innerHTML = `<div class="cd12-me"><img src="${esc(me.cmd.imgSmall || pic(me.cmd))}" alt=""><b>${esc(me.cmd.name)}</b></div>
+        <p><b>Picks</b> ${d.picks} of ${d.of}</p>
+        <div class="cd12-curve" aria-label="Mana curve">${d.curve.map((n, i) => `<span style="--h:${n / top}" title="${n} at ${i === 7 ? '7+' : i}"><i></i><small>${i === 7 ? '7+' : i}</small></span>`).join('')}</div>
+        <h4>Synergies</h4>${d.themes.length ? d.themes.map(t => `<div class="cd12-bar"><span>${esc(t.name)}</span><b>${t.n} / ${SYNERGY_RANGE[0]}–${SYNERGY_RANGE[1]}</b><i style="--v:${Math.min(1, t.n / SYNERGY_RANGE[1])}"></i></div>`).join('') : '<p class="muted">Keep a few cards and your strategy shows here.</p>'}
+        <h4>Roles</h4>${d.roles.map(x => `<div class="cd12-bar"><span>${esc(x.label)}</span><b>${x.n} / ${x.want}</b><i style="--v:${Math.min(1, x.n / x.want)}"></i></div>`).join('')}`;
+    };
+    renderPanel();
+    for (let k = 0; k < PACKS; k++) {
+      if (left) return;
+      // the AI drafters keep their five from their own packs; friends keep theirs on their own page, at the same time
+      const friendPicks = [];
+      for (const [i, st] of states.entries()) {
+        if (i === 0) continue;
+        const pk = cmdPack(st, k, r);
+        if (!friends.includes(i)) { st.picks.push(...aiKeep(pk, st.cmd, st.picks, st.themes)); continue; }
+        friendPicks.push((async () => {
+          const left5 = pk.cards.map(x => x.card), kept = [];
+          for (let n = 0; n < KEEP && left5.length; n++) {
+            const c = await askDraftPick(room, i, left5, [...st.picks, ...kept], `Pack ${k + 1} of ${PACKS} (${pk.theme.name}): keep ${KEEP - n} more`, pickTime);
+            const take = c && left5.includes(c) ? c : aiKeep({ cards: left5.map(card => ({ card, rank: pk.cards.find(x => x.card === card)?.rank ?? null })) }, st.cmd, [...st.picks, ...kept], st.themes)[0];
+            left5.splice(left5.indexOf(take), 1); kept.push(take);
+          }
+          st.picks.push(...kept);
+        })());
+      }
+      /** @type {any} */ const pk = cmdPack(me, k, r);
+      step.textContent = `Pack ${k + 1} of ${PACKS} · ${pk.theme.name}`;
+      await openPack(pk.theme.name, `Pack ${k + 1} of ${PACKS} · ${pk.cards.length} cards for ${me.cmd.name}`);
+      if (left) return;
+      const kept = await new Promise(res => {
+        const chosen = new Set();
+        const draw = () => {
+          main.innerHTML = `<p>Keep ${KEEP} of these ${pk.cards.length}. Right-click a card (or press and hold) to read it.</p><div class="cd12-grid pack">${pk.cards.map((x, i) => `<button type="button" class="cd12-card-pick deal${chosen.has(i) ? ' on' : ''}" style="--d:${i}" data-i="${i}" aria-pressed="${chosen.has(i)}"><img src="${esc(pic(x.card))}" alt="${esc(x.card.name)}"><span class="cd12-help">${x.rank ? `<b>${esc(popularity(x.rank))}</b> · ` : ''}${esc(roleOf(x.card))} · fit ${fitScore(x.card, me.cmd, me.picks, me.themes)}</span></button>`).join('')}</div>
+            <p class="cd12-foot"><span class="muted">${chosen.size} of ${KEEP}</span> <button class="btn" id="cdAuto" title="Keep the five the AI would">Pick for me</button> <button class="btn primary" id="cdKeep" ${chosen.size === Math.min(KEEP, pk.cards.length) ? '' : 'disabled'}>Keep these</button></p>`;
+          main.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => { const i = +(/** @type {HTMLElement} */ (b).dataset.i || 0); if (chosen.has(i)) chosen.delete(i); else if (chosen.size < KEEP) chosen.add(i); draw(); }));
+          main.querySelectorAll('[data-i]').forEach(b => b.addEventListener('contextmenu', e => { e.preventDefault(); const x = pk.cards[+(/** @type {HTMLElement} */ (b).dataset.i || 0)]; notice(`${x.card.name}: ${String(x.card.text || '').slice(0, 260)}`, { ms: 9000 }); }));
+          q('cdKeep')?.addEventListener('click', () => res([...chosen].map(i => pk.cards[i].card)));
+          q('cdAuto')?.addEventListener('click', () => { const best = aiKeep(pk, me.cmd, me.picks, me.themes); chosen.clear(); best.forEach(c => chosen.add(pk.cards.findIndex(x => x.card === c))); draw(); });
+        };
+        draw();
+      });
+      me.picks.push(...kept);
+      renderPanel();
+      if (friendPicks.length) { say('Waiting for friends to finish this pack…'); await Promise.all(friendPicks); }
+    }
+    if (left) return;
+    // lands: a few of the most played nonbasic lands in each deck's colors, then basics
+    step.textContent = 'Building the decks';
+    say('Adding lands and seating the pod…');
+    const lists = [];
+    for (const st of states) {
+      const ci = (st.cmd.colorIdentity || []).join('').toLowerCase() || 'c';
+      let lands = [];
+      if ((st.cmd.colorIdentity || []).length >= 2) lands = await sf('/cards/search?order=edhrec&q=' + encodeURIComponent(`legal:commander game:paper -is:digital id<=${ci} t:land -t:basic`)).then(j => (j.data || []).slice(0, 8).map(c => c.name)).catch(() => []);
+      lists.push(finishList(st.cmd, st.picks, lands));
+    }
+    el.hidden = true; setTimeout(() => el.remove(), 0);
+    draftRunning = false;
+    setFormat('commander', { quiet: true });
+    lists.forEach((text, i) => Object.assign(seats[i], { source: text, deck: null, style: i === 0 ? 'human' : friends.includes(i) ? 'remote' : 'auto', bracket: null }));
+    // (item 2274) drafted decks go on the library's Drafts shelf, tagged so Records can count them (item 2270)
+    lists.forEach((text, i) => { if (i === 0 || friends.includes(i)) saveDeck(`${states[i].cmd.name.split(',')[0]} draft ${dayText(Date.now())}`.replace(/[\\/:*?"<>|]/g, '-'), withMeta(text, { folder: 'Drafts', tags: ['draft'], colors: '', bracket: null, notes: `Commander Draft${i ? `, drafted by ${seats[i].name}` : ''}` })).catch(() => {}); });
+    draftSeats = new Map(lists.map((t, i) => /** @type {[number, string]} */ ([i, t])).filter(([i]) => i === 0 || friends.includes(i)));
+    persist();
+    $('setup').hidden = false;
+    renderSeats();
+    $('setupStatus').textContent = 'Commander Draft: your deck is in seat 1 and the AI drafters\' decks in the others. Shuffling up…';
+    loadAll();
+  } catch (err) {
+    draftRunning = false;
+    say(`The draft couldn't continue: ${err.message}. Commander Draft asks Scryfall for cards, so it needs to be online.`);
+  }
+}
+
+const countdownTo = at => countdownTo0(at, new Date(), true);
+// (Round 12, item 2276) your level, from the game history and puzzles solved
+// (item 2352) every two event-weekend wins with a deck add a level toward its finishes (looks only)
+const eventLevels14 = k => Math.floor(((store('ct.eventBonus14') || {})[k] || 0) / 2);
+const myLevel14 = () => playerLevel(savedGames(), Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length, store('ct.statsOld')).level;
+// (Round 12, item 2275) numbers that roll up like an odometer when they're drawn; still under Fewer animations
+function rollNumbers(root) {
+  if (document.body.classList.contains("calm") || prefs.lowMotion || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  root.querySelectorAll('[data-roll]').forEach(el => {
+    const to = +(/** @type {HTMLElement} */ (el).dataset.roll || 0);
+    if (!Number.isFinite(to) || to <= 0 || to > 99999) return;
+    const t0 = performance.now(), dur = Math.min(900, 300 + to * 20);
+    el.classList.add('rolling');
+    const step = now => { const k = Math.min(1, (now - t0) / dur), v = Math.round(to * (1 - Math.pow(1 - k, 3))); el.textContent = String(v); if (k < 1) requestAnimationFrame(step); else el.classList.remove('rolling'); };
+    requestAnimationFrame(step);
+  });
+}
+// (item 2270) which seats played decks drafted in the last Commander Draft (for Records)
+/** @type {Map<number, string>} seat → the list drafted for it (a seat still holding that list counts as drafted) */
+let draftSeats = new Map();
+// (item 2167) the elimination screen
+function showElimination(me) {
+  document.querySelector('.elim12')?.remove();
+  const box = document.createElement('div');
+  box.className = 'elim12';
+  box.setAttribute('role', 'alertdialog');
+  box.setAttribute('aria-labelledby', 'elim12Title');
+  const canBack = setup.decisions?.length && !(setup.ranked && !setup.progressed) && !setup.remote?.length;
+  box.innerHTML = `<div class="elim12-card"><small>Eliminated</small><h2 id="elim12Title">You have been eliminated</h2>
+    <p>Turn ${game.turn} · ${esc(me.lossReason || 'out of the game')}. ${game.alive().length} player${game.alive().length === 1 ? '' : 's'} play on.${canBack ? ' Rewind takes back your last decision and plays on from there.' : ''}</p>
+    <div class="elim12-btns"><button class="btn" data-el="leave">Leave game</button>${canBack ? '<button class="btn" data-el="rewind">Rewind</button>' : ''}<button class="btn primary" data-el="watch">Stay and watch</button></div></div>`;
+  document.body.append(box);
+  /** @type {HTMLElement | null} */ (box.querySelector('[data-el="watch"]'))?.focus();
+  box.addEventListener('click', e => {
+    const b = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-el]') : null);
+    if (!b) return;
+    box.remove();
+    if (b.dataset.el === 'leave') showMenu();
+    else if (b.dataset.el === 'rewind') undo();
+  });
+}
+
+// (Round 12, items 2116 to 2125) the deck chooser for a seat: your library, then ready decks to explore
+async function chooseDeck(i) {
+  const lib = await listDecks().catch(() => []);
+  /** @type {any[]} */
+  const entries = lib.map(d => { const m = deckMeta(d.text); return { id: `lib:${d.name}`, name: d.name, source: d.text, group: 'mine', commander: commandersOf(d.text).join(' + '), colors: m.colors || '', bracket: m.bracket || null, builtFor: m.bracket || null }; });
+  if (isEdh()) {
+    CEDH_PRESETS.forEach(p => entries.push({ id: `preset:${p.name}`, name: p.name, source: p.list, group: 'explore', commander: p.name, colors: '', bracket: 5, builtFor: 5 }));
+    for (const d of (await preconList().catch(() => [])).slice(0, 60)) entries.push({ id: `precon:${d.file}`, name: d.name, source: `precon:${d.file}`, group: 'explore', commander: '', colors: '', bracket: 2, builtFor: 2 });
+  }
+  openDeckPicker({
+    entries, title: `Choose a deck for ${seats[i].name}`, estimateBracket, combosIn,
+    table: () => tableNow(),
+    load: e => loadDeck(e.source, msg => { $('setupStatus').textContent = msg; }, { format: formatKey }).finally(() => { $('setupStatus').textContent = ''; }),
+    onPick: (e, deck) => { Object.assign(seats[i], { source: e.source, deck: null }); persist(); renderSeats(); $('setupStatus').textContent = `${seats[i].name}: ${e.name}.`; void deck; },
+    fix: deck => fixToFit(deck, tableNow(), { sf, normalize, estimateBracket }),
+    saveCopy: (name, text) => saveDeck(name, text),
+  });
+}
+
+// (Round 12, items 2108 to 2111, 2113) precons only, rule 0, strict bracket, the table in one line, Quick start
+for (const [id, key] of [['preconsOnly', 'preconsOnly'], ['rule0', 'rule0'], ['strictBracket', 'strictBracket']]) {
+  /** @type {HTMLInputElement} */ ($(id)).checked = !!prefs[key];
+  $(id).addEventListener('change', e => {
+    prefs[key] = /** @type {HTMLInputElement} */ (e.target).checked;
+    store('ct.prefs', prefs);
+    if (key === 'preconsOnly') seats.forEach(s => { if (/^(random)?$/i.test(s.source.trim())) s.deck = null; });
+    if (!$('setup').hidden) renderSeats();
+  });
+}
+for (const id of ['dealSel', 'rollD20', 'budgetMode', 'tableBracket']) $(id)?.addEventListener('change', () => renderTableLine());
+$('tableRulesList').addEventListener('change', () => renderTableLine());
+function renderTableLine() {
+  const el = $('tableLine');
+  if (!el) return;
+  const st = cleanStart(prefs.start12);
+  const b = +(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || null;
+  el.textContent = tableLine({ format: fmt().name, bracket: isEdh() ? b : null, budget: prefs.budget && prefs.budget !== 'any' ? ({ noRL: 'no Reserved List', pauper: 'commons and uncommons', casual: 'about $2 a card', mid: 'about $10 a card', collector: 'about $50 a card' })[prefs.budget] || '' : '',
+    rules: cleanRules(prefs.tableRules), deal: st && st.deal !== 'honest' ? DEALS[st.deal].label : '', roll: !!st?.roll, players: seats.length, precons: !!prefs.preconsOnly && isEdh(), rule0: !!prefs.rule0 });
+}
+renderTableLine();
+$('btnQuick').addEventListener('click', () => {
+  // You keep seat 1's deck (or get a random one); the AI seats get random decks of its bracket
+  const mine = seats[0];
+  const b = mine.deck && isEdh() ? estimateBracket(mine.deck).bracket : (+(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || 3);
+  mine.style = 'human';
+  seats.forEach((s, i) => { if (i) Object.assign(s, { source: 'random', deck: null, bracket: isEdh() ? Math.min(4, b) : null, style: ['human', 'remote'].includes(s.style) ? 'auto' : s.style }); });
+  persist(); renderSeats();
+  $('setupStatus').textContent = `Quick start: you in seat 1, ${seats.length - 1} AI seats${isEdh() ? ` with random bracket ${Math.min(4, b)} decks` : ''}.`;
+  loadAll();
+});
+
 // ---------- updates: only when you ask, from an address you choose (see /api/update)
 const UPD = { 'X-Spellbook-Table': 'update', 'X-Commander-Table': 'update' };
+/** @type {{ host: string, sha256: string } | null} what the last check downloaded (item 203: shown again before Install) */
+let updChecked = null;
 $('btnUpdates').addEventListener('click', async () => {
   $('updateModal').hidden = false;
   $('btnUpdApply').hidden = true;
@@ -1348,19 +2117,28 @@ $('btnUpdCheck').addEventListener('click', async () => {
   if (!/^https:\/\//i.test(url)) { $('updStatus').textContent = 'The address must start with https://'; return; }
   $('btnUpdCheck').disabled = true;
   $('btnUpdApply').hidden = true;
+  updChecked = null;
   $('updStatus').textContent = 'Downloading…';
   try {
     const r = await fetch('/api/update?step=check', { method: 'POST', headers: UPD, body: url });
     if (!r.ok) throw new Error(await r.text());
     const j = await r.json();
     const same = j.version === j.current;
-    $('updStatus').textContent = `Found version ${j.version} (${j.files} files, ${(j.size / 1048576).toFixed(1)} MB). You have ${j.current}.${same ? ' It is the same version; installing only replaces files that differ.' : ''}${j.sha256 ? ` SHA-256 ${j.sha256.slice(0, 16)}…: ${j.verified ? '✔ matches the checksum published with it.' : 'no checksum is published at that address, so it could not be checked.'}` : ''}`;
+    // (item 203) Say what was really checked: the zip matches the .sha256 file next to it on the same host, which proves the
+    // download is whole, not who made it. The full SHA-256 and the host are shown so the person can compare the checksum
+    // with the one in the release notes on the project's release page before Install. (The servers refuse a missing or
+    // different checksum, so an answer here always has one.)
+    updChecked = { host: j.host || (() => { try { return new URL(url).hostname; } catch { return ''; } })(), sha256: j.sha256 || '' };
+    $('updStatus').textContent = `Found version ${j.version} (${j.files} files, ${(j.size / 1048576).toFixed(1)} MB) at ${updChecked.host}. You have ${j.current}.${same ? ' It is the same version; installing only replaces files that differ.' : ''}`
+      + ` SHA-256 ${updChecked.sha256}. It matches the checksum file next to it on ${updChecked.host}; that file comes from the same place, so it proves the download arrived whole, not who made it.`
+      + ' Before Install, compare this SHA-256 with the one in the release notes on the release page.';
     $('btnUpdApply').hidden = false;
   } catch (err) { $('updStatus').textContent = `Couldn't use that address: ${err.message}`; }
   $('btnUpdCheck').disabled = false;
 });
 $('btnUpdApply').addEventListener('click', async () => {
-  if (!await askUser('Replace the game files with the downloaded version? Your data folder stays as it is.', { title: 'Install the update', confirm: 'Install' })) return;
+  const from = updChecked ? ` It came from ${updChecked.host} with SHA-256 ${updChecked.sha256}: install it only if that is the checksum in the release notes.` : '';
+  if (!await askUser(`Replace the game files with the downloaded version? Your data folder stays as it is.${from}`, { title: 'Install the update', confirm: 'Install' })) return;
   $('btnUpdApply').hidden = true;
   $('updStatus').textContent = 'Installing…';
   try {
@@ -1375,7 +2153,8 @@ $('btnUpdApply').addEventListener('click', async () => {
 });
 
 // ---------- Stops (human.js): steps to stop at, Full control, trigger order, for seats played on this PC
-function stopOpts() { return { stops: { ...(prefs.stops || {}) }, full: !!prefs.stopFull, orderTriggers: prefs.stopOrder !== false }; }
+// (Round 12, item 2179) hold: asked about your own spells and abilities, kept with the game like the other stops
+function stopOpts() { return { stops: { ...(prefs.stops || {}) }, full: !!prefs.stopFull, orderTriggers: prefs.stopOrder !== false, ...(prefs.stopHold ? { hold: true } : {}) }; }
 // (item 287) the phase track shows the chosen stops as dots, and a click on a step changes its stop
 const markStops = () => { $('phaseTrack').dataset.stops = Object.entries(prefs.stops || {}).filter(([, v]) => v).map(([k]) => k).join(' '); };
 markStops();
@@ -1395,12 +2174,14 @@ $('phaseTrack').addEventListener('click', e => {
 });
 $('btnStops').addEventListener('click', () => {
   $('stopFull').checked = !!prefs.stopFull;
+  $('stopHold').checked = !!prefs.stopHold;
   $('stopOrder').checked = prefs.stopOrder !== false;
   document.querySelectorAll('[data-stop]').forEach(c => { c.checked = !!prefs.stops?.[c.dataset.stop]; });
   $('stopsModal').hidden = false;
 });
 $('stopsModal').addEventListener('change', () => {
   prefs.stopFull = $('stopFull').checked;
+  prefs.stopHold = $('stopHold').checked;
   prefs.stopOrder = $('stopOrder').checked;
   prefs.stops = Object.fromEntries([...document.querySelectorAll('[data-stop]')].map(c => [c.dataset.stop, c.checked]));
   store('ct.prefs', prefs);
@@ -1423,16 +2204,19 @@ function recordProgress(g) {
   const note = { lines: [] };
   // Ranked: your rating on this format's ladder
   if (setup.ranked) {
-    const r = recordRanked({ format: setup.format, you: h, places, oppRatings: setup.seats.map(s => (STRENGTH[setup.strength] ? STRENGTH[setup.strength].rating : setup.format === 'commander' ? aiRating(s.bracket) : 1500)) });
+    const r = recordRanked({ format: setup.format, you: h, places, oppRatings: setup.seats.map(s => (levelNow(setup.strength) ? levelNow(setup.strength)?.rating : setup.format === 'commander' ? aiRating(s.bracket) : 1500)) });
     note.lines.push(`<b>Ranked ${esc(formatOf(setup.format).name)}:</b> ${r.delta >= 0 ? '+' : ''}${r.delta} → ${r.rating} · ${esc(r.after.label)}${r.after.label !== r.before.rank.label && r.games > PLACEMENT ? ` (was ${esc(r.before.rank.label)})` : r.games === PLACEMENT ? ' (placement done)' : ''}`);
   }
   // Challenges
   const matchWon = !!(setup.matchGame && match && matchOver(match) && match.wins[h] >= 2);
   const c = recordChallenges({
-    won, format: setup.format, seats: n, rounds: g.round, spells: me.stats.spells, damage: me.stats.damage,
+    won, format: baseKey(setup.format), seats: n, rounds: g.round, spells: me.stats.spells, damage: me.stats.damage,
     colors: deckColors(setup.seats[h].deck), matchWon, oneVsOne: n === 2,
+    draft: (setup.draft12 || []).includes(h), bracket: setup.seats[h].bracket ?? (+(/** @type {HTMLSelectElement} */ ($('tableBracket')).value) || null),
   });
   for (const t of c.done) note.lines.push(`✔ Challenge complete: ${esc(t)}`);
+  // (Round 12, item 2352) an event weekend's game counts double toward the deck's rank (a separate count; nothing to spend)
+  { const ev = eventNow(); const bonus = ev.live && won ? eventBonus(ev.kind, { draft: (setup.draft12 || []).includes(h), bracket: setup.seats[h].bracket, rounds: g.round }) : 0; if (bonus) { const k = deckKey(learnAs(setup.seats[h].deck)); const eb = store('ct.eventBonus14') || {}; eb[k] = (eb[k] || 0) + bonus; store('ct.eventBonus14', eb); note.lines.push(`✦ ${esc(ev.name)}: this win counts double toward ${esc(setup.seats[h].deck?.deckName || 'the deck')}'s rank`); } }
   // Badges, including deck mastery (the deck you played)
   const fresh = [...c.badges, ...checkBadges(undefined, mastery(learnAs(setup.seats[h].deck)).level)];
   for (const b of fresh) note.lines.push(`🏅 New badge: <b>${esc(b)}</b>`);
@@ -1450,18 +2234,9 @@ function recordProgress(g) {
 }
 
 // ---------- history: every finished game (not batch runs), newest first, kept in the browser profile
-const HISTORY = 'ct.history';
-function addHistory(g) {
-  const list = store(HISTORY) || [];
-  list.unshift({
-    at: Date.now(), rounds: g.round, reason: g.winReason || '', winner: g.winner?.idx ?? null,
-    online: setup.remote.length > 0,
-    seats: g.players.map((p, i) => ({ name: p.name, deck: p.deckName, style: setup.seats[i].style, place: p.place || (g.winner === p ? 1 : null), you: setup.humans.includes(i), friend: setup.remote.includes(i), bracket: setup.seats[i].bracket, spells: p.stats.spells, dealt: p.stats.damage, taken: p.stats.taken || 0 })),
-  });
-  store(HISTORY, list.slice(0, 500));
-}
+// (recorded by stats16.js: gameEntry and recordHistory)
 function renderHistory() {
-  const list = store(HISTORY) || [];
+  const list = savedGames();
   if (!list.length) { $('historyBody').innerHTML = emptyState('No finished games yet', 'Play or watch a game to its end and it is listed here, with wins by deck.'); return; }
   const mine = list.filter(h => h.seats.some(s => s.you));
   const myWins = mine.filter(h => h.seats[h.winner]?.you).length;
@@ -1489,10 +2264,10 @@ function renderHistory() {
 }
 $('btnHistory').addEventListener('click', () => { renderHistory(); $('historyModal').hidden = false; });
 $('btnHistoryClose').addEventListener('click', () => { $('historyModal').hidden = true; });
-$('btnHistoryClear').addEventListener('click', async () => { if (await askUser('Clear the history of every game? This can\'t be undone.', { title: 'Clear history', confirm: 'Clear', danger: true })) { store(HISTORY, []); renderHistory(); } });
+$('btnHistoryClear').addEventListener('click', async () => { if (await askUser('Clear the history of every game, and the statistics made from it? Badges and achievements stay. This can\'t be undone.', { title: 'Clear history', confirm: 'Clear', danger: true })) { clearHistory(); renderHistory(); } });
 
 // ---------- Progress window: ladder, challenges, rivals, badges
-let progressTab = 'ladder';
+let progressTab = 'overview';
 $('btnProgress').addEventListener('click', () => { renderProgress(); $('progressModal').hidden = false; });
 $('btnProgressClose').addEventListener('click', () => { $('progressModal').hidden = true; });
 document.querySelectorAll('.prog-tab').forEach(b => b.addEventListener('click', () => { progressTab = b.dataset.tab; renderProgress(); }));
@@ -1552,20 +2327,105 @@ function ladderHtml(withButton = true) {
 function renderProgress() {
   document.querySelectorAll('.prog-tab').forEach(b => b.classList.toggle('primary', b.dataset.tab === progressTab));
   const body = $('progressBody');
-  if (progressTab === 'ladder') {
+  if (progressTab === 'overview') {
+    // (Phase 9) your profile: the name goes on the seat you play and is shown to friends whose tables you join
+    checkAchievements();
+    const hist = savedGames(), human = allSeats.find(s => s.style === 'human');
+    body.innerHTML = overviewHtml(totals(hist), { name: prefs.myName || human?.name || '', pic: avatarUrl() || '', level: playerLevel(hist, Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length, store('ct.statsOld')), recent: hist, achievements: achievementList(), when: dayText, img: imgUrl });
+    $('ovName').addEventListener('change', e => {
+      const name = /** @type {HTMLInputElement} */ (e.target).value.trim().slice(0, 24);
+      prefs.myName = name; store('ct.prefs', prefs);
+      if (!name) return;
+      store('ct.name', name);
+      const mine = allSeats.find(s => s.style === 'human') || allSeats[0];
+      mine.name = name; persist(); renderSeats(); renderAccount();
+      notice(`You are ${name} from the next game.`);
+    });
+    $('ovPic').addEventListener('click', () => { $('progressModal').hidden = true; $('btnDisplay').click(); setTimeout(() => $('dispAvatars').scrollIntoView({ block: 'center' }), 60); });
+  } else if (progressTab === 'stats') body.innerHTML = statsHtml(totals());
+  else if (progressTab === 'achievements') { checkAchievements(); body.innerHTML = achievementsHtml(achievementList(), dayText); }
+  else if (progressTab === 'ladder') {
     body.innerHTML = ladderHtml();
     $('btnNewSeason')?.addEventListener('click', async () => { if (await askUser('Start a new season? Ratings move halfway back to 1500 and placement starts over.', { title: 'New season', confirm: 'Start' })) { newSeason(); renderProgress(); } });
   } else if (progressTab === 'challenges') {
     const c = challenges();
     const row = x => `<li class="${x.done ? 'ch-done' : ''}">${x.done ? '✔' : '○'} ${esc(x.text)} <span class="muted">${x.done ? 'done' : `${x.n}/${x.need}`}</span></li>`;
     body.innerHTML = `<p><b>Streak:</b> ${c.streak.count} day${c.streak.count === 1 ? '' : 's'} in a row (best ${c.streak.best}) · ${c.completed} challenge${c.completed === 1 ? '' : 's'} completed in all</p>
-      <h3>Today</h3><ul class="ch-list">${c.daily.map(row).join('')}</ul>
+      ${c.event ? `<h3>${esc(c.event.name)} <span class="muted">${esc(c.event.countdown)}</span></h3><ul class="ch-list">${row(c.event)}</ul>` : c.next ? `<p class="muted">Next event: <b>${esc(c.next.name)}</b> · ${esc(c.next.countdown)} (Friday to Sunday, one extra challenge; nothing to buy).</p>` : ''}
+      <h3>Today <span class="muted">${esc(countdownTo(new Date(new Date().setHours(24, 0, 0, 0))))}</span></h3><ul class="ch-list">${c.daily.map(row).join('')}</ul>
       <h3>This week <span class="muted">(from Monday ${esc(c.week)})</span></h3><ul class="ch-list">${c.weekly.map(row).join('')}</ul>
       <p class="muted">Challenges count games where you play one seat yourself (not puzzles, loaded replays or games with friends online). New daily challenges come each day and weekly ones each Monday. Doing at least one daily challenge a day keeps your streak going. They're just for fun: the only rewards are badges.</p>`;
   } else if (progressTab === 'badges') {
     const got = badges();
     body.innerHTML = `<div class="badge-grid">${BADGE_LIST.map(b => `<div class="badge ${got[b.id] ? 'got' : ''}"><div class="badge-medal">${got[b.id] ? '🏅' : '🔒'}</div><b>${esc(b.name)}</b><span class="muted">${esc(b.text)}</span>${got[b.id] ? `<small class="muted">${esc(dayText(got[b.id]))}</small>` : ''}</div>`).join('')}</div>
       <p class="muted">${Object.keys(got).length} of ${BADGE_LIST.length} earned. Badges are only for show.</p>`;
+  } else if (progressTab === 'records') {
+    // (Round 12, items 2201, 2270, 2276 to 2280) your own boards, from the games kept on this PC: Games, Draft or
+    // Puzzles; the top ten, then 11 to 100, each with the deck's commander; your level; problem reports saved
+    const hist = savedGames();
+    const kind = prefs.recordsBoard || 'games';
+    const lv = playerLevel(hist, Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length, store('ct.statsOld'));
+    const r = boards(hist);
+    const reports = +(store('ct.reports12') || 0) || 0;
+    const seg = `<div class="seg" role="group" aria-label="Which board">${[['games', 'Games'], ['draft', 'Draft'], ['puzzles', 'Puzzles']].map(([k, l]) => `<button class="${kind === k ? 'on' : ''}" data-board="${k}">${l}</button>`).join('')}</div>`;
+    const line = (d, i) => `<li class="rec-row"><span class="rec-n">${i + 1}</span>${d.art ? `<img src="${esc(imgUrl(d.art))}" alt="" loading="lazy">` : '<span class="rec-noart" aria-hidden="true"></span>'}<span><b>${esc(d.deck)}</b>${d.cmd ? `<small class="muted">${esc(d.cmd)}</small>` : ''}</span><span class="rec-v"><b data-roll="${d.wins}">${d.wins}</b> win${d.wins === 1 ? '' : 's'} <small class="muted">of ${d.games}${d.fastest ? ` · round ${d.fastest}` : ''}</small></span></li>`;
+    let main = '';
+    if (kind === 'puzzles') {
+      const days = Object.entries(store('ct.daily') || {}).filter(([, v]) => v === 'solved').map(([d]) => +d).sort((a, b) => b - a);
+      main = `<p>Puzzles of the day solved: <b data-roll="${days.length}">${days.length}</b>.</p>${days.length ? `<p class="muted">Most recent: day ${days.slice(0, 10).join(', ')}</p>` : '<p class="muted">Not yet: Puzzles → Puzzle of the day.</p>'}`;
+    } else {
+      const b = board(hist, kind);
+      main = `<p class="muted">${kind === 'draft' ? 'Games you played with a deck you drafted in Commander Draft.' : 'Every game you played a seat in.'} ${b.games} game${b.games === 1 ? '' : 's'}, ${b.wins} win${b.wins === 1 ? '' : 's'}.</p>
+        <h3>The top ten</h3>${b.top.length ? `<ol class="rec-board">${b.top.map(line).join('')}</ol>` : '<p class="muted">Not yet.</p>'}
+        ${b.rest.length ? `<details><summary>11 to ${10 + b.rest.length}</summary><ol class="rec-board" start="11">${b.rest.map((d, i) => line(d, i + 10)).join('')}</ol></details>` : ''}`;
+    }
+    body.innerHTML = `<div class="rec-level"><span class="lv-ring" style="--p:${Math.round(lv.share * 100)}"><b data-roll="${lv.level}">${lv.level}</b></span><span><b>Level ${lv.level}</b><small class="muted">${lv.into} of ${lv.need} points to level ${lv.level + 1}. Points come from games played and won, and puzzles solved; they can't be spent.</small></span></div>
+      <div class="stat-row">${[['Games', r.games], ['Wins', r.wins], ['Best streak', r.bestStreak], ['Reports saved', reports]].map(([l, v]) => `<div class="stat"><b class="stat-v" data-roll="${v}">${v}</b><span class="stat-l">${l}</span></div>`).join('')}</div>
+      ${reports ? `<p class="rec-badge">🛠 <b>Bug hunter</b> <span class="muted">You saved ${reports} problem report${reports === 1 ? '' : 's'} (Start menu → Report a problem). Thank you: send them with your report. Kept only as a count on this PC.</span></p>` : ''}
+      ${seg}${main}
+      <p class="muted">Made from your game history on this PC. Nothing is online.</p>`;
+    body.querySelectorAll('[data-board]').forEach(b => b.addEventListener('click', () => { prefs.recordsBoard = /** @type {HTMLElement} */ (b).dataset.board; store('ct.prefs', prefs); renderProgress(); }));
+    rollNumbers(body);
+  } else if (progressTab === 'looks') {
+    // (Round 12, items 2343 to 2353) what you earned by playing: a sigil, and for each deck a sleeve, a playmat and a
+    // second card that wears its finish; how far you are to the next; your decks as a wall; season marks. Never sold.
+    const ctx = { ...cosmeticCtx() };
+    const lv = ctx.level;
+    const keys = Object.keys(store('ct.learn') || {}).filter(k => !k.startsWith('#'));
+    const decks = keys.map(k => ({ k, m: mastery(k.split(' + ').map(name => ({ name }))), bonus: (store('ct.eventBonus14') || {})[k] || 0 })).filter(x => x.m.games).sort((a, b) => b.m.level - a.m.level).slice(0, 30);
+    const sleeves = BACKS.filter(b => b.id.startsWith('sl-') || !b.skin);
+    const marks = seasonMarks(ladder().past);
+    const opt = (list, cur, ok, label) => list.map(x => `<option value="${esc(x.id)}" ${x.id === cur ? 'selected' : ''} ${ok(x) ? '' : 'disabled'}>${esc(label(x))}${ok(x) ? '' : ' (locked)'}</option>`).join('');
+    body.innerHTML = `<p class="muted">Looks earned by playing: nothing here is sold, and none of it changes a game.</p>
+      <div class="looks14-row"><label>Your sigil <select class="input" id="lk14Sigil">${opt(SIGILS, prefs.sigil14 || 'none', x => lv >= x.level, x => x.level ? `${x.name} (level ${x.level})` : x.name)}</select></label>
+        <span class="lk14-sig">${sigilShown(prefs.sigil14 || 'none', lv).svg ? `<img src="${sigilShown(prefs.sigil14, lv).svg}" alt="">` : ''} Level ${lv}</span>
+        ${marks.length ? `<span class="muted">Season marks: ${marks.map(m => `<span class="season14" title="Season ${m.season}: ${esc(m.best)}">S${m.season}</span>`).join(' ')}</span>` : ''}</div>
+      <h3>Next to earn</h3><ul class="lk14-next">${[...sleeves.filter(b => !unlocked(b, ctx)), ...SIGILS.filter(x => x.level > lv).map(x => ({ name: `${x.name} sigil`, unlock: { level: x.level } })), ...PLAYMATS.filter(x => x.level > lv).map(x => ({ name: `${x.name} playmat`, unlock: { level: x.level } }))].slice(0, 6).map(x => { const p = unlockProgress(x, ctx); return `<li><b>${esc(x.name)}</b> <span class="lk14-bar" style="--v:${p.need ? p.have / p.need : 0}"><i></i></span> <small class="muted">${esc(p.text)}</small></li>`; }).join('') || '<li class="muted">Everything is earned.</li>'}</ul>
+      <h3>Your decks</h3>${decks.length ? `<div class="wall14">${decks.map(({ k, m, bonus }) => `<div class="wall14-deck" data-k="${esc(k)}"><b>${esc(k)}</b><small class="muted">level ${m.level} · ${deckRank(m.level)}${bonus ? ` · +${bonus} event game${bonus === 1 ? '' : 's'}` : ''}</small>
+        <label>Sleeve <select class="input" data-lk="back">${opt([{ id: '', name: 'Same as everywhere', unlock: null }, ...sleeves], prefs.deckBacks14?.[k] || '', x => unlocked(x, ctx), x => x.name)}</select></label>
+        <label>Playmat <select class="input" data-lk="mat">${opt(PLAYMATS, prefs.deckMats14?.[k] || 'none', x => lv >= x.level, x => x.name)}</select></label>
+        <label>Also wears the finish <input class="input" data-lk="card" placeholder="A card name in this deck" value="${esc(prefs.finishCard14?.[k] || '')}" ${earnedFinishes(m.level).length ? '' : 'disabled title="Earns a finish at level 3"'}></label></div>`).join('')}</div>` : '<p class="muted">Play a game with a deck to see it here.</p>'}`;
+    $('lk14Sigil')?.addEventListener('change', e => { prefs.sigil14 = /** @type {HTMLSelectElement} */ (e.target).value; store('ct.prefs', prefs); renderProgress(); });
+    body.querySelectorAll('.wall14-deck [data-lk]').forEach(el => el.addEventListener('change', e => {
+      const t = /** @type {HTMLInputElement} */ (e.target), k = /** @type {HTMLElement} */ (t.closest('.wall14-deck')).dataset.k || '';
+      const key = { back: 'deckBacks14', mat: 'deckMats14', card: 'finishCard14' }[t.dataset.lk || ''];
+      prefs[key] = { ...(prefs[key] || {}), [k]: t.value.trim().slice(0, 141) || undefined };
+      store('ct.prefs', prefs);
+      notice('Saved: it shows from the next game with this deck.');
+    }));
+  } else if (progressTab === 'finishes') {
+    // (items 2169, 2202) each deck's rank from its mastery, and the holo finishes it has earned for its commander
+    const keys = Object.keys(store('ct.learn') || {}).filter(k => !k.startsWith('#'));
+    const rows = keys.map(k => { const m = mastery(k.split(' + ').map(name => ({ name }))); return { k, m: { ...m, level: m.level + eventLevels14(k) } }; }).filter(x => x.m.games).sort((a, b) => b.m.level - a.m.level).slice(0, 40);
+    const chosen = prefs.finishes || {};
+    body.innerHTML = `<p class="muted">A deck ranks up as it plays and wins (its mastery level). Ranks earn holo finishes for its commander on the table: ${FINISHES.map(f => `<b>${esc(f.name)}</b> at level ${f.level}`).join(', ')}. Earned by playing only.</p>
+      ${rows.length ? `<table class="libtable"><thead><tr><th>Deck</th><th class="num">Level</th><th>Rank</th><th>Finish</th></tr></thead><tbody>${rows.map(({ k, m }) => { const got = earnedFinishes(m.level); return `<tr><td>${esc(k)}</td><td class="num">${m.level}</td><td>${deckRank(m.level)}</td><td>${got.length ? `<select class="sbracket" data-finish="${esc(k)}"><option value="">None</option>${got.map(f => `<option value="${f.id}" ${chosen[k] === f.id ? 'selected' : ''} title="${esc(f.blurb)}">${esc(f.name)}</option>`).join('')}</select> <span class="holo-swatch holo-${chosen[k] || 'none'}"></span>` : `<span class="muted">level ${FINISHES[0].level} earns the first</span>`}</td></tr>`; }).join('')}</tbody></table>` : emptyState('No decks yet', 'Play games with a deck and it ranks up here.')}`;
+    body.querySelectorAll('[data-finish]').forEach(sel => sel.addEventListener('change', e => {
+      const t = /** @type {HTMLSelectElement} */ (e.target);
+      prefs.finishes = { ...(prefs.finishes || {}), [t.dataset.finish || '']: t.value || undefined };
+      store('ct.prefs', prefs);
+      renderProgress();
+    }));
   } else if (progressTab === 'gauntlet') renderGauntlet();
   else if (progressTab === 'unlocks') renderUnlocks();
   else renderRivals();
@@ -1732,7 +2592,8 @@ async function renderRivals() {
 $('rankedSel').checked = !!prefs.ranked;
 // AI look-ahead (lookahead.js): on unless switched off; saved with each game so replays stay exact
 $('lookaheadSel').checked = prefs.lookahead !== false;
-$('aiStrength').value = STRENGTH[prefs.aiStrength] ? prefs.aiStrength : 'auto';
+$('aiStrength').innerHTML = `<option value="auto">AI strength: by bracket</option>${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" title="${esc(l.about)}">AI strength: ${l.label}</option>`).join('')}`;
+$('aiStrength').value = levelOf(prefs.aiStrength) || 'auto';
 // Coach (item 168): off in Ranked and puzzles; only for seats played on this PC
 $('coachOn').checked = !!prefs.coach;
 $('coachOn').addEventListener('change', e => { prefs.coach = /** @type {HTMLInputElement} */ (e.target).checked; store('ct.prefs', prefs); if (game) for (const p of game.players) if (p.agent.human && p.agent.ui === humanUI || p.agent.ui instanceof SeatUI) p.agent.coach = prefs.coach && !setup.ranked && !setup.puzzle; });
@@ -1893,18 +2754,75 @@ Sound.enabled = !!prefs.sound;
 // Separate volumes for the music and the effects (Display window)
 Sound.volume = (prefs.volFx ?? 100) / 100;
 Music.setVolume((prefs.volMusic ?? 100) / 100);
+// (program phase 3) the whole mix, the place's own air, its weather, and loud moments softened
+for (const [id, key, fader] of /** @type {[string, string, 'master' | 'amb'][]} */ ([['volMaster', 'volMaster', 'master'], ['volAmb', 'volAmb', 'amb']])) {
+  Mixer.set(fader, (prefs[key] ?? 100) / 100); $(id).value = String(prefs[key] ?? 100);
+  $(id).addEventListener('input', e => { prefs[key] = +e.target.value; store('ct.prefs', prefs); Mixer.set(fader, prefs[key] / 100); });
+}
+Mixer.soft = !!prefs.sndSoft; $('sndSoft').checked = !!prefs.sndSoft; Sfx.weather = !!prefs.sndWeather; $('sndWeather').checked = !!prefs.sndWeather;
+$('sndSoft').addEventListener('change', e => { prefs.sndSoft = Mixer.soft = e.target.checked; store('ct.prefs', prefs); Sound.play('spellR'); });
+$('sndWeather').addEventListener('change', e => { prefs.sndWeather = e.target.checked; store('ct.prefs', prefs); Sfx.setWeather(prefs.sndWeather); });
+Music.where = () => { const g = $('startMenu').hidden ? game : null, b = document.getElementById('builderModal'); return { scene: sceneFor({ build: !!b && !b.hidden, menu: !g, g, me: setup?.human ?? -1 }), tension: tension(g) }; };
 $('volMusic').value = String(prefs.volMusic ?? 100);
 $('volFx').value = String(prefs.volFx ?? 100);
 $('volMusic').addEventListener('input', e => { prefs.volMusic = +e.target.value; store('ct.prefs', prefs); Music.setVolume(prefs.volMusic / 100); });
-$('volFx').addEventListener('input', e => { prefs.volFx = +e.target.value; store('ct.prefs', prefs); Sound.volume = prefs.volFx / 100; });
+$('volFx').addEventListener('input', e => { prefs.volFx = +e.target.value; store('ct.prefs', prefs); Sound.volume = prefs.volFx / 100; if (typeof syncSound === 'function') syncSound(); });
 $('volFx').addEventListener('change', () => Sound.play('cast'));
 // Browsers only start audio after a click or key press, so the music starts on the first one
 if (prefs.sound) document.addEventListener('pointerdown', () => Sound.setEnabled(prefs.sound), { once: true });
 document.body.classList.toggle('follow', !!prefs.follow);
 $('followMode').addEventListener('change', e => { prefs.follow = e.target.checked; store('ct.prefs', prefs); document.body.classList.toggle('follow', prefs.follow); view?.render(); });
+// (program phase 3) picking a card on the table ticks, quietly
+document.addEventListener('pointerdown', e => { if (prefs.sound && e.button === 0 && e.target instanceof Element && e.target.closest('.table .card')) Sound.play('select'); });
 // (item 461) with a skin on, buttons click in the skin's voice
 document.addEventListener('pointerdown', e => { if (prefs.sound && Sound.style && e.target instanceof Element && e.target.closest('.btn, .sm-btn, .seg-b, .modal-x')) Sound.play('click'); });
-$('soundOn').addEventListener('change', e => { prefs.sound = e.target.checked; store('ct.prefs', prefs); Sound.setEnabled(prefs.sound); if (prefs.sound) Sound.play('land'); });
+$('soundOn').addEventListener('change', e => { prefs.sound = e.target.checked; store('ct.prefs', prefs); Sound.setEnabled(prefs.sound); if (prefs.sound) Sound.play('land'); syncSound(); });
+// (Round 12, items 2171, 2172, 2177) sound mode, a quick volume slider and a mute button beside the Sound switch
+Sound.setMode(prefs.soundMode);
+const SND_ICON = {"on":"<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 9h4l5-4v14l-5-4H4z\" fill=\"currentColor\"/><path d=\"M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg>","off":"<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 9h4l5-4v14l-5-4H4z\" fill=\"currentColor\"/><path d=\"M16.5 9.5l5 5M21.5 9.5l-5 5\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg>","bell":"<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z\" fill=\"currentColor\"/><path d=\"M10 20a2 2 0 0 0 4 0\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\"/></svg>","bellOff":"<svg class=\"ico\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\"/><path d=\"M4 4l16 16\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg>"};
+function syncSound() {
+  const on = !!prefs.sound;
+  $('soundMode').textContent = !on ? 'Muted' : prefs.soundMode === 'simple' ? 'Simple' : 'Full';
+  $('soundMute').innerHTML = on ? SND_ICON.on : SND_ICON.off;
+  $('soundMute').setAttribute('aria-pressed', String(!on));
+  $('soundMute').setAttribute('aria-label', on ? 'Mute' : 'Unmute');
+  /** @type {HTMLInputElement} */ ($('soundOn')).checked = on;
+  /** @type {HTMLInputElement} */ ($('volQuick')).value = String(prefs.volFx ?? 100);
+  $('volQuickSay').textContent = `${prefs.volFx ?? 100}%`;
+  /** @type {HTMLInputElement} */ ($('volFx')).value = String(prefs.volFx ?? 100);
+}
+function setSound(on) { prefs.sound = on; store('ct.prefs', prefs); Sound.setEnabled(on); syncSound(); }
+$('soundMode').addEventListener('click', () => {
+  // Full → Simple → Muted → Full
+  if (!prefs.sound) { prefs.soundMode = 'full'; Sound.setMode('full'); setSound(true); Sound.play('yourTurn'); return; }
+  if (prefs.soundMode !== 'simple') { prefs.soundMode = 'simple'; Sound.setMode('simple'); store('ct.prefs', prefs); syncSound(); Sound.play('yourTurn'); return; }
+  setSound(false);
+});
+$('soundMute').addEventListener('click', () => setSound(!prefs.sound));
+$('volQuick').addEventListener('input', e => { prefs.volFx = +(/** @type {HTMLInputElement} */ (e.target)).value; store('ct.prefs', prefs); Sound.volume = prefs.volFx / 100; syncSound(); });
+$('volQuick').addEventListener('change', () => Sound.play('cast'));
+syncSound();
+// (items 2175, 2176) a soft chime when a decision opens for you, and a notification when this window is hidden
+function syncNotify() { const on = !!prefs.notify && typeof Notification !== 'undefined' && Notification.permission === 'granted'; $('btnNotify').innerHTML = on ? SND_ICON.bell : SND_ICON.bellOff; $('btnNotify').setAttribute('aria-pressed', String(on)); }
+$('btnNotify').addEventListener('click', async () => {
+  if (typeof Notification === 'undefined') { notice('This browser has no notifications.'); return; }
+  if (prefs.notify) { prefs.notify = false; store('ct.prefs', prefs); syncNotify(); return; }
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  prefs.notify = perm === 'granted'; store('ct.prefs', prefs); syncNotify();
+  if (perm !== 'granted') notice('Notifications are blocked for this page in the browser.');
+});
+syncNotify();
+let lastChime = 0;
+setYourMoveHook(on => {
+  if (!on || !game || game.over) return;
+  // (Round 12, items 2313, 2386) a buzz where the device can; nothing during quiet hours
+  buzz14();
+  if (quiet14()) return;
+  if (Date.now() - lastChime > 6000) { lastChime = Date.now(); Sound.play('priority'); }
+  if (prefs.notify && document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try { const n = new Notification('Your move', { body: `Spellbook Table: turn ${game.turn}`, tag: 'ct-your-move' }); n.onclick = () => { window.focus(); n.close(); }; } catch { /* not allowed here */ }
+  }
+});
 
 // Moxfield bookmarklet: runs on moxfield.com in your own browser and copies the decklist
 const moxScript = `(async()=>{try{const id=location.pathname.split('/').filter(Boolean)[1];if(!/moxfield\\.com$/.test(location.hostname)||!id){alert('Open a Moxfield deck page first, then click this bookmark.');return}
@@ -1925,7 +2843,14 @@ $('btnDecks').addEventListener('click', () => {
   $('setup').hidden = false;
 });
 $('btnCloseSetup').addEventListener('click', () => { $('setup').hidden = true; });
-$('btnLoad').addEventListener('click', loadAll);
+// (Round 12, item 2265) friends can sit first and choose their deck after; the table waits for every seat to be Ready
+$('btnLoad').addEventListener('click', async () => {
+  if (lobbyOpen) {
+    const choosing = seats.filter(s => s.style === 'remote' && !s.lobbyChoice && !s.source.trim());
+    if (choosing.length && !(await askUser(`${choosing.map(s => s.name).join(', ')} ${choosing.length === 1 ? 'is' : 'are'} still choosing a commander. Start anyway? They get random decks.`, { title: 'Not everyone is ready', confirm: 'Start anyway', cancel: 'Wait' }))) return;
+  }
+  loadAll();
+});
 // ---------- brackets for the whole table
 $('tableBracket').innerHTML = bracketOptions(null).replace('Any bracket', 'Choose…');
 $('tableBracket').addEventListener('change', e => {
@@ -2023,20 +2948,23 @@ $('btnMeta').addEventListener('click', () => { $('metaModal').hidden = false; re
 // ---------- Collection (collection.js, item 147)
 function showCollection(msg = '') {
   const s = collectionSummary();
-  $('collectionSummary').innerHTML = (s ? `<b>${s.total}</b> cards (${s.unique} different), imported ${dayText(s.at)}.` : 'No collection yet.') + (msg ? ` <span class="muted">${esc(msg)}</span>` : '');
-  $('btnCollectionClear').hidden = !s;
+  $('collectionSummary').innerHTML = (s ? `<b>${s.total}</b> cards (${s.unique} different), last changed ${dayText(s.at)}.` : 'No collection yet.') + (msg ? ` <span class="muted">${esc(msg)}</span>` : '');
+  $('btnCollectionClear').hidden = $('btnCollectionExport').hidden = !s;
 }
-$('btnCollection').addEventListener('click', () => { showCollection(); $('collectionModal').hidden = false; });
+const drawCollection = () => openCollView({ el: $('collectionBrowse'), decks: listDecks, parse: t => parseText(t), sets: setsState().list, img: imgUrl, onChange: () => showCollection(), ask: (text, now) => askUser(text, { title: 'Tags', input: now, confirm: 'Save' }) }).catch(err => { $('collectionBrowse').innerHTML = errorBox("Couldn't show the collection", err.message); });
+$('btnCollection').addEventListener('click', () => { reloadCollection(); showCollection(); $('collectionModal').hidden = false; drawCollection(); });
 $('btnCollectionClose').addEventListener('click', () => { $('collectionModal').hidden = true; });
 $('collectionFile').addEventListener('change', async e => { const f = /** @type {HTMLInputElement} */ (e.target).files?.[0]; if (f) $('collectionText').value = await f.text(); });
 $('btnCollectionImport').addEventListener('click', () => {
   try {
     const s = importCollection($('collectionText').value, { replace: !$('collectionAdd').checked });
     $('collectionText').value = '';
-    showCollection(`Imported: ${s.total} cards.`);
+    showCollection(`Imported: ${s.total} cards.`); drawCollection();
   } catch (err) { showCollection(err.message); }
 });
-$('btnCollectionClear').addEventListener('click', async () => { if (await askUser('Forget your collection? The decks you saved stay.', { title: 'Forget the collection', confirm: 'Forget', danger: true })) { clearCollection(); showCollection(); } });
+$('btnCollectionClear').addEventListener('click', async () => { if (await askUser('Forget your collection? The decks you saved stay.', { title: 'Forget the collection', confirm: 'Forget', danger: true })) { clearCollection(); showCollection(); drawCollection(); } });
+
+$('btnCollectionExport').addEventListener('click', () => download('collection.txt', exportCollection(), 'text/plain'));
 
 // ---------- Commander precons (precons.js, item 146): by set, newest first
 async function renderPrecons() {
@@ -2146,8 +3074,12 @@ $('btnSameSeed').addEventListener('click', () => {
   $('setupStatus').textContent = `The next game uses the same seed (${setup.seed}): change seats, decks or pilots, then start.`;
 });
 // Format and match length on the setup screen
-$('formatSel').innerHTML = Object.entries(FORMATS).map(([k, f]) => `<option value="${k}">${esc(f.name)}${f.seats === 2 ? ' (1 v 1)' : ''}</option>`).join('');
-$('formatSel').addEventListener('change', e => setFormat(e.target.value));
+function editHouse(key) {
+  openHouse({ key, onUse: k => { if (k === formatKey) syncFormatUI(); else setFormat(k); }, onRemove: k => setFormat(baseKey(k)) });
+}
+$('formatSel').innerHTML = formatOptions(formatKey);
+$('formatSel').addEventListener('change', e => { if (e.target.value === '+new') { $('formatSel').value = formatKey; editHouse(formatKey.startsWith('house:') ? 'commander' : formatKey); } else setFormat(e.target.value); });
+$('btnHouse').addEventListener('click', () => editHouse(formatKey));
 $('tablePlayers').addEventListener('change', e => {
   prefs.tablePlayers = +e.target.value; store('ct.prefs', prefs);
   seats = allSeats.slice(0, seatCount());
@@ -2212,7 +3144,8 @@ async function runBatch(tune) {
 // Every seat tries every play style while the others keep theirs; the best one is suggested
 async function tuneStyles(n, status) {
   const per = Math.max(5, Math.round(n / 4));
-  const styles = Object.keys(STYLES);
+  // (not the two that play for the table rather than to win)
+  const styles = Object.keys(STYLES).filter(k => k !== 'political' && k !== 'casual');
   const wins = seats.map(() => Object.fromEntries(styles.map(s => [s, 0])));
   const total = seats.length * styles.length * per;
   let done = 0;
@@ -2501,7 +3434,7 @@ function renderPuzzles() {
 // extra: newGame options (a lesson's coach and after step, a chapter's); say: where to show progress
 async function startPuzzle(pz, extra = {}, say = t => { $('puzzleStatus').textContent = t; }) {
   if (!validPuzzle(pz)) throw new Error("That isn't a Spellbook Table puzzle");
-  const format = FORMATS[pz.format] ? pz.format : 'commander';
+  const format = isFormat(pz.format) ? pz.format : 'commander';
   const decks = [];
   for (const [i, spec] of pz.players.entries()) {
     say(`Loading ${spec.name || `player ${i + 1}`}'s cards…`);
@@ -2519,67 +3452,13 @@ $('puzzleList').addEventListener('click', e => {
   if (b) startPuzzle(BUILT_IN[+b.dataset.pz]).catch(err => { $('puzzleStatus').textContent = `Couldn't start it: ${err.message}`; });
 });
 $('btnPuzzleLoad').addEventListener('click', () => $('puzzleFile').click());
-// ---------- Puzzle editor (item 130): build a board as text, test it, save it as a file or a challenge link
-const PE_ZONES = [['battlefield', 'Battlefield'], ['hand', 'Hand'], ['graveyard', 'Graveyard'], ['libraryTop', 'Top of library (first line on top)']];
-function peLine(e) { return typeof e === 'string' ? e : `${e.name}${e.tapped ? ' *tapped*' : ''}${e.counters ? ` (+${e.counters})` : ''}`; }
-function peRender(pz) {
-  $('peName').value = pz.name || 'My puzzle';
-  $('peGoal').value = pz.goal || 'win this turn';
-  $('peHint').value = pz.hint || '';
-  $('pePlayers').value = String(pz.players.length);
-  $('pePlayersBox').innerHTML = pz.players.map((p, i) => `<div class="pe-player" data-i="${i}">
-    <div class="pe-row"><input class="input pe-pname" value="${esc(p.name || (i ? `Opponent ${i}` : 'You'))}" title="Player name"><input class="input pe-cmd" value="${esc(p.commander || '')}" placeholder="Commander" title="Commander"><input class="input pe-life" type="number" value="${p.life ?? ''}" placeholder="Life" title="Life (empty: the format's starting life)"><label class="pe-cob"><input type="checkbox" class="pe-cob-in" ${p.commanderOnBattlefield ? 'checked' : ''}> commander out</label></div>
-    ${PE_ZONES.map(([z, label]) => `<label class="pe-zone">${label}<textarea class="input pe-z" data-z="${z}" rows="3">${esc((p[z] || []).map(peLine).join('\n'))}</textarea></label>`).join('')}</div>`).join('');
-}
-function peRead() {
-  const parse = line => {
-    const m = line.trim().match(/^(.+?)(\s*\*tapped\*)?(?:\s*\(\+(\d+)\))?$/);
-    if (!m || !m[1].trim()) return null;
-    return m[2] || m[3] ? { name: m[1].trim(), ...(m[2] ? { tapped: true } : {}), ...(m[3] ? { counters: +m[3] } : {}) } : m[1].trim();
-  };
-  const players = [...$('pePlayersBox').querySelectorAll('.pe-player')].map(el => {
-    const p = { name: el.querySelector('.pe-pname').value.trim() || 'Player', commander: el.querySelector('.pe-cmd').value.trim() };
-    const life = el.querySelector('.pe-life').value;
-    if (life !== '') p.life = +life;
-    if (el.querySelector('.pe-cob-in').checked) p.commanderOnBattlefield = true;
-    for (const ta of el.querySelectorAll('.pe-z')) {
-      const list = ta.value.split('\n').map(parse).filter(Boolean);
-      if (list.length) p[ta.dataset.z] = ta.dataset.z === 'battlefield' ? list : list.map(x => (typeof x === 'string' ? x : x.name));
-    }
-    return p;
-  });
-  return { app: 'spellbook-table-puzzle', name: $('peName').value.trim() || 'Puzzle', goal: $('peGoal').value.trim() || 'win this turn', ...($('peHint').value.trim() ? { hint: $('peHint').value.trim() } : {}), players };
-}
-const PE_START = { name: 'My puzzle', goal: 'win this turn', players: [{ name: 'You', commander: 'Krenko, Tin Street Kingpin', battlefield: ['Mountain', 'Mountain', 'Mountain'], hand: ['Lightning Bolt'] }, { name: 'Opponent', commander: 'Kenrith, the Returned King', life: 3, battlefield: ['Plains'] }] };
-$('btnPuzzleEdit').addEventListener('click', () => { peRender(store('ct.puzzleDraft') || PE_START); $('peStatus').textContent = ''; $('puzzleEditModal').hidden = false; });
-$('btnPeClose').addEventListener('click', () => { store('ct.puzzleDraft', peRead()); $('puzzleEditModal').hidden = true; });
-$('pePlayers').addEventListener('change', () => {
-  const pz = peRead(), n = +$('pePlayers').value;
-  while (pz.players.length < n) pz.players.push({ name: `Opponent ${pz.players.length}`, commander: 'Kenrith, the Returned King', battlefield: [] });
-  pz.players.length = n;
-  peRender(pz);
-});
-$('btnPeFromBoard').addEventListener('click', () => {
-  if (!game) { $('peStatus').textContent = 'No game on the table to copy.'; return; }
-  peRender({ ...boardToPuzzle(game, $('peName').value || 'Board'), name: $('peName').value || 'Board' });
-});
-$('btnPeTest').addEventListener('click', async () => {
-  const pz = peRead();
-  store('ct.puzzleDraft', pz);
-  if (!validPuzzle(pz)) { $('peStatus').textContent = 'Every player needs a commander (and 2 to 4 players).'; return; }
-  try { await startPuzzle(pz, {}, t => { $('peStatus').textContent = t; }); $('puzzleEditModal').hidden = true; } catch (err) { $('peStatus').textContent = `Couldn't start it: ${err.message}`; }
-});
-$('btnPeSave').addEventListener('click', () => { const pz = peRead(); store('ct.puzzleDraft', pz); download(`${pz.name.replace(/[^\w -]+/g, '').trim() || 'puzzle'}.json`, JSON.stringify(pz, null, 1)); });
-$('btnPeLink').addEventListener('click', async () => {
-  const pz = peRead();
-  const link = challengeLink(await encodeChallenge({ puzzle: pz }));
-  try { await navigator.clipboard.writeText(link); $('peStatus').textContent = 'Challenge link copied: it opens this puzzle on any PC running Spellbook Table.'; } catch { $('peStatus').textContent = link; }
-});
+// ---------- Puzzle editor (item 744, puzzleedit.js): build a board by clicks, try it, save it as a file or a challenge link
+initPuzzleEditor({ $, startPuzzle, download, getGame: () => game, challenge: async pz => challengeLink(await encodeChallenge({ puzzle: pz })) });
 $('puzzleFile').addEventListener('change', async e => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  try { await startPuzzle(JSON.parse(await file.text())); } catch (err) { $('puzzleStatus').textContent = `Couldn't load it: ${err.message}`; }
+  try { const pz = cleanPuzzle(JSON.parse(await file.text())); if (!pz) throw new Error("that isn't a Spellbook Table puzzle"); await startPuzzle(pz); } catch (err) { $('puzzleStatus').textContent = `Couldn't load it: ${err.message}`; }
 });
 // The whole game as one web page that plays it back anywhere (re-simulated from its seed and answers)
 $('btnShareReplay').addEventListener('click', async () => {
@@ -2843,25 +3722,137 @@ async function renderLibrary() {
   }
   // Folders, tags, notes, colors and bracket (item 148) come from each list's About section
   for (const d of libraryDecks) { d.meta = deckMeta(d.text); d.cmdrs = commandersOf(d.text); }
+  // (Round 12, items 2274, 2292, 2293) the tabs and their counts: your decks, the built-in Explore shelf, drafted decks, saved
+  const explore = await exploreEntries();
+  $('libTabMine').textContent = String(libraryDecks.length);
+  $('libTabExplore').textContent = String(explore.length);
+  $('libTabDrafts').textContent = String(libraryDecks.filter(d => d.meta.folder === 'Drafts').length);
+  $('libTabSaved').textContent = String(savedDecks().length);
+  document.querySelectorAll('#libTabs [data-lt]').forEach(b => b.classList.toggle('on', /** @type {HTMLElement} */ (b).dataset.lt === libTab));
+  if (libTab === 'explore') { renderShelves14(explore); return; }
+  if (libTab === 'saved') { renderLibShelf(savedDecks().map(x => ({ name: x.name, source: x.text, note: x.from ? `from ${x.from}` : '', saved: true, by: builderInitials(x.from) }))); return; }
   const folders = [...new Set(libraryDecks.map(d => d.meta.folder).filter(Boolean))].sort();
   const fsel = $('libFolder'), keep = fsel.value;
   fsel.innerHTML = `<option value="">All folders</option>${folders.map(f => `<option value="${esc(f)}" ${f === keep ? 'selected' : ''}>${esc(f)}</option>`).join('')}<option value="-" ${keep === '-' ? 'selected' : ''}>No folder</option>`;
   const q = $('librarySearch').value.trim().toLowerCase();
   // (search: name, commander, tags, notes, folder, colors like "wub", "bracket 3" or "b3", or any card)
   const hay = d => `${d.name} ${d.cmdrs.join(' ')} ${d.meta.tags.join(' ')} ${d.meta.notes} ${d.meta.folder} ${d.meta.colors.toLowerCase()} ${d.meta.bracket ? `bracket ${d.meta.bracket} b${d.meta.bracket}` : ''} ${d.text}`.toLowerCase();
-  const rows = libraryDecks.filter(d => (!fsel.value || (fsel.value === '-' ? !d.meta.folder : d.meta.folder === fsel.value)) && (!q || q.split(/\s+/).every(w => hay(d).includes(w) || sameColors(w, d.meta.colors))));
+  const rows = (libTab === 'drafts' ? libraryDecks.filter(d => d.meta.folder === 'Drafts') : libraryDecks).filter(d => (!fsel.value || (fsel.value === '-' ? !d.meta.folder : d.meta.folder === fsel.value)) && (!q || q.split(/\s+/).every(w => hay(d).includes(w) || sameColors(w, d.meta.colors))));
+  // (Round 12, item 2291) by name, or the most recently edited first
+  if (/** @type {HTMLSelectElement} */ ($('libSort')).value === 'recent') rows.sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime());
   $('libraryStatus').textContent = `${libraryDecks.length} saved deck${libraryDecks.length === 1 ? '' : 's'}`;
   body.innerHTML = rows.length ? `<table class="libtable"><thead><tr><th>Deck</th><th>Folder</th><th>Commander</th><th>Colors</th><th class="num">Bracket</th><th class="num">Cards</th><th>Saved</th><th>Load into seat</th><th></th></tr></thead><tbody>
     ${rows.map(d => `<tr data-name="${esc(d.name)}"><td><b>${esc(d.name)}</b>${d.meta.tags.map(t => ` <span class="libtag">${esc(t)}</span>`).join('')}${d.meta.notes ? `<div class="muted small">${esc(d.meta.notes)}</div>` : ''}</td>
       <td>${esc(d.meta.folder)}</td><td>${esc(d.cmdrs.join(' + '))}</td><td>${d.meta.colors ? symbolize([...d.meta.colors].map(x => `{${x}}`).join('')) : ''}</td><td class="num">${d.meta.bracket || ''}</td>
-      <td class="num">${parseText(d.text).entries.filter(e => !e.side).reduce((a, e) => a + e.qty, 0)}</td><td>${esc(dayText(d.modified))}</td>
+      <td class="num">${parseText(d.text).entries.filter(e => !e.side).reduce((a, e) => a + e.qty, 0)}${(() => { const pl = playsByDeck(savedGames()).get(d.name); return pl ? `<small class="muted plays14" title="Games played here and won">${pl.games}g ${pl.wins}w</small>` : ''; })()}</td><td>${esc(dayText(d.modified))}</td>
       <td class="seatpicks">${seats.map((s, i) => `<button class="btn small libseat" data-name="${esc(d.name)}" data-seat="${i}" style="--pc:${s.color}">${i + 1}</button>`).join('')}</td>
-      <td class="libacts"><button class="btn small libinfo" data-name="${esc(d.name)}">Info</button><button class="btn small libhist" data-name="${esc(d.name)}" title="Earlier versions saved on this PC">History (${versions(d.name).length})</button><button class="btn small ghost libdel" data-name="${esc(d.name)}">Delete</button></td></tr>`).join('')}</tbody></table>`
+      <td class="libacts"><button class="btn small libinfo" data-name="${esc(d.name)}">Info</button><button class="btn small libcopy" data-name="${esc(d.name)}" title="A second deck with the same list">Copy</button><button class="btn small libfile" data-name="${esc(d.name)}" title="Save the list as a text file">Export</button>${d.cmdrs.length ? `<button class="btn small libtune" data-name="${esc(d.name)}" title="Open on the deck page: suggestions, goals, prices and read-outs">Tune</button>` : ''}<button class="btn small libhist" data-name="${esc(d.name)}" title="Earlier versions saved on this PC">History (${versions(d.name).length})</button><button class="btn small ghost libdel" data-name="${esc(d.name)}">Delete</button></td></tr>`).join('')}</tbody></table>`
     : libraryDecks.length ? emptyState('No decks match', 'Try fewer words, or choose All folders.') : emptyState('No saved decks yet', 'Build one in the deck builder, or use Edit on a loaded seat, then Save to library.');
 }
+// (Round 12, items 2292, 2293) Explore: the built-in decks (cEDH lists and official precons); Saved: decks you looked at and
+// kept for later without copying them into your library (kept in the browser profile, at most 60)
+let libTab = 'mine';
+const SAVED12 = 'ct.savedDecks';
+const savedDecks = () => (store(SAVED12) || []).filter(x => x && typeof x.text === 'string' && typeof x.name === 'string');
+function keepSaved(name, text, from = '') { const l = savedDecks().filter(x => x.name !== name); l.unshift({ name: String(name).slice(0, 80), text: String(text).slice(0, 60000), from, at: Date.now() }); store(SAVED12, l.slice(0, 60)); }
+let exploreCache = null;
+async function exploreEntries() {
+  if (exploreCache) return exploreCache;
+  /** @type {any[]} */
+  const out = CEDH_PRESETS.map(p => ({ name: p.name, source: p.list, note: 'cEDH list · bracket 5' }));
+  for (const d of (await preconList().catch(() => [])).slice(0, 200)) out.push({ name: d.name, source: `precon:${d.file}`, note: 'Official precon · bracket 2', shelf: 'precon', bracket: 2, released: d.released || '', ub: preconIsUB({ name: d.name, setName: setsState().list.find(x => x.code === String(d.code || '').toLowerCase())?.name || '' }) });
+  for (const x of out) if (!x.shelf) Object.assign(x, { shelf: 'cedh', bracket: 5 });
+  return (exploreCache = out);
+}
+function renderLibShelf(list) {
+  const q = $('librarySearch').value.trim().toLowerCase();
+  const rows = list.filter(d => !q || `${d.name} ${d.note}`.toLowerCase().includes(q));
+  $('libraryStatus').textContent = `${rows.length} deck${rows.length === 1 ? '' : 's'}`;
+  $('libraryBody').innerHTML = rows.length ? `<table class="libtable"><thead><tr><th>Deck</th><th>About</th><th>Load into seat</th><th></th></tr></thead><tbody>${rows.map((d, i) => `<tr><td><b>${esc(d.name)}</b></td><td class="muted">${esc(d.note || '')}</td>
+    <td class="seatpicks">${seats.map((s, k) => `<button class="btn small" data-shelf-seat="${k}" data-i="${i}" style="--pc:${s.color}">${k + 1}</button>`).join('')}</td>
+    <td class="libacts"><button class="btn small" data-shelf="tune" data-i="${i}">Tune</button>${d.saved ? `<button class="btn small" data-shelf="copy" data-i="${i}" title="Save a copy in your library">Save to library</button><button class="btn small ghost" data-shelf="forget" data-i="${i}">Forget</button>` : `<button class="btn small ghost" data-shelf="keep" data-i="${i}" title="Keep it in Saved without copying it">Keep in Saved</button>`}</td></tr>`).join('')}</tbody></table>`
+    : emptyState(libTab === 'saved' ? 'Nothing saved yet' : 'No decks match', libTab === 'saved' ? 'Decks you open from a share link, or keep from Explore, show here without being copied into your library.' : 'Try other words.');
+  $('libraryBody').onclick = async e => {
+    const b = /** @type {HTMLElement} */ (e.target).closest('[data-shelf], [data-shelf-seat]');
+    if (!b) return;
+    const d = rows[+(b.dataset.i || 0)];
+    if (!d) return;
+    if (b.dataset.shelfSeat != null) { const k = +b.dataset.shelfSeat; Object.assign(seats[k], { source: d.source, deck: null }); persist(); renderSeats(); $('libraryStatus').textContent = `${d.name} is in seat ${k + 1}.`; return; }
+    const act = b.dataset.shelf;
+    if (act === 'keep') { const text = d.source.startsWith('precon:') ? await preconText(d.source.slice(7)).catch(() => d.source) : d.source; keepSaved(d.name, text, 'Explore'); renderLibrary(); }
+    else if (act === 'forget') { store(SAVED12, savedDecks().filter(x => x.name !== d.name)); renderLibrary(); }
+    else if (act === 'copy') { try { const n = await saveDeck(d.name, d.source); $('libraryStatus').textContent = `Saved "${n}" to your library.`; } catch (err) { $('libraryStatus').textContent = `Couldn't save: ${err.message}`; } }
+    else if (act === 'tune') { try { const deck = await loadDeck(d.source, () => {}, { format: 'commander' }); deck.deckName = d.name; wizard(deck); } catch (err) { $('libraryStatus').textContent = `Couldn't open it: ${err.message}`; } }
+  };
+}
+$('libTabs').addEventListener('click', e => { const b = /** @type {HTMLElement} */ (e.target).closest('[data-lt]'); if (!b) return; libTab = b.dataset.lt || 'mine'; $('libraryBody').onclick = null; renderLibrary(); });
+$('libSort').addEventListener('change', () => renderLibrary());
+// (Round 12, items 2331 to 2342) Explore as shelves of deck tiles: official precons (newest first, "new" for the last
+// 60 days, crossovers marked), cEDH lists, decks you kept, and the decks played most here; See all with filters, and
+// Surprise me. A tile's budget word appears once the deck has been priced on the deck page this session.
+/** @type {Map<string, number>} deck name → estimated price, this session only (never saved) */
+const deckTotals14 = new Map();
+let shelfAll14 = '';
+function renderShelves14(explore) {
+  const hist = savedGames();
+  const plays = playsByDeck(hist);
+  const tile = d => { const pl = plays.get(d.name); const bw = budgetWord(deckTotals14.get(d.name) ?? null); return `<div class="tile14" data-n="${esc(d.name)}"><b>${esc(d.name)}</b>
+    <small class="muted">${d.bracket ? `Bracket ${d.bracket}` : ''}${d.fresh ? ' · <span class="new14">new</span>' : ''}${d.ub ? ' · <span class="ub14" title="Universes Beyond: a crossover">UB</span>' : ''}${bw ? ` · ${bw}` : ''}${pl ? ` · ${pl.games} game${pl.games === 1 ? '' : 's'} here, ${pl.wins} won` : ''}${d.by ? ` · by <span class="by14">${esc(d.by)}</span>` : ''}</small>
+    <span class="tile14-acts"><button class="btn tiny" data-tl="play">Play</button><button class="btn tiny" data-tl="tune">Tune</button>${d.saved ? '' : '<button class="btn tiny ghost" data-tl="keep">Keep</button>'}</span></div>`; };
+  const now = Date.now();
+  const precons = explore.filter(d => d.shelf === 'precon').sort((a, b) => String(b.released).localeCompare(String(a.released))).map(d => ({ ...d, fresh: !!d.released && (now - new Date(d.released).getTime()) / 864e5 <= 60 }))
+    .filter(d => !(prefs.noUB14 && d.ub));
+  const kept = savedDecks().map(x => ({ name: x.name, source: x.text, saved: true, by: builderInitials(x.from) }));
+  const most = mostPlayed(hist).map(x => libraryDecks.find(d => d.name === x.deck) ? { name: x.deck, source: libraryDecks.find(d => d.name === x.deck).text, saved: true } : null).filter(Boolean);
+  const shelves = [['precon', 'Official precons, newest first', precons], ['cedh', 'cEDH lists', explore.filter(d => d.shelf === 'cedh')], ['kept', 'Kept for later', kept], ['most', 'Most played here', most]];
+  const all = Object.fromEntries(shelves.map(([k, , list]) => [k, list]));
+  const q = $('librarySearch').value.trim();
+  $('libraryStatus').textContent = `${explore.length} ready decks`;
+  if (shelfAll14 && all[shelfAll14]) {
+    const sh = shelves.find(x => x[0] === shelfAll14);
+    const list = filterShelf(all[shelfAll14].map(d => ({ ...d, budgetWord: budgetWord(deckTotals14.get(d.name) ?? null) })), { q, bracket: +(/** @type {HTMLSelectElement | null} */ (document.getElementById('shelfBr14'))?.value || 0) || null, budget: /** @type {HTMLSelectElement | null} */ (document.getElementById('shelfBw14'))?.value || '' });
+    $('libraryBody').innerHTML = `<p><button class="btn small ghost" data-tl="back">← All shelves</button> <b>${esc(sh[1])}</b> <span class="muted">${list.length}</span>
+      <select class="input" id="shelfBr14" aria-label="Bracket"><option value="">Any bracket</option>${[2, 3, 4, 5].map(b => `<option>${b}</option>`).join('')}</select>
+      <select class="input" id="shelfBw14" aria-label="Budget"><option value="">Any budget</option>${['Shoestring', 'Budget', 'Mid', 'Collector', 'Big spender'].map(b => `<option>${b}</option>`).join('')}</select></p><div class="shelf14 all">${list.map(tile).join('') || '<p class="muted">Nothing matches.</p>'}</div>`;
+  } else {
+    $('libraryBody').innerHTML = shelves.filter(([, , list]) => list.length).map(([k, title, list]) => { const l = q ? filterShelf(list, { q }) : list; return `<section class="shelfsec14"><h3>${esc(title)} <span class="muted">${l.length}</span> <button class="btn tiny ghost" data-tl="all" data-k="${k}">See all</button> <button class="btn tiny ghost" data-tl="surprise" data-k="${k}" title="One of these at random, in seat 1">Surprise me</button></h3><div class="shelf14">${l.slice(0, 12).map(tile).join('')}</div></section>`; }).join('') || emptyState('No decks here yet', 'Explore fills from the built-in lists and official precons (online once, then kept).');
+  }
+  const find = name => Object.values(all).flat().find(d => d.name === name);
+  $('libraryBody').onclick = async e => {
+    const b = /** @type {HTMLElement} */ (e.target).closest('[data-tl]');
+    if (!b) return;
+    const act = b.dataset.tl;
+    if (act === 'back') { shelfAll14 = ''; renderShelves14(explore); return; }
+    if (act === 'all') { shelfAll14 = b.dataset.k || ''; renderShelves14(explore); return; }
+    if (act === 'surprise') { const d = surprise(all[b.dataset.k || ''] || []); if (d) { Object.assign(seats[0], { source: d.source, deck: null }); persist(); renderSeats(); $('libraryStatus').textContent = `Surprise: ${d.name} is in seat 1.`; } return; }
+    const d = find(/** @type {HTMLElement} */ (b.closest('[data-n]'))?.dataset.n || '');
+    if (!d) return;
+    if (act === 'play') { Object.assign(seats[0], { source: d.source, deck: null }); persist(); renderSeats(); $('libraryStatus').textContent = `${d.name} is in seat 1.`; }
+    else if (act === 'keep') { const text = d.source.startsWith('precon:') ? await preconText(d.source.slice(7)).catch(() => d.source) : d.source; keepSaved(d.name, text, 'Explore'); renderLibrary(); }
+    else if (act === 'tune') { try { const deck = await loadDeck(d.source, () => {}, { format: 'commander' }); deck.deckName = d.name; wizard(deck); } catch (err) { $('libraryStatus').textContent = `Couldn't open it: ${err.message}`; } }
+  };
+  document.getElementById('shelfBr14')?.addEventListener('change', () => renderShelves14(explore));
+  document.getElementById('shelfBw14')?.addEventListener('change', () => renderShelves14(explore));
+}
+// (item 2290) several lists at once: split on "Name: …" lines or "---", each read ("reading this as …") and saved
+const splitLists = text => { const parts = []; let cur = { name: '', lines: [] }; for (const l of String(text).split(/\r?\n/)) { const m = l.match(/^\s*name\s*:\s*(.+)$/i); if (m || /^\s*-{3,}\s*$/.test(l)) { if (cur.lines.some(x => x.trim())) parts.push(cur); cur = { name: m ? m[1].trim().slice(0, 60) : '', lines: [] }; continue; } cur.lines.push(l); } if (cur.lines.some(x => x.trim())) parts.push(cur); return parts.map((p, i) => ({ name: p.name || `Imported deck ${i + 1}`, text: p.lines.join('\n').trim() })); };
+$('btnBulkImport').addEventListener('click', () => { $('libBulk').hidden = !$('libBulk').hidden; });
+$('libBulkText').addEventListener('input', () => {
+  const parts = splitLists(/** @type {HTMLTextAreaElement} */ ($('libBulkText')).value);
+  $('libBulkRead').innerHTML = parts.map(p => `<div><b>${esc(p.name)}</b>: ${readingAs(p.text)}</div>`).join('') || '';
+});
+$('btnBulkSave').addEventListener('click', async () => {
+  const parts = splitLists(/** @type {HTMLTextAreaElement} */ ($('libBulkText')).value);
+  let n = 0;
+  for (const p of parts) { try { await saveDeck(p.name, p.text); n++; } catch (err) { $('libraryStatus').textContent = `Couldn't save ${p.name}: ${err.message}`; } }
+  $('libraryStatus').textContent = `Saved ${n} of ${parts.length} list${parts.length === 1 ? '' : 's'}.`;
+  if (n) { /** @type {HTMLTextAreaElement} */ ($('libBulkText')).value = ''; $('libBulkRead').innerHTML = ''; $('libBulk').hidden = true; renderLibrary(); }
+});
 // (colors in any order: "gw" finds a WG deck)
 const sameColors = (w, colors) => /^[wubrgc]{1,5}$/.test(w) && !!colors && [...w].sort().join('') === [...colors.toLowerCase()].sort().join('');
 // The Info panel under a library row: folder, tags, bracket, notes, and colors and bracket worked out from the cards
+// (item 2222) the Maybeboard section of a saved list: names set aside, which games skip
+const maybeOf = text => { const out = []; let on = false; for (const l of String(text).split(/\r?\n/)) { const t = l.trim(); if (/^(maybeboard|maybe)\b/i.test(t)) { on = true; continue; } if (on && /^(deck|commander|sideboard|companion|main|about)\b/i.test(t)) on = false; else if (on && t) out.push(t.replace(/^\d+x?\s+/, '')); } return out; };
 function libPanel(tr, html) {
   tr.parentElement.querySelectorAll('.libpanel').forEach(x => x.remove());
   tr.insertAdjacentHTML('afterend', `<tr class="libpanel"><td colspan="9">${html}</td></tr>`);
@@ -3023,7 +4014,22 @@ function showArchFolder(f) {
   });
 }
 $('libraryBody').addEventListener('click', async e => {
+  const tune = e.target.closest('.libtune');
+  if (tune) {
+    const d = libraryDecks.find(x => x.name === tune.dataset.name);
+    if (!d) return;
+    tune.disabled = true;
+    try { const deck = await loadDeck(d.text, () => {}, { format: 'commander' }); deck.deckName = d.name; deck.maybe = maybeOf(d.text); wizard(deck); } catch (err) { $('libraryStatus').textContent = `Couldn't open it: ${err.message}`; }
+    tune.disabled = false;
+    return;
+  }
   const seat = e.target.closest('.libseat'), del = e.target.closest('.libdel');
+  const twin = e.target.closest('.libcopy, .libfile'), src = twin && libraryDecks.find(x => x.name === twin.dataset.name);
+  if (src) {
+    if (twin.classList.contains('libfile')) { download(`${src.name.replace(/[^\w .-]+/g, '-').trim() || 'deck'}.txt`, src.text, 'text/plain'); return; }
+    try { const n = await saveDeck(copyName(src.name, libraryDecks.map(x => x.name)), src.text, { previous: null }); await renderLibrary(); $('libraryStatus').textContent = `Copied as "${n}".`; } catch (err) { $('libraryStatus').textContent = `Couldn't copy it: ${err.message}`; }
+    return;
+  }
   const info = e.target.closest('.libinfo, .libhist');
   if (info) {
     const d = libraryDecks.find(x => x.name === info.dataset.name), tr = info.closest('tr');
@@ -3093,6 +4099,7 @@ function showDeck(s) {
     </div>
     ${d.commanders.length ? '<h3>Deck health</h3><div id="deckHealth"><p><button class="btn small" id="btnDeckHealth">Check lands, ramp, card draw, removal and wipes</button> <span class="muted">Uses Scryfall card tags; each card is asked about once.</span></p></div>' : ''}
     <p class="deck-exports"><span class="muted">Export:</span> <button class="btn small" data-exp="dek" title="An MTGO deck file (cards matched by name)">MTGO .dek</button><button class="btn small" data-exp="arena" title="Copy the list in MTG Arena's import format">Arena text</button><button class="btn small" data-exp="check" title="A checklist by card type with set and number, to print or tick off">Checklist</button><button class="btn small" data-exp="print" title="Print this page, or save it as a PDF from the print window">Print</button></p>
+    <h3>Card art</h3><div id="artPick"><p class="muted">Choose a card to see its printings, then pick the art this deck uses.</p><select id="artCard" class="input"><option value="">—</option>${[...new Set(all.map(x => x.card.name))].sort().map(n => `<option>${esc(n)}</option>`).join('')}</select><div id="artPicks" class="art-picks"></div></div>
     <h3>Draw odds</h3><div id="drawOdds"><p><select id="oddsWhat" class="input"></select> <label class="muted">at least <select id="oddsK" class="sbracket"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label></p><div id="oddsOut"></div></div>
     <h3>Goldfish</h3><div id="goldfish"><p><button class="btn small" id="btnSampleHand">Sample hand</button>
       <label class="muted">Solo runs <select id="gfRuns" class="sbracket"><option>100</option><option>250</option><option>1000</option></select></label> <button class="btn small" id="btnGoldfish">Run the AI pilot alone</button></p>
@@ -3245,6 +4252,37 @@ function showDeck(s) {
     } catch (err) { box.innerHTML = `<p class="muted">Couldn't check: ${esc(err.message)}</p>`; }
   });
   $('btnForgetDeck')?.addEventListener('click', () => { forgetDeck(learnAs(d)); showDeck(s); });
+  // (Round 12, item 2158) art choice: a card's printings (the printings file offline, else Scryfall); the one picked is
+  // written into the list as "1 Name (SET) number", so the deck keeps it wherever it goes
+  $('artCard')?.addEventListener('change', async e => {
+    const name = /** @type {HTMLSelectElement} */ (e.target).value;
+    const box = $('artPicks');
+    if (!name) { box.innerHTML = ''; return; }
+    box.innerHTML = '<p class="muted">Looking up printings…</p>';
+    try {
+      const r = await sf('/cards/search?unique=prints&order=released&q=' + encodeURIComponent(`!"${name.split(' // ')[0]}" game:paper`));
+      const list = (r.data || []).filter(c => c.image_uris?.small || c.card_faces?.[0]?.image_uris?.small).slice(0, 36);
+      const cur = all.find(x => x.card.name === name)?.card;
+      box.innerHTML = list.length ? list.map(c => {
+        const img = c.image_uris?.small || c.card_faces?.[0]?.image_uris?.small;
+        const on = cur?.set === c.set && String(cur?.cn) === String(c.collector_number);
+        return `<button type="button" class="art-pick${on ? ' on' : ''}" data-set="${esc(c.set)}" data-cn="${esc(c.collector_number)}" title="${esc(c.set_name || c.set)} #${esc(c.collector_number)}"><img src="${esc(imgUrl(img))}" alt="${esc(c.set_name || c.set)}" loading="lazy"><small>${esc(String(c.set).toUpperCase())}</small></button>`;
+      }).join('') : '<p class="muted">No other printings found.</p>';
+      box.querySelectorAll('.art-pick').forEach(b => b.addEventListener('click', () => {
+        const el = /** @type {HTMLElement} */ (b);
+        const set = String(el.dataset.set).toUpperCase(), cn = String(el.dataset.cn);
+        // (the card's line, with or without a printing already: "1 Name" or "1 Name (SET) 123")
+        const text = deckText(d).split('\n').map(l => {
+          const m = l.match(/^(\d+) (.+?)(?: \([^)]*\) \S+)?$/);
+          return m && m[2] === name ? `${m[1]} ${name} (${set}) ${cn}` : l;
+        }).join('\n');
+        Object.assign(s, { source: text, deck: null });
+        persist(); renderSeats();
+        $('deckModal').hidden = true;
+        notice(`${name}: the ${set} art, from the next load of this seat.`);
+      }));
+    } catch (err) { box.innerHTML = `<p class="muted">Couldn't look it up: ${esc(err.message)}</p>`; }
+  });
   $('deckModal').hidden = false;
 }
 function masteryHtml(d) {
@@ -3523,9 +4561,31 @@ function undo() {
 }
 // Every live answer in order ({ who: 'h' or a friend's seat, i: index in that record }), so undoing one
 // answer also drops everything anyone answered after it (those questions may not come up again)
-function noteAnswer(who, i) { (setup.order ||= []).push({ who, i }); autosave(); }
+function noteAnswer(who, i) {
+  if (typeof who === 'number') lastAnswer14[who] = Date.now();
+  (setup.order ||= []).push({ who, i });
+  // (item 2184) a new answer replaces what Redo would bring back
+  if (!redoing) { redoStack.length = 0; $('tlRedo').hidden = true; }
+  autosave();
+}
+// (Round 12, item 2184) Redo: each Undo keeps the answers as they were, and Redo puts them back and plays on
+/** @type {{ decisions: any[], remoteDecisions: any, order: any[] }[]} */
+const redoStack = [];
+let redoing = false;
+function redo() {
+  if (!setup || !redoStack.length) return;
+  const snap = redoStack.pop();
+  setup.decisions.length = 0; setup.decisions.push(...snap.decisions);
+  setup.remoteDecisions = snap.remoteDecisions;
+  setup.order = snap.order;
+  $('results').hidden = true;
+  redoing = true;
+  try { newGame({ replay: true, untilLive: true }); } finally { redoing = false; }
+}
 function recordOf(who) { return who === 'h' ? setup.decisions : setup.remoteDecisions[who]; }
 function undoFrom(who, i) {
+  redoStack.push(JSON.parse(JSON.stringify({ decisions: setup.decisions, remoteDecisions: setup.remoteDecisions || {}, order: setup.order || [] })));
+  if (redoStack.length > 50) redoStack.shift();
   const order = setup.order || [];
   const at = order.findIndex(x => x.who === who && x.i === i);
   for (const x of at >= 0 ? order.slice(at) : [{ who, i }]) {
@@ -3553,6 +4613,8 @@ function friendUndo(seat) {
   game?.log(`${esc(setup.seats[seat].name)}'s last decision is taken back`, { kind: 'minor' });
 }
 $('tlUndo').addEventListener('click', undo);
+$('tlRedo').addEventListener('click', redo);
+$('btnTakeBack').addEventListener('click', undo);
 // Concede (104.3a): your seat leaves the game; with several people at this PC, the seat being asked right now
 $('tlConcede').addEventListener('click', async () => {
   if (!game || game.over) return;
@@ -3560,8 +4622,11 @@ $('tlConcede').addEventListener('click', async () => {
   const p = game.players[seat];
   if (!p || p.lost || p.conceded) return;
   const others = game.alive().length - 1;
-  if (!(await askUser(`${p.name} leaves the game${others > 1 ? '; the other players play on' : ' and the game ends'}. This can be undone with Undo.`, { title: 'Concede this game?', confirm: 'Concede', danger: true }))) return;
+  // (Round 12, item 2191) two clear choices: concede and watch the rest, or concede and leave the table
+  const a = await askUser(`${p.name} leaves the game${others > 1 ? '; the other players play on' : ' and the game ends'}. This can be undone with Undo.`, { title: 'Concede this game?', confirm: 'Concede the game', also: 'Concede and leave', danger: true });
+  if (!a) return;
   if (humanUI.concede(seat) && !p.conceded) notice('You concede at your next decision.');
+  if (a === 'also') setTimeout(showMenu, 300);
 });
 
 document.addEventListener('keydown', e => {
@@ -3572,9 +4637,24 @@ document.addEventListener('keydown', e => {
   if (e.key === 'K' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); nextLook(); return; }
   // When it's your decision, the keys answer the action bar first
   if (humanUI.key(e)) return;
+  if (e.key === 'U' || ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z')))) { e.preventDefault(); redo(); return; }
   if (e.key === 'u' || ((e.ctrlKey || e.metaKey) && e.key === 'z')) { e.preventDefault(); undo(); return; }
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   if (e.key === 'n' || e.key === 'ArrowRight') $('btnStep').click();
+  // (Round 12, items 2177, 2185, 2187) M mutes, P pauses, F fast-forwards to the next turn, E passes to the end of
+  // the turn when the game asks you something and offers it
+  const plainKey = !e.ctrlKey && !e.metaKey && !e.altKey;
+  if (plainKey && e.key.toLowerCase() === 'h' && !$('abButtons').querySelector('button')) { e.preventDefault(); prefs.stopHold = !prefs.stopHold; store('ct.prefs', prefs); notice(`Hold priority ${prefs.stopHold ? 'on' : 'off'}, from the next game.`, { ms: 2200 }); return; }
+  if (e.altKey && e.key === '0' && table3d.on) { e.preventDefault(); table3d.resetView(); return; }
+  if (plainKey && e.key.toLowerCase() === 'v') { e.preventDefault(); toggleBoardView(); return; }
+  if (plainKey && e.key.toLowerCase() === 's' && view && game) { e.preventDefault(); view.toggleStack(); return; }
+  if (plainKey && e.key.toLowerCase() === 'm') { e.preventDefault(); setSound(!prefs.sound); return; }
+  if (plainKey && e.key.toLowerCase() === 'p' && game) { e.preventDefault(); togglePlay(); return; }
+  if (plainKey && e.key.toLowerCase() === 'f' && game && !game.over) { e.preventDefault(); $('tlNext').click(); return; }
+  if (plainKey && e.key.toLowerCase() === 'e') {
+    const b = [...$('abButtons').querySelectorAll('button')].find(x => !x.hidden && /^(Pass to end of turn|End turn)/.test(x.textContent || ''));
+    if (b) { e.preventDefault(); b.click(); return; }
+  }
   // Your own zones: G graveyard, X exile, L library, Esc closes
   const me = game?.players[setup?.human ?? -1];
   const zone = { g: 'graveyard', x: 'exile', l: 'library' }[e.key.toLowerCase()];
@@ -3643,7 +4723,7 @@ Rules.load().then(() => {
 });
 
 installPreview(iid => game?.objects.get(iid));
-if (UITEST) /** @type {any} */ (window).ctTest = { startPuzzle, humanUI, prefs, applyDisplay: () => applyDisplay(), game: () => game, view: () => view, clock: () => clock, setup: () => setup };
+if (UITEST) /** @type {any} */ (window).ctTest = { startPuzzle, humanUI, prefs, applyDisplay: () => applyDisplay(), game: () => game, view: () => view, clock: () => clock, setup: () => setup, room: () => room, table3d, inspect3, replay: () => replayData(), loadReplay: (/** @type {any} */ d) => loadReplayData(d) };
 // (1.55.0) a card picture that fails to load is replaced by the card's face in words (the card is found by the data-iid
 // of the element holding the picture, or by the card the preview is showing)
 installImageFallback((host, img) => {
@@ -3651,7 +4731,7 @@ installImageFallback((host, img) => {
   const o = iid ? game?.objects.get(iid) : null;
   return o && !o.faceDown ? o.card : null;
 });
-installDetails(iid => game?.objects.get(iid), () => view);
+const openDetails = installDetails(iid => game?.objects.get(iid), () => view);
 renderSeats();
 if (location.protocol === 'file:') $('setupStatus').textContent = 'Open this game with Spellbook Table.exe or start.bat. Deck import needs its local server.';
 // First visit: a short tour of the setup screen (remembered; the Tour button shows it again)
@@ -3668,6 +4748,8 @@ function startLesson(i) {
   const l = LESSONS[i];
   startPuzzle(lessonPuzzle(l), {
     coach: coachHtml(l, i),
+    // (the stack and priority lessons: you are asked before your own spell resolves)
+    ...(l.hold ? { stopOpts: { stops: {}, full: false, orderTriggers: false, hold: true } } : {}),
     after: g => {
       const ok = g.winner === g.players[0];
       if (ok) markLesson(l.id);
@@ -3852,7 +4934,7 @@ const STYLE_OK = new Set(['auto', 'human', ...Object.keys(STYLES)]);
 async function openChallenge(code) {
   const data = await decodeChallenge(code);
   if (data.puzzle) { $('challengeModal').hidden = true; return startPuzzle(data.puzzle); }
-  const f = FORMATS[data.format] ? data.format : 'commander';
+  const f = isFormat(data.format) ? data.format : 'commander';
   setFormat(f, { quiet: true });
   if (data.bestOf) { prefs.bestOf = data.bestOf === 3 ? 3 : 1; store('ct.prefs', prefs); syncFormatUI(); }
   (data.seats || []).slice(0, seats.length).forEach((s, i) => Object.assign(seats[i], {
@@ -3882,6 +4964,58 @@ function builder(i = 0, deck = null) {
   });
 }
 $('btnBuilder').addEventListener('click', () => builder(0));
+// ---------- (Round 12, items 2319 to 2327) Host a table: the sheet fills in the setup screen, then starts or opens the lobby
+function hostSheet14() {
+  openHostSheet({
+    rules: RULE_KEYS.map(k => ({ key: k, label: TABLE_RULES[k].label, weight: TABLE_RULES[k].weight })), chosenRules: cleanRules(prefs.tableRules),
+    apply: t => {
+      $('startMenu').hidden = true; document.getElementById('tablesModal')?.setAttribute('hidden', '');
+      $('setup').hidden = false;
+      setFormat(t.players === 2 ? 'commander1v1' : 'commander', { quiet: true });
+      Object.assign(prefs, { tableName: cleanTableName(t.name), tableChat: t.chat, tableWelcome14: t.welcome, preconsOnly: !!t.precons, tableRules: t.rules, budget: t.budget || 'any', tablePower14: t.precons ? null : t.level.power });
+      store('ct.prefs', prefs);
+      /** @type {HTMLInputElement} */ ($('preconsOnly')).checked = !!t.precons;
+      if ($('budgetMode')) /** @type {HTMLSelectElement} */ ($('budgetMode')).value = prefs.budget;
+      renderTableRules();
+      const tb = /** @type {HTMLSelectElement} */ ($('tableBracket'));
+      if (tb) { tb.value = String(t.precons ? 2 : t.level.bracket); tb.dispatchEvent(new Event('change')); }
+      seats.forEach((s, i) => { s.style = i === 0 ? 'human' : t.bots ? 'auto' : 'remote'; if (/^(random)?$/i.test(s.source.trim())) s.deck = null; });
+      persist(); renderSeats();
+      if (t.bots) { $('setupStatus').textContent = 'Your table: shuffling up with AI seats. Open the Invite window during the game to hand an AI seat to a friend.'; loadAll(); }
+      else $('btnLobby').click();
+    },
+  });
+}
+// ---------- Build a deck (Round 12, third study: deckwiz13.js): the Wizard, tuning and the deck read-outs
+function wizard(deck = null) {
+  openDeckWizard({
+    deck, seats: seats.map(s => s.name), avoid: cleanRules(prefs.tableRules),
+    seen: libraryDecks.map(d => ({ commander: (d.cmdrs || commandersOf(d.text))[0] || '', bracket: (d.meta || deckMeta(d.text)).bracket })).filter(x => x.commander && x.bracket), help: topic => openHelp(topic), tour: () => startTour(() => {}, 'wizard'),
+    loadDeck: text => loadDeck(text, () => {}, { format: 'commander' }),
+    openBuilder: d => builder(0, d),
+    by: () => seats.find(x => x.style === 'human')?.name || '',
+    ub: on => { prefs.noUB14 = !on; store('ct.prefs', prefs); },
+    priced: (name, total) => { if (name && Number.isFinite(total)) deckTotals14.set(name, total); },
+    tour14: () => { if (!store('ct.tour14deck') && !UITEST) { store('ct.tour14deck', 1); setTimeout(() => startTour(() => {}, 'deck'), 600); } },
+    // (item 2394) example decks for a strategy: the library's Explore tab searched for it
+    example: word => { libTab = 'explore'; /** @type {HTMLInputElement} */ ($('librarySearch')).value = String(word || '').replace(/s$/, ''); $('btnLibrary').click(); },
+    keep: (text, name) => { keepSaved(name, text, 'the deck page'); notice(`Kept "${name}" in Library → Saved.`, { tone: 'good' }); },
+    onUse: (text, name, seat) => { Object.assign(seats[seat], { source: text, deck: null }); persist(); renderSeats(); notice(`${name || 'The deck'} is in ${seats[seat].name}'s seat.`, { tone: 'good' }); },
+    onSave: async (text, name) => { try { const n = await saveDeck(name, text); notice(`Saved "${n}" to the deck library.`, { tone: 'good' }); if (!$('startMenu').hidden) renderRecentDecks(); return n; } catch (err) { notice(`Couldn't save: ${err.message}`, { tone: 'bad' }); return null; } },
+  });
+}
+// (item 2294) a share link opens the deck on the deck page
+async function openSharedDeck() {
+  const packed = deckFromHash(location.hash);
+  if (!packed) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const got = await unpackDeck(packed);
+  if (!got) { notice("That deck link is damaged or from a newer version.", { tone: 'warn' }); return; }
+  try { const d = await loadDeck(got.text, () => {}, { format: 'commander' }); if (got.name) d.deckName = got.name; keepSaved(d.deckName || 'Shared deck', got.text, got.by ? `from ${got.by}'s link` : 'a share link'); wizard(d); }
+  catch (err) { notice(`Couldn't open the shared deck: ${err.message}`, { tone: 'bad' }); }
+}
+setTimeout(openSharedDeck, 600);
+window.addEventListener('hashchange', openSharedDeck);
 $('seats').addEventListener('click', e => { const b = e.target.closest('.sbuild'); if (b) builder(+b.dataset.i); });
 
 // ---------- Tabletop (manual.js): fully manual, 2–9 players (Kingdoms 5–9 with secret roles).
@@ -4002,21 +5136,8 @@ $('btnUpdates').addEventListener('click', () => { $('setsBody').innerHTML = sets
 // ---------- Report a problem (item 178): one file with what's needed to see the problem again (the game as a replay,
 // its log, the version, the browser and the last errors), with personal details taken out. It's saved to your
 // Downloads to share by hand; nothing is sent anywhere.
-const recentErrors = [];
-{
-  const keep = t => { recentErrors.push({ at: new Date().toISOString(), text: String(t).slice(0, 600) }); if (recentErrors.length > 40) recentErrors.shift(); };
-  addEventListener('error', e => keep(`${e.message} (${(e.filename || '').replace(/^.*\/js\//, 'js/')}:${e.lineno})`));
-  addEventListener('unhandledrejection', e => keep(`Unhandled: ${e.reason?.stack || e.reason}`));
-  const ce = console.error.bind(console), cw = console.warn.bind(console);
-  console.error = (...a) => { keep(a.map(x => x?.stack || x).join(' ')); ce(...a); };
-  console.warn = (...a) => { keep(`warning: ${a.map(x => x?.stack || x).join(' ')}`); cw(...a); };
-}
-// (anything that looks like a home folder, a user or computer name in a path, an email or an IP address)
-const scrub = s => String(s)
-  .replace(/[A-Za-z]:\\(?:Users|Documents and Settings)\\[^\\/"'\s]+/gi, 'C:\\Users\\<user>')
-  .replace(/\/(?:home|Users)\/[^/"'\s]+/g, '/home/<user>')
-  .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '<email>')
-  .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '<ip>');
+// (Phase 11) the errors are kept in keepsafe.js, also after the page closes, with personal details already taken out
+if (!UITEST) watchErrors({ now: () => (game && !game.over ? `turn ${game.turn} of a game` : '') });
 async function saveReport() {
   const note = await askUser('What went wrong? (optional: a sentence helps, and it goes in the report)', { title: 'Report a problem', input: true, confirm: 'Save the report' });
   if (note === null) return;
@@ -4033,11 +5154,14 @@ async function saveReport() {
     browser: navigator.userAgent.replace(/\(([^)]*)\)/, (m, inner) => `(${inner.split(';')[0]})`),
     screen: `${innerWidth}x${innerHeight}`, format: setup?.format || formatKey,
     turn: game ? `turn ${game.turn}, step ${game.steps}` : 'no game',
-    errors: recentErrors.map(e => ({ ...e, text: scrub(e.text) })),
+    errors: errorList(),
+    pc: { cores: navigator.hardwareConcurrency || 0, memoryGB: /** @type {any} */ (navigator).deviceMemory || 0, heapMB: Math.round((/** @type {any} */ (performance).memory?.usedJSHeapSize || 0) / 1e6), table3d: prefs.table3d ?? 'auto', effects: prefs.fx3 ?? 'auto', online: navigator.onLine },
     log: game ? game.logEntries.slice(-400).map(e => scrub(plain(e.html))) : [],
     replay: replay ? JSON.parse(scrub(JSON.stringify(replay))) : null,
   };
   download(`spellbook-table-report-${stamp()}.json`, JSON.stringify(report, null, 1));
+  // (Round 12, item 2279) how many problem reports you saved, for a badge in Records; only a count, kept on this PC
+  store('ct.reports12', (+(store('ct.reports12') || 0) || 0) + 1);
   notice('The report is in your Downloads folder. Nothing was sent anywhere: share it by hand if you want to.', { tone: 'good' });
 }
 $('btnReport').addEventListener('click', saveReport);
@@ -4092,9 +5216,21 @@ const SHORTCUTS = [
     ['Space', 'Pause or resume the game'],
     ['N or →', 'One step forward while paused'],
     ['U or Ctrl+Z', 'Undo your last decision'],
+    ['Shift+U or Ctrl+Y', 'Redo: bring back the decision you undid'],
+    ['P', 'Pause or resume the game'],
+    ['F', 'Fast-forward to the next turn'],
+    ['E', 'Pass to the end of the turn (when the game asks you and offers it)'],
+    ['M', 'Mute or unmute'],
+    ['J', 'Emote wheel (or press and hold your avatar)'],
+    ['V', 'Switch the board view: every board, or yours large'],
+    ['S', 'Show or fold the stack panel'],
+    ['H', 'Hold priority after your own spells (from the next game)'],
     ['G, X, L', 'Open your graveyard, exile or library'],
     ['?', 'This list'],
+    ['Ctrl+K', 'Find a screen, setting, deck, card or help topic'],
     ['Shift+K', 'Change the look: Grimoire dark, Grimoire light, then each skin'],
+    ['Alt+wheel, Alt+drag', 'On the 3D table: come nearer, and move the view while near'],
+    ['Alt+0', 'On the 3D table: back to the whole table'],
     ['Drag ⠿ on the action bar', 'Move the bar off your cards (double-click ⠿ to put it back)'],
   ]],
   ['When the game asks you something', [
@@ -4156,7 +5292,7 @@ function renderMenu(news = menuNews) {
   if (!Object.keys(done).length) items.push('New to Magic? Start with <b>Learn to play</b>.');
   $('smNews').innerHTML = items.map(x => `<div>${x}</div>`).join('');
   // Your record: counted from the saved game history and the ladder, nothing estimated
-  const hist = store('ct.history') || [];
+  const hist = savedGames();
   const mine = hist.filter(h => h.seats.some(x => x.you));
   const wins = mine.filter(h => h.seats[h.winner]?.you).length;
   $('smStats').innerHTML = statTiles([
@@ -4179,8 +5315,71 @@ function renderMenu(news = menuNews) {
   $('smContinue').hidden = !cont.length;
   $('smContinue').innerHTML = cont.length ? `<span class="muted">Continue</span>${cont.map(([go, text]) => `<button class="btn small" data-go="${go}">${esc(text)}</button>`).join('')}` : '';
   renderRecentDecks();
+  renderStrip(news);
+  renderAccount();
+  // (Round 12, item 2396) a dot on tiles with something new since the version you last opened; it goes once you open the tile
+  const fresh = new Set((prevVersion14 ? newSince(prevVersion14, TILE_SINCE) : []).filter(k => !prefs.tilesSeen14?.[`${k}@${TILE_SINCE[k]}`]));
+  document.querySelectorAll('#startMenu .sm-btn[data-go]').forEach(b => { const on = fresh.has(/** @type {HTMLElement} */ (b).dataset.go || ''); b.classList.toggle('new14', on); if (on) b.setAttribute('aria-description', 'New since your last visit'); else b.removeAttribute('aria-description'); });
   $('smUpdates').textContent = news?.added?.length ? `${news.added.length} new set${news.added.length > 1 ? 's' : ''}!` : 'New card sets, game updates';
 }
+// (Round 12, items 2281, 2283 to 2285) the updates strip: your number one deck, the event weekend with its countdown,
+// Commander Draft, the deck Wizard, what's new and a tip; one at a time, with previous / next and dots
+// (item 2396) the version you last opened, taken before this start records the new one
+const prevVersion14 = String(prefs.seenVersion || '');
+let stripAt = 0, stripTimer = 0;
+const TIPS = ['Press ? anywhere for every keyboard key.', 'Find a table lists the tables you were invited to: paste a join link there.', 'Tune on a library deck opens it with suggestions, goals and prices.', 'Space passes priority; P holds it.'];
+function stripSlides(news) {
+  const hist = savedGames();
+  const one = numberOne(hist), ev = eventNow();
+  const out = [];
+  if (one) out.push({ k: 'one', html: `${one.art ? `<img src="${esc(imgUrl(one.art))}" alt="">` : ''}<span><small>Your number one</small><b>${esc(one.deck)}</b><span class="muted">${one.wins} win${one.wins === 1 ? '' : 's'} in ${one.games} game${one.games === 1 ? '' : 's'}${one.cmd ? ` · ${esc(one.cmd)}` : ''}</span><button class="btn small" data-go="progress">See your records</button></span>` });
+  out.push({ k: 'event', html: `<span><small>${ev.live ? 'This weekend' : 'Coming up'}</small><b>${esc(ev.name)}</b><span class="muted">${esc(ev.text)} · ${esc(ev.countdown)}</span><button class="btn small" data-go="progress">Challenges</button></span>` });
+  out.push({ k: 'draft', html: '<span><small>Commander Draft</small><b>Pick a commander, draft its deck</b><span class="muted">Thirteen packs made for your commander, alone or with friends in your lobby.</span><button class="btn small" data-go="cmddraft">Draft now</button></span>' });
+  out.push({ k: 'wizard', html: '<span><small>Build a deck</small><b>A full 100 around a commander</b><span class="muted">Strategies, playstyle, bracket and budget; every card with its reason.</span><button class="btn small" data-go="wizard">Start the Wizard</button></span>' });
+  if (news?.added?.length) out.push({ k: 'sets', html: `<span><small>New cards</small><b>${esc(news.added.map(x => x.name).slice(0, 2).join(', '))}</b><button class="btn small" data-go="updates">Updates</button></span>` });
+  out.push({ k: 'tip', html: `<span><small>Tip</small><b>${esc(TIPS[Math.floor(Date.now() / 864e5) % TIPS.length])}</b></span>` });
+  return out;
+}
+function renderStrip(news = menuNews) {
+  const slides = stripSlides(news);
+  stripAt = ((stripAt % slides.length) + slides.length) % slides.length;
+  $('smSlides').innerHTML = slides.map((x, i) => `<div class="sm-slide ${i === stripAt ? 'on' : ''}" data-k="${x.k}" ${i === stripAt ? '' : 'hidden'}>${x.html}</div>`).join('');
+  $('smDots').innerHTML = slides.map((x, i) => `<button class="sm-dot ${i === stripAt ? 'on' : ''}" data-dot="${i}" aria-label="Show update ${i + 1} of ${slides.length}" aria-current="${i === stripAt}"></button>`).join('');
+  clearTimeout(stripTimer);
+  if (!document.body.classList.contains('calm') && !prefs.lowMotion && !UITEST) stripTimer = setTimeout(() => { if (!$('startMenu').hidden && !$('smStrip').matches(':hover, :focus-within')) { stripAt++; renderStrip(); } else renderStrip(); }, 9000);
+}
+$('smPrev').addEventListener('click', () => { stripAt--; renderStrip(); });
+$('smNext').addEventListener('click', () => { stripAt++; renderStrip(); });
+$('smDots').addEventListener('click', e => { const b = /** @type {HTMLElement} */ (e.target).closest('[data-dot]'); if (b) { stripAt = +(b.dataset.dot || 0); renderStrip(); } });
+// (items 2276, 2282, 2287, 2288) the account menu with no account: your name, level ring, and the places and switches
+function renderAccount() {
+  const hist = savedGames();
+  const lv = playerLevel(hist, Object.values(store('ct.daily') || {}).filter(v => v === 'solved').length, store('ct.statsOld'));
+  const name = seats.find(x => x.style === 'human')?.name || 'You';
+  $('smAcctName').textContent = `${name} · level ${lv.level}`;
+  $('smAcctInit').textContent = String(lv.level);
+  /** @type {HTMLElement} */ ($('smAcctRing')).style.setProperty('--p', String(Math.round(lv.share * 100)));
+  $('smAcctRing').title = `Level ${lv.level}: ${lv.into} of ${lv.need} points to the next`;
+  $('smAcctSound').textContent = `Sound: ${!prefs.sound ? 'Muted' : prefs.soundMode === 'simple' ? 'Simple' : 'Full'}`;
+  $('smAcctMute').textContent = prefs.sound ? 'Mute sounds' : 'Turn sounds on';
+  const on = !!prefs.notify && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  $('smBell').innerHTML = on ? SND_ICON.bell : SND_ICON.bellOff;
+  $('smBell').setAttribute('aria-pressed', String(on));
+  $('smBell').title = on ? 'Game notifications are on' : 'Game notifications are off';
+  $('smBell').classList.toggle('on', on);
+}
+$('smAcct').addEventListener('click', () => { const m = $('smAcctMenu'); m.hidden = !m.hidden; $('smAcct').setAttribute('aria-expanded', String(!m.hidden)); });
+document.addEventListener('click', e => { if (!/** @type {HTMLElement} */ (e.target).closest?.('.sm-acct-wrap')) { $('smAcctMenu').hidden = true; $('smAcct').setAttribute('aria-expanded', 'false'); } });
+$('smAcctMenu').addEventListener('click', e => {
+  const b = /** @type {HTMLElement} */ (e.target).closest('[data-acct]');
+  if (!b) return;
+  const k = b.dataset.acct;
+  if (k === 'sound') $('soundMode').click();
+  else if (k === 'mute') $('soundMute').click();
+  else if (k === 'reload') location.reload();
+  renderAccount();
+});
+$('smBell').addEventListener('click', async () => { $('btnNotify').click(); setTimeout(renderAccount, 400); setTimeout(renderAccount, 3000); });
 // The newest decks in the library, with their commander and colors; a click opens the library on that deck
 const SPINE = { W: 'var(--mana-w)', U: 'var(--mana-u)', B: 'var(--mana-b)', R: 'var(--mana-r)', G: 'var(--mana-g)' };
 // Play, Edit and View on a recent deck. Play only seats the list; Edit and View need the cards, so they load the deck first.
@@ -4199,7 +5398,7 @@ async function recentDeckAct(what, name, btn) {
   btn.disabled = true; btn.innerHTML = '<span class="rune" aria-hidden="true"></span>';
   try {
     const deck = await loadDeck(d.text, () => {}, { format: formatKey });
-    if (what === 'edit') builder(0, deck); else showDeck({ deck });
+    if (what === 'edit') builder(0, deck); else if (what === 'tune') wizard(deck); else showDeck({ deck });
   } catch (err) { notice(`Couldn't load "${d.name}" as a ${formatOf(formatKey).name} deck: ${err.message}`, { tone: 'bad' }); }
   btn.disabled = false; btn.textContent = label;
 }
@@ -4211,9 +5410,32 @@ async function renderRecentDecks() {
   box.innerHTML = list.sort((x, y) => new Date(y.modified).getTime() - new Date(x.modified).getTime()).slice(0, 4).map(d => {
     const meta = deckMeta(d.text), cmd = commandersOf(d.text), cols = [...(meta.colors || '').toUpperCase()].filter(c => SPINE[c]);
     const spine = cols.length > 1 ? `linear-gradient(180deg, ${cols.map(c => SPINE[c]).join(', ')})` : cols.length ? SPINE[cols[0]] : 'var(--mana-c)';
-    return `<div class="sm-deck"><span class="spine" style="--spine:${spine}"></span><button class="sm-deck-main" data-deck="${esc(d.name)}" title="Open the deck library on this deck"><b>${esc(d.name)}</b><small>${esc(cmd.join(' + ') || 'No commander')} · ${esc(dayText(d.modified))}</small></button><span class="sm-deck-meta">${cols.length ? symbolize(cols.map(c => `{${c}}`).join('')) : ''}</span><span class="sm-deck-acts"><button class="btn small primary" data-deck-act="play" data-name="${esc(d.name)}" title="Put this deck in seat 1 and open the setup screen">Play</button><button class="btn small" data-deck-act="edit" data-name="${esc(d.name)}" title="Open this deck in the deck builder">Edit</button><button class="btn small" data-deck-act="view" data-name="${esc(d.name)}" title="Charts, combos and checks for this deck">View</button></span></div>`;
+    return `<div class="sm-deck"><span class="spine" style="--spine:${spine}"></span><button class="sm-deck-main" data-deck="${esc(d.name)}" title="Open the deck library on this deck"><b>${esc(d.name)}</b><small>${esc(cmd.join(' + ') || 'No commander')} · ${esc(dayText(d.modified))}</small></button><span class="sm-deck-meta">${cols.length ? symbolize(cols.map(c => `{${c}}`).join('')) : ''}</span><span class="sm-deck-acts"><button class="btn small primary" data-deck-act="play" data-name="${esc(d.name)}" title="Put this deck in seat 1 and open the setup screen">Play</button><button class="btn small" data-deck-act="edit" data-name="${esc(d.name)}" title="Open this deck in the deck builder">Edit</button><button class="btn small" data-deck-act="view" data-name="${esc(d.name)}" title="Charts, combos and checks for this deck">View</button><button class="btn small ghost" data-deck-act="tune" data-name="${esc(d.name)}" title="Suggestions, goals and read-outs for this deck">Tune</button></span></div>`;
   }).join('');
 }
+// Find anything (Ctrl+K, and the button on the start menu; design item 269)
+const openFinder = startFinder({
+  async entries() {
+    const out = [], had = new Set();
+    for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#startMenu .sm-grid [data-go], #startMenu .sm-foot [data-go], #startMenu .sm-cta [data-go]'))) {
+      const go = b.dataset.go || ''; if (!go || had.has(go) || b.hidden) continue; had.add(go);
+      // (over a game, a place that would leave the table is not offered)
+      if (game && !game.over && $('startMenu').hidden && !['help', 'display', 'keys', 'library', 'progress', 'report', 'updates', 'puzzles'].includes(go)) continue;
+      out.push({ kind: 'Screen', name: b.querySelector('b')?.textContent || b.textContent?.trim() || go, note: b.querySelector('small')?.textContent || b.title, words: go, weight: 1.15, run: () => b.click() });
+    }
+    out.push(...settingEntries(() => $('btnDisplay').click()));
+    try { for (const d of await listDecks()) out.push({ kind: 'Deck', name: d.name, note: commandersOf(d.text).join(' + '), words: commandersOf(d.text).join(' '), run: () => { $('librarySearch').value = d.name; $('btnLibrary').click(); } }); } catch { /* the library needs the local server */ }
+    try { const h = await (await fetch('data/help.json')).json(); for (const s of h.sections) out.push({ kind: 'Help', name: s.title, note: s.parent || '', words: '', weight: .9, run: () => openHelp(s.title) }); } catch { /* help can't be read */ }
+    return out;
+  },
+  async cards(q) {
+    const all = await loadBulk(); if (!all) return [];
+    const want = plain(q), out = [], had = new Set();
+    for (const c of all) { if (!plain(c.name).includes(want) || had.has(c.name)) continue; had.add(c.name); out.push({ c, s: score(c.name, q) }); }
+    return out.sort((a, b) => b.s - a.s || (a.c.edhrec_rank ?? 1e9) - (b.c.edhrec_rank ?? 1e9)).slice(0, 6).map(({ c }) => ({ kind: 'Card', name: c.name, note: c.type_line || '', run: async () => { try { const card = normalize(c); openDetails({ card, fx: card.fx || analyzeCard(card), zone: '' }); } catch (err) { notice(`Couldn't open ${c.name}: ${err.message}`, { tone: 'bad' }); } } }));
+  },
+});
+$('smFind').addEventListener('click', openFinder);
 $('startMenu').addEventListener('click', e => {
   const act = e.target.closest('[data-deck-act]');
   if (act) { recentDeckAct(act.dataset.deckAct, act.dataset.name, act); return; }
@@ -4224,6 +5446,7 @@ $('startMenu').addEventListener('click', e => {
   const go = b.dataset.go;
   const hide = () => { $('startMenu').hidden = true; };
   const toSetup = () => { hide(); $('setup').hidden = false; };
+  if (go && TILE_SINCE[go]) { prefs.tilesSeen14 = { ...(prefs.tilesSeen14 || {}), [`${go}@${TILE_SINCE[go]}`]: 1 }; store('ct.prefs', prefs); }
   switch (go) {
     case 'play': toSetup(); if (!prefs.toured && !UITEST) setTimeout(() => startTour(toured), 400); break;
     case 'resume': {
@@ -4237,10 +5460,21 @@ $('startMenu').addEventListener('click', e => {
     case 'story': $('btnStory').click(); break;
     case 'expedition': $('btnExpedition').click(); break;
     case 'draft': $('btnLimited').click(); break;
+    case 'cmddraft': hide(); startCommanderDraft(); break;
     case 'puzzles': renderPuzzles(); $('puzzleModal').hidden = false; break;
     case 'tabletop': toSetup(); setFormat('manual', { quiet: true }); $('setupStatus').textContent = 'Manual tabletop: choose how many players, seat the decks (any seat can be a friend online), then click "Load decks & shuffle up".'; break;
     case 'kingdoms': toSetup(); setFormat('kingdoms', { quiet: true }); $('setupStatus').textContent = `Kingdoms: choose 5 to 9 players, then set each seat to you, a friend online or an AI bot (an AI style), seat Commander decks and click "Load decks & shuffle up". Roles are dealt at the table. (Table: Manual tabletop plays with no automation, people only.)`; break;
     case 'builder': builder(0); break;
+    case 'wizard': wizard(); break;
+    case 'tables': openTables({
+      mine: myTable, rejoin: () => { const a = store(AUTOSAVE); return a?.roomKeys && !room.code ? { names: a.names || [], turn: a.turn || 1 } : null; }, draft: () => { hide(); startCommanderDraft(); }, onRejoin: () => { hide(); loadReplayData(store(AUTOSAVE), { resume: true }).catch(err => { $('setup').hidden = false; $('setupStatus').textContent = `Couldn't resume: ${err.message}`; }); }, online: () => Object.values(room.presence || {}).filter((/** @type {any} */ x) => x?.seen >= 0 && x.seen < 10).length + (room.code ? 1 : 0),
+      fit: c => (seats[0]?.deck && isEdh() ? fitsTable(seats[0].deck, { bracket: c.bracket && !c.mismatch ? c.bracket : null, rules: RULE_KEYS.filter(k => c.rules.includes(TABLE_RULES[k].label)) }, estimateBracket, cs => combosIn(cs, seats[0].deck.spellbook)) : null),
+      rules: RULE_KEYS.map(k => ({ label: TABLE_RULES[k].label, weight: TABLE_RULES[k].weight })),
+      host: () => hostSheet14(),
+      tour: () => { if (!store('ct.tour14tables') && !UITEST) { store('ct.tour14tables', 1); setTimeout(() => startTour(() => {}, 'tables'), 300); } },
+      invite: () => { if (room.code) showInvite(); else { hide(); $('setup').hidden = false; } },
+      dropIn: seat => { showInvite(); setTimeout(() => /** @type {HTMLElement | null} */ (document.querySelector(`[data-join12="${seat}"]`))?.click(), 50); },
+    }); break;
     case 'library': $('btnLibrary').click(); break;
     case 'progress': $('btnProgress').click(); break;
     case 'help': openHelp(); break;
@@ -4255,9 +5489,21 @@ $('startMenu').addEventListener('click', e => {
 });
 $('btnMenu').addEventListener('click', showMenu);
 $('btnSetupMenu').addEventListener('click', showMenu);
-fetch('/api/update').then(r => r.json()).then(j => { $('smVersion').textContent = `Version ${j.version}`; }).catch(() => {});
+fetch('/api/update').then(r => r.json()).then(j => { $('smVersion').textContent = `Version ${j.version}`; loadedVersion = j.version; }).catch(() => {});
+// (Round 12, item 2259) a newer version in the game folder: offered as a reload, but a game in progress finishes on the
+// version it started on (its rules and cards stay the same to the end)
+let loadedVersion = '', versionSaid = '';
+setInterval(async () => {
+  if (!loadedVersion || UITEST) return;
+  const j = await fetch('/api/update').then(r => r.json()).catch(() => null);
+  const note = versionNote(loadedVersion, j?.version, !!(game && !game.over && !setup?.replayOnly));
+  if (!note || versionSaid === note.text) return;
+  versionSaid = note.text;
+  notice(note.text, { ms: 30000, ...(note.reload ? { action: { label: 'Reload', run: () => location.reload() } } : {}) });
+}, 5 * 60 * 1000);
 // A challenge link goes straight to the setup screen; otherwise the menu greets you
 if (!$('setup').hidden || openedChallenge) $('startMenu').hidden = true;
+menuScene = new MenuScene($('startMenu'), () => prefs);
 
 // First-run choices (design items 362 and 434): on the very first start on this device, before the dashboard:
 // language, skin, theme, text size and "new to Magic?". Everything here is also in Display. Not shown to tests.
@@ -4290,6 +5536,19 @@ if (firstRun && !UITEST && !navigator.webdriver && !$('startMenu').hidden) {
   $('frLearn').addEventListener('click', () => done(true));
   setTimeout(() => { m.hidden = false; $('frGo').focus(); }, 300);
 }
+startExtras14({ prefs, save: () => store('ct.prefs', prefs), notice, showBubble, uitest: UITEST, getGame: () => game, getSetup: () => setup,
+  emote: t => { if (!reactionAllowed()) return; if (room.code) hostSay(t); else showBubble(view?.boards[setup?.human ?? -1]?.el, t); } });
+installGameKeys14();
+// (Round 12, item 2377) practice against your own deck: seat 1's list in every seat, the others played by the AI
+$('btnPractice14').addEventListener('click', () => {
+  const src = seats[0]?.source.trim();
+  if (!src) { $('setupStatus').textContent = 'Put a deck in seat 1 first.'; return; }
+  seats.forEach((s, i) => { if (i > 0) Object.assign(s, { source: src, deck: null, style: 'auto' }); });
+  if (seats[0].style !== 'human') seats[0].style = 'human';
+  persist(); renderSeats();
+  $('setupStatus').textContent = 'Practice: your deck against AI copies of it. Shuffling up…';
+  loadAll();
+});
 renderMenu();
 // (1.93.0) the card database that came with the game is saved at the first start, then (1.94.0) the printings that came
 // with it, then the daily refresh of a card file the player downloaded, then (1.95.0) the check for new sets
@@ -4359,6 +5618,85 @@ window.addEventListener('offline', () => showNet(false));
 window.addEventListener('online', () => showNet(true));
 // (Phase 2O) Saved data the browser couldn't read or write (util.js store): one notice per kind, saying what was kept
 const storeTold = new Set();
+// ---------- Backup and repair (backup.js, Phase 9)
+async function saveBackup() {
+  const version = await fetch('/api/update').then(r => (r.ok ? r.json() : null)).then(j => String(j?.version || '')).catch(() => '');
+  const decks = await listDecks().catch(() => null);
+  const b = makeBackup(decks || [], { version });
+  download(`spellbook-backup-${stamp()}.json`, JSON.stringify(b));
+  $('backupStatus').textContent = `Saved: ${backupSummary({ ...b, left: [], changed: false })}.${decks ? '' : ' The deck library could not be read, so its decks are not in this file.'}`;
+}
+$('btnBackup').addEventListener('click', () => saveBackup().catch(err => { $('backupStatus').textContent = `Couldn't make the backup: ${err.message}`; }));
+$('btnRestore').addEventListener('click', () => $('backupFile').click());
+const allDecks = () => listDecks();
+/** Put a backup back, after asking; what is here now is kept as a "before" backup first @param {string} text */
+async function restoreFrom(text) {
+  const b = readBackup(text);
+  const yes = await askUser(`This backup${b.at ? ` of ${dayText(b.at)}` : ''} has ${backupSummary(b)}. Your settings, history, collection and achievements here are replaced by it. Decks are added; one with the same name keeps its list here as an earlier version. What is here now is kept as a backup first.${b.changed ? ' The file was changed since it was made.' : ''}${b.left.length ? ` Left out because they can't be read: ${b.left.slice(0, 5).join(', ')}.` : ''}`, { title: 'Restore this backup?', confirm: 'Restore', danger: true });
+  if (!yes) return false;
+  await autoBackup(allDecks, { kind: 'before', force: true });
+  restoreData(b);
+  let n = 0; const failed = [];
+  for (const d of b.decks) { try { await saveDeck(d.name, d.text); n++; } catch { failed.push(d.name); } }
+  reloadCollection();
+  await askUser(`Restored, with ${n} deck${n === 1 ? '' : 's'}.${failed.length ? ` These decks could not be saved: ${failed.slice(0, 5).join(', ')}.` : ''} The page opens again now.`, { title: 'Backup restored', confirm: 'Open again' });
+  location.reload();
+  return true;
+}
+$('backupFile').addEventListener('change', async e => {
+  const input = /** @type {HTMLInputElement} */ (e.target), file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    await restoreFrom(await file.text());
+  } catch (err) { $('backupStatus').textContent = `Not restored: ${err.message}`; }
+});
+async function checkSaved(repair = false) {
+  const found = checkData({ repair }), decks = await listDecks().catch(() => []), empty = badDecks(decks, t => parseText(t));
+  if (repair) reloadCollection();
+  $('backupStatus').innerHTML = (found.length ? `${repair ? 'Repaired' : 'Found'}:<ul>${found.map(x => `<li>${esc(x.what)}${repair ? '' : `: ${esc(x.fix)}`}</li>`).join('')}</ul>${repair ? '' : '<button class="btn small primary" id="btnRepair">Repair</button>'}` : 'Everything saved in this browser can be read.')
+    + (empty.length ? `<p>Library decks with no cards in them: ${esc(empty.slice(0, 8).join(', '))}. Their History may hold an earlier list.</p>` : '');
+  document.getElementById('btnRepair')?.addEventListener('click', () => checkSaved(true));
+}
+$('btnCheckData').addEventListener('click', () => checkSaved());
+// (Phase 11) automatic backups and the error record (keepsafe.js) in the Updates window
+async function showSafety() {
+  const list = await listBackups();
+  $('autoBackups').innerHTML = list.length
+    ? `<ul class="auto-backups">${list.map(b => `<li>${esc(whenText(Date.parse(b.modified), { dateStyle: 'medium', timeStyle: 'short' }))}${b.name.startsWith('before-') ? ' (before a restore)' : ''} <span class="muted">${numText(Math.max(1, Math.round(b.bytes / 1024)))} KB</span> <button class="btn small" data-backup="${esc(b.name)}">Restore…</button></li>`).join('')}</ul>`
+    : '<p>None yet. The first is made once you have decks, games or a collection to keep.</p>';
+  const errs = errorList(), KINDS = { error: 'Error', warning: 'Warning', network: 'Request failed', stall: 'Stall', ended: 'Sudden end' };
+  $('errorBody').innerHTML = errs.length
+    ? `<details><summary>${errs.length} kept, the last ${esc(whenText(errs[0].at, { dateStyle: 'medium', timeStyle: 'short' }))}</summary><ul class="error-list">${errs.map(e => `<li><b>${/** @type {any} */ (KINDS)[e.kind] || 'Note'}</b>${e.n > 1 ? ` ×${e.n}` : ''} <span class="muted">${esc(whenText(e.at, { dateStyle: 'short', timeStyle: 'short' }))}</span><br>${esc(e.text.slice(0, 300))}</li>`).join('')}</ul></details>`
+    : '<p>Nothing has gone wrong since this was last cleared.</p>';
+  $('btnErrClear').hidden = !errs.length;
+}
+$('btnUpdates').addEventListener('click', () => showSafety());
+$('autoBackups').addEventListener('click', async e => {
+  const b = /** @type {HTMLElement} */ (e.target).closest?.('[data-backup]');
+  if (!(b instanceof HTMLElement)) return;
+  try { await restoreFrom(await getBackup(b.dataset.backup || '')); } catch (err) { $('backupStatus').textContent = `Not restored: ${err.message}`; }
+});
+$('btnErrClear').addEventListener('click', () => { clearErrors(); showSafety(); });
+$('btnErrReport').addEventListener('click', () => saveReport());
+const autoBox = /** @type {HTMLInputElement} */ ($('autoBackupOn'));
+autoBox.checked = prefs.autoBackup !== false;
+autoBox.addEventListener('change', () => { if (autoBox.checked) delete prefs.autoBackup; else prefs.autoBackup = false; store('ct.prefs', prefs); });
+const backUp = () => { if (prefs.autoBackup !== false && !UITEST) return autoBackup(allDecks); };
+if (!UITEST) {
+  // (once things are quiet after the start, then every ten minutes; nothing is written unless something changed. The mark in
+  // ct.autoBackup says this profile has its own backups, so it is set only after the offer below had its chance)
+  setTimeout(backUp, 45000); setInterval(backUp, 600000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) backUp(); });
+  // A profile with nothing in it, while backups exist (another browser, a cleared or damaged profile): offer the newest
+  listBackups().then(l => {
+    const b = backupToOffer(l);
+    if (!b) return;
+    notice(`This browser has no saved games of its own, but a backup of ${dayText(Date.parse(b.modified))} was found.`, { ms: 60000, action: { label: 'Restore it…', run: () => getBackup(b.name).then(restoreFrom).catch(err => notice(`Not restored: ${err.message}`, { tone: 'warn' })) } });
+  });
+}
+// (looked at once when the page starts; nothing is changed without a click)
+if (!UITEST) setTimeout(() => { try { const n = checkData().length; if (n) notice(`${n} saved record${n === 1 ? '' : 's'} can't be read properly.`, { tone: 'warn', ms: 12000, action: { label: 'Repair', run: () => { const r = checkData({ repair: true }); reloadCollection(); notice(`Repaired: ${r.map(x => x.what).join('; ')}.`); } } }); } catch { /* storage blocked */ } }, 4000);
 window.addEventListener('ct-store', e => {
   const d = /** @type {CustomEvent} */ (e).detail || {};
   const kind = d.kind === 'failed' ? (d.quota ? 'quota' : 'failed') : 'damaged';
@@ -4401,3 +5739,11 @@ installLifeHistory(() => view);
     if (small.matches && !document.body.classList.contains('log-open') && list.some(m => m.addedNodes.length)) btn.classList.add('unread');
   }).observe($('log'), { childList: true });
 }
+
+// (Round 12, item 2194) after "Reload the page", go straight back to the saved game
+try {
+  if (sessionStorage.getItem('ct.reloadResume')) {
+    sessionStorage.removeItem('ct.reloadResume');
+    if (!$('smResume').hidden) setTimeout(() => $('smResume').click(), 300);
+  }
+} catch { /* private mode: the start menu still offers Resume */ }

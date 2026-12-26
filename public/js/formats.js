@@ -11,12 +11,17 @@
 //   sideboard  sideboard size (0: none)
 //   bo3        best of three is offered
 //   rarity     only these rarities (Pauper)
+import { isHouse, parseHouse, houseFormat, houseBans, houseAllows } from './houserules.js';
+
+/** @type {Record<string, any>} */
 export const FORMATS = {
   commander: { name: 'Commander', life: 40, seats: 4, deck: 100, exact: true, copies: 1, commander: true, cmdDamage: 21, freeMull: true, legal: 'commander', sideboard: 0, bo3: false, about: '100-card singleton, a commander, 40 life, four players' },
   standard: { name: 'Standard', life: 20, seats: 2, deck: 60, copies: 4, commander: false, cmdDamage: 0, freeMull: false, legal: 'standard', sideboard: 15, bo3: true, about: 'Cards from the newest sets, 60 cards, 20 life, one on one' },
   pioneer: { name: 'Pioneer', life: 20, seats: 2, deck: 60, copies: 4, commander: false, cmdDamage: 0, freeMull: false, legal: 'pioneer', sideboard: 15, bo3: true, about: 'Return to Ravnica (2012) onward, 60 cards, 20 life' },
   modern: { name: 'Modern', life: 20, seats: 2, deck: 60, copies: 4, commander: false, cmdDamage: 0, freeMull: false, legal: 'modern', sideboard: 15, bo3: true, about: 'Eighth Edition (2003) onward, 60 cards, 20 life' },
   legacy: { name: 'Legacy', life: 20, seats: 2, deck: 60, copies: 4, commander: false, cmdDamage: 0, freeMull: false, legal: 'legacy', sideboard: 15, bo3: true, about: 'Every set, with a ban list, 60 cards, 20 life' },
+  // (Phase 8) Vintage: every set; a short list of cards is restricted to one copy (Scryfall marks them "restricted")
+  vintage: { name: 'Vintage', life: 20, seats: 2, deck: 60, copies: 4, commander: false, cmdDamage: 0, freeMull: false, legal: 'vintage', sideboard: 15, bo3: true, about: 'Every set, 60 cards; restricted cards at one copy, 20 life, one on one' },
   pauper: { name: 'Pauper', life: 20, seats: 2, deck: 60, copies: 4, commander: false, cmdDamage: 0, freeMull: false, legal: 'pauper', sideboard: 15, bo3: true, rarity: ['common'], about: 'Commons only, 60 cards, 20 life' },
   premodern: { name: 'Premodern', life: 20, seats: 2, deck: 60, copies: 4, commander: false, cmdDamage: 0, freeMull: false, legal: 'premodern', sideboard: 15, bo3: true, about: 'Fourth Edition to Scourge (1995–2003), 60 cards, 20 life' },
   // Commander variants (multiplayer). cmdRule: what may be the commander (see commanderOk)
@@ -27,6 +32,15 @@ export const FORMATS = {
   duel: { name: 'Duel Commander', life: 20, seats: 2, deck: 100, exact: true, copies: 1, commander: true, cmdDamage: 21, freeMull: true, legal: 'duel', sideboard: 0, bo3: true, lands: 37, about: '100-card singleton with a commander, one on one, 20 life, its own ban list' },
   commander1v1: { name: '1v1 Commander', life: 40, seats: 2, deck: 100, exact: true, copies: 1, commander: true, cmdDamage: 21, freeMull: true, legal: 'commander', sideboard: 0, bo3: true, lands: 37, about: 'Commander rules for two players: 100-card singleton, 40 life, one on one' },
   oathbreaker: { name: 'Oathbreaker', life: 20, seats: 4, deck: 60, exact: true, copies: 1, commander: true, cmdDamage: 0, freeMull: true, legal: 'oathbreaker', sideboard: 0, bo3: false, cmdRule: 'oathbreaker', signature: true, lands: 20, about: 'A planeswalker (the oathbreaker) and an instant or sorcery (its signature spell) in the command zone, 60 cards, 20 life' },
+  // (FORGE-STUDY F25) Tiny Leaders, as first played: 50 cards with the commander, singleton, every card mana value 3 or
+  // less (maxMv), 25 life, no commander damage, Commander's ban list
+  tinyleaders: { name: 'Tiny Leaders', life: 25, seats: 2, deck: 50, exact: true, copies: 1, commander: true, cmdDamage: 0, freeMull: true, legal: 'commander', sideboard: 10, bo3: true, lands: 18, maxMv: 3, about: '50-card singleton with a commander, every card mana value 3 or less, 25 life, no commander damage' },
+  // (ROADMAP 742, FORGE-STUDY F24) Momir Basic: 60 basic lands, 24 life, and the Momir ability for every player
+  // ({X}, discard a card: a token copy of a random creature card with mana value X; momir.js, rules 53)
+  momir: { name: 'Momir Basic', life: 24, seats: 2, deck: 60, copies: 99, commander: false, cmdDamage: 0, freeMull: false, legal: null, sideboard: 0, bo3: true, momir: true, about: 'Decks of basic lands, 24 life; once each turn pay {X} and discard a card for a random creature with mana value X' },
+  // (ROADMAP 743, FORGE-STUDY F26) Vanguard: each player's avatar in the command zone changes the starting hand size and
+  // life (20 here) and plays its ability from there (vanguard.js, rules 54); 60-card decks of any cards (Legacy's list)
+  vanguard: { name: 'Vanguard', life: 20, seats: 2, deck: 60, copies: 4, commander: false, cmdDamage: 0, freeMull: false, legal: 'legacy', sideboard: 15, bo3: true, vanguard: true, about: 'Each player picks an avatar: it changes the starting hand size and life, and its ability works from the command zone; 60-card decks, one on one' },
   // Two-Headed Giant (item 159): seats 1–2 and 3–4 are teams; each team shares 30 life and 15 poison, teammates take
   // their turns back to back as the team's turn and block for each other. Constructed cards (Standard's pool for
   // random decks).
@@ -42,11 +56,24 @@ export const FORMATS = {
   limited: { name: 'Limited (draft or sealed)', life: 20, seats: 2, deck: 40, copies: 99, commander: false, cmdDamage: 0, freeMull: false, legal: null, sideboard: 999, bo3: true, about: '40-card decks from a draft or sealed pool, 20 life, one on one; the rest of the pool is the sideboard' },
 };
 
-export const formatOf = key => FORMATS[key] || FORMATS.commander;
+/** A format by its key: one of the table above, or a custom one (houserules.js) @param {any} key @returns {any} */
+export function formatOf(key) {
+  if (Object.hasOwn(FORMATS, key)) return FORMATS[key];
+  if (!isHouse(key)) return FORMATS.commander;
+  let f = houses.get(key);
+  if (!f) { const h = parseHouse(key); f = h ? houseFormat(h, FORMATS[h.base]) : FORMATS.commander; if (houses.size > 50) houses.clear(); houses.set(key, f); }
+  return f;
+}
+/** @type {Map<string, any>} */ const houses = new Map();
+/** Is this a format the game can play? @param {any} key */
+export const isFormat = key => typeof key === 'string' && (Object.hasOwn(FORMATS, key) || isHouse(key));
+/** The format a custom one is built on (or the format itself) @param {any} key @returns {string} */
+export const baseKey = key => parseHouse(key)?.base || key;
 
 // May this card be the format's commander? (Oathbreaker: the planeswalker; the signature spell is checked apart)
 export function commanderOk(c, key) {
   const f = formatOf(key);
+  if (houseBans(f, c.name)) return false;
   const t = c.typeLine || '';
   if (f.cmdRule === 'uncommon') return /\bcreature\b/i.test(t) && (c.rarity === 'uncommon' || /legendary/i.test(t) && c.rarity === 'common');
   if (f.cmdRule === 'brawl') return /legendary/i.test(t) && /\b(creature|planeswalker)\b/i.test(t) || !!c.canBeCommander;
@@ -122,6 +149,16 @@ export function checkDeck(deck, key) {
     if (outside.length) out.push(`Outside the commander's color identity (${[...ci].join('') || 'colorless'}): ${outside.slice(0, 5).join(', ')}${outside.length > 5 ? `, and ${outside.length - 5} more` : ''}.`);
   }
   if (deck.companion) out.push(...companionCheck(deck, f));
+  // (FORGE-STUDY F25) a mana value limit on every card, commanders included (Tiny Leaders); lands have mana value 0
+  if (f.maxMv != null) {
+    const big = [...new Set([...deck.commanders, ...deck.cards.map(c => c.card), ...(deck.sideboard || []).map(c => c.card)].filter(c => (c.cmc || 0) > f.maxMv).map(c => c.name))];
+    if (big.length) out.push(`Mana value over ${f.maxMv}: ${big.slice(0, 5).join(', ')}${big.length > 5 ? `, and ${big.length - 5} more` : ''}.`);
+  }
+  // (Momir Basic) basic lands only
+  if (f.momir) {
+    const other = [...new Set([...deck.commanders, ...deck.cards.map(c => c.card)].filter(c => !isBasic(c)).map(c => c.name))];
+    if (other.length) out.push(`Momir Basic decks are basic lands only: ${other.slice(0, 5).join(', ')}${other.length > 5 ? `, and ${other.length - 5} more` : ''}.`);
+  }
   const side = (deck.sideboard || []).reduce((a, c) => a + c.qty, 0);
   if (side > f.sideboard) out.push(f.sideboard ? `Sideboard has ${side} cards (at most ${f.sideboard}).` : `${f.name} has no sideboard; its ${side} cards are left out.`);
   // Copies across the main deck and sideboard
@@ -132,14 +169,23 @@ export function checkDeck(deck, key) {
   }
   const tooMany = [...counts].filter(([, n]) => n > f.copies).map(([name, n]) => `${name} ×${n}`);
   if (tooMany.length) out.push(`More than ${f.copies === 1 ? 'one copy' : `${f.copies} copies`}: ${tooMany.slice(0, 4).join(', ')}${tooMany.length > 4 ? `, and ${tooMany.length - 4} more` : ''}.`);
+  // (Phase 8) restricted cards (Vintage): one copy between the main deck and the sideboard
+  const legalWord = c => (c.legalities && f.legal ? c.legalities[f.legal] : undefined);
+  if (!f.anyCard) {
+    const over = [...deck.cards, ...(deck.sideboard || [])].filter(({ card }) => legalWord(card) === 'restricted' && (counts.get(card.name) || 0) > 1).map(({ card }) => card.name);
+    if (over.length) out.push(`Restricted in ${f.name} (one copy each): ${[...new Set(over)].slice(0, 5).join(', ')}.`);
+  }
   // Legality from Scryfall (cards saved before this version only know their Commander legality)
   // (Scryfall lists uncommon creatures as not legal in Pauper Commander, though one may be the
   // commander: commanders there are checked by commanderOk above instead)
   const all = [...(f.cmdRule === 'uncommon' ? [] : deck.commanders), ...deck.cards.map(c => c.card), ...(deck.sideboard || []).map(c => c.card)];
-  if (!f.legal) return out;
+  // (Phase 8) a custom format's own list
+  const banned = [...new Set([...all, ...deck.commanders].filter(c => houseBans(f, c.name)).map(c => c.name))];
+  if (banned.length) out.push(`Banned at this table: ${banned.slice(0, 5).join(', ')}${banned.length > 5 ? `, and ${banned.length - 5} more` : ''}.`);
+  if (!f.legal || f.anyCard) return out;
   const illegal = all.filter(c => {
     const l = c.legalities ? c.legalities[f.legal] : f.legal === 'commander' ? c.legal : undefined;
-    return l && l !== 'legal' && l !== 'restricted';
+    return l && l !== 'legal' && l !== 'restricted' && !houseAllows(f, c.name);
   }).map(c => c.name);
   const uniq = [...new Set(illegal)];
   if (uniq.length) out.push(`Not legal in ${f.name}: ${uniq.slice(0, 5).join(', ')}${uniq.length > 5 ? `, and ${uniq.length - 5} more` : ''}.`);

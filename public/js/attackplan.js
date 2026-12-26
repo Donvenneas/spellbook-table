@@ -13,7 +13,7 @@ import { esc, makeRng } from './util.js';
 export function whyCantAttack(g, o) {
   if (o.zone !== 'battlefield') return 'not on the battlefield';
   if (!o.fx.type.creature || g.dormant(o)) return 'not a creature right now';
-  if (g.has(o, 'defender')) return 'defender';
+  if (g.has(o, 'defender') && !g.attacksDespiteDefender55?.(o)) return 'defender';
   if (o.tapped) return 'tapped';
   if (o.sick && !g.has(o, 'haste')) return 'summoning sick';
   if (o.noAttackTurn === g.turn) return "can't attack this turn";
@@ -152,6 +152,27 @@ const KW_ICONS = [['flying', '🪽', 'flying'], ['vigilance', '👁', "vigilance
   ['deathtouch', '☠', 'deathtouch'], ['lifelink', '❤', 'lifelink'], ['first strike', '⚔', 'first strike'], ['double strike', '⚔⚔', 'double strike'], ['menace', '😈', 'menace']];
 
 /**
+ * Many alike as one chip: its name with ×n selects all or none, the number box selects exactly that many.
+ * set: { color, label, title, back() } once they are sent somewhere.
+ */
+export function groupChip(iids, name, note, sel, draw, set = null) {
+  const picked = iids.filter(i => sel.has(i)).length, box = document.createElement('div'), all = document.createElement('button'), num = document.createElement('input'), say = document.createElement('span');
+  const pick = n => { iids.forEach((x, i) => { if (i < n) sel.add(x); else sel.delete(x); }); draw(); };
+  box.className = `atk-chip atk-group${picked ? ' sel' : ''}${set ? ' set' : ''}`;
+  if (set) box.style.setProperty('--pc', set.color || '');
+  all.type = 'button'; all.className = 'atk-all'; all.textContent = `${name} ×${iids.length}`; all.title = 'Select all of them, or none';
+  all.addEventListener('click', e => { e.stopPropagation(); pick(picked === iids.length ? 0 : iids.length); });
+  num.type = 'number'; num.min = '0'; num.max = String(iids.length); num.value = String(picked); num.className = 'input atk-n'; num.setAttribute('aria-label', `How many of the ${iids.length} ${name} to select`);
+  num.addEventListener('click', e => e.stopPropagation());
+  num.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') num.blur(); });
+  num.addEventListener('change', () => pick(Math.max(0, Math.min(iids.length, Math.floor(+num.value) || 0))));
+  say.className = 'atk-to'; say.textContent = note;
+  box.append(all, num, say);
+  if (set) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn small'; b.textContent = set.label; b.title = set.title; b.addEventListener('click', e => { e.stopPropagation(); set.back(); }); box.append(b); }
+  return box;
+}
+
+/**
  * Draws the planner into host and keeps it up to date. ctx: { g, p, view, style, initial (Map), last (Map|null),
  * done(decl|'none'|'ai') }. Returns { toggle(o), assignTo(iid, seat), confirm(), state } for the board's clicks and drags.
  */
@@ -205,6 +226,9 @@ export function attackPlanner(host, ctx) {
   };
 
   function draw() {
+    // (the panel is drawn anew: the keyboard stays where it was)
+    const at = root.contains(document.activeElement) ? [...root.querySelectorAll('button, input')].indexOf(/** @type {any} */ (document.activeElement)) : -1;
+    if (at >= 0) queueMicrotask(() => { const all = /** @type {HTMLElement[]} */ ([...root.querySelectorAll('button, input')]); all[Math.min(at, all.length - 1)]?.focus({ preventScroll: true }); });
     root.innerHTML = '';
     for (const o of [...opts.eligible]) paint(o);
     // Bulk controls
@@ -281,7 +305,18 @@ export function attackPlanner(host, ctx) {
     grid.className = 'atk-grid';
     grid.setAttribute('role', 'group');
     grid.setAttribute('aria-label', 'Your creatures');
+    // (1.116.0) five or more alike (a token army) are one chip with a number: how many of them to select
+    const alike = new Map(), grouped = new Set();
+    for (const o of opts.eligible) { const k = [o.card.name, g.power(o), g.toughness(o), KW_ICONS.filter(([w]) => g.has(o, w)).length, opts.forced.includes(o), plan.get(o.iid) || ''].join('|'); alike.set(k, [...(alike.get(k) || []), o]); }
+    for (const list of alike.values()) {
+      if (list.length < 5) continue;
+      for (const o of list) grouped.add(o);
+      const o = list[0], t = tByKey.get(plan.get(o.iid) || '');
+      const box = groupChip(list.map(x => x.iid), o.card.name, `${g.power(o)}/${g.toughness(o)} each${t ? ` → ${t.name}` : ''}`, sel, draw, t ? { color: t.color, label: 'Stay home', title: 'None of these attack', back: () => { for (const x of list) { plan.delete(x.iid); sel.delete(x.iid); } draw(); } } : null);
+      grid.append(box);
+    }
     for (const o of opts.eligible) {
+      if (grouped.has(o)) continue;
       const key = plan.get(o.iid), t = key ? tByKey.get(key) : null;
       const chip = document.createElement('button');
       chip.type = 'button';

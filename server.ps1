@@ -121,7 +121,12 @@ function Send-Text($Ctx, [int]$Status, [string]$Text) {
 # The game runs in the host's browser. Friends' pages poll their view of the table and post answers.
 # Friends connect to a plain TCP listener on 8800-8820 (an HttpListener on the network would need admin
 # rights); host-only calls are accepted only from this PC.
-$Room = @{ Code = $null; Seats = @{}; Chat = New-Object System.Collections.ArrayList; ChatId = 0; Fails = New-Object System.Collections.ArrayList }
+$Room = @{ Code = $null; Seats = @{}; Chat = New-Object System.Collections.ArrayList; ChatId = 0; Fails = New-Object System.Collections.ArrayList; Host = $null }
+# (Phase 6) one seat's page asks about twice a second; the spectators' link is shared by everyone watching
+$SeatRate = 30; $WatchRate = 300
+$script:LastVer = [long]([DateTime]::UtcNow - [DateTime]'1970-01-01').TotalMilliseconds
+function New-Ver { $script:LastVer++; $script:LastVer }
+function Get-QuestionId([string]$s) { $m = [regex]::Match($s, '^\{"id":"([^"]{1,100})"'); if ($m.Success) { $m.Groups[1].Value } else { $null } }
 $Lan = $null; $LanPort = 0
 $Tunnel = @{ Status = 'off'; Url = ''; Error = ''; Proc = $null; Log = '' }
 # Each seat (and the spectators' view) has its own secret join code, so a friend can't open another
@@ -129,7 +134,17 @@ $Tunnel = @{ Status = 'off'; Url = ''; Error = ''; Proc = $null; Log = '' }
 # letters and digits (no 0/O, 1/I) is about 50 bits; wrong codes are also limited to 30 a minute.
 $Rng = [Security.Cryptography.RandomNumberGenerator]::Create()
 function New-SeatKey { $b = New-Object byte[] 10; $Rng.GetBytes($b); -join ($b | ForEach-Object { 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[$_ % 32] }) }
-function New-Seat { @{ State = 'null'; Question = 'null'; Answer = $null; Name = ''; Seen = $null; LastChat = [DateTime]::MinValue; UndoAsk = $null; UndoReply = $null; Deck = $null; Key = (New-SeatKey) } }
+function New-Seat { @{ State = 'null'; Question = 'null'; Answer = $null; Name = ''; Seen = $null; LastChat = [DateTime]::MinValue; UndoAsk = $null; UndoReply = $null; Deck = $null; Key = (New-SeatKey)
+  # (Ver: a number that changes with every view, so an unchanged one isn't sent again; Qid: the id of the question that is
+  # waiting; Late/Fast: answers refused as out of date, calls refused as too many; Win/Calls: this second's calls)
+  Ver = (New-Ver); Qid = $null; Late = 0; Fast = 0; Win = 0; Calls = 0 } }
+# (S-9) join codes compared in constant time, like the .exe's SameKey: every character is looked at
+function Test-SameKey([string]$a, [string]$b) {
+  if ($null -eq $a -or $null -eq $b -or $a.Length -ne $b.Length) { return $false }
+  $d = 0
+  for ($i = 0; $i -lt $a.Length; $i++) { $d = $d -bor ([int]$a[$i] -bxor [int]$b[$i]) }
+  return $d -eq 0
+}
 function JsStr([string]$s) { if ($null -eq $s) { $s = '' }; '"' + ($s -replace '\\', '\\' -replace '"', '\"' -replace "`n", '\n' -replace "`r", '' -replace '[\x00-\x1f]', ' ') + '"' }
 # The image folder's cap: data\image-cache-mb.txt (set in the app), else 400 MB; the oldest go when it's over
 $script:ImagesSaved = 0
@@ -153,20 +168,25 @@ function Start-Lan {
   }
   return $false
 }
-function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, [string]$body, [bool]$local) {
+function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, [string]$body, [bool]$local, [string]$have = '') {
   $friend = $action -in 'view', 'hello' -or ($action -in 'answer', 'chat', 'undo', 'deck' -and $method -eq 'POST')
   if ($friend) {
     $s = $Room.Seats[$seat]
-    if (-not $Room.Code -or -not $s -or "$code".ToUpperInvariant() -cne $s.Key) {
+    if (-not $Room.Code -or -not $s -or -not (Test-SameKey ("$code".ToUpperInvariant()) $s.Key)) {
       $now = Get-Date
       foreach ($t in @($Room.Fails)) { if (($now - $t).TotalSeconds -ge 60) { $Room.Fails.Remove($t) } }
       [void]$Room.Fails.Add($now)
       if ($Room.Fails.Count -gt 30) { return @(429, '{"error":"Too many wrong join codes. Wait a minute and try again."}') }
       return @(403, '{"error":"This game isn''t open, or the link is out of date."}')
     }
+    $sec = [long][Math]::Floor([DateTime]::UtcNow.Ticks / 1e7)
+    if ($sec -ne $s.Win) { $s.Win = $sec; $s.Calls = 0 }
+    $s.Calls++
+    if ($s.Calls -gt $(if ($seat -ge 0) { $SeatRate } else { $WatchRate })) { $s.Fast++; return @(429, '{"error":"Too many requests. Slow down."}') }
     if ($seat -ge 0) { $s.Seen = Get-Date }
     switch ($action) {
-      'view' { $r = $s.UndoReply; $s.UndoReply = $null; return @(200, "{`"state`":$($s.State),`"question`":$($s.Question),`"undoReply`":$(if ($r) { JsStr $r } else { 'null' })}") }
+      'view' { $r = $s.UndoReply; $s.UndoReply = $null; $same = $have -eq "$($s.Ver)"
+        return @(200, "{`"state`":$(if ($same) { 'null' } else { $s.State }),`"same`":$(if ($same) { 'true' } else { 'false' }),`"ver`":$($s.Ver),`"host`":$(if ($Room.Host) { [int]((Get-Date) - $Room.Host).TotalSeconds } else { -1 }),`"question`":$($s.Question),`"undoReply`":$(if ($r) { JsStr $r } else { 'null' })}") }
       'hello' { if ($seat -ge 0) { $s.Name = $body.Substring(0, [Math]::Min(40, $body.Length)) }; return @(200, '{}') }
       'undo' { if ($seat -ge 0) { $s.UndoAsk = Get-Date; $s.UndoReply = $null }; return @(200, '{}') }
       'deck' { if ($seat -ge 0 -and $body.Length -le 200000) { $s.Deck = $body }; return @(200, '{}') }
@@ -184,11 +204,22 @@ function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, 
         }
         return @(200, '{}')
       }
-      default { $s.Answer = $body; return @(200, '{}') }
+      # (Phase 6) an answer counts only for the question that is waiting, and the first one stands: a delayed or repeated
+      # message can't replace a good answer. (The manual tabletop numbers its moves and has no question)
+      default {
+        if (-not $body.StartsWith('{"manual":true', [StringComparison]::Ordinal)) {
+          if (-not $s.Qid -or (Get-QuestionId $body) -cne $s.Qid) { $s.Late++; return @(409, '{"error":"That question is over."}') }
+          if ($null -ne $s.Answer) { return @(200, '{}') }
+        }
+        $s.Answer = $body; return @(200, '{}')
+      }
     }
   }
   if (-not $local) { return @(403, '{"error":"Only the host can do that."}') }
+  $Room.Host = Get-Date
   switch ($action) {
+    # which room is open: after a restart there is none, and the host's page opens it again
+    'info' { return @(200, "{`"code`":$(if ($Room.Code) { JsStr $Room.Code } else { 'null' }),`"protocol`":2}") }
     'open' {
       if (-not (Start-Lan)) { return @(500, '{"error":"Couldn''t open a port for other players (8800-8820 are busy)."}') }
       $Room.Code = ([Guid]::NewGuid().ToString('N').Substring(0, 6)).ToUpper()
@@ -206,8 +237,8 @@ function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, 
     'tunnel' { if ($method -eq 'POST') { Start-Tunnel }; Update-Tunnel; return @(200, "{`"status`":$(JsStr $Tunnel.Status),`"url`":$(JsStr $Tunnel.Url),`"error`":$(JsStr $Tunnel.Error)}") }
     # (hand a seat to someone else: a new key, so the old link stops working)
     'rekey' { $s = $Room.Seats[$seat]; if (-not $s) { return @(404, '{"error":"No such seat."}') }; $s.Key = New-SeatKey; $s.Name = ''; $s.Seen = $null; $s.Answer = $null; return @(200, "{`"key`":$(JsStr $s.Key)}") }
-    'state' { if ($Room.Seats[$seat]) { $Room.Seats[$seat].State = if ($body) { $body } else { 'null' } }; return @(200, '{}') }
-    'ask' { if ($Room.Seats[$seat]) { $Room.Seats[$seat].Question = if ($body) { $body } else { 'null' }; $Room.Seats[$seat].Answer = $null }; return @(200, '{}') }
+    'state' { if ($Room.Seats[$seat]) { $Room.Seats[$seat].State = if ($body) { $body } else { 'null' }; $Room.Seats[$seat].Ver = New-Ver }; return @(200, '{}') }
+    'ask' { if ($Room.Seats[$seat]) { $Room.Seats[$seat].Question = if ($body) { $body } else { 'null' }; $Room.Seats[$seat].Answer = $null; $Room.Seats[$seat].Qid = Get-QuestionId $body }; return @(200, '{}') }
     'deck' { $s = $Room.Seats[$seat]; if ($s -and $null -ne $s.Deck) { $d = $s.Deck; $s.Deck = $null; return @(200, $d) }; return @(200, '') }
     'undoack' { if ($Room.Seats[$seat]) { $Room.Seats[$seat].UndoAsk = $null; $Room.Seats[$seat].UndoReply = if ($body -eq 'yes') { 'allowed' } else { 'declined' } }; return @(200, '{}') }
     'answer' { $s = $Room.Seats[$seat]; if (-not $s -or $null -eq $s.Answer) { return @(200, 'null') }; $a = $s.Answer; $s.Answer = $null; return @(200, $a) }
@@ -217,13 +248,34 @@ function Room-Call([string]$method, [string]$action, [int]$seat, [string]$code, 
         $v = $Room.Seats[$k]
         $seen = if ($v.Seen) { [int]((Get-Date) - $v.Seen).TotalSeconds } else { -1 }
         $undo = if ($v.UndoAsk) { [int]((Get-Date) - $v.UndoAsk).TotalSeconds } else { -1 }
-        "`"$k`":{`"name`":$(JsStr $v.Name),`"seen`":$seen,`"undo`":$undo,`"deck`":$(if ($null -ne $v.Deck) { 'true' } else { 'false' })}"
+        "`"$k`":{`"name`":$(JsStr $v.Name),`"seen`":$seen,`"undo`":$undo,`"deck`":$(if ($null -ne $v.Deck) { 'true' } else { 'false' }),`"late`":$($v.Late),`"fast`":$($v.Fast)}"
       }
       return @(200, ('{' + ($parts -join ',') + '}'))
     }
     'chat' { $newer = $Room.Chat | Where-Object { [int]([regex]::Match($_, '^\{"id":(\d+)').Groups[1].Value) -gt $seat }; return @(200, ('[' + ($newer -join ',') + ']')) }
   }
   return @(404, '{"error":"unknown"}')
+}
+
+# (item 203, S-5) A valid Authenticode signature (WinVerifyTrust: signature, chain to a trusted root, code signing)
+# whose signer is Cloudflare, Inc. (common name or organization; punctuation and case ignored), as the .exe checks it
+function Test-CloudflareSigned([string]$File) {
+  $sig = Get-AuthenticodeSignature -LiteralPath $File
+  if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate) { return $false }
+  $cn = $sig.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false)
+  $o = if ($sig.SignerCertificate.Subject -match '(?:^|,\s*)O=("[^"]*"|[^,]*)') { $Matches[1].Trim('"') } else { '' }
+  return ((("$cn" -replace '[^A-Za-z]', '').ToLower() -eq 'cloudflareinc') -or (("$o" -replace '[^A-Za-z]', '').ToLower() -eq 'cloudflareinc'))
+}
+# (item 203, S-5) Cloudflare's latest release and the SHA-256 GitHub publishes for its Windows asset
+function Get-CloudflaredPublished {
+  $r = Get-Remote 'https://api.github.com/repos/cloudflare/cloudflared/releases/latest'
+  if ($r.Status -ne 200) { throw "Couldn't ask GitHub which tunnel tool Cloudflare published (HTTP $($r.Status)), so none was used." }
+  $rel = [Text.Encoding]::UTF8.GetString($r.Body) | ConvertFrom-Json
+  $tag = "$($rel.tag_name)"
+  if ($tag -notmatch '^[0-9A-Za-z._-]{1,40}$') { throw "GitHub's answer about the tunnel tool had no usable release name, so none was used." }
+  $a = @($rel.assets) | Where-Object { $_.name -eq 'cloudflared-windows-amd64.exe' } | Select-Object -First 1
+  if (-not $a -or "$($a.digest)" -notmatch '^sha256:([0-9a-fA-F]{64})$') { throw "GitHub lists no SHA-256 for cloudflared-windows-amd64.exe in Cloudflare's release $tag, so the tunnel tool wasn't downloaded or run." }
+  return @{ Tag = $tag; Sha = $Matches[1].ToLower() }
 }
 
 # Free Cloudflare quick tunnel for internet play (Cloudflare's official cloudflared, downloaded on first use)
@@ -234,14 +286,22 @@ function Start-Tunnel {
   if (-not (Test-Path $dataDir)) { New-Item -ItemType Directory $dataDir | Out-Null }
   $exe = Join-Path $dataDir 'cloudflared.exe'
   try {
+    # (item 203, S-5) a copy kept from before runs only while its Cloudflare signature still checks out
+    if ((Test-Path $exe) -and -not (Test-CloudflareSigned $exe)) { Remove-Item -LiteralPath $exe }
     if (-not (Test-Path $exe)) {
       $Tunnel.Status = 'downloading'
       $tmp = "$exe.download"
-      (New-Object Net.WebClient).DownloadFile('https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe', $tmp)
+      # (item 203, S-5) the release asset GitHub lists for Cloudflare's latest release, checked against the SHA-256 it
+      # publishes for that asset, then against Cloudflare's Authenticode signature (same as the .exe)
+      $pub = Get-CloudflaredPublished
+      $r = Get-Remote "https://github.com/cloudflare/cloudflared/releases/download/$($pub.Tag)/cloudflared-windows-amd64.exe"
+      if ($r.Status -ne 200) { throw "Download failed (HTTP $($r.Status))" }
+      $got = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($r.Body)) -replace '-', '').ToLower()
+      if ($got -ne $pub.Sha) { throw "The downloaded tunnel tool doesn't match the SHA-256 GitHub lists for it ($($got.Substring(0, 16))…, expected $($pub.Sha.Substring(0, 16))…), so it wasn't used." }
+      [IO.File]::WriteAllBytes($tmp, $r.Body)
       # Only run it if Cloudflare signed it
-      $sig = Get-AuthenticodeSignature $tmp
-      if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Cloudflare') { Remove-Item $tmp; throw "The downloaded tunnel tool isn't signed by Cloudflare, so it wasn't used." }
-      Move-Item $tmp $exe
+      if (-not (Test-CloudflareSigned $tmp)) { Remove-Item -LiteralPath $tmp; throw "The downloaded tunnel tool isn't signed by Cloudflare, so it wasn't used." }
+      Move-Item -LiteralPath $tmp $exe
     }
     $Tunnel.Log = Join-Path $dataDir 'tunnel.log'
     if (Test-Path $Tunnel.Log) { Remove-Item $Tunnel.Log -ErrorAction SilentlyContinue }
@@ -260,38 +320,82 @@ function Update-Tunnel {
   elseif (((Get-Date) - $Tunnel.Started).TotalSeconds -gt 30) { $Tunnel.Status = 'error'; $Tunnel.Error = "Cloudflare didn't hand out an address in time."; try { $Tunnel.Proc.Kill() } catch { } }
 }
 
-# One request from a friend's device: room calls, or the join page and the files it uses (never the host's page)
-function Handle-LanClient($client) {
-  try {
-    $client.ReceiveTimeout = 5000; $client.SendTimeout = 5000
-    $stream = $client.GetStream()
-    $head = New-Object System.Collections.Generic.List[byte]
-    while ($head.Count -lt 16384) {
-      $x = $stream.ReadByte(); if ($x -lt 0) { break }
-      $head.Add([byte]$x); $n = $head.Count
-      if ($n -ge 4 -and $head[$n - 4] -eq 13 -and $head[$n - 3] -eq 10 -and $head[$n - 2] -eq 13 -and $head[$n - 1] -eq 10) { break }
-    }
-    $lines = [Text.Encoding]::ASCII.GetString($head.ToArray()).Split([string[]]@("`r`n"), [StringSplitOptions]::None)
-    $first = $lines[0].Split(' ')
-    if ($first.Count -lt 2) { return }
+# (S-8) Friends' connections are never waited on. The main loop calls Pump-Lan every 30 ms while it waits for the host's
+# page: it takes in new connections, reads only the bytes that have already arrived, answers a request once its head and
+# body are complete and sends the answer without waiting for it to go out. Every connection is closed 10 seconds after
+# it was accepted, finished or not, so a device that trickles a byte now and then can't hold up the host or other friends.
+$LanConns = New-Object System.Collections.ArrayList
+$LanDeadline = 10
+$LanMaxConns = 64
+function Pump-Lan {
+  while ($Lan -and $Lan.Pending()) {
+    $c = $Lan.AcceptTcpClient()
+    if ($LanConns.Count -ge $LanMaxConns) { try { $c.Close() } catch { }; continue }
+    $c.NoDelay = $true
+    [void]$LanConns.Add(@{ Client = $c; Buf = (New-Object IO.MemoryStream); Start = [DateTime]::UtcNow; HeadEnd = -1; Len = 0; Lines = $null; Write = $null })
+  }
+  foreach ($c in @($LanConns)) {
+    $done = $true
+    try { $done = Step-LanConn $c } catch { $done = $true }
+    if ($done) { $LanConns.Remove($c); try { $c.Client.Close() } catch { } }
+  }
+}
+# One step of one friend's connection; $true when it is finished (or out of time) and can be closed
+function Step-LanConn($c) {
+  $late = ([DateTime]::UtcNow - $c.Start).TotalSeconds -gt $LanDeadline
+  if ($c.Write) { return ($c.Write.IsCompleted -or $late) }
+  if ($late) { return $true }
+  $client = $c.Client
+  $avail = $client.Available
+  if ($avail -le 0) {
+    # nothing new: either still waiting, or the other side closed the connection
+    return $client.Client.Poll(0, [Net.Sockets.SelectMode]::SelectRead)
+  }
+  $space = 16388 + $FriendBodyMax - $c.Buf.Length
+  if ($space -le 0) { return $true }
+  $chunk = New-Object byte[] ([Math]::Min($avail, $space))
+  $k = $client.GetStream().Read($chunk, 0, $chunk.Length)
+  if ($k -le 0) { return $true }
+  $c.Buf.Write($chunk, 0, $k)
+  if ($c.HeadEnd -lt 0) {
+    $text = [Text.Encoding]::ASCII.GetString($c.Buf.GetBuffer(), 0, [int][Math]::Min($c.Buf.Length, 16388))
+    $i = $text.IndexOf("`r`n`r`n")
+    if ($i -lt 0) { return ($c.Buf.Length -ge 16388) }   # wait for the rest of the head (at most 16 KB)
+    $c.HeadEnd = $i + 4
+    $c.Lines = $text.Substring(0, $i).Split([string[]]@("`r`n"), [StringSplitOptions]::None)
     $len = 0
-    foreach ($l in $lines) { if ($l -match '^Content-Length:\s*(\d{1,9})') { $len = [int]$Matches[1] } }
+    foreach ($l in $c.Lines) { if ($l -match '^Content-Length:\s*(\d{1,9})') { $len = [int]$Matches[1] } }
     # (item 202) the same limit on all three servers; too much is refused, never cut short
     if ($len -gt $FriendBodyMax) {
       $no = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 413 Error`r`nContent-Type: text/plain`r`nContent-Length: 0`r`nConnection: close`r`n`r`n")
-      $stream.Write($no, 0, $no.Length); return
+      $c.Write = $client.GetStream().WriteAsync($no, 0, $no.Length); return $false
     }
-    $buf = New-Object byte[] $len
-    $read = 0; while ($read -lt $len) { $k = $stream.Read($buf, $read, $len - $read); if ($k -le 0) { break }; $read += $k }
+    $c.Len = $len
+  }
+  if ($c.Buf.Length -lt $c.HeadEnd + $c.Len) { return $false }
+  $buf = New-Object byte[] $c.Len
+  [Array]::Copy($c.Buf.GetBuffer(), $c.HeadEnd, $buf, 0, $c.Len)
+  $answer = Get-LanAnswer $c.Lines $buf
+  if (-not $answer) { return $true }
+  $c.Write = $client.GetStream().WriteAsync($answer, 0, $answer.Length)
+  return $false
+}
+# The answer to one request from a friend's device: room calls, or the join page and the files it uses (never the host's page)
+function Get-LanAnswer([string[]]$lines, [byte[]]$buf) {
+  try {
+    $first = $lines[0].Split(' ')
+    if ($first.Count -lt 2) { return $null }
     $uri = [Uri]("http://lan" + $first[1])
     $q = [Web.HttpUtility]::ParseQueryString($uri.Query)
     $path = [Uri]::UnescapeDataString($uri.AbsolutePath)
     if ($path.StartsWith('/api/room/')) {
       $seat = 0; [void][int]::TryParse($q['seat'], [ref]$seat)
-      $res = Room-Call $first[0] $path.Substring(10) $seat $q['code'] ([Text.Encoding]::UTF8.GetString($buf)) $false
+      $res = Room-Call $first[0] $path.Substring(10) $seat $q['code'] ([Text.Encoding]::UTF8.GetString($buf)) $false "$($q['have'])"
       $status = $res[0]; $type = 'application/json'; $body = [Text.Encoding]::UTF8.GetBytes($res[1])
     } else {
       if ($path -eq '/') { $path = '/play.html' }
+      # (Round 15, Phase 10) no drive letters, file streams (index.html::$DATA) or control characters
+      if ($path -match '[:\x00-\x1f]') { $path = '/not found' }
       $full = [IO.Path]::GetFullPath((Join-Path $Root ($path.TrimStart('/') -replace '/', '\')))
       # (item 202: compared as files, so "/INDEX.HTML" or "/./index.html" is the host's page too)
       $hostPage = [IO.Path]::GetFullPath((Join-Path $Root 'index.html'))
@@ -303,8 +407,10 @@ function Handle-LanClient($client) {
       }
     }
     $hb = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status $(if ($status -eq 200) { 'OK' } else { 'Error' })`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`nCache-Control: no-store`r`nX-Content-Type-Options: nosniff$(if ($type -and $type.StartsWith('text/html')) { "`r`nContent-Security-Policy: $CSP" })`r`nConnection: close`r`n`r`n")
-    $stream.Write($hb, 0, $hb.Length); $stream.Write($body, 0, $body.Length)
-  } catch { } finally { $client.Close() }
+    $all = New-Object byte[] ($hb.Length + $body.Length)
+    [Array]::Copy($hb, 0, $all, 0, $hb.Length); [Array]::Copy($body, 0, $all, $hb.Length, $body.Length)
+    return , $all
+  } catch { Write-Host "friend request error: $($_.Exception.Message)" -ForegroundColor Red; return $null }
 }
 Add-Type -AssemblyName System.Web
 
@@ -341,8 +447,11 @@ try {
     $task = $listener.GetContextAsync()
     # While waiting for the host's page, serve friends' devices too
     while (-not $task.AsyncWaitHandle.WaitOne(30)) {
-      while ($Lan -and $Lan.Pending()) { Handle-LanClient $Lan.AcceptTcpClient() }
+      if ($Lan) { Pump-Lan }
     }
+    # (and between the host's own calls: a page that asks all the time, such as while card pictures load, used to keep
+    # friends waiting until it paused)
+    if ($Lan) { Pump-Lan }
     $ctx = $task.GetAwaiter().GetResult()
     $req = $ctx.Request
     $path = [Uri]::UnescapeDataString($req.Url.AbsolutePath)
@@ -449,7 +558,9 @@ try {
         # Deck library: plain-text decklists in data\decks (same as the .exe)
         $dir = Join-Path $PSScriptRoot 'data\decks'
         $safe = (($req.QueryString['name'] + '') -replace "[^\w ,.'&+()-]", '').Trim().TrimStart('.')
-        if ($safe.Length -gt 80) { $safe = $safe.Substring(0, 80) }
+        if ($safe.Length -gt 80) { $safe = $safe.Substring(0, 80).Trim() }
+        # (Phase 10) names Windows keeps for devices can't be files
+        if ($safe -match '^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$') { $safe = '' }
         if ($req.HttpMethod -eq 'GET') {
           $items = @()
           if (Test-Path $dir) {
@@ -473,6 +584,45 @@ try {
           Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ name = $safe } -Compress)))
         } elseif ($req.HttpMethod -eq 'DELETE') {
           $file = Join-Path $dir "$safe.txt"
+          if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
+          Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes('{}'))
+        } else { Send-Text $ctx 405 'Use GET, POST or DELETE.' }
+      }
+      elseif ($path -eq '/api/backups') {
+        # (Round 15, Phase 11) Automatic backups the page makes, in data\backups (same as the .exe). The names are the
+        # page's own pattern, so nothing else can be read or written here
+        $dir = Join-Path $PSScriptRoot 'data\backups'
+        $name = "$($req.QueryString['name'])"
+        $file = Join-Path $dir "$name.json"
+        if (($name -or $req.HttpMethod -ne 'GET') -and $name -cnotmatch '\A(auto|before)-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]{4}\z') {
+          Send-Text $ctx 400 "That isn't the name of a backup."
+        } elseif ($req.HttpMethod -eq 'GET') {
+          if ($name) {
+            if (Test-Path -LiteralPath $file) { Send-Response $ctx 200 'application/json' ([IO.File]::ReadAllBytes($file)) } else { Send-Text $ctx 404 'Not found' }
+          } else {
+            $items = @(if (Test-Path $dir) { Get-ChildItem -LiteralPath $dir -Filter '*.json' | Sort-Object LastWriteTimeUtc -Descending | ForEach-Object { @{ name = $_.BaseName; bytes = $_.Length; modified = $_.LastWriteTimeUtc.ToString('o') } } })
+            $json = if ($items.Count) { ConvertTo-Json -InputObject @($items) -Compress } else { '[]' }
+            Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes($json))
+          }
+        } elseif ($req.Headers['X-Spellbook-Table'] -ne 'backups') {
+          Send-Text $ctx 400 'Use Backup in the app.'
+        } elseif ($req.HttpMethod -eq 'POST') {
+          if ($req.ContentLength64 -gt 60MB) { Send-Text $ctx 413 'That backup is too big.' }
+          else {
+            $body = (New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd()
+            if (-not ($body.StartsWith('{') -and $body.EndsWith('}'))) { Send-Text $ctx 400 'That backup is cut off, so it was not saved.' }
+            else {
+              if (-not (Test-Path $dir)) { New-Item -ItemType Directory $dir | Out-Null }
+              $tmp = "$file.tmp"
+              [IO.File]::WriteAllText($tmp, $body, (New-Object Text.UTF8Encoding($false)))
+              if (Test-Path -LiteralPath $file) { [IO.File]::Replace($tmp, $file, [NullString]::Value) } else { [IO.File]::Move($tmp, $file) }
+              foreach ($k in @(@('auto', 10), @('before', 3))) {
+                Get-ChildItem -LiteralPath $dir -Filter "$($k[0])-*.json" | Sort-Object LastWriteTimeUtc -Descending | Select-Object -Skip $k[1] | Remove-Item
+              }
+              Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ name = $name } -Compress)))
+            }
+          }
+        } elseif ($req.HttpMethod -eq 'DELETE') {
           if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
           Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes('{}'))
         } else { Send-Text $ctx 405 'Use GET, POST or DELETE.' }
@@ -510,25 +660,32 @@ try {
         } elseif ($req.QueryString['step'] -eq 'check') {
           $url = (New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)).ReadToEnd().Trim()
           $u = $null
-          if (-not [Uri]::TryCreate($url, [UriKind]::Absolute, [ref]$u) -or $u.Scheme -ne 'https') { Send-Text $ctx 400 'The update address must start with https://' }
+          # (a plain http address only on this computer itself, 127.0.0.1: tests/servers.mjs serves its test zips there)
+          if (-not [Uri]::TryCreate($url, [UriKind]::Absolute, [ref]$u) -or -not ($u.Scheme -eq 'https' -or ($u.Scheme -eq 'http' -and $u.Host -eq '127.0.0.1'))) { Send-Text $ctx 400 'The update address must start with https://' }
           else {
-            if (-not (Test-Path $udir)) { New-Item -ItemType Directory $udir | Out-Null }
-            Set-Content -Path $urlFile -Value $u.AbsoluteUri -Encoding UTF8
             $r = Get-Remote $u.AbsoluteUri
             if ($r.Status -ne 200) { Send-Text $ctx 502 "The update address answered HTTP $($r.Status)." }
             elseif ($r.Body.Length -lt 4 -or $r.Body[0] -ne 80 -or $r.Body[1] -ne 75) { Send-Text $ctx 400 "That address didn't give a .zip file." }
             else {
-              # (item 183) the zip's SHA-256, checked against a published "<address>.sha256" when there is one
+              # (item 183, item 203) the zip's SHA-256 must match the "<address>.sha256" published next to it: a missing or
+              # different checksum is refused. That file comes from the same host, so it only proves the download is whole
+              # and the one that host published; the Updates window shows the full SHA-256 and the host so the person can
+              # compare it with the checksum in the release notes before Install.
               $digest = ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($r.Body)) -replace '-', '').ToLower()
               $s = Get-Remote ($u.AbsoluteUri + '.sha256')
               $published = ''
               if ($s.Status -eq 200 -and ([Text.Encoding]::UTF8.GetString($s.Body) -match '\b([0-9a-fA-F]{64})\b')) { $published = $Matches[1].ToLower() }
-              if ($published -and $published -ne $digest) { Send-Text $ctx 400 "The download doesn't match its published checksum (SHA-256 $($digest.Substring(0, 16))…, expected $($published.Substring(0, 16))…). Nothing was installed." }
+              if (-not $published) { Send-Text $ctx 400 "No checksum is published next to that update ($($u.AbsoluteUri).sha256), so it was not installed. SHA-256 of the download: $digest." }
+              elseif ($published -ne $digest) { Send-Text $ctx 400 "The download doesn't match its published checksum (SHA-256 $digest, expected $published). Nothing was installed." }
               else {
+                if (-not (Test-Path $udir)) { New-Item -ItemType Directory $udir | Out-Null }
                 [IO.File]::WriteAllBytes($zipFile, $r.Body)
                 $info = & $inspect $zipFile
                 if ($info.Error) { Remove-Item -LiteralPath $zipFile; Send-Text $ctx 400 $info.Error }
-                else { Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ version = $info.Version; current = $local; files = $info.Count; size = $r.Body.Length; sha256 = $digest; verified = [bool]$published } -Compress))) }
+                else {
+                  Set-Content -Path $urlFile -Value $u.AbsoluteUri -Encoding UTF8
+                  Send-Response $ctx 200 'application/json' ([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json @{ version = $info.Version; current = $local; files = $info.Count; size = $r.Body.Length; sha256 = $digest; verified = $true; host = $u.Host.ToLower(); checksumUrl = $u.AbsoluteUri + '.sha256' } -Compress)))
+                }
               }
             }
           }
@@ -550,7 +707,7 @@ try {
                   $rel = $n.Substring($info.Prefix.Length)
                   if (-not $rel -or $rel.StartsWith('data/')) { continue }
                   $target = [IO.Path]::GetFullPath((Join-Path $rootFull ($rel -replace '/', '\')))
-                  if (-not $target.StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase)) { continue }
+                  if (-not $target.StartsWith($rootFull.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { continue }
                   $ms = New-Object IO.MemoryStream; $s = $e.Open(); $s.CopyTo($ms); $s.Dispose(); $bytes = $ms.ToArray()
                   if (Test-Path -LiteralPath $target) {
                     $old = [IO.File]::ReadAllBytes($target)
@@ -576,8 +733,10 @@ try {
       }
       else {
         if ($path -eq '/') { $path = '/index.html' }
+        # (Round 15, Phase 10) no drive letters, file streams (index.html::$DATA) or control characters
+        if ($path -match '[:\x00-\x1f]') { $path = '/not found' }
         $full = [IO.Path]::GetFullPath((Join-Path $Root ($path.TrimStart('/') -replace '/', '\')))
-        if (-not $full.StartsWith($Root, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path $full -PathType Leaf)) {
+        if (-not $full.StartsWith($Root.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path $full -PathType Leaf)) {
           Send-Text $ctx 404 'Not found'
         } else {
           $type = $Mime[[IO.Path]::GetExtension($full).ToLower()]
@@ -593,6 +752,7 @@ try {
 } finally {
   $listener.Stop()
   $listener.Close()
+  foreach ($c in @($LanConns)) { try { $c.Client.Close() } catch { } }
   if ($Lan) { $Lan.Stop() }
   # The tunnel never outlives the server
   if ($Tunnel.Proc -and -not $Tunnel.Proc.HasExited) { try { $Tunnel.Proc.Kill() } catch { } }

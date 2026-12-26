@@ -4,25 +4,38 @@
 import { Agent } from './ai.js';
 import { defaultPick } from './net.js';
 import { DUNGEONS } from './dungeons.js';
-import { parseCost } from './engine.js';
+import { canMomir, momirMaxX, momirActivate, MOMIR_TEXT } from './momir.js';
+import { parseCost } from './basics.js';
 import { loopColors } from './mana.js';
+import { enchantOk61 } from './zones.js';
 import { needsTarget, needsTargetIn, costText } from './effects.js';
-import { esc, makeRng } from './util.js';
-import { targetFits, legalTargets, tutorFits } from './resolve.js';
+import { esc, makeRng, plainOf, symbolize } from './util.js';
+import { readHand, handReadHtml, handFanHtml } from './handread.js';
+import { DEALS } from './opening12.js';
+import { targetFits, legalTargets, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
 import { canAnnounce, announceLabel, announceHuman } from './kingdomsPlay.js';
 import { attackPlanner, declToRecord, recordToDecl } from './attackplan.js';
+import { blockPlanner, blocksToRecord, recordToBlocks } from './blockplan.js';
 import { aiBands36, validBand36 } from './combat.js';
 import { runLoopBlock, loopPanel, previewLoop, LoopProgress, actionText, clampReps } from './looprun.js';
 
 // The page says it is waiting for the person: a class on the body (the stylesheet lights their board) and the tab's title
 const PAGE_TITLE = typeof document !== 'undefined' ? document.title : '';
 // (read from the action bar itself, so it can't get out of step however a prompt ends)
+// (Round 12, items 2175 and 2176) whoever wants to know when a decision opens: main.js plays a chime and, with the
+// page hidden, shows a notification. Called once per decision that opens, never for recorded answers.
+/** @type {((on: boolean) => void) | null} */
+let onYourMove = null;
+/** @param {((on: boolean) => void) | null} fn */
+export function setYourMoveHook(fn) { onYourMove = fn; }
+let wasOn = false;
 function yourMove() {
   if (typeof document === 'undefined') return;
   const bar = document.getElementById('actionBar');
   const on = !!bar && !bar.hidden;
   document.body.classList.toggle('your-move', on);
   document.title = on ? `● Your move · ${PAGE_TITLE}` : PAGE_TITLE;
+  if (on !== wasOn) { wasOn = on; try { onYourMove?.(on); } catch { /* a hook's problem isn't the game's */ } }
 }
 
 const instantSpeed = o => !o.ownerP?.sorceryLocked && (o.fx.type.instant || o.fx.kw.has('flash')
@@ -41,6 +54,8 @@ export class HumanUI {
     this.pending = null;
     document.addEventListener('click', e => {
       if (!this.pending) return;
+      // (item 2188) the click that ends a drag to play is not an answer
+      if (Date.now() < (this.dragEnd || 0)) { e.preventDefault(); e.stopPropagation(); return; }
       const card = e.target.closest('[data-iid]');
       // (a panel in the bar, such as the attack planner, takes the clicks on the cards it offers without answering)
       if (card?.closest('.ab-panel')) return;
@@ -68,6 +83,36 @@ export class HumanUI {
       } catch { /* a preview never gets in the way */ }
     }, true);
     document.addEventListener('pointerout', e => { if (/** @type {any} */ (e.target).closest?.('.card[data-iid]')) clearTaps(); }, true);
+    // (Round 12, item 2188) Drag to play: in your main phase, drop a playable card from your hand on the table to play
+    // it; drop it on a permanent and, if the spell then asks for a target that includes it, that is the answer. Both are
+    // recorded as the same clicks, so replays don't change.
+    let play = null;
+    document.addEventListener('pointerdown', e => {
+      const card = /** @type {HTMLElement | null} */ (/** @type {any} */ (e.target).closest?.('.handrow [data-iid]'));
+      const o = card && this.pending?.objs.get(+card.dataset.iid);
+      play = o && o.zone === 'hand' && /main phase|Respond|you may (cast|play)/i.test(this.text.textContent || '') ? { iid: o.iid, x: e.clientX, y: e.clientY } : null;
+    }, true);
+    // (Round 12, item 2300) a card picked up says how to drop it, and that dropping it anywhere else puts it back
+    let hint = /** @type {HTMLElement | null} */ (null);
+    document.addEventListener('pointermove', e => {
+      if (!play || Math.hypot(e.clientX - play.x, e.clientY - play.y) < 40) return;
+      if (!hint) { hint = document.createElement('div'); hint.className = 'drag-hint12'; hint.setAttribute('role', 'status'); document.body.append(hint); }
+      const at = document.elementFromPoint(e.clientX, e.clientY);
+      const onTable = !!at && !at.closest('.handrow') && !!at.closest('.table');
+      hint.textContent = onTable ? 'Let go to play it here.' : 'Drop it on the table to play it. Let go anywhere else to put it back.';
+      hint.hidden = false;
+    }, true);
+    document.addEventListener('pointerup', () => { if (hint) hint.hidden = true; }, true);
+    document.addEventListener('pointerup', e => {
+      const d = play; play = null;
+      if (!d || !this.pending || Math.hypot(e.clientX - d.x, e.clientY - d.y) < 40) return;
+      const at = document.elementFromPoint(e.clientX, e.clientY);
+      if (!at || at.closest('.handrow') || !at.closest('.table')) return;
+      const on = /** @type {HTMLElement | null} */ (at.closest('.card[data-iid]'));
+      this.dropTarget = on && !on.closest('.handrow') ? +(on.dataset.iid ?? -1) : null;
+      const o = this.pending.objs.get(d.iid);
+      if (o) { e.preventDefault(); e.stopPropagation(); this.dragEnd = Date.now() + 350; this.finish({ obj: o }); }
+    }, true);
     // Drag to attack (item 117): drop one of the highlighted creatures on an opponent's board while declaring
     // attackers. It's answered as the same two clicks (the creature, then "Attack <player>"), so replays don't change.
     let drag = null;
@@ -166,6 +211,10 @@ export class HumanUI {
       // (the second half of a drag-to-attack: answer at once if this question offers that attack)
       const auto = this.autoNext;
       this.autoNext = null;
+      // (item 2188) a card dropped on a permanent: that permanent answers the next question that offers it
+      const dropped = this.dropTarget;
+      this.dropTarget = null;
+      if (dropped != null && objMap.has(dropped) && /target|choose/i.test(String(text))) setTimeout(() => { if (this.pending?.objs === objMap) this.finish({ obj: objMap.get(dropped) }); }, 0);
       if (auto && buttons.some(b => b.value === auto.button)) { setTimeout(() => this.finish(auto), 0); }
       const always = key && this.autoAnswers?.get(key);
       const preset = always && buttons.find(b => b.label === always);
@@ -245,6 +294,9 @@ export class HumanUI {
     // (1.55.0) While a question offers cards or players to click, everything it doesn't offer is dimmed and marked (the
     // stylesheet), so the choices stand out by more than their glow. Only the offered ones answer a click.
     if (typeof document !== 'undefined') document.body.classList.toggle('choosing', on && !!this.pending.choosing);
+    // (Round 12, item 2190) the cards and boards you may pick glow in your seat's color
+    const me = this.game?.players?.[this.askerIdx()];
+    if (typeof document !== 'undefined') { if (on && me?.color) document.body.style.setProperty('--actor', me.color); else document.body.style.removeProperty('--actor'); }
   }
   finish(value) {
     const p = this.pending;
@@ -340,7 +392,7 @@ export class HumanAgent extends Agent {
   // opts.orderTriggers: ask the order of several of your triggers at once (default on)
   constructor(style, ui, opts = {}) {
     super(style); this.human = true; this.ui = ui;
-    this.stops = opts.stops || {}; this.full = !!opts.full; this.orderTriggersOn = opts.orderTriggers !== false;
+    this.stops = opts.stops || {}; this.full = !!opts.full; /** (item 2179) */ this.hold = !!opts.hold; this.orderTriggersOn = opts.orderTriggers !== false;
     // Main-phase actions, for spotting a loop you've played twice (the loop shortcut)
     this.acts = [];
     // Coach hints in the main phase (item 168; set by the page)
@@ -500,6 +552,22 @@ export class HumanAgent extends Agent {
     const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: unleash it? It enters with a +1/+1 counter, but can't block while it has one.`, { buttons: [{ label: 'Unleash', value: true, primary: true }, { label: 'No', value: false }] });
     return r.button === true;
   }
+  // (rules 66) the legend rule: which one stays?
+  async legendKeepAsync66(g, p, group) {
+    const say = (/** @type {any} */ o, /** @type {number} */ i) => [o.token ? 'token' : null, o.isCommander ? 'your commander' : null, o.counters ? `${o.counters} +1/+1 counter${o.counters === 1 ? '' : 's'}` : null, o.loyalty ? `loyalty ${o.loyalty}` : null, o.tapped ? 'tapped' : null, g.attachments(o).length ? `with ${g.attachments(o).map((/** @type {any} */ a) => a.card.name).join(', ')}` : null].filter(Boolean).join(', ') || (i ? 'the newer one' : 'the older one');
+    const r = await this.ui.ask(`You control ${group.length} copies of the legendary <b>${esc(group[0].card.name)}</b>. Choose the one to keep: the rest go to the graveyard (legend rule).`, { buttons: group.map((o, i) => ({ label: `Keep ${i + 1}: ${say(o, i)}`, value: i, primary: i === group.length - 1 })) });
+    return group[typeof r.button === 'number' ? r.button : group.length - 1] || group[group.length - 1];
+  }
+  // (rules 66) the God-Eternals
+  async eternalAsync66(g, p, o) {
+    const r = await this.ui.ask(`<b>${esc(o.card.name)}</b> went to the ${o.zone}. Put it into its owner's library third from the top?`, { buttons: [{ label: 'Third from the top', value: true, primary: true }, { label: `Leave it in the ${o.zone}`, value: false }] });
+    return r.button !== false;
+  }
+  // (rules 61) riot (Rhythm of the Wild): a +1/+1 counter, or haste?
+  async riot61Async(g, p, o) {
+    const r = await this.ui.ask(`<b>${esc(o.card.name)}</b> has riot: it enters with a +1/+1 counter, or it gains haste.`, { buttons: [{ label: '+1/+1 counter', value: 'counter', primary: true }, { label: 'Haste', value: 'haste' }] });
+    return r.button === 'haste' ? 'haste' : 'counter';
+  }
   // (rules 37) graft: move a +1/+1 counter onto the creature that entered?
   async graftMove37Async(g, p, s, to) {
     const r = await this.ui.ask(`<b>${esc(s.card.name)}</b> (graft): move a +1/+1 counter onto <b>${esc(to.card.name)}</b>?`, { buttons: [{ label: 'Move it', value: true, primary: true }, { label: 'No', value: false }] });
@@ -568,6 +636,8 @@ export class HumanAgent extends Agent {
   // X for a spell you cast: up to what the mana allows
   async chooseSpellXAsync(g, p, o, max) {
     const vals = max <= 12 ? Array.from({ length: max }, (_, i) => i + 1) : [...new Set([1, 2, 3, 4, 5, 6, 8, 10, Math.floor(max / 2), max - 1, max])].filter(v => v >= 1 && v <= max).sort((a, b) => a - b);
+    // (rules 66: every number up to 20, not only the likely ones)
+    if (g.rules >= 66 && max > 12) vals.splice(0, vals.length, ...Array.from({ length: Math.min(20, max) }, (_, i) => i + 1), ...[...new Set([25, 30, 40, 50, max - 1, max])].filter(v => v > 20 && v <= max).sort((a, b) => a - b));
     const ai = super.chooseSpellX(g, p, o, max);
     const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: choose X (you can pay up to ${max})`, { buttons: [...vals.map(v => ({ label: `X = ${v}`, value: v, primary: v === ai })), { label: 'X = 0', value: 0 }] });
     return typeof r.button === 'number' ? r.button : ai;
@@ -614,6 +684,26 @@ export class HumanAgent extends Agent {
   // ---------- helpers
   // Sources you tapped by hand this step whose mana is still unspent: click one to take the tap back
   takeBacks(g, p) { return p.battlefield.filter(o => g.canUntapForMana(p, o)); }
+  // (rules 63, Sprint 8, 106.1b; rules-judge S7) A person tapping by hand chooses: the color of "X mana of any one color"
+  // (Kami of Whispered Hopes, Sanctum Weaver, Baldur's Gate), or a land's own mana against the one of any color Chromatic
+  // Lantern grants (Ancient Tomb). Asked through ui.ask, so replays have the answer; before, the engine picked
+  async tapChoice63(g, p, o) {
+    if (g.rules < 63 || g.sim || !this.ui || o.tapped) return null;
+    const us = g.manaUnitsOf(p, o);
+    const NAMES = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green', C: 'Colorless' };
+    const md = us.find(u => u.mode62);
+    if (md) {
+      const own = md.own62.map((/** @type {string} */ c) => `{${c}}`).join('') || '{C}';
+      const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: its own mana (${esc(own)} × ${us.length}), or one mana of any color?`, { buttons: [{ label: 'Its own mana', value: 'own', primary: true }, { label: 'One of any color', value: 'any' }] });
+      return { mode63: r?.button === 'any' ? 'any' : 'own' };
+    }
+    const one = us.find(u => u.one62);
+    if (one && one.colors.length > 1) {
+      const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: add ${us.length} mana of which color?`, { buttons: one.colors.map((/** @type {string} */ c, /** @type {number} */ i) => ({ label: NAMES[c] || c, value: c, ...(c === one.pref62 || (!one.colors.includes(one.pref62) && i === 0) ? { primary: true } : {}) })) });
+      return { ch63: one.colors.includes(r?.button) ? r.button : one.pref62 };
+    }
+    return null;
+  }
   // Permanents you could tap for mana right now (lands, mana creatures and rocks, Cryptolith Rite creatures)
   manaSources(g, p) { return p.battlefield.filter(o => !o.tapped && g.manaUnitsOf(p, o).length); }
   poolNote(g, p) { if (g.infinite(p)) return ` <b>Unbounded mana this turn</b> (727.1c)${g.rules >= 22 && p.infiniteColors ? `: ${p.infiniteColors.map(c => `{${c}}`).join('')} as much as needed; other colors come from your lands and other sources` : ': costs are paid from it'}.`; const t = g.poolText(p); return t ? ` <b>Mana pool: ${esc(t)}</b> (spent first; it empties at the end of this step${this.takeBacks(g, p).length ? '; click a source you tapped to take its mana back' : ''}).` : ''; }
@@ -622,10 +712,28 @@ export class HumanAgent extends Agent {
     g.targetSrc = src;
     // (item 209, rules 17: only the permanents the effect's words allow, e.g. nonblack, mana value 3 or less, you control)
     const taken = e.more && g.rules >= 24 ? new Set((g.pickedTargets || []).map((/** @type {any} */ t) => t?.obj).filter(Boolean)) : null;
-    try { const c = this.candidates0(g, p, e, src); return c.objs ? { ...c, objs: c.objs.filter(o => targetFits(g, p, e, o, src) && !taken?.has(o)) } : c; } finally { g.targetSrc = prev; }
+    try {
+      const c = this.candidates0(g, p, e, src);
+      // (rules 60) players who can't be targeted (hexproof, Teferi's Protection) aren't offered
+      const players = g.rules >= 60 && c.players ? c.players.filter((/** @type {number} */ i) => g.validTarget({ player: i }, p, src)) : c.players;
+      return c.objs ? { ...c, players, objs: c.objs.filter(o => targetFits(g, p, e, o, src) && !taken?.has(o)) } : { ...c, players };
+    } finally { g.targetSrc = prev; }
   }
   candidates0(g, p, e, src) { return legalTargets(g, p, e, src); }
   async pickTarget(g, p, e, src) {
+    // (rules 59, S4-2) "target spell you don't control" (Hullbreaker Horror): the opponents' spells on the stack, by name
+    if (g.rules >= 59 && e.tg === 'spellNotMine59') {
+      const spells = g.stack.filter((/** @type {any} */ it) => !it.ability && !it.countered && it.p && it.p.idx !== p.idx);
+      if (!spells.length) return null;
+      const none = e.upTo ? [{ label: 'No target', value: 'none' }] : [];
+      const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: choose a spell you don't control`, {
+        buttons: [...spells.map((/** @type {any} */ it, /** @type {number} */ i) => ({ label: `${it.o.card.name} (${g.pn(it.p)})`, value: `s${i}` })), ...none, { label: 'Let the AI pick', value: 'ai' }, { label: 'Cancel', value: 'cancel' }],
+      });
+      if (r.button === 'cancel') return 'cancel';
+      if (r.button === 'none') return { none: true };
+      const it = /^s\d+$/.test(String(r.button)) ? spells[+String(r.button).slice(1)] : null;
+      return it ? { spell: it } : super.chooseTarget(g, p, e, src);
+    }
     const { objs = [], players = [] } = this.candidates(g, p, e, src);
     if (!objs.length && !players.length) return null;
     // (item 389, rules 24) "up to one target": choosing none is allowed
@@ -640,6 +748,7 @@ export class HumanAgent extends Agent {
   }
   async pickModes(g, p, o) {
     const m = o.fx.modes;
+    if (g.rules >= 58) return this.pickModes58(g, p, o, m);
     const chosen = [];
     const n = m.up && g.evalCond(p, o, m.up.cond, { kicked: o.kicked }) ? m.up.n : m.n;
     for (let k = 0; k < Math.min(n, m.modes.length); k++) {
@@ -652,6 +761,44 @@ export class HumanAgent extends Agent {
       chosen.push(r.button);
     }
     return chosen.flat();
+  }
+  // (rules 58, 700.2) The printed number of modes: Done only once the fewest the card allows are chosen (fewer only when
+  // fewer modes can be chosen legally); modes without a legal target aren't offered; "you may choose the same mode more
+  // than once" keeps every mode on offer (700.2d). The chosen modes are performed in printed order (700.2a).
+  // (rules 59, 700.2b) a modal triggered or activated ability: the person chooses its modes as it goes on the stack
+  // (for a trigger Cancel lets the AI choose: a trigger can't be cancelled)
+  // (activated: Cancel cancels the activation, null)
+  async chooseModesAsync(g, p, o, m, activated = false) {
+    if (g.rules < 59) return undefined;
+    const r = await this.pickModes58(g, p, o, m);
+    return r ?? (activated ? null : super.chooseModes(g, p, o, m));
+  }
+  async pickModes58(g, p, o, m) {
+    const { n, min, same } = modeCount58(g, p, o, m);
+    const legal = m.modes.filter((/** @type {any[]} */ x) => modeLegal58(g, p, o, x));
+    /** @type {any[][]} */ const chosen = [];
+    // (Sprint 5) each button shows the mode as printed ("• Return target spell…"), when the card's bullets match its modes;
+    // otherwise "Mode 2: draw + loseSelf", never an internal effect name alone
+    const bullets = String(o.card?.text || '').split('\n').filter(l => l.trim().startsWith('•')).map(l => l.trim().slice(1).trim());
+    const short = (/** @type {string} */ s) => (s.length > 90 ? `${s.slice(0, 87)}…` : s);
+    const label = (/** @type {any[]} */ x) => {
+      const i = m.modes.indexOf(x);
+      if (bullets.length === m.modes.length && i >= 0) return short(bullets[i]);
+      return `Mode ${i + 1}: ${x.map(e => (e.k === 'c51' ? 'card effect' : e.k)).join(' + ')}`;
+    };
+    for (let k = 0; k < n; k++) {
+      const left = same ? legal : legal.filter(x => !chosen.includes(x));
+      if (!left.length) break;
+      const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: choose a mode (${k + 1} of ${min < n ? `up to ${n}` : n})${k >= min ? ' or stop here' : ''}`, {
+        buttons: [...left.map(x => ({ label: label(x), value: x })), ...(k >= min ? [{ label: 'Done', value: 'done' }] : []), { label: 'Cancel', value: 'cancel' }],
+      });
+      if (r.button === 'cancel') return null;
+      if (r.button === 'done' && k >= min) break;
+      const pick = left.find(x => x === r.button) || left.find(x => JSON.stringify(x) === JSON.stringify(r.button));
+      if (!pick) return null;
+      chosen.push(pick);
+    }
+    return chosen.sort((a, b) => m.modes.indexOf(a) - m.modes.indexOf(b)).flat();
   }
   // Choose targets (and modes) for a card, then cast it. Returns false if you cancelled
   async castWithChoices(g, p, o, extra = {}) {
@@ -672,7 +819,9 @@ export class HumanAgent extends Agent {
     if (o.fx.type.aura) {
       // (what it can enchant: "Enchant artifact" for Power Artifact, lands, any permanent, else creatures)
       const what = (o.card.text.match(/^enchant (\w+)/im) || [])[1]?.toLowerCase() || 'creature';
-      const ok = x => (what === 'permanent' ? true : what === 'artifact' ? x.fx.type.artifact : what === 'land' ? x.fx.type.land : what === 'planeswalker' ? x.fx.type.planeswalker : x.fx.type.creature);
+      const ok0 = x => (what === 'permanent' ? true : what === 'artifact' ? x.fx.type.artifact : what === 'land' ? x.fx.type.land : what === 'planeswalker' ? x.fx.type.planeswalker : x.fx.type.creature);
+      // (rules 61) the whole enchant line when it is read ("Enchant Forest", "Enchant creature you control")
+      const ok = x => { const r = g.rules >= 61 ? enchantOk61(g, o, x, p.idx) : null; return r == null ? ok0(x) : r; };
       const objs = g.players.flatMap(q => q.battlefield).filter(x => ok(x) && g.canTarget(p, x, o));
       const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: choose ${/^[aeiou]/.test(what) ? 'an' : 'a'} ${esc(what)} to enchant`, { objs, buttons: [{ label: 'Cancel', value: 'cancel' }] });
       if (!r.obj) return false;
@@ -772,6 +921,16 @@ export class HumanAgent extends Agent {
     this.acts = [];
   }
 
+  // (rules 53) Momir Basic: choose X (up to the mana you can pay), then the card to discard (momir.js)
+  async momirAsk(g, p) {
+    const max = momirMaxX(g, p);
+    const vals = Array.from({ length: max + 1 }, (_, i) => max - i);
+    const r = await this.ui.ask(`<b>Momir</b>: ${esc(MOMIR_TEXT)} Choose X (you can pay up to ${max}).`, { buttons: [...vals.map(v => ({ label: `X = ${v}`, value: v, primary: v === max })), { label: 'Cancel', value: 'cancel' }] });
+    if (typeof r.button !== 'number') return false;
+    const c = await this.ui.ask(`<b>Momir, X = ${r.button}</b>: click the card to discard`, { objs: [...p.hand], buttons: [{ label: 'Cancel', value: 'cancel' }] });
+    if (!c.obj) return false;
+    return momirActivate(g, p, r.button, c.obj);
+  }
   async mainPhase(g, p, phase) {
     this.acts = [];
     for (let guard = 0; guard < 200 && !g.over && !p.lost; guard++) {
@@ -786,8 +945,10 @@ export class HumanAgent extends Agent {
       const equips = p.battlefield.filter(o => o.fx.equip && g.planPayment(p, g.equipCost(p, o), 0));
       const usable = (o, ab) => g.canActivate(p, o, ab);
       // (you may use an ability as often as you can pay for it; {T} abilities stop once it's tapped)
-      const abilities = p.battlefield.filter(o => g.abilitiesOf(o).some(ab => usable(o, ab)));
-      const outlets = p.battlefield.filter(o => o.fx.sacOutlet && !(o.fx.sacOutlet.tap && o.tapped));
+      // (rules 54, Vanguard: the avatar's abilities, from the command zone)
+      const avatar = g.vg54 && p.vanguard54 ? [p.vanguard54] : [];
+      const abilities = [...p.battlefield, ...avatar].filter(o => g.abilitiesOf(o).some(ab => usable(o, ab)));
+      const outlets = [...p.battlefield, ...avatar].filter(o => o.fx.sacOutlet && !(o.fx.sacOutlet.tap && o.tapped));
       const cyclers = p.hand.filter(o => g.canCycle(p, o));
       const graveAbs = p.graveyard.filter(o => g.graveAbility(p, o) && !spells.includes(o));
       const vehicles = p.battlefield.filter(o => (o.fx.crew && !o.crewed && p.battlefield.some(c => c !== o && c.fx.type.creature && !c.tapped)) || g.canSaddle35(p, o));
@@ -817,6 +978,8 @@ export class HumanAgent extends Agent {
           ...combos.map(c => ({ label: `Combo: ${c.combo.label}`, value: { combo: c.combo }, primary: true })),
           ...(canAnnounce(g, p) ? [{ label: announceLabel(p), value: 'announce' }] : []),
           ...(g.canCompanion(p) ? [{ label: `Companion: ${p.companion.card.name} to hand ({3})`, value: 'companion' }] : []),
+          // (rules 53, Momir Basic games only: other games' buttons keep their numbers)
+          ...(g.momir && canMomir(g, p) ? [{ label: `Momir: pay {X}, discard a card (X up to ${momirMaxX(g, p)})`, value: 'momir', primary: !lands.length }] : []),
           // (on this PC the loop runner below replaces these two; they stay for the old answers' numbering and online seats)
           ...(loop ? [{ label: `Repeat this loop ×10`, value: { repeat: 10 }, hidden: !!this.ui.panels }, { label: `Repeat ×99`, value: { repeat: 99 }, hidden: !!this.ui.panels }] : []),
           // (rules 21) a loop that taps something for mana can be repeated as many times as needed (727.1c)
@@ -834,6 +997,7 @@ export class HumanAgent extends Agent {
       if (r.button === 'ai') return super.mainPhase(g, p, phase);
       if (r.button === 'announce') { await announceHuman(g, p, this.ui); continue; }
       if (r.button === 'companion') { g.useCompanion(p); continue; }
+      if (r.button === 'momir') { await this.momirAsk(g, p); continue; }
       if (r.button?.combo) { await g.goOff(p, r.button.combo); continue; }
       // (only the shortcut's own buttons: a text value has a .repeat function of its own)
       if (typeof r.button === 'object' && r.button?.repeat && loop) { await this.repeatLoop(g, p, loop, r.button.repeat); continue; }
@@ -853,7 +1017,7 @@ export class HumanAgent extends Agent {
         // A mana creature or land with other abilities: ask which
         const other = abilities.includes(o) || vehicles.includes(o) || equips.includes(o) || outlets.includes(o);
         const c = other ? (await this.ui.ask(`<b>${esc(o.card.name)}</b>: tap it for mana, or use another ability?`, { buttons: [{ label: 'Tap for mana', value: 'mana', primary: true }, { label: 'Other ability', value: 'other' }, { label: 'Cancel', value: 'cancel' }] })).button : 'mana';
-        if (c === 'mana') { if (g.tapForMana(p, o)) this.acts.push({ k: 'mana', iid: o.iid }); continue; }
+        if (c === 'mana') { if (g.tapForMana(p, o, await this.tapChoice63(g, p, o))) this.acts.push({ k: 'mana', iid: o.iid }); continue; }
         if (c !== 'other') continue;
       }
       if (guides.includes(o)) {
@@ -1043,9 +1207,15 @@ export class HumanAgent extends Agent {
     for (;;) {
       const free = q.battlefield.filter(o => o.fx.type.creature && !o.tapped && !blocks.some(b => b.b === o) && attackers.some(a => g.canBlock(o, a)));
       const incoming = attackers.reduce((s, a) => s + g.power(a), 0);
-      const r = await this.ui.ask(`<b>You're being attacked</b> by ${attackers.map(a => esc(a.card.name)).join(', ')} (${incoming} power). Click one of your creatures to block with it.`, {
-        objs: free, buttons: [{ label: blocks.length ? 'Done blocking' : 'No blocks', value: 'done', primary: true }, { label: 'Let the AI block', value: 'ai' }],
+      // (with nothing able to block, the plain question is enough)
+      const usePanel = !!this.ui.panels && !this.ui.replaying && free.length > 0;
+      const r = await this.ui.ask(`<b>You're being attacked</b> by ${attackers.map(a => esc(a.card.name)).join(', ')} (${incoming} power). ${usePanel ? 'Select your creatures (here or on your board), then click the attacker they block.' : 'Click one of your creatures to block with it.'}`, {
+        objs: usePanel ? [...free, ...attackers] : free, buttons: [{ label: blocks.length ? 'Done blocking' : 'No blocks', value: 'done', primary: true, hidden: usePanel }, { label: 'Let the AI block', value: 'ai', hidden: usePanel }],
+        panel: usePanel ? (host, answer) => { const api = blockPlanner(host, { g, q, attackers, view: this.ui.view, done: v => answer({ block: v === 'ai' ? 'ai' : blocksToRecord(v) }) }); return { onObj: o => api.toggle(o), key: e => { if (e.key === 'Enter') { api.confirm(); return true; } return false; }, api }; } : null,
       });
+      for (const o of free) this.ui.view?.cards.get(o.iid)?.classList.remove('chosen');
+      // (1.116.0) the planner's answer: every block at once, checked against the game as it is
+      if (r.data?.block !== undefined) return r.data.block === 'ai' ? super.declareBlockers(g, q, attackers) : recordToBlocks(g, q, attackers, r.data.block);
       if (r.button === 'ai') return super.declareBlockers(g, q, attackers);
       if (!r.obj) return blocks;
       const b = r.obj;
@@ -1081,7 +1251,7 @@ export class HumanAgent extends Agent {
   async respond(g, q, item) {
     // (rules 15: the caster gets priority first, 117.3c; a person is asked about their own spell or ability only with
     // full control on, so other games don't get an extra prompt each time they cast)
-    if (item.p === q && !(g.rules >= 15 && this.full)) return null;
+    if (item.p === q && !(g.rules >= 15 && (this.full || this.hold))) return null;
     if (this.skipping(g, q, item)) return null;
     const fits = o => !o.fx.spell.some(e => e.k === 'counter') || (!item.ability && this.fits(o, item.o, g, item));
     const what = item.ability ? `${esc(item.o.card.name)}'s ability` : esc(item.o.card.name);
@@ -1103,7 +1273,7 @@ export class HumanAgent extends Agent {
       if (!r.obj) return null;
       if (backs.includes(r.obj)) { g.untapForMana(q, r.obj); continue; }
       if (pingers.includes(r.obj) && !options.includes(r.obj)) { await this.usePing(g, q, r.obj); continue; }
-      if (!options.includes(r.obj)) { g.tapForMana(q, r.obj); continue; }
+      if (!options.includes(r.obj)) { g.tapForMana(q, r.obj, await this.tapChoice63(g, q, r.obj)); continue; }
       return { kind: 'human', card: r.obj, item };
     }
     return null;
@@ -1195,8 +1365,8 @@ export class HumanAgent extends Agent {
         const both = g.manaUnitsOf(q, r.obj).length && !r.obj.tapped;
         const c = both ? (await this.ui.ask(`<b>${esc(r.obj.card.name)}</b>: tap it for mana, or use its ability?`, { buttons: [{ label: 'Use ability', value: 'ab', primary: true }, { label: 'Tap for mana', value: 'mana' }, { label: 'Cancel', value: 'cancel' }] })).button : 'ab';
         if (c === 'ab') await this.useAbility(g, q, r.obj);
-        else if (c === 'mana') g.tapForMana(q, r.obj);
-      } else g.tapForMana(q, r.obj);
+        else if (c === 'mana') g.tapForMana(q, r.obj, await this.tapChoice63(g, q, r.obj));
+      } else g.tapForMana(q, r.obj, await this.tapChoice63(g, q, r.obj));
       r = null;
     }
     if (!r?.obj) return null;
@@ -1235,8 +1405,17 @@ export class HumanAgent extends Agent {
 
   // ---------- other decisions
   async keepHand(g, p) {
-    const r = await this.ui.ask(`<b>Opening hand</b> (${p.hand.length} cards, ${p.hand.filter(o => o.fx.type.land).length} lands${p.mulligans ? `, mulligan ${p.mulligans}` : ''}). Keep it?`, {
-      buttons: [{ label: 'Keep', value: true, primary: true }, { label: 'Mulligan', value: false }],
+    // (item 2101) a read of the hand with a suggestion; advice only, the game never reads it
+    // (the buttons stay as they were: a seat nobody answers for takes the main one, and that must not change)
+    let read = '';
+    try {
+      const deal = g.start12?.deal && g.start12.deal !== 'honest' ? DEALS[g.start12.deal]?.label : null;
+      read = handFanHtml(p.hand.map(o => o.card), esc) + handReadHtml(readHand({ hand: p.hand.map(o => o.card), library: p.library.map(o => o.card), commanders: p.commanders || [], mulligans: p.mulligans || 0, freeMull: !!g.format?.freeMull, deal }), esc, symbolize);
+    } catch { read = ''; }
+    // (item 2128) Commander's first mulligan is free: the button says so
+    const free = !!g.format?.freeMull && !p.mulligans;
+    const r = await this.ui.ask(`<b>Opening hand</b> (${p.hand.length} cards, ${p.hand.filter(o => o.fx.type.land).length} lands${p.mulligans ? `, mulligan ${p.mulligans}` : ''}). Keep it?${read}`, {
+      buttons: [{ label: 'Keep', value: true, primary: true }, { label: free ? 'Mulligan (free)' : 'Mulligan', value: false }],
     });
     return r.button !== false;
   }
@@ -1351,8 +1530,7 @@ export class HumanAgent extends Agent {
   }
   async considerDeal(g, q, from, kind = 'truce', rounds = 2) {
     // (plain text of the deal; outside a browser, as in the fuzz tests, the tags are just dropped)
-    const plainText = html => (globalThis.document ? Object.assign(document.createElement('div'), { innerHTML: html }).textContent : String(html).replace(/<[^>]*>/g, ''));
-    const dealText = plainText(g.dealText(kind, from, q, kind === 'gangUp' ? g.players[g.archenemy] : null, rounds));
+    const dealText = plainOf(g.dealText(kind, from, q, kind === 'gangUp' ? g.players[g.archenemy] : null, rounds));
     const r = await this.ui.ask(`<b>${esc(from.name)}</b> offers you a deal: ${esc(dealText)}.`, {
       buttons: [{ label: 'Accept', value: true, primary: true }, { label: 'Decline', value: false }],
     });

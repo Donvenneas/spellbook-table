@@ -4,6 +4,7 @@ import { analyzeCard, shortNameMisread, needsFix51 } from './effects.js';
 import { getCards, putCards } from './cardcache.js';
 import { check, safeImageUrl } from './carddata.js';
 import { bulkAnswer, bulkCard, loadBulk } from './bulk.js';
+import { cardBreaks, cleanRules } from './tablerules.js';
 
 const API = 'https://api.scryfall.com';
 let nextSlot = 0;
@@ -102,7 +103,8 @@ const retryAfter = r => { const v = +(r.headers?.get?.('Retry-After') || 0); ret
 export async function sf(path, init = {}) {
   const get = !init.method || init.method === 'GET';
   // Searches the saved card file can answer don't go to Scryfall at all (bulk.js; off unless turned on)
-  if (get) { const local = await bulkAnswer(path); if (local) return local; }
+  // (init.remote: Scryfall's own answer, for fields the card file leaves out, such as Vanguard's hand and life modifiers)
+  if (get && !init.remote) { const local = await bulkAnswer(path); if (local) return local; }
   if (!get) return request(path, init);
   // (one request for identical GETs asked at the same time)
   const shared = inflight.get(path);
@@ -403,18 +405,30 @@ export const BUDGET = {
   any: { label: 'Any cards', cmd: '', cards: '' },
   noRL: { label: 'No Reserved List', cmd: '-is:reserved', cards: '-is:reserved' },
   pauper: { label: 'Commons and uncommons (Pauper Commander style)', cmd: 'r:uncommon', cards: 'r<=uncommon' },
+  // (Round 12, item 2107) budget ceilings: Scryfall's own price search, asked at the moment a deck is built (nothing
+  // about prices is kept). Ceilings, never floors: cheaper cards are always fine. Needs Scryfall online.
+  casual: { label: 'Casual: about $2 a card or less', cmd: 'usd<=5', cards: 'usd<=2' },
+  mid: { label: 'Mid: about $10 a card or less', cmd: 'usd<=15', cards: 'usd<=10' },
+  collector: { label: 'Collector: about $50 a card or less', cmd: 'usd<=60', cards: 'usd<=50' },
 };
 /**
  * @param {any} onStatus
  * @param {number | null} [bracket]
- * @param {{ combosIn?: Function, budget?: string }} [opts]
+ * @param {{ combosIn?: Function, budget?: string, avoid?: string[] }} [opts] avoid: table rules (tablerules.js) the deck keeps clear of
  */
-export async function randomDeck(onStatus, bracket = null, { combosIn, budget = 'any' } = {}) {
+export async function randomDeck(onStatus, bracket = null, { combosIn, budget = 'any', avoid = [] } = {}) {
+  const rules = cleanRules(avoid);
+  const breaks = c => rules.length && cardBreaks(c).some(k => rules.includes(k));
   const b = BUDGET[budget] || BUDGET.any;
   onStatus?.('Picking a random commander…');
   // (Pauper-style commanders are uncommon creatures, which don't need to be legendary)
   const cmdQuery = budget === 'pauper' ? `t:creature legal:commander game:paper -is:digital ${b.cmd} (t:legendary or is:commander or r:uncommon)` : `is:commander legal:commander game:paper t:creature -is:digital ${b.cmd}`;
-  const cmd = await sf('/cards/random?q=' + encodeURIComponent(`${cmdQuery}${bracket && bracket <= 2 ? ' -is:gamechanger' : ''}`));
+  // (a commander that breaks the table rules is drawn again, a few times at most)
+  let cmd;
+  for (let tries = 0; tries < 4; tries++) {
+    cmd = await sf('/cards/random?q=' + encodeURIComponent(`${cmdQuery}${bracket && bracket <= 2 ? ' -is:gamechanger' : ''}`));
+    if (!breaks(cmd)) break;
+  }
   const ci = cmd.color_identity.join('').toLowerCase() || 'c';
   onStatus?.(`Building around ${cmd.name}${bracket ? ` for bracket ${bracket}` : ''}${budget !== 'any' ? ` (${b.label.toLowerCase()})` : ''}…`);
   const spells = await sf('/cards/search?order=edhrec&q=' + encodeURIComponent(`legal:commander game:paper id<=${ci} -t:land -is:digital ${BRACKET_FILTER[bracket] || ''} ${b.cards}`));
@@ -424,8 +438,9 @@ export async function randomDeck(onStatus, bracket = null, { combosIn, budget = 
   for (const c of pool) {
     if (picks.length >= 62) break;
     if (bracket === 3 && c.game_changer && changers >= 3) continue;
-    // Below bracket 4, don't hand the deck a two-card combo
-    if (bracket && bracket <= 3 && combosIn) {
+    if (breaks(c)) continue;
+    // Below bracket 4 (or with two-card combos kept off the table), don't hand the deck a two-card combo
+    if (((bracket && bracket <= 3) || rules.includes('combos')) && combosIn) {
       const names = [cmd, ...picks, c].map(x => ({ name: x.name }));
       if (combosIn(names).some(k => k.pieces.length === 2)) continue;
     }
@@ -450,7 +465,7 @@ export async function randomDeck(onStatus, bracket = null, { combosIn, budget = 
     const qty = Math.floor(basicCount / names.length) + (i < basicCount % names.length ? 1 : 0);
     deckCards.push({ card: cards.get(key({ name })), qty });
   });
-  return { deckName: `${cmd.name} (random${bracket ? `, bracket ${bracket}` : ''}${budget !== 'any' ? `, ${budget === 'pauper' ? 'pauper' : 'no Reserved List'}` : ''})`, commanders: [normalize(cmd)], cards: deckCards, warnings: [] };
+  return { deckName: `${cmd.name} (random${bracket ? `, bracket ${bracket}` : ''}${budget !== 'any' ? `, ${({ pauper: 'pauper', noRL: 'no Reserved List', casual: 'casual budget', mid: 'mid budget', collector: 'collector budget' })[budget] || budget}` : ''})`, commanders: [normalize(cmd)], cards: deckCards, warnings: [] };
 }
 
 // A random deck for a Commander variant: Brawl (a legendary creature or planeswalker, 60 cards),
@@ -459,11 +474,14 @@ export async function randomDeck(onStatus, bracket = null, { combosIn, budget = 
 /**
  * @param {any} onStatus
  * @param {string} key
- * @param {{ combosIn?: Function }} [opts]
+ * @param {{ combosIn?: Function, avoid?: string[] }} [opts]
  */
-export async function randomVariant(onStatus, key, { combosIn } = {}) {
-  const f = { brawl: { legal: 'brawl', deck: 60, lands: 24 }, paupercommander: { legal: 'paupercommander', deck: 100, lands: 37 }, oathbreaker: { legal: 'oathbreaker', deck: 60, lands: 20 }, duel: { legal: 'duel', deck: 100, lands: 37 } }[key];
-  const label = { brawl: 'Brawl', paupercommander: 'Pauper Commander', oathbreaker: 'Oathbreaker', duel: 'Duel Commander' }[key];
+export async function randomVariant(onStatus, key, { combosIn, avoid = [] } = {}) {
+  const rules = cleanRules(avoid);
+  const f = { brawl: { legal: 'brawl', deck: 60, lands: 24 }, paupercommander: { legal: 'paupercommander', deck: 100, lands: 37 }, oathbreaker: { legal: 'oathbreaker', deck: 60, lands: 20 }, duel: { legal: 'duel', deck: 100, lands: 37 }, tinyleaders: { legal: 'commander', deck: 50, lands: 18 } }[key];
+  // (FORGE-STUDY F25) Tiny Leaders: every card mana value 3 or less
+  const mvCap = key === 'tinyleaders' ? ' mv<=3' : '';
+  const label = { brawl: 'Brawl', paupercommander: 'Pauper Commander', oathbreaker: 'Oathbreaker', duel: 'Duel Commander', tinyleaders: 'Tiny Leaders' }[key];
   onStatus?.(`Picking a random ${key === 'oathbreaker' ? 'oathbreaker' : 'commander'}…`);
   const cmdQuery = {
     brawl: 'legal:brawl game:paper -is:digital t:legendary (t:creature or t:planeswalker)',
@@ -471,6 +489,7 @@ export async function randomVariant(onStatus, key, { combosIn } = {}) {
     paupercommander: 't:creature r:uncommon game:paper -is:digital -t:token',
     oathbreaker: 'legal:oathbreaker game:paper -is:digital t:planeswalker',
     duel: 'legal:duel game:paper -is:digital t:legendary t:creature',
+    tinyleaders: 'legal:commander game:paper -is:digital t:legendary t:creature mv<=3',
   }[key];
   const cmd = await sf('/cards/random?q=' + encodeURIComponent(cmdQuery));
   const ci = cmd.color_identity.join('').toLowerCase() || 'c';
@@ -483,11 +502,12 @@ export async function randomVariant(onStatus, key, { combosIn } = {}) {
     if (pick) { commanders.push(normalize(pick)); used.add(pick.name); }
   }
   const spellN = f.deck - f.lands - commanders.length;
-  const spells = (await sf('/cards/search?order=edhrec&q=' + encodeURIComponent(`legal:${f.legal} game:paper -is:digital id<=${ci} -t:land`)).then(j => j.data).catch(() => []))
+  const spells = (await sf('/cards/search?order=edhrec&q=' + encodeURIComponent(`legal:${f.legal} game:paper -is:digital id<=${ci} -t:land${mvCap}`)).then(j => j.data).catch(() => []))
     .filter(c => !used.has(c.name));
   const picks = [];
   for (const c of spells) {
     if (picks.length >= spellN) break;
+    if (rules.length && cardBreaks(c).some(k => rules.includes(k))) continue;
     // Random variant decks stay casual: no two-card combos
     if (combosIn && combosIn([...commanders, ...picks, c].map(x => ({ name: x.name }))).some(k => k.pieces.length === 2)) continue;
     picks.push(c); used.add(c.name);
@@ -518,9 +538,10 @@ export async function randomConstructed(onStatus, f, rand = Math.random) {
   const pick = [...'WUBRG'].sort(() => rand() - 0.5).slice(0, rand() < 0.35 ? 1 : 2);
   const ci = pick.join('').toLowerCase();
   const rar = f.rarity ? ` (${f.rarity.map(r => `r:${r}`).join(' or ')})` : '';
-  const base = `legal:${f.legal} game:paper -is:digital id<=${ci} ${rar}`;
+  const base = `legal:${f.legal} game:paper -is:digital id<=${ci} ${rar}${f.maxMv != null ? ` mv<=${f.maxMv}` : ''}`;
   onStatus?.(`Building a random ${pick.map(c => COLOR_NAMES[c]).join('-')} ${f.name} deck…`);
-  const search = q => sf('/cards/search?order=edhrec&q=' + encodeURIComponent(q)).then(j => j.data).catch(() => []);
+  // (Phase 8: Scryfall's "legal:" also finds restricted cards, and these decks run four of everything)
+  const search = q => sf('/cards/search?order=edhrec&q=' + encodeURIComponent(q)).then(j => j.data.filter(c => c.legalities?.[f.legal] !== 'restricted')).catch(() => []);
   // Every spell uses the deck's colors (colorless cards rank high everywhere and would fill every deck)
   const inColors = c => (c.colors || c.card_faces?.[0]?.colors || []).some(x => pick.includes(x));
   const creatures = (await search(`${base} t:creature -t:land cmc>=1 cmc<=5`)).filter(inColors);
@@ -563,3 +584,26 @@ export async function randomConstructed(onStatus, f, rand = Math.random) {
     warnings: [],
   };
 }
+
+// (Round 12, items 2210, 2226, 2237) Estimated prices for a deck page: Scryfall's free price field, asked at the moment
+// (75 names a request) and kept in memory for this session only; nothing about prices is saved. A card Scryfall gives
+// no price for stays null (unknown), never a guess. Needs Scryfall online.
+/** @type {Map<string, number | null>} */
+const PRICES = new Map();
+/** @param {{ usd?: string | null, usd_foil?: string | null } | undefined} p */
+export const priceOfRaw = p => { const v = parseFloat(p?.usd ?? p?.usd_foil ?? ''); return Number.isFinite(v) ? v : null; };
+/** @param {string[]} names @returns {Promise<Map<string, number | null>>} */
+export async function pricesFor(names, again = false) {
+  const todo = [...new Set(names)].filter(n => n && (again || !PRICES.has(n)));
+  for (let i = 0; i < todo.length; i += 75) {
+    const chunk = todo.slice(i, i + 75);
+    try {
+      const j = await sf('/cards/collection', { method: 'POST', body: JSON.stringify({ identifiers: chunk.map(name => ({ name: name.split(' // ')[0] })) }) });
+      for (const raw of j.data || []) { const p = priceOfRaw(raw.prices); PRICES.set(raw.name, p); PRICES.set(String(raw.name).split(' // ')[0], p); }
+      for (const n of chunk) if (!PRICES.has(n)) PRICES.set(n, null);
+    } catch { /* offline: unknown now, asked again next time */ }
+  }
+  return new Map(names.map(n => [n, PRICES.get(n) ?? PRICES.get(n.split(' // ')[0]) ?? null]));
+}
+/** remember prices that came with search results (the Wizard's pool), so they aren't asked for again */
+export function notePrice(name, prices) { const p = priceOfRaw(prices); if (name && p != null && !PRICES.has(name)) PRICES.set(name, p); }

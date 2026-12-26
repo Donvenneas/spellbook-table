@@ -90,7 +90,8 @@ one repairs.
   - Fix: one limit (200,000 bytes plus headroom, for example 262,144) in all three; answer 413 instead of truncating; compare the resolved path, not the text; refuse redirects that leave `ALLOWED_HOSTS`; escape `\u0000` to `\u001f` in `Js()`. Rebuild the .exe.
   - Done when: a 150 KB deck posted to each friends' server arrives whole, and a probe script shows the same answers from all three for the cases above.
 
-- [ ] **203. Updates and the tunnel tool are not verified.** (M)
+- [x] **203. Updates and the tunnel tool are not verified.** (M)
+  - Done: 1.99.0 (ROADMAP 778, studio S2-3). A missing or different checksum refuses an update on all three servers; cloudflared checked against GitHub's SHA-256 and, on Windows, Cloudflare's signature.
   - Problem: `/api/update` checks a SHA-256 only if a `.sha256` file sits next to the zip on the same address, so it protects against a broken download, not against a replaced one. The update can overwrite `server.py` and the .exe. `cloudflared` is downloaded from GitHub's "latest" with no checksum.
   - Fix (free options only): show the SHA-256 and the address's host in the Updates window and ask the person to compare it with the one on the release page before "Install"; have `release.yml` publish the checksum in the release notes; for `cloudflared`, check the download against the digest GitHub publishes for the release asset (look it up through the releases API; if none is listed, show the file's SHA-256 and ask before running it), and say so in README.
   - Done when: an update whose bytes differ from the published checksum is refused on all three servers, and the tunnel refuses a `cloudflared` whose digest doesn't match.

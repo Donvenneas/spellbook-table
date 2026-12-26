@@ -1,0 +1,12 @@
+{
+  "name": "Spellbook Table",
+  "short_name": "Spellbook",
+  "description": "Play Magic against AI pilots, with friends, or on your own.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#16131c",
+  "theme_color": "#16131c",
+  "icons": [{ "src": "icon14.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -76,14 +76,30 @@ test('R03', 'Timing restrictions (engine-enforced)', '307.1, 117.1a, 702.8', 'ma
     const old = await table([{ battlefield: ['Island', 'Island', 'Island'], hand: ['Divination'] }, {}], { active: 1, rules: 19 });
     ok(await cast(old, 0, 'Divination'), 'rules 19 (old replays): the engine let the caller decide, as before');
   });
-test('R04', 'Additional costs paid while casting', '601.2a, 601.2h, 608.2h', 'engine.js cast, resolve.js damage', 'Low', 'Fling: the card goes on the stack (601.2a), then the creature is sacrificed as a cost (601.2h); the damage uses its last known power',
+test('R04', 'Additional costs paid while casting', '601.2a, 601.2h, 608.2h', 'engine.js cast, resolve.js damage', 'Low', 'Fling: the card goes to the stack first (601.2a), then the creature is sacrificed as a cost (601.2h); the damage uses its last known power (rules 59)',
   async () => {
     const g = await table([{ battlefield: ['Mountain', 'Mountain', 'Hill Giant'], hand: ['Fling'] }, {}]);
+    const fling = find(g, 0, 'Fling', 'hand');
+    /** @type {string | null} */ let where = null;
+    const giant = find(g, 0, 'Hill Giant');
+    g.on('move', d => { if (where == null && d.iid === giant.iid) where = fling.zone; });
     const ev = record(g);
     ok(await cast(g, 0, 'Fling', { targets: [{ player: 1 }] }), 'cast');
     eq(P(g, 1).life, 37, 'P2 took 3');
-    seq(ev, 'cost paid after the card is on the stack, before it resolves', isPush('Fling'), isMove('Hill Giant', 'battlefield', 'graveyard'), isPop('Fling'), isDamage(1, 3, false));
-  }, 'the engine pays additional costs (sacrifice, discard) before putting the card on the stack. The result is the same unless something triggers on the cost and looks at the stack; the damage and last known power are right.');
+    eq(where, 'stack', 'Fling was on the stack when Hill Giant was sacrificed');
+    ok(!P(g, 0).hand.includes(fling), 'Fling left the hand');
+    seq(ev, 'the sacrifice, then Fling resolves', isMove('Hill Giant', 'battlefield', 'graveyard'), isPop('Fling'), isDamage(1, 3, false));
+  });
+test('R04b', 'Rules 58 replays pay additional costs before the card leaves the hand', '601.2a', 'engine.js cast', 'Low', 'Fling at rules 58 is still in the hand when Hill Giant is sacrificed',
+  async () => {
+    const g = await table([{ battlefield: ['Mountain', 'Mountain', 'Hill Giant'], hand: ['Fling'] }, {}], { rules: 58 });
+    const fling = find(g, 0, 'Fling', 'hand'), giant = find(g, 0, 'Hill Giant');
+    /** @type {string | null} */ let where = null;
+    g.on('move', d => { if (where == null && d.iid === giant.iid) where = fling.zone; });
+    ok(await cast(g, 0, 'Fling', { targets: [{ player: 1 }] }), 'cast');
+    eq(where, 'hand', 'rules 58: Fling was in the hand');
+    eq(P(g, 1).life, 37, 'P2 took 3');
+  });
 
 // ================================================================== the stack and priority (117, 405, 605)
 test('R05', 'Responses to responses, last in first out', '117.3c, 405.5, 608.1', 'stack.js priority15, engine.js', 'Critical', 'Grizzly Bears, then Lightning Bolt in response, then Shock: they leave the stack top first: Shock, Bolt, Bears',
@@ -361,7 +377,7 @@ test('R28', 'A spell whose only target no longer fits its words doesn\'t resolve
     ok(done && !mm.fx.type.artifact, 'Mirage Mirror became a copy of Llanowar Elves in response');
     eq(P(g, 0).battlefield.filter(o => o.token).length, 0, `Saproling tokens (log: ${logText(g).split('\n').slice(-2).join(' / ')})`);
     noErrors(g);
-  }, 'the "every target is illegal" check (engine.js spells, triggers.js resolveAbility) uses validTarget only, not the target\'s words (targetLegal): the destroy part is skipped but the rest of the spell resolves, making X Saprolings from the illegal target\'s mana value. Fuzz: seed 61010 Volatile Stormdrake\'s second trigger gives 4 energy after its target became illegal.');
+  });
 test('R29', 'Targets stay legal after a "hit that instead" deal', '601.2c, 115.1', 'engine.js redirectTalk/cast, ai.js redirectOffer/considerRedirect', 'High',
   'four players: an AI casts Doom Blade at Llanowar Elves; the Elves\' controller may point it elsewhere, but never at Purphoros (not a creature with too little devotion), which is not a legal target',
   async () => {
@@ -372,7 +388,14 @@ test('R29', 'Targets stay legal after a "hit that instead" deal', '601.2c, 115.1
     const log = logText(g);
     ok(!/casts Doom Blade targeting Purphoros/.test(log), `Doom Blade was cast at an illegal target (log: ${log.split('\n').slice(-4).join(' / ')})`);
     noErrors(g);
-  }, 'the redirect offer and its acceptance (ai.js redirectOffer, considerRedirect) test only targetFits (the words), not the kind of permanent (legalTargets); and Game.cast checks AI-chosen targets with targetsBad(..., given = false), which skips legality. 37 of 40 illegal targets in 300 fuzz games (seeds 90000–92099) came from these deals.');
+  });
+test('R29b', 'Rules 55 replays keep the old redirect deal', '601.2c', 'engine.js redirectTalk', 'High',
+  'at rules 55 (old replays) the deal still moves Doom Blade to Purphoros, as before',
+  async () => {
+    const g = await table([{ battlefield: ['Swamp', 'Swamp'], hand: ['Doom Blade'] }, { battlefield: ['Llanowar Elves'] }, { battlefield: ['Purphoros, God of the Forge'] }, {}], { rules: 55 });
+    await cast(g, 0, 'Doom Blade');
+    ok(/casts Doom Blade targeting Purphoros/.test(logText(g)), `old behaviour kept (log: ${logText(g).split('\n').slice(-4).join(' / ')})`);
+  });
 test('R30', 'Changing a target only to another legal target', '115.7a', 'resolve.js case redirect, ai.js redirectTarget', 'Medium',
   'Red Elemental Blast (destroy target blue permanent) at Thassa\'s Oracle; Misdirection in response has no other blue permanent to move it to, so the target is unchanged and the Oracle is destroyed',
   async () => {
@@ -384,7 +407,18 @@ test('R30', 'Changing a target only to another legal target', '115.7a', 'resolve
     ok(done && /Misdirection/.test(logText(g)), 'Misdirection was cast in response');
     eq([oracle.zone, find(g, 2, 'Llanowar Elves')?.zone], ['graveyard', 'battlefield'], `Oracle destroyed, Elves untouched (log: ${logText(g).split('\n').slice(-2).join(' / ')})`);
     noErrors(g);
-  }, 'case \'redirect\' in resolve.js takes whatever the agent\'s redirectTarget returns (same card type as the old target) without checking it against the spell\'s words or its controller (validTarget/targetLegal). Fuzz: seed 90000 (Red Elemental Blast moved to a white creature), seed 92072 (Redirect Lightning moved Alela\'s goad trigger onto Alela).');
+  });
+test('R30b', 'Rules 55 replays keep the old target change', '115.7a', 'resolve.js case redirect', 'Medium',
+  'at rules 55 (old replays) Misdirection still moves Red Elemental Blast off Thassa\'s Oracle, as before',
+  async () => {
+    const g = await table([{ battlefield: ['Mountain'], hand: ['Red Elemental Blast'] }, { battlefield: ["Thassa's Oracle", 'Island', 'Island', 'Island', 'Island', 'Island'], hand: ['Misdirection'] }, { battlefield: ['Llanowar Elves'] }], { rules: 55 });
+    const reb = find(g, 0, 'Red Elemental Blast', 'hand'), oracle = find(g, 1, "Thassa's Oracle");
+    let done = false;
+    P(g, 1).agent.respondAt = (gg, q, item) => { if (!done && item.o === reb) { done = true; return { kind: 'cast', card: find(g, 1, 'Misdirection', 'hand'), targets: [{ spell: item }] }; } return null; };
+    ok(await cast(g, 0, 'Red Elemental Blast', { effects: reb.fx.modes.modes[1], targets: [{ obj: oracle }] }), 'cast');
+    ok(/changes Red Elemental Blast's target/.test(logText(g)), `the target was changed as before (log: ${logText(g).split('\n').slice(-2).join(' / ')})`);
+    ok(oracle.zone === 'battlefield', 'Oracle kept, as before');
+  });
 test('R31', 'A counterspell\'s words limit its target', '601.2c, 115.1', 'stack.js targetsBad, resolve.js counterFits, human.js castWithChoices', 'Low',
   'Red Elemental Blast\'s "counter target blue spell" can\'t be cast at a colorless spell (Fellwar Stone): the cast is refused, the card stays in hand',
   async () => {
@@ -394,7 +428,159 @@ test('R31', 'A counterspell\'s words limit its target', '601.2c, 115.1', 'stack.
     g.stack.push(item);
     const r = await g.cast(P(g, 0), reb, { effects: reb.fx.modes.modes[0], targets: [{ spell: item }], response: item });
     eq([r, reb.zone], [false, 'hand'], 'refused, still in hand');
-  }, 'targetsBad checks given targets with validTarget and targetLegal, and neither applies counterFits (the words of a counter effect); the spell is cast and does nothing on resolution. A person\'s response always aims a counter at the spell it answers (human.js castWithChoices spellTarget). Fuzz: seed 61011 (the random seat).');
+  });
+
+test('R28b', 'Rules 57 replays keep the old resolution of a spell whose target stopped fitting', '608.2b', 'engine.js, stack.js stillLegal58', 'Medium',
+  'at rules 57 (old replays) Artifact Mutation still resolves its token part after Mirage Mirror stops being an artifact, as before',
+  async () => {
+    const g = await table([{ battlefield: ['Forest', 'Forest', 'Mountain'], hand: ['Artifact Mutation'] }, { battlefield: ['Mirage Mirror', 'Llanowar Elves', 'Island', 'Island'] }], { rules: 57 });
+    const mm = find(g, 1, 'Mirage Mirror'), elves = find(g, 1, 'Llanowar Elves');
+    let done = false;
+    P(g, 1).agent.respondAt = (gg, q, item) => { if (!done && item.o.card.name === 'Artifact Mutation') { done = true; return { kind: 'activate', o: mm, ab: mm.fx.abilities[0] }; } return null; };
+    P(g, 1).agent.chooseTarget = () => ({ obj: elves });
+    ok(await cast(g, 0, 'Artifact Mutation', { targets: [{ obj: mm }] }), 'cast');
+    ok(P(g, 0).battlefield.filter(o => o.token).length > 0, 'Saproling tokens made, as before');
+  });
+test('R31b', 'Rules 57 replays keep the old counter target check', '601.2c', 'stack.js targetsBad', 'Low',
+  'at rules 57 (old replays) Red Elemental Blast may still be cast at a colorless spell, as before',
+  async () => {
+    const g = await table([{ battlefield: ['Mountain'], hand: ['Red Elemental Blast'] }, { battlefield: ['Island'], hand: ['Fellwar Stone'] }], { active: 1, rules: 57 });
+    const fs = find(g, 1, 'Fellwar Stone', 'hand'), reb = find(g, 0, 'Red Elemental Blast', 'hand');
+    const item = { o: fs, p: P(g, 1), effects: [], targets: [] };
+    g.stack.push(item);
+    const r = await g.cast(P(g, 0), reb, { effects: reb.fx.modes.modes[0], targets: [{ spell: item }], response: item });
+    eq(r, true, 'cast, as before');
+  });
+
+test('R31c', "\"If it's blue\" doesn't limit a counter's target", '601.2c, 608.2b', 'stack.js counterWords58', 'Low',
+  "Pyroblast (counter target spell if it's blue) may target Lightning Bolt at rules 58; the Bolt resolves",
+  async () => {
+    const g = await table([{ battlefield: ['Mountain'], hand: ['Pyroblast'] }, { battlefield: ['Mountain'], hand: ['Lightning Bolt'] }], { active: 1 });
+    const bolt = find(g, 1, 'Lightning Bolt', 'hand'), pyro = find(g, 0, 'Pyroblast', 'hand');
+    const item = { o: bolt, p: P(g, 1), effects: [], targets: [] };
+    g.stack.push(item);
+    const r = await g.cast(P(g, 0), pyro, { effects: pyro.fx.modes ? pyro.fx.modes.modes[0] : pyro.fx.spell, targets: [{ spell: item }], response: item });
+    eq([r, item.countered || false], [true, false], 'cast, and the Bolt is not countered');
+    noErrors(g);
+  });
+test('R30c', 'A player target changes only to a player the effect allows', '115.7a, 601.2c', 'resolve.js targetLegal', 'Medium',
+  '"target opponent" can never be changed to its own caster at rules 56; rules 55 kept the old answer; an effect that is missing is never a legal target',
+  async () => {
+    const { targetLegal } = await import('../public/js/resolve.js');
+    const e = { k: 'drawLose', who: 'target opponent', n: 1, life: 1 };
+    const g = await table([{}, {}, {}]);
+    eq([targetLegal(g, P(g, 0), e, { player: 0 }, null), targetLegal(g, P(g, 0), e, { player: 1 }, null), targetLegal(g, P(g, 0), undefined, { player: 1 }, null)], [false, true, false], 'caster refused, opponent allowed, no effect refused');
+    const old = await table([{}, {}, {}], { rules: 55 });
+    eq(targetLegal(old, P(old, 0), e, { player: 0 }, null), true, 'rules 55 unchanged');
+  });
+
+test('R32', "A triggered ability's targets are checked like a spell's", '601.2c, 603.3d', 'triggers.js putAbility, stack.js legalPick57', 'High',
+  "Ravenous Chupacabra's trigger aimed by the agent at its controller's own Grizzly Bears targets the legal Hill Giant instead (rules 57); with no legal target the ability is removed; rules 56 replays keep the old result",
+  async () => {
+    const run = async (rules, giant = true) => {
+      const g = await table([{ battlefield: ['Swamp', 'Swamp', 'Swamp', 'Swamp', 'Grizzly Bears'], hand: ['Ravenous Chupacabra'] }, { battlefield: giant ? ['Hill Giant'] : [] }], { rules });
+      const bears = find(g, 0, 'Grizzly Bears');
+      P(g, 0).agent.chooseTarget = () => ({ obj: bears });
+      ok(await cast(g, 0, 'Ravenous Chupacabra'), 'cast');
+      const log = logText(g);
+      return [bears.zone, giant ? find(g, 1, 'Hill Giant')?.zone ?? 'graveyard' : null, /enters targeting Grizzly Bears/.test(log), /ability is removed/.test(log)];
+    };
+    eq(await run(undefined), ['battlefield', 'graveyard', false, false], 'rules 57: the Hill Giant is targeted and destroyed');
+    eq(await run(undefined, false), ['battlefield', null, false, true], 'rules 57, no legal target: the ability is removed (603.3d)');
+    eq(await run(56), ['battlefield', 'battlefield', true, false], 'rules 56: aimed at the Bears, nothing destroyed, as before');
+  });
+test('R33', 'A copy\'s new target must be legal; otherwise it keeps the original\'s', '707.10c, 115.7', 'engine.js copyTargets33', 'Medium',
+  'a copy of Lightning Bolt aimed at P2 can\'t be moved to a hexproof creature P2 controls (rules 57); rules 56 replays keep the old answer',
+  async () => {
+    const run = async rules => {
+      const g = await table([{ hand: ['Lightning Bolt'] }, { battlefield: ['Slippery Bogle'] }], { rules });
+      const bolt = find(g, 0, 'Lightning Bolt', 'hand'), bogle = find(g, 1, 'Slippery Bogle');
+      P(g, 0).agent.chooseTarget = () => ({ obj: bogle });
+      const out = await g.copyTargets33(P(g, 0), bolt, bolt.fx.spell, [{ player: 1 }]);
+      return out[0]?.obj === bogle ? 'Bogle' : out[0]?.player === 1 ? 'P2' : JSON.stringify(out[0]);
+    };
+    eq([await run(undefined), await run(56)], ['P2', 'Bogle'], 'copy target at rules 57 and 56');
+  });
+
+test('R34', 'A modal ability chooses its modes as it goes on the stack', '700.2b, 602.2b, 603.3c', 'triggers.js modesNow59, engine.js activate', 'Medium',
+  "Bow of Nylea's activated ability: while it waits on the stack the opponent sees one chosen mode and its target, not \"choose one\" (rules 59); rules 58 replays still choose on resolution",
+  async () => {
+    const run = async rules => {
+      const g = await table([{ battlefield: ['Forest', 'Forest', 'Bow of Nylea', 'Grizzly Bears'] }, { battlefield: ['Birds of Paradise'] }], { rules });
+      const bow = find(g, 0, 'Bow of Nylea');
+      /** @type {any} */ let seen = null;
+      P(g, 1).agent.respondAt = (gg, q, item) => { if (item.o === bow && !seen) seen = { kinds: item.effects.map(e => e.k), targets: item.targets.filter(t => t && !t.none).length }; return null; };
+      ok(await g.activate(P(g, 0), bow, bow.fx.abilities[0]), 'activated');
+      await settle(g);
+      ok(seen, 'the opponent got priority with the ability on the stack');
+      return seen;
+    };
+    const now = await run(undefined), old = await run(58);
+    ok(!now.kinds.includes('modal'), `rules 59: the modes are chosen on the stack (${now.kinds})`);
+    eq(now.kinds.length, 1, 'rules 59: one mode chosen');
+    ok(!['counters', 'damage'].includes(now.kinds[0]) || now.targets === 1, 'rules 59: the chosen mode has its target on the stack');
+    eq(old.kinds, ['modal'], 'rules 58: still "choose one" on the stack');
+  });
+test('R34b', 'A modal trigger with no legal mode is removed', '700.2, 603.3c', 'triggers.js modesNow59', 'Low',
+  'a modal trigger whose only mode needs a creature target, with no creature anywhere, never goes on the stack (rules 59)',
+  async () => {
+    const g = await table([{ battlefield: ['Forest'] }, {}]);
+    const src = find(g, 0, 'Forest');
+    const item = await g.putAbility(P(g, 0), src, [{ k: 'modal', n: 1, modes: [[{ k: 'damage', n: 2, to: 'target creature' }]] }], 'test', 'trigger');
+    eq(item, null, 'no stack object');
+    eq(g.stack.length, 0, 'the stack is empty');
+  });
+
+test('R34c', 'An activated ability with no legal mode is not activated', '700.2, 602.2b', 'engine.js activate', 'Low',
+  'a "{T}: choose one — 2 damage to target creature" ability with no creature anywhere: not activated, nothing paid (rules 59)',
+  async () => {
+    const g = await table([{ battlefield: ['Wastes'] }, {}]);
+    const src = find(g, 0, 'Wastes');
+    const ab = { cost: '', tap: true, sorcery: false, text: 'test', effects: [{ k: 'modal', n: 1, modes: [[{ k: 'damage', n: 2, to: 'target creature' }]] }],
+      costs: { mana: '', tap: true, life: 0, discard: null, discardHand: false, sacSelf: false, sac: null, exileSelf: false, exileGy: 0, tapOthers: null, removeCounters: 0, bounce: null } };
+    eq(await g.activate(P(g, 0), src, ab), false, 'not activated');
+    eq(src.tapped, false, 'the {T} cost was not paid');
+  });
+
+test('R35', "A player with hexproof can't be targeted by an opponent", '702.11c, 601.2c', 'resolve.js validTarget, hexPlayer60', 'Medium',
+  "Lightning Bolt can't be cast at a player who controls Leyline of Sanctity (rules 60); the AI aims elsewhere; rules 59 replays still let it be cast and do nothing",
+  async () => {
+    const run = async rules => {
+      const g = await table([{ battlefield: ['Mountain'], hand: ['Lightning Bolt'] }, { battlefield: ['Leyline of Sanctity'] }, {}], { rules });
+      const r = await cast(g, 0, 'Lightning Bolt', { targets: [{ player: 1 }] });
+      return { cast: r, life: P(g, 1).life };
+    };
+    eq(await run(undefined), { cast: false, life: 40 }, 'rules 60: not cast');
+    eq(await run(59), { cast: true, life: 40 }, 'rules 59: cast, and the damage skipped');
+    const g = await table([{ battlefield: ['Mountain'] }, { battlefield: ['Leyline of Sanctity'] }, {}]);
+    const t = P(g, 0).agent.chooseTarget(g, P(g, 0), { k: 'damage', n: 3, to: 'target player' }, find(g, 0, 'Mountain'));
+    ok(t?.player !== 1, `the AI doesn't pick the hexproof player (${JSON.stringify(t)})`);
+  });
+test('R35b', 'A teammate may target a player with hexproof', '702.11c, 810', 'resolve.js hexPlayer60', 'Medium',
+  'Two-Headed Giant: P1 controls Leyline of Sanctity; teammate P2 may target P1, the opposing team may not (rules 60)',
+  async () => {
+    const g = await table([{ battlefield: ['Leyline of Sanctity'] }, {}, {}, {}]);
+    g.teams = true;
+    g.players.forEach((q, i) => { q.team = i < 2 ? 0 : 1; });
+    eq([g.validTarget({ player: 0 }, P(g, 1), null), g.validTarget({ player: 0 }, P(g, 2), null), g.validTarget({ player: 0 }, P(g, 0), null)], [true, false, true], 'teammate, opponent, P1 itself');
+  });
+test('R36', 'A player who leaves while paying a cost takes the spell along', '800.4a, 601.2a', 'engine.js cast midCast60, triggers.js leaveGame18', 'Low',
+  "P1 is eliminated while Fling's sacrifice is being paid (a concession waits for the next state-based check, so only a direct loss reaches this window): Fling is out of the game, never on the stack, and nothing is dealt (rules 60)",
+  async () => {
+    const g = await table([{ battlefield: ['Mountain', 'Mountain', 'Hill Giant'], hand: ['Fling'] }, {}, {}]);
+    const fling = find(g, 0, 'Fling', 'hand');
+    const pay = g.payCosts.bind(g);
+    let once = false;
+    g.payCosts = async (...a) => { if (!once && a[1] === fling) { once = true; g.lose(P(g, 0), 'left the game (test)', '800.4a'); } return pay(...a); };
+    const ev = record(g);
+    await g.cast(P(g, 0), fling, { targets: [{ player: 1 }] });
+    await settle(g);
+    ok(once, 'P1 left during the cost');
+    ok(P(g, 0).lost, 'P1 left the game');
+    eq(fling.zone, 'gone', 'Fling left the game with its owner');
+    ok(!ev.some(e => e.t === 'push' && e.name === 'Fling'), 'Fling never went on the stack');
+    eq(P(g, 1).life, 40, 'no damage');
+  });
 
 // ---------- run
 const results = [];

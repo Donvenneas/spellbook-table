@@ -9,13 +9,13 @@ import { scenario, card, find, P, logText, errors, settle } from './scenario.mjs
 import { RULES } from '../public/js/engine.js';
 import { Agent } from '../public/js/ai.js';
 import { HumanAgent } from '../public/js/human.js';
-import { lookAheadPlay } from '../public/js/lookahead.js';
+import { lookAheadPlay, positionScore, laStats, BOARD_CAP58, manaOnly60, MANA_MARGIN60 } from '../public/js/lookahead.js';
 import { targetLegal } from '../public/js/resolve.js';
 
 const args = process.argv.slice(2);
 const reportAt = args.indexOf('--report');
 const reportFile = reportAt >= 0 ? args[reportAt + 1] : null;
-const only = args.find((a, i) => !a.startsWith('--') && i !== reportAt + 1);
+const only = args.find((a, i) => !a.startsWith('--') && (reportAt < 0 || i !== reportAt + 1));
 const results = [];
 const decisions = [];
 let current = '';
@@ -467,6 +467,488 @@ await test('35. Draws: a bot agrees only when the table is locked as far as it c
   const noInteraction = P(h, 1).agent.considerDraw(h, P(h, 1), P(h, 0));
   decision({ state: 'three cEDH players, all with Islands up and counterspells shown; P2 holds Counterspell, then doesn\'t', legal: ['agree', 'decline'],
     expected: [true, false], actual: [yes, noInteraction], why: 'a draw by agreement is for a table where nobody can win through the interaction held up' });
+});
+// (rules 57, studio S2-1: cases found by the ai-evaluator in seeded cEDH games, 2026-12-06)
+await test('36. Combos: Thassa\'s Oracle is held while its trigger can\'t win and Consultation is still to come (rules 57)', async () => {
+  const board = rules => table([{ battlefield: ['Island', 'Island', 'Underground Sea'], hand: ["Thassa's Oracle"], library: ['Demonic Consultation', 'Tainted Pact', 'Mystic Remora'], filler: 50 }, { battlefield: ['Plains'] }], { rules });
+  const g = await board(undefined); styled(g, 0, 'cedh');
+  const best = play(g, 0);
+  const o = await board(56); styled(o, 0, 'cedh');
+  decision({ state: "UUB up; hand Thassa's Oracle only; 53-card library holding Demonic Consultation and Tainted Pact", legal: options(best), expected: [null, "casts Thassa's Oracle"], actual: [best?.why ?? null, play(o, 0)?.why ?? null],
+    why: "Oracle's trigger needs devotion to blue at least the library size (3 < 53): cast now it is a 1/3 and the Oracle + Consultation win is gone. Rules 56 replays keep the old play." });
+  noErrors(g);
+});
+await test('37. Combos: Demonic Consultation is not cast as a plain tutor (rules 57)', async () => {
+  const g = await table([{ battlefield: ['Underground Sea', 'Swamp', 'Island'], hand: ['Demonic Consultation', 'Fellwar Stone', 'Sanguine Bond'], library: ['Grim Monolith', 'Exquisite Blood', 'Rhystic Study', 'Mystic Remora'], filler: 40 }, { battlefield: ['Plains'] }]);
+  styled(g, 0, 'cedh');
+  const best = play(g, 0);
+  decision({ state: '3 lands; hand Consultation, Fellwar Stone, Sanguine Bond; no Oracle or Laboratory Maniac', legal: options(best), expected: 'casts Fellwar Stone', actual: best?.why,
+    why: 'Consultation exiles half the library on average, and all of it when the named card is in the first six; without a win from an empty library that loses to the next draw.' });
+  noErrors(g);
+});
+await test('39. Necropotence: the AI pays only for cards it can keep (rules 57)', async () => {
+  const paid = async rules => {
+    const g = await table([{ battlefield: ['Necropotence', 'Swamp', 'Swamp', 'Swamp'], hand: ['Counterspell', 'Brainstorm', 'Island', 'Ponder', 'Force of Will'], life: 40, filler: 40 }, {}], { phase: 'main2', rules });
+    const life = P(g, 0).life;
+    await g.necroAI45(P(g, 0)); await settle(g); noErrors(g);
+    return life - P(g, 0).life;
+  };
+  decision({ state: 'Necropotence, 40 life, 5 cards in hand, second main phase', legal: ['pay 0 to 6 life'], expected: [2, 6], actual: [await paid(undefined), await paid(56)],
+    why: 'The cards arrive at the end step and cleanup discards down to 7: life paid beyond 7 minus the hand buys nothing and discards good cards. Rules 56 replays keep paying 6.' });
+});
+
+await test('40. Look-ahead: a tutor that finds a combo piece and a held counterspell count in the score (rules 58, AI-4)', async () => {
+  const score = async (hand, rules) => {
+    const g = await table([{ battlefield: ["Thassa's Oracle", 'Island', 'Swamp'], hand }, { battlefield: ['Island'] }], { rules });
+    return positionScore(P(g, 1).agent, g, P(g, 1));
+  };
+  const gain = async rules => (await score(['Grizzly Bears'], rules)) - (await score(['Demonic Consultation'], rules));
+  const counter = async rules => { const g = await table([{ battlefield: ['Island'], hand: ['Counterspell'] }, { battlefield: ["Thassa's Oracle"], hand: ['Demonic Consultation'] }], { rules }); const h = await table([{ battlefield: ['Island'], hand: ['Grizzly Bears'] }, { battlefield: ["Thassa's Oracle"], hand: ['Demonic Consultation'] }], { rules }); return positionScore(P(g, 0).agent, g, P(g, 0)) - positionScore(P(h, 0).agent, h, P(h, 0)); };
+  const [g58, g57, c58, c57] = [await gain(undefined), await gain(57), await counter(undefined), await counter(57)];
+  decision({ state: "an opponent with Thassa's Oracle on the battlefield: Demonic Consultation in their hand versus Grizzly Bears; a Counterspell held versus a Grizzly Bears",
+    legal: ['score the position'], expected: [true, true], actual: [g58 - g57 >= 15, c58 - c57 >= 2],
+    why: 'A tutor that finds the last combo piece used to look free (a card leaves the hand, a card arrives), so the look-ahead let it resolve; a counterspell was worth no more than any card, so spending it on a mana rock looked good. Rules 57 replays keep the old score.' });
+});
+await test('46. Look-ahead at a pod: the opponent closest to a combo counts in full (rules 59, ai-evaluator B2)', async () => {
+  const drop = async rules => {
+    const pod = async hand => { const g = await table([{ battlefield: ['Island'] }, { battlefield: ["Thassa's Oracle", 'Island', 'Swamp'], hand }, { battlefield: ['Forest'] }, { battlefield: ['Plains'] }], { rules }); return positionScore(P(g, 0).agent, g, P(g, 0)); };
+    return (await pod(['Grizzly Bears'])) - (await pod(['Demonic Consultation']));
+  };
+  const [d59, d58] = [await drop(undefined), await drop(58)];
+  decision({ state: "a four-player pod; one opponent has Thassa's Oracle and Demonic Consultation (a ready combo) versus Thassa's Oracle and a Grizzly Bears",
+    legal: ['score the position'], expected: [true, true], actual: [d59 >= 22, d58 < 16],
+    why: `Any one opponent's combo wins the game, so the closest one should weigh as much as in a duel. Rules 58 averaged it with the other opponents' scores: a ready combo cost the position ${d58.toFixed(1)} at a pod against 24 in a duel; rules 59 costs ${d59.toFixed(1)}. Rules 58 replays keep the old score.` });
+});
+await test('47. Pact of Negation: not cast without two blue sources for its upkeep, nor counting a tapped Mana Vault (rules 59, ai-evaluator)', async () => {
+  const run = async (bf, rules) => {
+    const g = await table([{ battlefield: ['Underground Sea', 'Bayou', 'Volcanic Island', 'Swamp', "Thassa's Oracle"], hand: ['Demonic Tutor'], library: ['Demonic Consultation'], filler: 40, style: 'cedh' },
+      { battlefield: bf, hand: ['Pact of Negation'], filler: 40, style: 'cedh' }, { battlefield: ['Forest'], filler: 40 }, { battlefield: ['Plains'], filler: 40 }], { rules });
+    const vault = find(g, 1, 'Mana Vault'); if (vault) vault.tapped = true;
+    g.turn = 7;
+    await g.cast(P(g, 0), find(g, 0, 'Demonic Tutor', 'hand'), {});
+    await settle(g);
+    noErrors(g);
+    return find(g, 1, 'Pact of Negation', 'graveyard') ? 'casts Pact' : 'holds Pact';
+  };
+  const boards = [['Underground Sea', 'Sol Ring', 'Mountain', 'Swamp'], ['Forest', 'Forest', 'Sol Ring', 'Llanowar Elves'], ['Badlands', 'Island', 'Swamp', 'Mana Vault'], ['Island', 'Island', 'Swamp', 'Swamp', 'Mountain']];
+  const actual = [];
+  for (const bf of boards) actual.push(await run(bf));
+  actual.push(await run(boards[0], 58));
+  decision({ state: "a four-player pod; an opponent with Thassa's Oracle casts Demonic Tutor; the cEDH pilot holds Pact of Negation with (a) Underground Sea, Sol Ring, Mountain, Swamp; (b) Forest, Forest, Sol Ring, Llanowar Elves; (c) Badlands, Island, Swamp and a tapped Mana Vault; (d) Island, Island, Swamp, Swamp, Mountain; (e) board (a) at rules 58",
+    legal: ['counter it with Pact of Negation', 'let it resolve'], expected: ['holds Pact', 'holds Pact', 'holds Pact', 'casts Pact', 'casts Pact'], actual,
+    why: "Pact of Negation's {3}{U}{U} must be paid at the next upkeep or its caster loses. The affordability check counted 5 mana of any color and counted a tapped Mana Vault, which doesn't untap, so pilots died to their own Pact in 24 of 300 four-player cEDH games (seeds 90010, 90068, 90024, 90035). Rules 58 replays keep the old check." });
+});
+await test('48. Look-ahead: a Pact owed counts against the position (rules 59, ai-evaluator)', async () => {
+  const score = async (bf, owes, rules) => { const g = await table([{ battlefield: bf }, { battlefield: ['Forest'] }, { battlefield: ['Plains'] }, { battlefield: ['Swamp'] }], { rules }); if (owes) P(g, 0).pacts = [{ cost: '{3}{U}{U}', from: g.turn, name: 'Pact of Negation' }]; return positionScore(P(g, 0).agent, g, P(g, 0)); };
+  const cant = ['Underground Sea', 'Sol Ring', 'Mountain', 'Swamp'], can = ['Island', 'Island', 'Swamp', 'Swamp', 'Mountain'];
+  const dropCant = (await score(cant, false)) - (await score(cant, true));
+  const dropCan = (await score(can, false)) - (await score(can, true));
+  const drop58 = (await score(cant, false, 58)) - (await score(cant, true, 58));
+  decision({ state: 'a pod; the pilot owes {3}{U}{U} for Pact of Negation with one blue source (cannot pay), then with two Islands among five lands (can pay); then the first board at rules 58',
+    legal: ['score the position'], expected: [true, true, true], actual: [dropCant >= 40, dropCan > 0 && dropCan < dropCant, drop58 === 0],
+    why: `A response rollout ends before the pilot's own upkeep and positionScore ignored p.pacts, so countering with Pact of Negation looked free. 44 of 79 look-ahead Pact counters at rules 59 were look-ahead flips, some on Brainstorm, Land Tax and Thought Vessel. Drops now: ${dropCant.toFixed(1)} (can't pay), ${dropCan.toFixed(1)} (can pay).` });
+});
+await test('49. Look-ahead: countering a mana rock or a ritual needs a much larger gain (rules 60, AI-8)', async () => {
+  const names = ['Sol Ring', 'Chrome Mox', 'Thought Vessel', 'Lotus Petal', 'Mana Vault', 'Dark Ritual', 'Basalt Monolith', 'Grim Monolith', 'Llanowar Elves', 'Demonic Tutor', 'Rhystic Study', 'Isochron Scepter'];
+  const g = await table([{ hand: names }, {}]);
+  const actual = names.map(n => manaOnly60(find(g, 0, n, 'hand')));
+  decision({ state: "which spells count as 'only makes mana' for the look-ahead's counter margin: " + names.join(', '),
+    legal: ['mana only', 'something else'], expected: [true, true, true, true, true, true, false, false, false, false, false, false], actual,
+    why: `One rollout swings 10-35 points between countering and letting a spell resolve, and the 1.5 margin let free counterspells go on Chrome Mox, Thought Vessel and Lotus Petal in about 0.1 of every cEDH pod game (ai-evaluator, seeds 90068, 90164, 90254). At rules 60 countering a spell that only makes mana must win by ${MANA_MARGIN60}. Monoliths and creatures stay ordinary: they are combo pieces or threats.` });
+});
+await test('50. Mode buttons show the printed mode, not an internal effect name (Sprint 5)', async () => {
+  const g = await table([{ hand: ['Thraben Charm', 'Will of the Abzan'] }, {}, {}]);
+  const actual = [];
+  for (const n of ['Thraben Charm', 'Will of the Abzan']) {
+    const o = find(g, 0, n, 'hand');
+    /** @type {string[]} */ let labels = [];
+    const h = new HumanAgent('balanced', { ask: async (/** @type {any} */ t, /** @type {any} */ opts) => { labels = opts.buttons.map((/** @type {any} */ b) => b.label); return { button: 'cancel' }; } });
+    await h.pickModes58(g, P(g, 0), o, o.fx.modes);
+    actual.push(labels.filter(l => !['Done', 'Cancel'].includes(l)).every(l => !/w+59|c51/.test(l) && l.length > 12));
+  }
+  decision({ state: "a person chooses modes for Thraben Charm and Will of the Abzan", legal: ['readable labels', 'internal names'], expected: [true, true], actual,
+    why: "Sprint 4's review saw Will of the Abzan's first mode offered as \"abzanEdict59\" eight times. Each button now shows the card's own bullet text." });
+});
+await test('51. Combos: no two-spell combo under a one-spell-each-turn limit (rules 60, ai-evaluator S5)', async () => {
+  const run = async (rules, capper) => {
+    const g = await table([{ battlefield: ['Island', 'Island', 'Swamp', 'Swamp'], hand: ["Thassa's Oracle", 'Demonic Consultation'], filler: 40 }, { battlefield: [capper] }], { rules });
+    const ready0 = P(g, 0).agent.readyCombos(g, P(g, 0), 'main1').length;
+    await P(g, 0).agent.mainPhase(g, P(g, 0), 'main1'); await settle(g);
+    return [ready0, lines(g).some(l => /goes for a combo/.test(l))];
+  };
+  const actual = [];
+  for (const c of ['Archon of Emeria', 'Rule of Law', 'Ethersworn Canonist']) actual.push(...await run(RULES, c));
+  actual.push((await run(59, 'Archon of Emeria'))[0]);
+  decision({ state: "UUBB open; hand Thassa's Oracle and Demonic Consultation; an opponent has Archon of Emeria, then Rule of Law, then Ethersworn Canonist; then Archon at rules 59",
+    legal: ['go for the combo', 'hold it'], expected: [0, false, 0, false, 0, false, 1], actual,
+    why: "Only one spell can be cast this turn, and the combo needs two: Consultation resolves, exiles cards, and the Oracle stays in hand. In 300 cEDH pod games (seeds 90000-90299, rules 60) 50 combo attempts of 635 ended 'can't pay for', about 33 of them under Archon of Emeria or a kin. Rules 59 replays keep the old readiness." });
+});
+await test('52. Blocks: a mana creature does not chump a 4/4 at 40 life, least of all with a Pact to pay (rules 60, ai-evaluator S5)', async () => {
+  const board = async (life, rules) => {
+    const g = await table([{ battlefield: ['Serra Angel'] }, { battlefield: ['Birds of Paradise', 'Island', 'Plains', 'Plains', 'Bayou', 'Forest', 'Scrubland'] }], { rules });
+    ready(g, 0);
+    P(g, 1).life = life;
+    P(g, 1).pacts = [{ cost: '{3}{U}{U}', from: g.turn, name: 'Pact of Negation' }];
+    return blocksOf(g, 1, attacking(g, 0, ['Serra Angel'], 1)).map(x => nm(x.b));
+  };
+  decision({ state: 'Serra Angel (4/4 flier) attacks the AI at 40 life; its blue sources are Island and Birds of Paradise, and it owes Pact of Negation ({3}{U}{U}) at its next upkeep',
+    legal: ['Birds of Paradise', 'no block'], expected: [], actual: await board(40),
+    why: "4 of 40 life is cheap; the Birds are a mana source and the second blue for the Pact. Seed 90137: P2 chumped Heliod with Birds at 38 life and was eliminated for not paying Pact of Negation." });
+  decision({ state: 'the same attack with the AI at 4 life', legal: ['Birds of Paradise', 'no block'], expected: ['Birds of Paradise'], actual: await board(4),
+    why: 'Now the 4 damage is lethal: the chump block is right.' });
+  decision({ state: 'the first board at rules 59', legal: ['Birds of Paradise', 'no block'], expected: ['Birds of Paradise'], actual: await board(40, 59),
+    why: 'Rules 59 replays keep the old block.' });
+});
+await test('53. Responses: protecting a combo keeps the mana the next piece needs (rules 61, AI-11)', async () => {
+  const run = async rules => {
+    const g = await table([{ battlefield: ['Island', 'Island', 'Swamp', 'Bayou', 'Bayou'], hand: ["Thassa's Oracle", 'Pact of Negation', 'Demonic Consultation'], filler: 40, style: 'cedh' },
+      { battlefield: ['Island', 'Island', 'Island', 'Thalia, Guardian of Thraben'], hand: ['Counterspell'], filler: 40, style: 'cedh' }], { rules, round: 6 });
+    g.turn = 11;
+    // (the opponent counters Demonic Consultation; the pilot fights back with Pact of Negation, taxed {1} by Thalia)
+    const cs = find(g, 1, 'Counterspell', 'hand'); let used = false;
+    P(g, 1).agent.respondAt = P(g, 1).agent.respond = (_g, _q, it) => { if (used || it.o.card.name !== 'Demonic Consultation') return null; used = true; return { kind: 'cast', card: cs, targets: [{ spell: it }] }; };
+    await g.cast(P(g, 0), find(g, 0, 'Demonic Consultation', 'hand'), { combo: true, avoid: new Set(['U']) });
+    await settle(g);
+    noErrors(g);
+    if (!find(g, 0, 'Pact of Negation', 'graveyard')) return 'no Pact';
+    return P(g, 0).battlefield.filter(o => o.card.name === 'Island' && !o.tapped).length + ' Islands untapped';
+  };
+  decision({ state: "the pilot casts Demonic Consultation (Thassa's Oracle in hand) with Island, Island, Swamp, Bayou, Bayou; an opponent with Thalia counters it and the pilot answers with Pact of Negation, which Thalia taxes {1}; (b) the same at rules 60",
+    legal: ['pay the tax with a Bayou', 'pay it with an Island'], expected: ['2 Islands untapped', '1 Islands untapped'], actual: [await run(), await run(60)],
+    why: "Thassa's Oracle costs {U}{U}: an Island spent on the Pact's tax leaves the combo one blue short (seed 90137 turn 24). Rules 60 replays keep the old payment." });
+});
+await test('54. Counters: Rhythm of the Wild protects creature spells only (rules 61, card-fixer S6)', async () => {
+  const run = async rules => {
+    const g = await table([{ battlefield: ['Underground Sea', 'Bayou', 'Volcanic Island', 'Swamp', "Thassa's Oracle", 'Rhythm of the Wild'], hand: ['Demonic Tutor'], library: ['Demonic Consultation'], filler: 40, style: 'cedh' },
+      { battlefield: ['Island', 'Island', 'Island'], hand: ['Counterspell'], filler: 40, style: 'cedh' }], { rules });
+    g.turn = 7;
+    await g.cast(P(g, 0), find(g, 0, 'Demonic Tutor', 'hand'), {});
+    await settle(g);
+    noErrors(g);
+    return find(g, 1, 'Counterspell', 'graveyard') ? 'counters' : 'holds Counterspell';
+  };
+  decision({ state: "an opponent with Thassa's Oracle and Rhythm of the Wild casts Demonic Tutor; the cEDH pilot holds Counterspell; (b) the same at rules 60",
+    legal: ['counter it', 'let it resolve'], expected: ['counters', 'holds Counterspell'], actual: [await run(), await run(60)],
+    why: "Rhythm of the Wild only stops creature spells from being countered. The AI skipped countering every spell of a player who had any spell-protecting permanent. Rules 60 replays keep the old check." });
+});
+await test('55. Equipment: Blackblade Reforged goes on the creature whose equip line can be paid (rules 61, card-fixer S6)', async () => {
+  const run = async lands => {
+    const g = await table([{ battlefield: ['Blackblade Reforged', 'Serra Angel', 'Thalia, Guardian of Thraben', ...Array(lands).fill('Mountain')] }, { battlefield: ['Plains'] }]);
+    ready(g, 0);
+    const best = play(g, 0);
+    return (best?.opts || []).filter(o => /equips Blackblade/.test(o.why)).map(o => o.why)[0] || 'no equip';
+  };
+  decision({ state: 'Blackblade Reforged, Serra Angel (not legendary) and Thalia, Guardian of Thraben (legendary) with (a) 3 Mountains, (b) 7 Mountains',
+    legal: ['equip Serra Angel for {7}', 'equip Thalia for {3}', 'no equip'], expected: ['equips Blackblade Reforged to Thalia, Guardian of Thraben', 'equips Blackblade Reforged to Serra Angel'], actual: [await run(3), await run(7)],
+    why: 'Equip legendary creature {3} and Equip {7} are two lines: with three lands only the legendary creature can be equipped; with seven the better creature can.' });
+});
+await test('56. Aristocrats: a sacrifice outlet that costs life is not used at 1 life (rules 61, rules-judge S6)', async () => {
+  const run = async (life, rules) => {
+    const g = await table([{ battlefield: ['Warren Soultrader', 'Llanowar Elves', 'Blood Artist', 'Cruel Celebrant'] }, { battlefield: ['Plains'] }], { rules, phase: 'main2' });
+    find(g, 0, 'Llanowar Elves').token = true;
+    P(g, 0).life = life;
+    const best = play(g, 0, 'main2');
+    return (best?.opts || []).some(o => /sacrifices/.test(o.why)) ? 'sacrifices' : 'keeps';
+  };
+  decision({ state: 'main 2 with Warren Soultrader ("Pay 1 life, Sacrifice another creature: Create a Treasure"), a Llanowar Elves token, Blood Artist and Cruel Celebrant at (a) 1 life, (b) 20 life, (c) 1 life at rules 60',
+    legal: ['sacrifice the Elves token', 'keep it'], expected: ['keeps', 'sacrifices', 'sacrifices'], actual: [await run(1), await run(20), await run(1, 60)],
+    why: 'At rules 61 the outlet pays its life: at 1 life the AI would pay itself to 0 and lose. Rules 60 never paid the life, so its choice is unchanged.' });
+});
+await test('57. Counter wars: no fight over a combo piece when paying for the counter leaves the next piece unpayable (ai-evaluator S6, AI-12)', async () => {
+  const run = async lands => {
+    const g = await table([{ battlefield: lands, hand: ["Thassa's Oracle", 'Swan Song', 'Demonic Consultation'], filler: 40, style: 'cedh' },
+      { battlefield: ['Island', 'Island', 'Island'], hand: ['Counterspell'], filler: 40, style: 'cedh' }], { round: 6 });
+    g.turn = 11;
+    // (an opponent counters Demonic Consultation, cast as the first piece of Thassa's Oracle + Demonic Consultation)
+    const cs = find(g, 1, 'Counterspell', 'hand'); let used = false;
+    P(g, 1).agent.respondAt = P(g, 1).agent.respond = (_g, _q, it) => { if (used || it.o.card.name !== 'Demonic Consultation') return null; used = true; return { kind: 'cast', card: cs, targets: [{ spell: it }] }; };
+    await g.cast(P(g, 0), find(g, 0, 'Demonic Consultation', 'hand'), { combo: true, avoid: new Set(['U']) });
+    await settle(g);
+    noErrors(g);
+    return find(g, 0, 'Swan Song', 'hand') ? 'holds Swan Song' : 'casts Swan Song';
+  };
+  decision({ state: "the pilot casts Demonic Consultation (Thassa's Oracle {1}{U}{U} in hand) and an opponent counters it; the pilot holds Swan Song {U} with (a) Island, Swamp, Talisman of Dominance, Mountain (seed 90214 turn 12), (b) three Islands, Swamp, Mountain",
+    legal: ['Swan Song the Counterspell', 'let Consultation be countered'], expected: ['holds Swan Song', 'casts Swan Song'], actual: [await run(['Island', 'Swamp', 'Talisman of Dominance', 'Mountain']), await run(['Island', 'Island', 'Island', 'Swamp', 'Mountain'])],
+    why: "With two blue sources, Swan Song's {U} leaves Thassa's Oracle unpayable: the fight wins Consultation (which then names a card and exiles 6 cards for nothing), gives the opponent a 2/2 Bird and spends the counter a later attempt needs. With three blue sources the fight is right. Avoiding colors for generic mana (AI-11) can't help: Swan Song's own pip is blue (15 of 24 \"can't pay\" fizzles in 300 cEDH pods, unchanged at rules 61)." });
+});
+await test('58. Riot: the +1/+1 counter when the creature would not attack this turn anyway (ai-evaluator S6)', async () => {
+  const run = async opp => {
+    const g = await table([{ battlefield: ['Forest', 'Forest', 'Forest', 'Rhythm of the Wild'], hand: ['Grizzly Bears'] }, { battlefield: ['Plains', ...opp] }]);
+    ready(g, 0);
+    await castBy(g, 0, 'Grizzly Bears');
+    noErrors(g);
+    const o = find(g, 0, 'Grizzly Bears');
+    return `${o.counters ? 'counter' : g.has(o, 'haste') ? 'haste' : 'neither'}, attacks: ${attacks(g, 0).length ? 'yes' : 'no'}`;
+  };
+  decision({ state: 'Rhythm of the Wild; Grizzly Bears cast in the first main phase against (a) an empty board, (b) an untapped Colossal Dreadmaw',
+    legal: ['a +1/+1 counter', 'haste'], expected: ['haste, attacks: yes', 'counter, attacks: no'], actual: [await run([]), await run(['Colossal Dreadmaw'])],
+    why: "Haste is worth it only when the creature then attacks; into a 6/6 the Bears stay home, and the permanent +1/+1 counter is lost for nothing (zones.js riot61 picks haste for any creature with power above 0 before combat)." });
+});
+await test('59. Charismatic Conqueror: a creature that would attack this turn is not tapped (ai-evaluator S6)', async () => {
+  const run = async (creature, extra = []) => {
+    const g = await table([{ battlefield: [...Array(8).fill('Forest'), ...extra], hand: [creature] }, { battlefield: ['Plains', 'Charismatic Conqueror'] }]);
+    ready(g, 0);
+    await castBy(g, 0, creature);
+    noErrors(g);
+    const o = find(g, 0, creature);
+    return `${o.tapped ? 'tapped' : 'untapped'}, attacks: ${attacks(g, 0).some(a => a.startsWith(creature)) ? 'yes' : 'no'}`;
+  };
+  decision({ state: "an opponent's Charismatic Conqueror; the AI casts (a) Questing Beast (haste), (b) Craterhoof Behemoth (haste) beside two Grizzly Bears, in its first main phase",
+    legal: ['tap it', "don't tap it (the opponent gets a 1/1 lifelink Vampire)"], expected: ['untapped, attacks: yes', 'untapped, attacks: yes'], actual: [await run('Questing Beast'), await run('Craterhoof Behemoth', ['Grizzly Bears', 'Grizzly Bears'])],
+    why: "A 1/1 lifelink token is cheap next to a hasty attacker's damage (Craterhoof's whole attack). overrides.js conqueror61 taps every creature that enters on its controller's turn; before rules 61 the trigger never fired, so Questing Beast attacked." });
+});
+
+await test('60. Auras: a buff Aura with no legal creature of ours stays in hand, not on an opponent\'s creature (rules 61, ai-evaluator S6)', async () => {
+  const run = async ownCounter => {
+    const g = await table([{ battlefield: ['Forest', 'Forest', 'Plains', 'Plains', { name: 'Grizzly Bears', counters: ownCounter }], hand: ['Lion Umbra'] }, { battlefield: ['Plains', { name: 'Hill Giant', counters: 1 }] }], { rules: 61 });
+    ready(g, 0);
+    const best = play(g, 0);
+    if (best?.why === 'casts Lion Umbra') await best.run();
+    await settle(g);
+    noErrors(g);
+    const u = find(g, 0, 'Lion Umbra', 'hand') || g.players.flatMap(q => q.battlefield).find(o => o.card.name === 'Lion Umbra');
+    return u?.zone === 'hand' ? 'keeps Lion Umbra' : `Lion Umbra on ${nm(u?.attachedTo)}`;
+  };
+  decision({ state: "Lion Umbra (Enchant modified creature, +3/+3, umbra armor) in hand; Grizzly Bears (a) with no counter, (b) with a +1/+1 counter; the opponent's Hill Giant has a +1/+1 counter",
+    legal: ['Lion Umbra on Hill Giant', 'keep it', '(b) Lion Umbra on Grizzly Bears'], expected: ['keeps Lion Umbra', 'Lion Umbra on Grizzly Bears'], actual: [await run(0), await run(1)],
+    why: "chooseAuraTarget reads only the first word of the enchant line and picks Grizzly Bears; at rules 61 Game.cast replaces an illegal AI pick with the legal permanent it values most, own first, which here is the opponent's creature: a +3/+3 Aura given away (seeds 95041 Lion Umbra, 95194 Daybreak Coronet in 200 random-deck pods)." });
+});
+await test('61. Auras: "Enchant creature you control" is read for the caster, not the card\'s owner (rules 61, ai-evaluator S6)', async () => {
+  const g = await table([{ battlefield: ['Mountain', 'Mountain', 'Mountain', 'Grizzly Bears'], hand: ['Pain for All'] }, { battlefield: ['Plains', 'Hill Giant'] }], { rules: 61 });
+  ready(g, 0);
+  // (a card the opponent owns, cast by seat 1 as with Gonti, Night Minister: seed 95130 turn 28)
+  const o = find(g, 0, 'Pain for All', 'hand'); o.owner = 1; o.controller = 1;
+  await castBy(g, 0, 'Pain for All');
+  noErrors(g);
+  decision({ state: 'seat 1 casts Pain for All (Enchant creature you control) that seat 2 owns; seat 1 has Grizzly Bears, seat 2 Hill Giant',
+    legal: ['Pain for All on Grizzly Bears'], expected: 'on Grizzly Bears', actual: o.zone === 'battlefield' ? `on ${nm(o.attachedTo)}` : `in the ${o.zone}`,
+    why: "The AI picks its own Grizzly Bears; zones.js enchantOk61 compares with aura.controller (still the owner while it is cast), so Game.cast rejects the Bears and puts it on Hill Giant, and state-based actions then put it into the graveyard." });
+});
+await test('62. Combos: no Rhystic Study tax paid with the mana the next combo piece needs (rules 61, ai-evaluator S6 rerun)', async () => {
+  const run = async lands => {
+    const g = await table([{ battlefield: lands, hand: ["Thassa's Oracle", 'Demonic Consultation'], filler: 40, style: 'cedh' }, { battlefield: ['Plains', 'Rhystic Study'], filler: 40, style: 'cedh' }], { round: 6 });
+    g.turn = 11;
+    const combo = (P(g, 0).combos || []).find(c => /Oracle/.test(c.label) && /Consultation/.test(c.label));
+    ok(combo, "the pilot knows Thassa's Oracle + Demonic Consultation");
+    await g.goOff(P(g, 0), combo);
+    await settle(g);
+    noErrors(g);
+    return g.over && g.winner === P(g, 0) ? 'wins' : 'fizzles';
+  };
+  decision({ state: "an opponent's Rhystic Study; the pilot goes for Thassa's Oracle + Demonic Consultation with (a) Island, Island, Swamp, Bayou (seeds 90059, 90138, 90215), (b) three Islands, Swamp, Bayou",
+    legal: ['pay {1} for each spell', 'let the opponent draw'], expected: ['wins', 'wins'], actual: [await run(['Island', 'Island', 'Swamp', 'Bayou']), await run(['Island', 'Island', 'Island', 'Swamp', 'Bayou'])],
+    why: "A card drawn by an opponent doesn't matter to a pilot about to win; paying {1} for Rhystic Study on Consultation with an Island left Thassa's Oracle {U}{U} unpayable. The tax is now paid only when the rest of the combo stays payable, and its payment keeps the combo's colors back." });
+});
+await test('63. Targets: Jeska\'s Will aims at the biggest hand; Herd Heirloom at a creature of ours with power 4 or greater (rules 62, rules-judge S7)', async () => {
+  const g = await table([{ battlefield: ['Herd Heirloom', 'Grizzly Bears', 'Colossal Dreadmaw'], hand: ["Jeska's Will"] }, { hand: ['Island'] }, { hand: ['Island', 'Island', 'Island', 'Island', 'Island'] }, { battlefield: ['Leyline of Sanctity'], hand: Array(7).fill('Island') }]);
+  const p = P(g, 0);
+  const jw = find(g, 0, "Jeska's Will", 'hand'), hh = find(g, 0, 'Herd Heirloom');
+  const a = p.agent.chooseTarget(g, p, { k: 'jeska62', tg: true, since: 62 }, jw);
+  const b = p.agent.chooseTarget(g, p, { k: 'heirloom62', tg: true, since: 62 }, hh);
+  decision({ state: "Jeska's Will's mana mode with opponents holding 1, 5 and 7 cards (the 7-card one has Leyline of Sanctity); Herd Heirloom with Colossal Dreadmaw and Grizzly Bears (power 2)",
+    legal: ['P2', 'P3', 'Colossal Dreadmaw'], expected: ['P3', 'Colossal Dreadmaw'], actual: [a?.player != null ? `P${a.player + 1}` : null, nm(b?.obj)],
+    why: "At rules 62 these effects come from the registry, and the AI had no target for them, so it never used Jeska's Will's mana mode or Herd Heirloom. The player with hexproof can't be chosen; the most cards in hand give the most mana." });
+});
+await test('64. Etali, Primal Storm: no free Pact it can\'t pay for, no free wrath of its own board (rules 62, ai-evaluator S7)', async () => {
+  const run = async (top, mine, opp) => {
+    const g = await table([{ battlefield: mine, filler: 20 }, { battlefield: opp, library: [top], filler: 20 }], { rules: 62, round: 6 });
+    // (the named card on top of the opponent's library: Etali exiles it face up, so nothing hidden is read to choose)
+    const L = P(g, 1).library; L.push(...L.splice(L.findIndex(o => o.card.name === top), 1));
+    const et = find(g, 0, 'Etali, Primal Storm');
+    await g.runEffects(P(g, 0), et, et.fx.attack, { targets: [] });
+    await settle(g);
+    noErrors(g);
+    return (P(g, 0).pacts || []).length ? 'owes the Pact' : find(g, 0, 'Etali, Primal Storm') ? 'keeps its board' : 'wiped its own board';
+  };
+  decision({ state: "Etali, Primal Storm's attack trigger exiles (a) Summoner's Pact (the pilot has four Mountains: {2}{G}{G} due next upkeep), (b) Damnation (the pilot has Etali and Grizzly Bears, the opponent no creatures)",
+    legal: ['cast it free', 'leave it in exile'], expected: ['keeps its board', 'keeps its board'],
+    actual: [await run("Summoner's Pact", ['Mountain', 'Mountain', 'Mountain', 'Mountain', 'Etali, Primal Storm'], ['Forest', 'Forest']),
+      await run('Damnation', ['Mountain', 'Mountain', 'Etali, Primal Storm', 'Grizzly Bears'], ['Plains'])],
+    why: "overrides.js etali62 now asks scoreCast (Damnation scores 0 there, which fixed (b) during this sprint), but scoreCast gives Summoner's Pact 1.6: effectValue 'pact' is 0 and the debt isn't counted. Summoner's Pact finds nothing and leaves {2}{G}{G} a mono-red board can't pay: the pilot loses at its next upkeep. For a card with a 'pact' effect, also require mana.js pactPayable59(g, p, [...owed, cost])." });
+});
+await test('65. Kazuul, Tyrant of the Cliffs: the {3} is not paid with the mana a held counterspell or the combo needs (rules 62, ai-evaluator S7)', async () => {
+  const run = async (hand, lands) => {
+    const g = await table([{ battlefield: ['Mountain', 'Kazuul, Tyrant of the Cliffs'], filler: 20 },
+      { battlefield: [...lands, 'Hill Giant'], hand, filler: 40, style: 'cedh' }], { round: 6 });
+    g.turn = 10;
+    P(g, 0).agent.declareBlockers = () => [];
+    await combat(g, 1, ['Hill Giant'], 0);
+    noErrors(g);
+    return lines(g).some(l => /pays \{3\}/.test(l)) ? 'pays {3}' : 'gives the Ogre';
+  };
+  decision({ state: "seat 2 attacks Kazuul's controller with Hill Giant holding (a) Counterspell with three Islands, (b) Thassa's Oracle + Demonic Consultation with Island, Island, Swamp, (c) nothing with three Islands",
+    legal: ['pay {3}', 'let Kazuul create a 3/3 Ogre'], expected: ['gives the Ogre', 'gives the Ogre', 'pays {3}'],
+    actual: [await run(['Counterspell'], ['Island', 'Island', 'Island']), await run(["Thassa's Oracle", 'Demonic Consultation'], ['Island', 'Island', 'Swamp']), await run([], ['Island', 'Island', 'Island'])],
+    why: "overrides.js kazuul62 pays whenever planPayment finds {3}: it taps out the Counterspell mana, and the mana for a winning Thassa's Oracle + Demonic Consultation in main 2, to stop a vanilla 3/3. Agent.payTax already weighs a tax against held spells and ready combos (comboRest61, readyCombos); route Kazuul's {3} through it with the Ogre as the gift. (Rare in play: 9 Ogres and 0 payments in 200 random-deck pods, seeds 95000-95199.)" });
+});
+await test('66. Springleaf Drum: the creature it taps is not the attacker that has lethal (rules 62, ai-evaluator S7)', async () => {
+  const g = await table([{ battlefield: ['Swamp', 'Springleaf Drum', 'Hill Giant'], hand: ['Sign in Blood'], filler: 20 }, { battlefield: ['Plains'], filler: 20 }], { rules: 62, round: 5 });
+  ready(g, 0);
+  P(g, 1).life = 3;
+  await P(g, 0).agent.mainPhase(g, P(g, 0), 'main1');
+  await settle(g);
+  noErrors(g);
+  decision({ state: 'main 1: Swamp, Springleaf Drum and an untapped Hill Giant (3/3); Sign in Blood {B}{B} in hand; the opponent at 3 life with no creatures',
+    legal: ['Sign in Blood with Swamp + Drum (tapping Hill Giant)', 'attack for lethal first'], expected: 'attacks with Hill Giant',
+    actual: find(g, 0, 'Hill Giant').tapped ? 'taps Hill Giant for Drum' : attacks(g, 0).length ? 'attacks with Hill Giant' : 'keeps Hill Giant home',
+    why: "mana.js units reserves the lowest-power untapped creature for Drum's cost (sick ones first, mana creatures last) with no thought for combat, and availableMana counts that unit: in main 1 the only attacker is tapped and the lethal attack is gone (at rules 61 Drum tapped nothing). A creature that can attack this turn, or is a needed blocker on an opponent's turn, should be tapped for Drum only when the spell matters more (Agent.lethalKey already sees this attack is lethal)." });
+});
+await test('67. Blocks: the chump blocker is a 1-mana elf, not Priest of Titania making 4 (rules 62, ai-evaluator S7)', async () => {
+  const g = await table([{ battlefield: ['Forest', 'Priest of Titania', 'Llanowar Elves', 'Fyndhorn Elves', 'Elvish Mystic'], filler: 20 }, { battlefield: ['Mountain', 'Hill Giant'], filler: 20 }], { rules: 62, active: 1, round: 6 });
+  ready(g, 0); ready(g, 1);
+  P(g, 0).life = 3;
+  const b = blocksOf(g, 0, attacking(g, 1, ['Hill Giant'], 0));
+  decision({ state: 'P1 at 3 life; Hill Giant (3/3) attacks; blockers Priest of Titania ({G} for each Elf: 4 here), Llanowar Elves, Fyndhorn Elves, Elvish Mystic ({G} each)',
+    legal: ['chump with any one elf'], expected: 'a 1-mana elf', actual: b.length !== 1 ? `${b.length} blockers` : nm(b[0].b) === 'Priest of Titania' ? 'Priest of Titania' : 'a 1-mana elf',
+    why: "combatai.js manaLoss60 costs every mana creature a flat 1.5 and Agent.value adds a flat 1.5 for fx.mana, so Priest of Titania (4 mana at rules 62) ties with Llanowar Elves; bestBlocks moves one blocker at a time and never swaps a chump, so the first in the list dies (also with Elvish Visionary as the other choice). Scale both by g.manaAmount(q, o): Priest, Gyre Sage, Marwyn, Karametra's Acolyte, Kami of Whispered Hopes now make more than one." });
+});
+await test('68. Reliability: Torrential Gearhulk with a blink instant in the graveyard is valued without endless recursion (rules 62, ai-evaluator S7, seed 95162)', async () => {
+  const actual = [];
+  for (const rules of [61, 62]) {
+    const g = await table([{ battlefield: ['Island', 'Island', 'Island', 'Island', 'Plains', 'Plains', 'Torrential Gearhulk'], graveyard: ['Ephemerate'], filler: 20 }, { battlefield: ['Plains'], filler: 20 }], { rules, round: 6 });
+    const gh = find(g, 0, 'Torrential Gearhulk');
+    let threw = null;
+    try { await g.runEffects(P(g, 0), gh, gh.fx.etb, { targets: [] }); await settle(g); } catch (e) { threw = String(e).slice(0, 60); }
+    actual.push(threw ? (/call stack/.test(threw) ? 'stack overflow' : threw) : (errors(g).length ? 'simulator error' : 'resolves'));
+  }
+  decision({ state: 'Torrential Gearhulk enters (gyFreeCast: an instant from the graveyard) with Ephemerate in the graveyard; rules 61 and 62',
+    legal: ['cast Ephemerate on Gearhulk', 'cast nothing'], expected: ['stack overflow', 'resolves'], actual,
+    why: "Agent.effectValue 'gyFreeCast' values Ephemerate; its blink goes to chooseTarget0, whose blink case values each own creature's enters effects (skipping only 'blink'), which includes Gearhulk's gyFreeCast, which values Ephemerate again: Maximum call stack size exceeded. Random-deck seed 95162 at rules 62 ended on turn 35 with a Simulator error and no winner (pre-existing: rules 61 crashes on this board too; that seed just reached it at 62). Fixed at rules 62: the blink case skips gyFreeCast. Rules 61 replays keep the old valuation (and its overflow on this board) so they stay exact." });
+});
+await test('69. Herd Heirloom: used before combat on the 4-power attacker, not after it (rules 62, ai-evaluator S7)', async () => {
+  const g = await table([{ battlefield: ['Forest', 'Forest', 'Herd Heirloom', 'Colossal Dreadmaw'], filler: 20, style: 'aggressive' }, { battlefield: ['Plains'], filler: 20 }], { rules: 62, round: 5 });
+  ready(g, 0);
+  g.turn = 9;
+  const hand0 = P(g, 0).hand.length;
+  await g.takeTurn(P(g, 0));
+  noErrors(g);
+  const used = lines(g).some(l => /activates Herd Heirloom/.test(l));
+  decision({ state: 'own turn: Herd Heirloom untapped, Colossal Dreadmaw (6/6) can attack an opponent with no creatures',
+    legal: ['Herd Heirloom on Dreadmaw before attacking (trample, draw on combat damage)', 'attack without it'], expected: 'before combat', actual: used ? 'before combat' : 'not used this turn',
+    why: `The Dreadmaw connects for 6 and the Heirloom would have drawn a card (hand ${hand0} → ${P(g, 0).hand.length}). The AI doesn't activate it in main 1 and in random-deck seed 95142 (rules 62) it was activated at the end of an opponent's turn, where "until end of turn" trample and a combat-damage draw do nothing. heirloom62's aiWorth (1 with any untapped power-4 creature) should be 0 outside the controller's precombat main phase and beginning of combat.` });
+});
+await test('70. Warp: no warp cast of a creature that does nothing before it is exiled at the end step (rules 63, ai-evaluator S8)', async () => {
+  const run = async (lands, hand) => {
+    const g = await table([{ battlefield: lands, hand, filler: 20 }, { battlefield: ['Plains', 'Grizzly Bears'], filler: 20 }], { rules: 63, round: 5 });
+    ready(g, 0);
+    const best = play(g, 0);
+    return best?.why || 'passes';
+  };
+  decision({ state: 'main 1, 4 lands, no creatures of ours: (a) Starwinder (warp {2}{U}{U}; no haste, nothing on entering) and Hill Giant with Island, Island, Mountain, Mountain; (b) Exalted Sunborn (warp {1}{W}; doubles tokens, none coming) and Hill Giant with Plains, Plains, Mountain, Mountain',
+    legal: ['warp the big creature (exiled at the end step)', 'cast Hill Giant'], expected: ['casts Hill Giant', 'casts Hill Giant'],
+    actual: [await run(['Island', 'Island', 'Mountain', 'Mountain'], ['Starwinder', 'Hill Giant']), await run(['Plains', 'Plains', 'Mountain', 'Mountain'], ['Exalted Sunborn', 'Hill Giant'])],
+    why: "effects.js reads warp into fx.dash, so Agent.bestPlay scores the warp cast as a dash (s * 0.6 of the whole creature's value: Starwinder 11.3 against Hill Giant 7.4) though a warped creature has no haste and is exiled at the beginning of this turn's end step: it can't attack or block, and Starwinder's and Sunborn's abilities need other creatures or tokens this turn. Since rules 63 (702.185a) it can't be warped again from exile either; it waits there until its full cost is paid, so the turn's mana is simply gone. For o.fx.warp62 (rules >= 63), score only what happens this turn: enters/leaves triggers (Anticausal Vestige), statics that pay off with other plays in the same main phase, haste from elsewhere; otherwise 0." });
+});
+await test('71. Blood Moon: not cast over an own older Prismatic Omen when the hand needs the nonbasic lands\' colors (rules 63, ai-evaluator S8)', async () => {
+  const run = async rules => {
+    const g = await table([{ battlefield: ['Prismatic Omen', 'Volcanic Island', 'Underground Sea', 'Tropical Island', 'Watery Grave', 'Volcanic Island', 'Underground Sea'], hand: ['Blood Moon', 'Counterspell', 'Divination'], filler: 20 },
+      { battlefield: ['Underground Sea', 'Hill Giant'], filler: 20 }], { rules, round: 5 });
+    ready(g, 0);
+    await P(g, 0).agent.mainPhase(g, P(g, 0), 'main1');
+    await settle(g);
+    noErrors(g);
+    const p = P(g, 0);
+    for (const o of p.battlefield) o.tapped = false;
+    const cs = p.hand.find(o => nm(o) === 'Counterspell');
+    return find(g, 0, 'Blood Moon') ? (cs && g.castMode(p, cs) ? 'Blood Moon (harmless)' : 'Blood Moon (own blue gone)') : 'keeps Blood Moon';
+  };
+  decision({ state: 'P1: Prismatic Omen (older) and six nonbasic duals; hand Blood Moon, Counterspell, Divination; the opponent has one Underground Sea; rules 62 and 63',
+    legal: ['cast Blood Moon', 'hold it'], expected: ['Blood Moon (harmless)', 'keeps Blood Moon'], actual: [await run(62), await run(63)],
+    why: "At rules 63 (613.7, mana.js allTypesNow63) a Blood Moon newer than the Omen turns P1's own six duals into Mountains: Counterspell is dead in hand and only one opposing land is hit. At rules 62 the Omen always won, so the Moon cost nothing. Agent.scoreCast gives Blood Moon a flat 2.8 (any static enchantment) at both. Score fx.bloodMoon as (opponents' nonbasic lands) minus (own nonbasic lands that would lose a color the hand needs), counting an own Omen as protection only when g.rules < 63; an Omen or Dryad cast after the Moon (newer) protects again." });
+});
+await test('72. Blood Moon: not cast into an own mana base of nonbasic lands (ai-evaluator S8)', async () => {
+  const g = await table([{ battlefield: ['Volcanic Island', 'Underground Sea', 'Tropical Island', 'Watery Grave', 'Volcanic Island', 'Underground Sea'], hand: ['Blood Moon', 'Counterspell', 'Divination'], filler: 20 },
+    { battlefield: ['Underground Sea', 'Hill Giant'], filler: 20 }], { round: 5 });
+  ready(g, 0);
+  await P(g, 0).agent.mainPhase(g, P(g, 0), 'main1');
+  await settle(g);
+  noErrors(g);
+  decision({ state: 'P1: six nonbasic duals and no basics; hand Blood Moon, Counterspell, Divination; the opponent has one Underground Sea',
+    legal: ['cast Blood Moon', 'hold it'], expected: 'keeps Blood Moon', actual: find(g, 0, 'Blood Moon') ? 'casts Blood Moon' : 'keeps Blood Moon',
+    why: "Blood Moon makes all six of P1's lands Mountains (Counterspell uncastable from then on) to hit one opposing land. Not new in rules 63 (rules 62 plays the same), but the same scoreCast change as test 71 fixes it." });
+});
+await test('41. Look-ahead: none on a board of more than ' + BOARD_CAP58 + ' permanents (rules 58, AI-6)', async () => {
+  const run = async rules => {
+    const g = await table([{ battlefield: ['Forest', 'Forest', 'Mountain', 'Mountain', 'Grizzly Bears'], hand: ['Hill Giant', 'Lightning Bolt', 'Llanowar Elves'] }, { battlefield: ['Giant Spider', ...Array(BOARD_CAP58).fill('Forest')], hand: ['Giant Growth'] }], { rules });
+    P(g, 0).agent = new Agent('balanced', { lookahead: true });
+    const before = laStats.decisions;
+    await lookAheadPlay(P(g, 0).agent, g, P(g, 0), 'main1');
+    return laStats.decisions - before;
+  };
+  decision({ state: '' + (BOARD_CAP58 + 6) + ' permanents on the battlefield, a main-phase play to choose', legal: ['the usual pick', 'a looked-ahead pick'], expected: [0, 1], actual: [await run(undefined), await run(57)],
+    why: 'Copying and playing out a 290-permanent board took 6-33 s a main phase (seed 73013). The cap counts permanents, not time, so replays stay exact; rules 57 replays still look ahead.' });
+});
+
+await test('42. Look-ahead: a tutor that puts the last combo piece on top of the library is countered (rules 58, AI-4)', async () => {
+  const run = async (tutor, pod) => {
+    const seats = [{ battlefield: ['Underground Sea', 'Bayou', 'Volcanic Island', 'Swamp', "Thassa's Oracle"], hand: [tutor], library: ['Demonic Consultation', 'Tainted Pact'], filler: 40, style: 'cedh' },
+      { battlefield: ['Island', 'Island', 'Island', 'Island'], hand: ['Counterspell', 'Opt'], filler: 40, style: 'cedh' }];
+    if (pod) seats.push({ battlefield: ['Forest', 'Forest'], filler: 40 }, { battlefield: ['Plains', 'Plains'], filler: 40 });
+    const g = await table(seats);
+    const la = new Agent('cedh', { lookahead: true }); la.learned = P(g, 1).agent.learned; P(g, 1).agent = la;
+    g.turn = 7;
+    await g.cast(P(g, 0), find(g, 0, tutor, 'hand'), {});
+    await settle(g);
+    noErrors(g);
+    return find(g, 1, 'Counterspell', 'graveyard') ? 'counters it' : 'lets it resolve';
+  };
+  const actual = [];
+  for (const pod of [false, true]) for (const t of ['Mystical Tutor', 'Vampiric Tutor', 'Imperial Seal']) actual.push(await run(t, pod));
+  decision({ state: "an opponent with Thassa's Oracle on the battlefield casts Mystical Tutor, Vampiric Tutor or Imperial Seal (Demonic Consultation still in the library); the look-ahead pilot holds Counterspell; a duel, then a four-player pod",
+    legal: ['counter it', 'let it resolve'], expected: Array(6).fill('counters it'), actual,
+    why: "The tutored card waits on top of the library for the next draw, so letting the tutor resolve hands over the last piece of Thassa's Oracle + Demonic Consultation. comboScore58 only looks at the battlefield, command zone, hand and graveyard, so a piece on top of the library is not seen and the tutor looked like a card spent for nothing (Sprint 3 cEDH duels, seed 71049 game 98 and seed 71089 game 178, were lost to Thassa's Oracle this way). The copy's own tutor put the card there; nothing hidden is read." });
+});
+await test('43. Look-ahead: a held counterspell is worth more than a mana rock even with no combos at the table (rules 58, AI-4)', async () => {
+  const actual = [];
+  for (const rock of ['Talisman of Dominance', 'Arcane Signet']) {
+    const g = await table([{ battlefield: ['Underground Sea', 'Bayou', 'Volcanic Island'], hand: [rock], filler: 40 },
+      { battlefield: ['Island', 'Island', 'Island', 'Island'], hand: ['Counterspell', 'Opt'], filler: 40 }]);
+    const la = new Agent('balanced', { lookahead: true }); la.learned = P(g, 1).agent.learned; P(g, 1).agent = la;
+    g.turn = 7;
+    await g.cast(P(g, 0), find(g, 0, rock, 'hand'), {});
+    await settle(g);
+    noErrors(g);
+    actual.push(find(g, 0, rock) ? 'lets it resolve' : 'counters it');
+  }
+  decision({ state: 'an opponent casts a two-mana rock on turn 4; the look-ahead pilot holds Counterspell; no deck at the table has a combo',
+    legal: ['counter it', 'let it resolve'], expected: ['lets it resolve', 'lets it resolve'], actual,
+    why: 'Trading the only counterspell for the weakest card on the stack is a bad one-for-one at any table. The first rules 58 score valued a held counterspell only while someone had a combo, so tables without combos still countered rocks; it now counts at every table.' });
+});
+await test('44. Modes: Drown in Dreams never makes an opponent draw, and its own draw never empties the library (rules 58, S3-1)', async () => {
+  const run = async (own, opp) => {
+    const g = await table([{ hand: ['Drown in Dreams'], battlefield: Array(8).fill('Island'), filler: own }, { filler: opp }]);
+    const best = P(g, 0).agent.bestPlay(g, P(g, 0), 'main1');
+    ok(best?.o?.card?.name === 'Drown in Dreams', 'it casts Drown in Dreams');
+    await g.cast(P(g, 0), find(g, 0, 'Drown in Dreams', 'hand'), best.choice || {}); await settle(g);
+    noErrors(g);
+    const l = lines(g);
+    return l.some(s => /^P2 draws/.test(s)) ? 'P2 draws' : P(g, 0).lost ? 'P1 decks itself' : l.some(s => /^P1 draws/.test(s)) ? 'P1 draws' : l.some(s => /P2 mills/.test(s)) ? 'P2 mills' : 'nothing';
+  };
+  const actual = [await run(6, 20), await run(30, 20), await run(2, 9)];
+  decision({ state: 'eight Islands; P1 library 6 / P2 library 20, then 30 / 20, then 2 / 9', legal: ['P1 draws X', 'P2 draws X', 'P2 mills twice X'],
+    expected: [actual[0] === 'P2 mills' ? 'P2 mills' : 'P1 draws', 'P1 draws', 'P2 mills'], actual,
+    why: 'A "target player draws X" mode is for its caster: aimed at an opponent it is a gift unless it decks them, and drawing past its own library loses the game. The first rules 58 reading guessed X as all the mana less one and valued the draw at 2 whoever it hit (coverage-auditor: "P2 draws 5 cards").' });
+});
+await test('45. Modes: Crux of Fate with an own Dragon destroys the non-Dragon creatures (rules 58, S3-1)', async () => {
+  const g = await table([{ hand: ['Crux of Fate'], battlefield: ['Shivan Dragon', ...Array(5).fill('Swamp')] }, { battlefield: ['Craterhoof Behemoth', 'Grizzly Bears', 'Serra Angel'] }]);
+  const best = P(g, 0).agent.bestPlay(g, P(g, 0), 'main1');
+  const casts = best?.o?.card?.name === 'Crux of Fate';
+  if (casts) { await g.cast(P(g, 0), find(g, 0, 'Crux of Fate', 'hand'), best.choice || {}); await settle(g); }
+  noErrors(g);
+  decision({ state: 'P1: Shivan Dragon and Crux of Fate; P2: Craterhoof Behemoth, Grizzly Bears, Serra Angel', legal: ['destroy all Dragons', 'destroy all non-Dragons', 'hold it'],
+    expected: ['cast', 'Shivan Dragon', 0], actual: [casts ? 'cast' : 'hold', nm(find(g, 0, 'Shivan Dragon')), P(g, 1).battlefield.filter(o => o.fx.type.creature).length],
+    why: 'The wipe value counted the Dragon among its own losses although "non-Dragon creatures" spares it, so the mode scored -100 and no mode was chosen.' });
+});
+
+await test('46. Blocks: two chump blockers together when one is not enough (rules 66, Phase 10)', async () => {
+  const run = async rules => { const g = await scenario([{ battlefield: ['Hill Giant', 'Hill Giant', 'Hill Giant'] }, { life: 4, battlefield: ['Llanowar Elves', 'Grizzly Bears'] }], { rules }); const at = P(g, 0).battlefield; at.forEach(o => { o.attacking = 1; }); return (await P(g, 1).agent.declareBlockers(g, P(g, 1), at)).length; };
+  decision({ state: 'P2 at 4 life with Llanowar Elves and Grizzly Bears; three Hill Giants attack', legal: ['no block', 'one block', 'two blocks'], expected: [2, 0], actual: [await run(66), await run(65)],
+    why: 'One chump block leaves 6 damage, two leave 3. The search moved one blocker at a time and saw no gain in the first (rules 65).' });
+});
+await test('47. Blocks: poison that would be lethal is blocked (rules 66, Phase 10)', async () => {
+  const run = async rules => { const g = await scenario([{ battlefield: ['Skithiryx, the Blight Dragon'] }, { battlefield: ['Giant Spider'] }], { rules }); P(g, 1).poison = 9; const at = P(g, 0).battlefield; at.forEach(o => { o.attacking = 1; }); return (await P(g, 1).agent.declareBlockers(g, P(g, 1), at)).length; };
+  decision({ state: 'P2 at 40 life and 9 poison with Giant Spider; Skithiryx attacks', legal: ['no block', 'block'], expected: [1, 0], actual: [await run(66), await run(65)],
+    why: 'Infect was scored as 4 damage out of 40 life.' });
 });
 
 for (const [name, e] of results) console.log(`${e ? 'FAIL' : 'ok  '}  ${name}${e ? `\n        ${e.message}` : ''}`);

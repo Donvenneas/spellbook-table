@@ -215,14 +215,14 @@ await test('Protection under rules 15 (old replays): granted protection is hexpr
 
 // ======================================================================================== prowess
 await test('7. Prowess (rules 16): casting a noncreature spell puts a prowess trigger on the stack above the spell; it resolves first', async () => {
-  const g = await table([{ battlefield: ['Monastery Mentor', 'Island'], hand: ['Brainstorm', 'Grizzly Bears'] }, {}]);
+  const g = await table([{ battlefield: ['Monastery Mentor', 'Island'], hand: ['Ponder', 'Grizzly Bears'] }, {}]);
   const mentor = find(g, 0, 'Monastery Mentor');
   const base = [g.power(mentor), g.toughness(mentor)];
   const asks = script(g);
-  ok(await cast(g, 0, 'Brainstorm'), 'Brainstorm cast');
+  ok(await cast(g, 0, 'Ponder'), 'Ponder cast');
   const trig = asks.find(a => a.label === 'prowess');
   ok(trig, 'players got priority with the prowess trigger on the stack');
-  eq(trig.stack.slice(0, 1), ['Brainstorm'], 'Brainstorm is under the trigger');
+  eq(trig.stack.slice(0, 1), ['Ponder'], 'Ponder is under the trigger');
   eq([g.power(mentor), g.toughness(mentor)], [base[0] + 1, base[1] + 1], '+1/+1 until end of turn');
   P(g, 0).infiniteMana = g.turn;
   await cast(g, 0, 'Grizzly Bears');

@@ -3,13 +3,19 @@ import { PHASES } from './engine.js';
 import { describeFx, droppedSentences } from './effects.js';
 import { STYLES } from './ai.js';
 import { combosFor, RESULT_TEXT } from './combos.js';
-import { esc, symbolize, cardFace } from './util.js';
+import { esc, plainOf, symbolize, cardFace, outShort } from './util.js';
 import { Rules } from './rules.js';
 import { preview as battlePreview } from './combatai.js';
 import { Fx, motionOff } from './fx.js';
 import { Music } from './music.js';
+import { Mixer } from './mixer3.js';
 import { currentLang, cardInLanguage } from './i18n.js';
 import { roleChip } from './kingdomsPlay.js';
+import { bigEntrance } from './look12.js';
+import { handKind, suggestedOrder, prioStates } from './tableview12.js';
+import { Sfx, SOUNDS } from './sound3.js';
+import { table3d } from './table3d.js';
+import { inspect3 } from './inspect3.js';
 
 const HIDPI = window.devicePixelRatio > 1.4;
 const ICON = {
@@ -48,7 +54,7 @@ export class TableView {
     // While fast-forwarding a replay, skip animations and sounds
     const live = () => !game.clock.ff;
     game.on('update', () => this.schedule());
-    game.on('log', e => { this.addLog(e); if (live()) Sound.forLog(e.kind); });
+    game.on('log', e => { this.addLog(e); if (live()) Sound.forLog(e.kind, this.panOf(e.p)); });
     game.on('life', d => { if (live()) this.floatLife(d); });
     game.on('hit', d => {
       const el = this.cards.get(d.iid);
@@ -58,8 +64,23 @@ export class TableView {
       Fx.burst(el, '#ff5d6c', 'hit');
     });
     // Spell casts flare from the caster's portrait; life gained glows green; combos light up the table
-    game.on('cast', ({ p }) => { if (live() && game.clock.speed !== 4) { const av = this.boards[p.idx]?.el.querySelector('.avatar'); if (av) Fx.burst(av, p.color, 'cast'); } });
-    game.on('life', d => { if (live() && d.d > 0) Fx.burst(this.boards[d.p]?.life, '#3ecf8e', 'heal'); });
+    game.on('cast', ({ p, o }) => {
+      if (!live() || game.clock.speed === 4) return;
+      const av = this.boards[p.idx]?.el.querySelector('.avatar'); if (av) Fx.burst(av, p.color, 'cast');
+      // (Round 12, item 2161) the spell in the middle of the table sparkles in its own colors as it arrives
+      setTimeout(() => { const spot = o && this.els.spotlight.querySelector(`.spot[data-iid="${o.iid}"] img`); if (spot) Fx.burst(spot, manaHex(o.card), 'spell'); }, 80);
+    });
+    // (item 2162) a land played to the battlefield lands in a soft ring of its colors
+    game.on('log', e => {
+      if (e.kind !== 'land' || !live() || game.clock.speed === 4) return;
+      setTimeout(() => {
+        const p = game.players.find(q => q.battlefield.length && e.html.includes(esc(q.name)));
+        const o = p?.battlefield.filter(x => x.fx.type.land).at(-1);
+        const el = o && this.cards.get(o.iid);
+        if (el) Fx.burst(el, manaHex(o.card), 'land');
+      }, 120);
+    });
+    game.on('life', d => { if (live() && d.d > 0) { if (!table3d.on) Fx.burst(this.boards[d.p]?.life, '#3ecf8e', 'heal'); Sfx.play('heal', { pan: this.panOf(d.p) }); } });
     game.on('combo', d => { if (live() && d.stage === 'resolve') Fx.burst(els.table, d.p.color, 'combo'); });
     Fx.ambient(els.table.parentElement, true);
     game.on('move', d => { if (live() && this.g.clock.speed !== 4 && !motionOff()) this.animateMove(d); });
@@ -78,6 +99,14 @@ export class TableView {
     this.stackPanel.className = 'stack-panel';
     this.stackPanel.hidden = true;
     els.table.after(this.stackPanel);
+    // (item 2180) Nudge an online friend from the priority list
+    this.stackPanel.addEventListener('click', e => {
+      const b = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-nudge12]') : null);
+      if (!b) return;
+      const ui = this.g.players[+(b.dataset.nudge12 ?? -1)]?.agent?.ui;
+      ui?.nudge?.();
+      b.setAttribute('disabled', ''); b.textContent = 'Nudged';
+    });
     const aimAt = (/** @type {Event} */ ev, on) => {
       const row = ev.target instanceof Element ? /** @type {HTMLElement | null} */ (ev.target.closest('.sp-item')) : null;
       document.querySelectorAll('.aimed').forEach(x => x.classList.remove('aimed'));
@@ -90,6 +119,14 @@ export class TableView {
     this.stackPanel.addEventListener('mouseover', ev => aimAt(ev, true));
     this.stackPanel.addEventListener('mouseleave', ev => aimAt(ev, false));
     this.render();
+    // (1.111.0) the 3D table draws this game when it is on (Display → 3D table)
+    table3d.bind(this);
+  }
+
+  /** Where a player's board is from left to right, -0.7 to 0.7, for their sounds. @param {number | undefined} i */
+  panOf(i) {
+    const el = i == null ? null : this.boards[i]?.el, all = this.els.table.clientWidth;
+    return el && all ? Math.max(-0.7, Math.min(0.7, ((el.offsetLeft + el.offsetWidth / 2) / all - 0.5) * 1.6)) : 0;
   }
 
   // Battle preview: every attacker with its blockers and what the combat simulation expects to happen.
@@ -144,7 +181,9 @@ export class TableView {
 
   // Draws slide a card back from the library count into the hand; deaths, exiles and discards leave a
   // fading copy where the card was, heading for its owner's graveyard or exile count
-  animateMove({ iid, owner, from, to, died }) {
+  animateMove(d) {
+    if (table3d.on) return; // (the 3D table shows it: director3.js)
+    const { iid, owner, from, to, died } = d;
     const b = this.boards[owner];
     if (!b) return;
     const ghost = (fromRect, toRect, cls, html) => {
@@ -215,12 +254,22 @@ export class TableView {
         <div class="handrow"></div>
         <div class="piles">
           <button class="pile lib" data-zone="library" title="Library: click to see how many cards are left (and the top card, when you may look at it)"><span class="pimg"></span><b class="n-library">0</b><small>Library</small></button>
-          <button class="pile gy" data-zone="graveyard" title="Graveyard: click to look through it"><span class="pimg"></span><b class="n-graveyard">0</b><small>Graveyard</small></button>
+          <button class="pile gy" data-zone="graveyard" title="Graveyard: click to look through it"><span class="pimg"></span><b class="n-graveyard">0</b><small>Grave</small></button>
           <button class="pile ex" data-zone="exile" title="Exile: click to look through it"><span class="pimg"></span><b class="n-exile">0</b><small>Exile</small></button>
           <b class="n-hand" hidden>0</b>
         </div>
       </div>`;
     el.querySelectorAll('[data-zone]').forEach(b => b.addEventListener('click', () => this.openZone(p, b.dataset.zone)));
+    // (items 2105, 2160) the hand filter chips and the order switch
+    el.querySelector('.handrow').addEventListener('click', e => {
+      const t = /** @type {HTMLElement} */ (e.target).closest?.('[data-hf],[data-hs]');
+      if (!t) return;
+      e.stopPropagation();
+      const hv = handView();
+      if (t.dataset.hf) hv.f = t.dataset.hf; else hv.sort = hv.sort === 'suggested' ? 'drawn' : 'suggested';
+      saveHandView(hv);
+      this.render();
+    });
     this.els.table.append(el);
     const q = s => el.querySelector(s);
     return {
@@ -270,7 +319,20 @@ export class TableView {
       const b = document.createElement('div');
       b.className = 'badges';
       el.append(b);
-      setTimeout(() => el.classList.remove('enter'), 500);
+      // (Round 12, item 2156) a thin band of the card's color identity (shown when Display asks for it)
+      const ci = (o.card.colorIdentity || []).filter(c => 'WUBRG'.includes(c));
+      const band = document.createElement('i');
+      band.className = 'idb';
+      band.style.background = ci.length ? `linear-gradient(90deg, ${ci.map((c, k) => `var(--mana-${c.toLowerCase()}) ${Math.round(k * 100 / ci.length)}% ${Math.round((k + 1) * 100 / ci.length)}%`).join(', ')})` : 'var(--mana-c)';
+      el.append(band);
+      // (item 2163) dragons, Eldrazi and other big creatures make a bigger entrance
+      if (bigEntrance(o.card)) el.classList.add('enter-big');
+      // (items 2169, 2202) a commander with an earned holo finish
+      // (Round 12, item 2344) and one more card of that deck you chose to wear it
+      const owner = this.g.players[o.owner];
+      const fin = (o.isCommander || (!!owner?.finishCard14 && o.card?.name === owner.finishCard14)) && owner?.finish12;
+      if (fin) el.classList.add('holo', `holo-${fin}`);
+      setTimeout(() => el.classList.remove('enter', 'enter-big'), 900);
       this.cards.set(o.iid, el);
     }
     const g = this.g;
@@ -391,6 +453,11 @@ export class TableView {
       const say = my && opp ? 'stops on every turn' : my ? 'stops on your turns' : opp ? "stops on opponents' turns" : 'no stop';
       if (el.dataset.say !== say) { el.dataset.say = say; el.dataset.tip = `${l}: ${say}. Click to change (from the next game).`; el.setAttribute('aria-label', `${l}: ${say}`); }
     });
+    // (Round 12, item 2182) during combat its strip entry names the step: attackers, blockers, damage, end
+    const cIdx = PHASES.findIndex(([k]) => k === 'combat');
+    const cEl = /** @type {HTMLElement} */ (track.children[cIdx]);
+    const sub = g.turn && g.phase === 'combat' && g.combatStep12 ? { attackers: 'Attackers', blockers: 'Blockers', damage: 'Damage', end: 'End' }[g.combatStep12] || '' : '';
+    if (cEl && cEl.dataset.sub !== sub) { cEl.dataset.sub = sub; cEl.classList.toggle('has-sub', !!sub); }
     const who = /** @type {HTMLElement} */ (track.lastElementChild);
     const decider = g.over || !g.turn ? null : g.players.find(p => !p.lost && (p.agent?.waiting ?? p.agent?.ui?.waiting) && !p.agent?.ui?.offline);
     const whoSay = decider ? `${decider.name} to decide` : '';
@@ -456,7 +523,9 @@ export class TableView {
       // (Phase 2J) who has priority right now, a seat that has conceded and is about to leave, a friend who dropped
       const state = (g.prio && !g.over && g.prio.holder === p.idx && !p.lost ? '<span class="polchip prio" title="This player has priority: they may respond, or pass">◆ Priority</span>' : '')
         + (p.conceded && !p.lost ? '<span class="polchip" title="This player has conceded and leaves the game now">🏳 Conceding</span>' : '')
-        + (p.agent.ui?.offline && !p.agent.ui?.replayOnly && !p.lost ? '<span class="polchip" title="This friend\'s page has stopped checking in. Reopening their link rejoins the seat.">⚠ Disconnected</span>' : '');
+        + (p.agent.ui?.offline && !p.agent.ui?.replayOnly && !p.lost ? '<span class="polchip" title="This friend\'s page has stopped checking in. Reopening their link rejoins the seat.">⚠ Disconnected</span>' : '')
+        // (Round 12, item 2192) how they went out
+        + (p.lost ? `<span class="polchip out" title="${esc(p.lossReason || '')}">${esc(outShort(p.lossReason))}</span>` : '');
       const chips = state + politics + Object.entries(p.cmdDamage).map(([iid, n]) => {
         const src = g.objects.get(+iid);
         const owner = g.players[src.owner];
@@ -464,7 +533,8 @@ export class TableView {
       }).join('');
       if (b.chips.dataset.v !== chips) { b.chips.innerHTML = chips; b.chips.dataset.v = chips; }
 
-      this.sync(b.command, p.command);
+      // (rules 54, Vanguard: the avatar sits in the command zone too)
+      this.sync(b.command, p.vanguard54 ? [...p.command, p.vanguard54] : p.command);
       const taxes = p.command.map(o => p.castCount[o.iid] ? `Tax +${2 * p.castCount[o.iid]}` : '').filter(Boolean).join(' · ');
       b.tax.textContent = taxes;
 
@@ -478,10 +548,15 @@ export class TableView {
       const n = creatures.length + others.length;
       // (larger in the Display window's "Larger text and cards" mode)
       const cw = n > 50 ? 34 : n > 34 ? 38 : n > 22 ? 44 : n > 16 ? 50 : n > 10 ? 58 : 66;
-      b.el.style.setProperty('--cw', `${Math.round(cw * (document.body.classList.contains('big') ? 1.2 : 1) * (g.players.length === 2 ? 1.25 : 1) * (+document.body.dataset.cardScale || 1))}px`);
+      b.el.style.setProperty('--cw', `${Math.round(cw * (document.body.classList.contains('big') ? 1.2 : 1) * (g.players.length === 2 ? 1.25 : 1) * (+document.body.dataset.cardScale || 1) * (/^(table|all)$/.test(document.body.dataset.cardtext || '') ? 1.15 : 1))}px`);
       this.sync(b.creatures, creatures, { stackBy: tokenKey });
       this.sync(b.others, others);
       this.sync(b.lands, lands, { stack: true });
+      // (Round 12, item 2139) each zone's label carries its count
+      for (const [row, list] of [[b.creatures, creatures], [b.others, others], [b.lands, lands]]) if (row.dataset.count !== String(list.length)) row.dataset.count = String(list.length);
+      // (item 2148) hand size beside the life total
+      const hn = /** @type {HTMLElement | null} */ (b.el.querySelector('.life'));
+      if (hn && hn.dataset.hand !== String(p.hand.length)) { hn.dataset.hand = String(p.hand.length); hn.title = `${p.life} life · ${p.hand.length} card${p.hand.length === 1 ? '' : 's'} in hand`; }
 
       // Your own hand is always face up
       const reveal = this.revealHands || p.idx === this.humanIdx;
@@ -497,6 +572,9 @@ export class TableView {
         const s = Math.max(0, Math.round(ui.bankLeft?.() ?? ui.bank ?? 0));
         c.innerHTML = `⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}${ui.waiting && !ui.offline ? ' <button class="btn small nudge" title="Remind them it\'s their decision">Nudge</button>' : ''}`;
         c.classList.toggle('low', s < 30);
+        // (Round 12, item 2186) the time left as a ring that empties (against the most this clock can hold)
+        const cap = TURN_CLOCK_CAP[ui.clockMode] || 300;
+        /** @type {HTMLElement} */ (c).style.setProperty('--p', String(Math.max(0, Math.min(1, s / cap))));
         const mark = s <= 10 ? '10' : s <= 30 ? '30' : '';
         if (mark && c.dataset.said !== mark && ui.waiting) { const sr = document.getElementById('srLog'); if (sr) sr.textContent = `${p.name} has ${mark} seconds left on the clock.`; }
         c.dataset.said = mark;
@@ -506,14 +584,31 @@ export class TableView {
       if (reveal) {
         if (!b.hand.querySelector('.zlabel')) b.hand.innerHTML = '<span class="zlabel">Hand</span>';
         const label = b.hand.firstChild;
+        // (Round 12, items 2105 and 2160) your hand can be filtered by kind and shown in a suggested order; both only
+        // change what is shown, never the hand itself
+        const mine = p.idx === this.humanIdx;
+        const hv = mine ? handView() : { f: 'all', sort: 'drawn' };
+        const cards = hv.sort === 'suggested' ? suggestedOrder(p.hand) : p.hand;
         let i = 1;
-        for (const o of p.hand) {
+        for (const o of cards) {
           const el = this.cardEl(o);
           if (b.hand.children[i] !== el) b.hand.insertBefore(el, b.hand.children[i] || null);
+          el.classList.toggle('hf-off', hv.f !== 'all' && handKind(o) !== hv.f);
+          // (item 2159) your hand as a fan: each card's place from the middle (the stylesheet turns it when Display asks)
+          if (mine) { const f = (i - 1) - (cards.length - 1) / 2; el.style.setProperty('--fa', `${(f * Math.min(4, 24 / cards.length)).toFixed(1)}deg`); el.style.setProperty('--fy', `${Math.round(Math.abs(f) * Math.abs(f) * 0.6)}px`); }
           i++;
         }
         while (b.hand.children.length > i) b.hand.lastChild.remove();
-        label.textContent = p.idx === this.humanIdx ? 'Your hand' : 'Hand';
+        if (mine && p.hand.length) {
+          const n = { all: p.hand.length, creature: 0, land: 0, other: 0 };
+          for (const o of p.hand) n[handKind(o)]++;
+          const key = `${hv.f}|${hv.sort}|${n.all}|${n.creature}|${n.land}`;
+          if (label.dataset.v !== key) {
+            label.dataset.v = key;
+            label.classList.add('hfilter');
+            label.innerHTML = `<span class="hf-title">Your hand</span>${[['all', 'All'], ['creature', 'Creatures'], ['land', 'Lands'], ['other', 'Other']].map(([k, l]) => `<button type="button" class="hf-chip${hv.f === k ? ' on' : ''}" data-hf="${k}" aria-pressed="${hv.f === k}" title="Show ${l.toLowerCase()} in your hand">${l} <b>${n[k]}</b></button>`).join('')}<button type="button" class="hf-chip hf-sort" data-hs="1" aria-pressed="${hv.sort === 'suggested'}" title="${hv.sort === 'suggested' ? 'Back to the order you drew them in' : 'Lands first, then by mana value'}">${hv.sort === 'suggested' ? '⇅ Suggested' : '⇅ As drawn'}</button>`;
+          }
+        } else if (label.dataset.v !== 'plain') { label.dataset.v = 'plain'; label.classList.remove('hfilter'); label.textContent = mine ? 'Your hand' : 'Hand'; }
       } else {
         const key = `backs${p.hand.length}`;
         if (b.hand.dataset.v !== key) {
@@ -623,7 +718,8 @@ export class TableView {
     // marked as resolving next; the footer says who has priority and how many have passed in a row (rules 15)
     const KIND = { spell: 'Spell', ability: 'Ability', trigger: 'Trigger' };
     const pr = g.prio && g.players[g.prio.holder];
-    const prioLine = pr && items.length ? `<div class="sp-prio">Priority: <b style="color:${pr.color}">${esc(pr.name)}</b>${g.prio.passes ? ` · ${g.prio.passes} passed` : ''}</div>` : '';
+    // (Round 12, item 2178) every player still in: passed, deciding ("your call" for you) or still to answer
+    const prioLine = pr && items.length ? `<div class="sp-prio">Priority: <b style="color:${pr.color}">${esc(pr.name)}</b>${g.prio.passes ? ` · ${g.prio.passes} passed` : ''}</div>${prioRows(g, this.humanIdx)}` : '';
     const html = !items.length && !waiting ? '' : `<div class="sp-head">Stack · ${items.length}<span>resolves top first</span></div>
       ${items.map((it, i) => {
         const tg = (it.targets || []).filter(Boolean).map(t => g.tname(t)).filter(Boolean);
@@ -632,13 +728,35 @@ export class TableView {
         const art = it.o.card.art || it.o.card.imgSmall;
         return `<div class="sp-item ${it.countered ? 'countered' : ''} ${i === 0 && !it.countered ? 'next' : ''}" style="--pc:${it.p.color}" data-iid="${it.o.iid}" data-aim="${aim.map(t => t.obj ? `o${t.obj.iid}` : t.player != null ? `p${t.player}` : '').join(' ')}">
           <span class="sp-n">${i + 1}</span><span class="sp-art">${art ? `<img decoding="async" src="${esc(art)}" alt="">` : ''}${i === 0 && !it.countered ? '<em>Next</em>' : ''}</span><span class="sp-text"><b>${esc(it.o.card.name)}</b>${it.ability ? ` <i>${esc(String(it.label || 'ability').slice(0, 40))}</i>` : ''}
-          <small><span class="sp-kind">${kind}</span> · ${esc(it.p.name)}${tg.length ? ` → ${tg.map(t => { const d = document.createElement('div'); d.innerHTML = t; return esc(d.textContent); }).join(', ')}` : ''}${it.countered ? ' · countered' : i === 0 ? ' · resolves next' : ''}</small></span></div>`;
+          <small><span class="sp-kind">${kind}</span> · ${esc(it.p.name)}${tg.length ? ` → ${tg.map(t => esc(plainOf(t))).join(', ')}` : ''}${it.countered ? ' · countered' : i === 0 ? ' · resolves next' : ''}</small></span></div>`;
       }).join('')}${prioLine}${waiting ? `<div class="sp-wait">${waiting} trigger${waiting === 1 ? '' : 's'} waiting to go on the stack</div>` : ''}`;
+    // (Round 12, item 2181) "N on the stack" beside the action bar; it (or the S key) folds the stack panel away and back
+    this.stackChip(items.length);
     if (this.stackPanel.dataset.v === html) return;
     this.stackPanel.dataset.v = html;
     this.stackPanel.innerHTML = html;
     this.stackPanel.hidden = !html;
   }
+
+  /** @param {number} n */
+  stackChip(n) {
+    if (typeof document === 'undefined') return;
+    let c = document.getElementById('stackChip');
+    if (!c) {
+      c = document.createElement('button');
+      c.id = 'stackChip';
+      c.setAttribute('type', 'button');
+      c.className = 'stack-chip';
+      c.title = 'Show or fold the stack panel (S)';
+      c.addEventListener('click', () => this.toggleStack());
+      document.body.append(c);
+    }
+    c.hidden = !n;
+    const t = `${n} on the stack`;
+    if (c.textContent !== t) c.textContent = t;
+    c.setAttribute('aria-pressed', String(!this.stackPanel.classList.contains('folded')));
+  }
+  toggleStack() { this.stackPanel.classList.toggle('folded'); this.stackChip(this.g.stack.length); }
 
   addLog(e) {
     const log = this.els.log;
@@ -760,52 +878,58 @@ export class TableView {
   }
 }
 
-// ---------- sound effects, synthesized with Web Audio (no files to download)
+// ---------- sound effects: when each plays (sound3.js makes and plays them)
 export const Sound = {
-  enabled: false,
+  get enabled() { return Sfx.enabled; }, set enabled(on) { Sfx.enabled = on; },
   // Effects volume 0–1 (Display window; item 127), apart from the music's
-  volume: 1,
-  ctx: null,
-  last: 0,
-  // The skin's voice (items 461-462): its waveform and pitch for every effect, plus a click for buttons
+  get volume() { return Mixer.level.fx; }, set volume(v) { Mixer.set('fx', v); },
+  // The skin's voice (items 461-462): how high its cues ring
   /** @type {string} */
-  style: '',
-  voices: { nightspire: ['sine', 0.84], highkeep: ['sawtooth', 1], brass: ['square', 1.26], vellum: ['sine', 0.75] },
+  _style: '',
+  voices: { nightspire: 0.84, highkeep: 1, brass: 1.12, vellum: 0.9 },
+  get style() { return this._style; }, set style(s) { this._style = s; Sfx.pitch = this.voices[s] || 1; },
+  // (Round 12, item 2171) Full: every effect, table sounds and the hall's room tone; Simple: only the key cues
+  /** @type {'full' | 'simple'} */
+  mode: 'full',
   // The Sound switch turns the background music on and off with the effects
-  setEnabled(on) { this.enabled = on; if (on) Music.start(); else Music.stop(); },
+  setEnabled(on) { this.enabled = on; Mixer.power(on); if (on) Music.start(); else Music.stop(); Sfx.room(on && this.mode === 'full'); },
+  setMode(m) { this.mode = m === 'simple' ? 'simple' : 'full'; Sfx.simple = this.mode === 'simple'; Sfx.room(this.enabled && this.mode === 'full'); },
   combat() { if (this.enabled) Music.battle(); },
-  tones: {
-    cast: [[520, 0.06], [780, 0.08]], land: [[180, 0.07]], combat: [[140, 0.12], [110, 0.12]], damage: [[90, 0.15]],
-    removal: [[400, 0.05], [260, 0.1]], death: [[220, 0.08], [150, 0.14]], combo: [[523, 0.08], [659, 0.08], [784, 0.08], [1047, 0.2]],
-    win: [[523, 0.12], [659, 0.12], [784, 0.12], [1047, 0.35]], loss: [[300, 0.15], [200, 0.25]], politics: [[660, 0.06], [660, 0.06]],
-    yourTurn: [[440, 0.09], [660, 0.16]], click: [[1200, 0.025]],
+  /** The sound for a line of the game log. @param {string} kind @param {number} [pan] */
+  forLog(kind, pan = 0) {
+    // (on the 3D table a card's own flight, landing or breaking is heard instead, when it happens)
+    if (table3d.on && !motionOff() && (kind === 'land' || kind === 'death' || kind === 'damage')) return;
+    if (SOUNDS[kind]) Sfx.play(kind, { pan });
   },
-  forLog(kind) { if (this.tones[kind]) this.play(kind); },
-  play(kind) {
-    if (!this.enabled) return;
-    const now = performance.now();
-    // Never more than a few sounds a second, even at top speed
-    if (now - this.last < (kind === 'click' ? 40 : 120) && kind !== 'win' && kind !== 'combo') return;
-    this.last = now;
-    try {
-      this.ctx ||= new AudioContext();
-      let t = this.ctx.currentTime;
-      for (const [freq, dur] of this.tones[kind] || []) {
-        const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
-        const sv = this.voices[this.style];
-        osc.type = sv && kind !== 'damage' && kind !== 'combat' ? /** @type {OscillatorType} */ (sv[0]) : kind === 'damage' || kind === 'combat' ? 'triangle' : 'sine';
-        osc.frequency.value = freq * (sv ? sv[1] : 1);
-        gain.gain.setValueAtTime(0.0001, t);
-        gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, (kind === 'click' ? 0.035 : sv && sv[0] !== 'sine' ? 0.06 : 0.12) * this.volume), t + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-        osc.connect(gain).connect(this.ctx.destination);
-        osc.start(t);
-        osc.stop(t + dur + 0.02);
-        t += dur * 0.9;
-      }
-    } catch { /* audio unavailable */ }
-  },
+  /** @param {string} kind */
+  foley(kind) { Sfx.play(kind); },
+  /** @param {string} kind */
+  play(kind) { Sfx.play(kind); },
 };
+
+// (Round 12, items 2105 and 2160) how your hand is shown: a filter (all, creature, land, other) and an order, kept on this PC
+const HAND_VIEW = 'ct.handView';
+function handView() {
+  try { const v = JSON.parse(localStorage.getItem(HAND_VIEW) || '{}'); return { f: ['all', 'creature', 'land', 'other'].includes(v.f) ? v.f : 'all', sort: v.sort === 'suggested' ? 'suggested' : 'drawn' }; } catch { return { f: 'all', sort: 'drawn' }; }
+}
+function saveHandView(v) { try { localStorage.setItem(HAND_VIEW, JSON.stringify(v)); } catch { /* full: kept for this page only */ } }
+/** @param {any} g @param {number} me */
+function prioRows(g, me) {
+  const rows = prioStates(g, me);
+  if (rows.length < 2) return '';
+  return `<div class="sp-who" role="list" aria-label="Priority">${rows.map(r => `<span role="listitem" class="sp-w ${({ passed: 'passed', 'your call': 'your-call', deciding: 'deciding', 'to answer': 'to-answer' })[r.state]}" style="--pc:${r.color}"><i></i>${esc(r.name)} <small>${r.state === 'passed' ? '✓ passed' : r.state === 'your call' ? 'your call' : r.state}</small>${r.state === 'deciding' && g.players[r.idx].agent?.ui?.nudge && !g.players[r.idx].agent.ui.offline ? ` <button type="button" class="btn small nudge" data-nudge12="${r.idx}" title="Remind them it's their decision">Nudge</button>` : ''}</span>`).join('')}</div>`;
+}
+
+// (item 2186) the most a turn clock's bank can hold, by mode (net.js TURN_CLOCKS caps)
+const TURN_CLOCK_CAP = { relaxed: 900, tournament: 600 };
+
+// (items 2161, 2162) a card's first color as a hex color for the particle effects
+const MANA_HEX = { W: '#efe6c2', U: '#3f8fe2', B: '#8a66b8', R: '#dc5740', G: '#43a468' };
+/** @param {any} card */
+function manaHex(card) {
+  const c = (card?.colors?.length ? card.colors : card?.fx?.mana?.colors || card?.colorIdentity || []).find(x => MANA_HEX[x]);
+  return MANA_HEX[c] || '#c9c2b0';
+}
 
 function ordinal(n) { return n ? `${n}${['th', 'st', 'nd', 'rd'][n % 10 > 3 || Math.floor(n / 10) === 1 ? 0 : n % 10]} place` : ''; }
 
@@ -845,14 +969,33 @@ export function installDetails(getObject, getView) {
     const unread = new Set([...(o.fx.unread || []), ...droppedSentences(c)]);
     const lines = String(c.fullText || c.text || '').split('\n').filter(Boolean);
     const reads = describeFx(o.fx);
+    // (FORGE-STUDY F4) for a person's own permanent: why each ability can't be used right now
+    const g = o.game, ctl = g && o.zone === 'battlefield' ? g.players[o.controller] : null;
+    const blocked = ctl?.agent?.human && g.whyCantActivate ? (g.abilitiesOf(o) || []).map((/** @type {any} */ ab) => ({ ab, why: g.whyCantActivate(ctl, o, ab) })).filter((/** @type {any} */ x) => x.why.length) : [];
     box.innerHTML = `<div class="cd-panel"><button class="btn small cd-close" aria-label="Close">✕</button>
       <div class="cd-cols">${c.imgNormal ? `<img decoding="async" src="${esc(c.imgNormal)}" alt="${esc(c.name)}">` : ''}
       <div class="cd-text"><h3>${esc(c.name)}</h3><div class="muted">${esc(c.typeLine || '')} ${c.manaCost ? symbolize(c.manaCost) : ''}</div>
-      <h4>Oracle text</h4>${lines.map(l => `<p>${Rules.glossify(symbolize(esc(l)))}</p>`).join('') || '<p class="muted">(no text)</p>'}
+      ${c.set ? `<div class="muted cd-set">${esc(c.setName || String(c.set).toUpperCase())}${c.rarity ? ` · ${esc(c.rarity)}` : ''}${c.cn ? ` · #${esc(c.cn)}` : ''}${c.artist ? ` · art by ${esc(c.artist)}` : ''}</div>` : ''}
+      <h4>Oracle text</h4>${lines.map(l => `<p>${Rules.glossify(symbolize(l).replace(/\(([^)]*)\)/g, '<span class="rem">($1)</span>'))}</p>`).join('') || '<p class="muted">(no text)</p>'}
       <h4>How the simulator reads it</h4>${reads.length ? `<ul>${reads.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : '<p class="muted">Nothing beyond its type, power and toughness.</p>'}
+      ${o.fx.ov52 ? `<p class="muted">Corrected reading (card override): ${esc(o.fx.ov52)}</p>` : ''}
       ${unread.size ? `<p class="cd-unread">⚠ Not simulated: ${[...unread].map(esc).join(' / ')}</p>` : ''}
+      ${blocked.length ? `<h4>Can't be used now</h4><ul>${blocked.map((/** @type {any} */ x) => `<li><b>${esc(String(x.ab.text || '').slice(0, 60))}</b>: ${x.why.map(esc).join('; ')}</li>`).join('')}</ul>` : ''}
       <h4>Rulings</h4><div class="cd-rulings muted">Loading…</div></div></div></div>`;
+    // (Round 12, item 2154) in another language: the printed translation's picture, with English one click away
+    if (currentLang() !== 'en') cardInLanguage(c).then(x => {
+      const img = /** @type {HTMLImageElement | null} */ (box.querySelector('.cd-cols img'));
+      if (!x?.img || !img || box.hidden) return;
+      const en = img.src;
+      img.src = x.img;
+      const t = document.createElement('button');
+      t.className = 'btn small cd-lang';
+      t.textContent = 'Show in English';
+      t.addEventListener('click', () => { const toEn = img.src !== en; img.src = toEn ? en : x.img; t.textContent = toEn ? 'Show the printed translation' : 'Show in English'; });
+      (img.closest('.card3d') || img).after(t);
+    }).catch(() => {});
     box.hidden = false;
+    inspect3.attach(/** @type {HTMLImageElement | null} */ (box.querySelector('.cd-cols img')), c);
     rulingsFor(c).then(list => {
       const el = box.querySelector('.cd-rulings');
       if (!el) return;
@@ -919,8 +1062,8 @@ export function installLifeHistory(getView) {
 
 // A log line as one plain sentence: tags dropped, pictures (mana symbols) replaced by their names
 function plainText(html) {
-  const d = document.createElement('div');
-  d.innerHTML = html;
+  const t = document.createElement('template'), d = t.content;
+  t.innerHTML = html;
   d.querySelectorAll('img').forEach(i => i.replaceWith(i.alt ? ` ${i.alt} ` : ''));
   return (d.textContent || '').replace(/\s+/g, ' ').trim();
 }

@@ -249,7 +249,7 @@ _(H0 found nothing worse than the baseline; findings start with H1.)_
 Board repros for 500 to 509 are throwaway scripts kept with the hunt notes; each fix adds the repro as a `tests/rules.mjs`
 or `tests/interactions.mjs` test with a rules 27 twin. Every engine fix goes behind rules 28.
 
-- [ ] **500. Dies triggers are worked out after the creature is reset (last-known information).** (M) — area: engine
+- [x] **500. Dies triggers are worked out after the creature is reset (last-known information).** (M) — area: engine
   - Problem: the control and copy resets run before the death is noted. A stolen creature's dies trigger and "creature you
     control dies" watchers go to the owner, not the last controller (outside batch deaths); a Clone loses the copied dies ability.
   - Evidence: Act of Treason on P2's Solemn Simulacrum, sacrifice it: Pitiless Plunderer and Zulaport Cutthroat don't
@@ -257,66 +257,76 @@ or `tests/interactions.mjs` test with a rules 27 twin. Every engine fix goes beh
   - Where: `zones.js` `move` (control reset ~104, `noteDeath` ~125), `leaveBattlefield` (~307), watchers ~489/495; `triggers.js` ~20.
   - Fix idea: snapshot fx, card and controller before the resets and use the snapshot for dies triggers and watchers. Rules 28.
   - Done when: both boards trigger for the last controller / copied ability; rules 27 twin unchanged.
-- [ ] **501. Aura spells with an illegal target still resolve.** (M) — area: engine
+  - Done: rules 66 (1.122.0). Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **501. Aura spells with an illegal target still resolve.** (M) — area: engine
   - Problem: the Aura's target is only checked for zone, and only after the Aura is on the battlefield, so it enters (and its
     ETB triggers) before going to the graveyard; a target that gained hexproof is still enchanted (Control Magic steals).
   - Evidence: Kenrith's Transformation, target bounced in response: P1 still draws. Target given hexproof: attached, Bears 3/3. Rules 608.3b, 303.4g.
   - Where: `engine.js` ~1235–1286 (permanent spell resolution).
   - Fix idea: check Aura targets with `validTarget` + `targetLegal` before it enters; illegal → it doesn't resolve. Rules 28.
   - Done when: both boards: Aura in graveyard, no draw, no attach.
-- [ ] **502. Combat damage to a removed planeswalker goes to its controller.** (M) — area: engine
+  - Done: rules 61. Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **502. Combat damage to a removed planeswalker goes to its controller.** (M) — area: engine
   - Problem: creatures attacking a planeswalker that left combat deal their damage to the player (and commander damage counts). Battles too.
   - Evidence: two creatures attack Jace, the Mind Sculptor; Jace bounced before damage; P2 goes 40 → 37. Rule 506.4c.
   - Where: `combat.js` ~262.
   - Fix idea: no damage when the attacked planeswalker or battle is gone (unless a "trample over planeswalkers" ability). Rules 28.
   - Done when: P2 stays at 40 on that board.
-- [ ] **503. Blood Moon only changes mana; nonbasic lands keep their other abilities.** (S/M) — area: engine
+  - Done: rules 66 (1.122.0). Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **503. Blood Moon only changes mana; nonbasic lands keep their other abilities.** (S/M) — area: engine
   - Problem: under Blood Moon, Bojuka Bog still enters tapped and exiles, Mutavault still animates, Urborg still gives black.
   - Evidence: board repro; `node tests/audit-probes.mjs` probe [212]. Rules 305.7, 614.12.
   - Where: `mana.js` ~135/145 (the only place the Moon is read).
   - Fix idea: a layer-4 type change that removes all abilities of nonbasic lands, read everywhere the land's fx is used. Rules 28.
   - Done when: probe [212] passes and Bog/Mutavault boards do nothing.
   - Also: AUDIT 212, ROADMAP 90 (this widens 212 from Urborg to every nonbasic land ability).
-- [ ] **504. God-Eternals are a replacement, not a "may" dies/exile trigger.** (S) — area: engine, cards
+  - Done: rules 40. Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **504. God-Eternals are a replacement, not a "may" dies/exile trigger.** (S) — area: engine, cards
   - Problem: God-Eternal Oketra (and the cycle) go straight to the library: no dies event (Blood Artist doesn't trigger), no
     choice ("you may"), no chance to respond.
   - Evidence: Murder on God-Eternal Oketra: "put into its owner's library third from the top instead". Rules 603.6c, 614.1a.
   - Where: `effects.js` ~2155, `replacements.js` ~113, `zones.js` ~67.
   - Fix idea: read it as a dies/exiled trigger with an optional choice. Rules 28.
   - Done when: Oketra goes to the graveyard, Blood Artist triggers, then the trigger puts it third from the top when chosen.
-- [ ] **505. Banishing Light-style cards don't return their card when their controller leaves the game.** (S) — area: engine
+  - Done: rules 66 (1.122.0). Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **505. Banishing Light-style cards don't return their card when their controller leaves the game.** (S) — area: engine
   - Problem: when a player loses, the "until ~ leaves the battlefield" return never runs; the exiled card stays exiled for good.
   - Evidence: P2's Banishing Light holds P1's creature; P2 goes to 0 life; the creature stays in exile. (Oblivion Ring's
     two-trigger version staying exiled is correct, 800.4d.) Rule 610.3.
   - Where: `triggers.js` `lose` (~809–820); the `holds` return exists only in `zones.move`.
   - Fix idea: run the `holds` return for permanents that leave with the player. Rules 28.
   - Done when: the creature returns to P1's battlefield on that board.
-- [ ] **506. A creature whose control changes mid-combat stays in combat.** (S) — area: engine
+  - Done: rules 66 (1.122.0). Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **506. A creature whose control changes mid-combat stays in combat.** (S) — area: engine
   - Problem: a blocker stolen after blocks still deals and takes damage (and dies); same gap for regeneration.
   - Evidence: Grizzly Bears blocked by Llanowar Elves, P1 steals the Elves: Elves die, Bears take 1. Rule 506.4.
     Also: `zones.js` ~453 logs regeneration as 701.15a (goad in this CR; regenerate is 701.19).
   - Where: `resolve.js` `steal`, `combat.js` ~257/284.
   - Fix idea: clear combat flags on a control change and on regeneration. Rules 28 (the log number fix needs none).
   - Done when: the Elves survive and the Bears take no damage.
-- [ ] **507. "Until end of turn" control comes back to a new object.** (S) — area: engine
+  - Done: rules 66 (1.122.0). Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **507. "Until end of turn" control comes back to a new object.** (S) — area: engine
   - Problem: Act of Treason, sacrifice, reanimate under your control: at cleanup the creature goes back to the old controller.
   - Evidence: board repro: controller 0 before cleanup, 1 after. Rule 400.7.
   - Where: `engine.js` `tempSteals` (~3122–3129) only checks the zone.
   - Fix idea: record the object id/zone-change count with the steal and end it if the object changed. Rules 28.
   - Done when: the reanimated creature stays with P1.
-- [ ] **508. A leaving player's cards take other players' abilities with them.** (S) — area: engine (multiplayer)
+  - Done: rules 47. Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **508. A leaving player's cards take other players' abilities with them.** (S) — area: engine (multiplayer)
   - Problem: an ability on the stack controlled by a remaining player is removed because its source's owner left.
   - Evidence: ability controlled by P1, source owned by P2; P2 leaves; the ability is countered. Rules 800.4a, 113.7a.
   - Where: `triggers.js` `leaveGame18` (~848).
   - Fix idea: remove only stack objects the leaver controls. Rules 28.
   - Done when: P1's ability resolves after P2 leaves; `tests/multiplayer.mjs` gets the case.
-- [ ] **509. The legend rule never lets the player choose.** (S) — area: engine, interface
+  - Done: rules 66 (1.122.0). Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **509. The legend rule never lets the player choose.** (S) — area: engine, interface
   - Problem: the newest copy is always kept; a person (or the AI) can't keep the older one (e.g. one with counters or attached Auras).
   - Evidence: `triggers.js` ~723–725 (`group.slice(0, -1)` always goes to the graveyard). Rule 704.5j.
   - Where: `triggers.js` state-based actions; `human.js` for the prompt.
   - Fix idea: ask the controller (AI: keep the more valuable one), recorded as an answer for replays. Rules 28.
   - Done when: a person is asked which legend to keep, and the answer is replayed.
-- [ ] **510. "Hit that instead" deals aim removal at illegal targets.** (S/M) — area: engine, AI
+  - Done: rules 66 (1.122.0): a person is asked, the AI keeps the more valuable one. Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **510. "Hit that instead" deals aim removal at illegal targets.** (S/M) — area: engine, AI
   - Problem: in multiplayer deals the target's controller suggests another target and the AI caster accepts it even when the
     card type is wrong (Doom Blade at a non-creature god, Naturalize at a creature). The spell is paid for and wasted. 37 of 40
     illegal-target lines in 300 fuzz games, in 32 games (10.7%); a person who accepts has the whole cast refused (seed 90064).
@@ -327,7 +337,8 @@ or `tests/interactions.mjs` test with a rules 27 twin. Every engine fix goes beh
   - Fix idea: use `targetLegal` in both AI functions and in `redirectTalk`; check changed targets as given. Rules 28.
   - Done when: R29 says FIXED; a `--seed 91000` batch shows no illegal target right after an "asks … to aim" deal.
   - Also: ROADMAP 388; AUDIT 200, 209.
-- [ ] **511. A spell whose only target stops fitting its words still resolves its other parts.** (S) — area: engine
+  - Done: rules 56. Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **511. A spell whose only target stops fitting its words still resolves its other parts.** (S) — area: engine
   - Problem: the 608.2b check uses only `validTarget` (zone, hexproof, protection), so when a target becomes illegal by type,
     color or controller, the untargeted parts still happen.
   - Evidence: `known` test R28 (Artifact Mutation at Mirage Mirror that became Llanowar Elves still makes a Saproling); fuzz
@@ -336,19 +347,22 @@ or `tests/interactions.mjs` test with a rules 27 twin. Every engine fix goes beh
   - Fix idea: a target is illegal when it fails `validTarget` or `targetLegal` (or `counterFits` for counters). Rules 28.
   - Done when: R28 says FIXED with a rules 27 twin.
   - Also: ROADMAP 185 ("still open: a target that stops being a creature isn't rechecked"), AUDIT 209 (effect-level part fixed).
-- [ ] **512. Change-the-target spells accept an illegal new target.** (S) — area: engine, AI
+  - Done: rules 58. Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **512. Change-the-target spells accept an illegal new target.** (S) — area: engine, AI
   - Problem: Misdirection / Redirect Lightning take whatever the AI's `redirectTarget` returns (same card type only).
   - Evidence: `known` test R30 (Red Elemental Blast moved from Thassa's Oracle to Llanowar Elves; both survive); fuzz seeds
     90000, 92072 (Alela's goad moved onto Alela). Rule 115.7a.
   - Where: `resolve.js` `case 'redirect'` (~388); `ai.js` `redirectTarget`, `redirectResponse`.
   - Fix idea: accept only a target legal for the redirected spell (`validTarget` + `targetLegal`), else keep the old one. Rules 28.
   - Done when: R30 says FIXED.
-- [ ] **513. A counterspell's words aren't checked when it is cast with given targets.** (S) — area: engine (person and online seats)
+  - Done: rules 56. Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **513. A counterspell's words aren't checked when it is cast with given targets.** (S) — area: engine (person and online seats)
   - Problem: a person or online seat can cast Red Elemental Blast at a non-blue spell; it is paid for and does nothing. The AI checks first.
   - Evidence: `known` test R31 (`Game.cast` with Fellwar Stone as the target returns true); fuzz seed 61011. Rule 601.2c.
   - Where: `stack.js` `targetsBad`; `human.js` `castWithChoices` (`spellTarget`).
   - Fix idea: `targetsBad` also requires `counterFits` for counter effects; grey out modes with no legal spell. Rules 28.
   - Done when: R31 says FIXED.
+  - Done: rules 58. Checked on its board on 2026-12-25 (program Phase 10).
 - [ ] **514. Volatile Stormdrake keeps the stolen creature for free.** (S) — area: cards (restriction: plays stronger than printed)
   - Problem: "If you do, you get {E}{E}{E}{E}, then sacrifice that creature unless you pay {E} equal to its mana value" is
     read as 4 energy; the sacrifice is dropped, yet the card counts as fully read.
@@ -394,7 +408,7 @@ Destiny Spinner #1045, Hunter's Insight #1067, Endurance #1338…) is the open p
     filter in `resolve.js`; when the clause can't be read, mark the line unread. Rules 28. Add a `MISREAD` check
     ("destroy all … with (power|mana value)" and no filter in the reading).
   - Done when: the probe boards keep the right creature at rules 28.
-- [ ] **518. "Pay X life" is read as a flat 3 life and X stays 0.** (S) — area: cards (Toxic Deluge does nothing)
+- [x] **518. "Pay X life" is read as a flat 3 life and X stays 0.** (S) — area: cards (Toxic Deluge does nothing)
   - Problem: `parseCostText` turns "pay X life" and "pay life equal to …" into 3 life, with the comment "counted as a
     few life". That is a silent approximation. Toxic Deluge #61 (full) costs 3 life and gives −0/−0. Fire Covenant
     #2704 (full) deals 0. War Room #133 (full) always costs 3 life.
@@ -405,6 +419,7 @@ Destiny Spinner #1045, Hunter's Insight #1067, Endurance #1338…) is the open p
     as X life; "life equal to the number of colors in your commander's identity" computed. Unreadable ones are marked
     unread. Rules 28.
   - Done when: Toxic Deluge with X = 5 costs 5 life and kills a 5/5; War Room costs the identity count.
+  - Done: rules 66 (1.122.0): Toxic Deluge, Fire Covenant, War Room (`cards66.js`). Checked on its board on 2026-12-25 (program Phase 10).
 - [ ] **519. "Activate only if / during …" is dropped from activated abilities.** (M) — area: cards (restriction: plays stronger)
   - Problem: 30 cards in the restriction list (plus Shrine of the Forsaken Gods). The ability is read but its
     activation condition is not, so it can be used at any time. Inventors' Fair #264 (tutor with no artifacts),
@@ -598,12 +613,13 @@ so it goes behind rules 28 (with rules 27 twins of the cases) and golden games a
   - Where: `combatai.js` `bestAttacks` `evaluate` (~212–245).
   - Fix idea: an attack that eliminates a player ranks above any that doesn't; a player it eliminates has no backswing. Rules 28.
   - Done when: cases 36 and 37 pass; missed-lethal count in the cEDH batch drops.
-- [ ] **533. No second chump block when one block is not enough to survive.** (S) — area: AI
+- [x] **533. No second chump block when one block is not enough to survive.** (S) — area: AI
   - Problem: deaths a double chump would have prevented in 31/400 cEDH, 58/398 random and 10/200 2-player games.
   - Evidence: seed 500000, turn 33; proposed case 39 (three Hill Giants at the AI on 4 life, Elves and Bears in play: no blocks).
   - Where: `combatai.js` `lifeCost` (a flat 1000 once lethal, so one block and none look the same), `bestBlocks`.
   - Fix idea: score lethal damage by how far past lethal, so each extra block that saves the game counts. Rules 28.
   - Done when: case 39 passes.
+  - Done: rules 66 (1.122.0). Checked on its board on 2026-12-25 (program Phase 10).
 - [ ] **534. A Vehicle is crewed in main phase 1 and then kept home, tapping the blockers.** (S) — area: AI
   - Problem: 43/398 random and 8/200 2-player games; the crew stays tapped through the opponents' turns, and the Equipment on
     the Vehicle falls off at cleanup (the H1 704.5n events).
@@ -624,19 +640,21 @@ so it goes behind rules 28 (with rules 27 twins of the cases) and golden games a
   - Where: `combatai.js` `keepHome` / `mayHit`.
   - Fix idea: the keep-home rule yields when the attack eliminates a player. Rules 28.
   - Done when: case 45 passes.
-- [ ] **537. The attack planner only looks at nine attackers.** (S) — area: AI
+- [x] **537. The attack planner only looks at nine attackers.** (S) — area: AI
   - Problem: wide boards (tokens, Elves) never attack with more than nine, missing lethal; 15 decisions in the random 4-player batch.
   - Evidence: proposed case 38 (twelve 1/1s, opponent at 10 with no creatures: no lethal attack).
   - Where: `combatai.js` (`slice(0, 9)`).
   - Fix idea: add an "everyone attacks" candidate and group identical creatures instead of cutting the list. Rules 28.
   - Done when: case 38 passes; the large-board perf time stays under its current 85 ms.
   - Also: the rules 11 `comboAlphaStrike` note mentions the limit.
-- [ ] **538. Infect damage is scored as life loss in attacks and blocks.** (S/M) — area: AI
+  - Done: pilots with a level since 1.117.0. Checked on its board on 2026-12-25 (program Phase 10).
+- [x] **538. Infect damage is scored as life loss in attacks and blocks.** (S/M) — area: AI
   - Problem: 6 missed-lethal decisions and 3 poison deaths that a block would have prevented, in the random batches.
   - Evidence: proposed case 40 (Skithiryx at the AI on 9 poison: no block with Giant Spider).
   - Where: `combatai.js` `simulate`; `ai.js` `lethalKey`.
   - Fix idea: track poison alongside life in the combat simulation. Rules 28.
   - Done when: case 40 passes.
+  - Done: rules 66 (1.122.0), the blocking half. Checked on its board on 2026-12-25 (program Phase 10).
 - [ ] **539. The colors a held counterspell needs are spent in main phase 1.** (S) — area: AI
   - Problem: with Counterspell in hand, a creature is paid with an Island instead of the spare Forest; every time on the board.
   - Evidence: proposed case 46 (two Islands, two Forests; Grizzly Bears paid with Forest + Island).
@@ -692,12 +710,13 @@ Frame time was not measured (the pane was hidden, so animation frames were throt
     then the pruning bound in the H7 notes that keeps the same answers.
   - Done when: case 48 passes and golden games are unchanged.
   - Also: ROADMAP 171; finding 542 (same games).
-- [ ] **544. The city's blessing is lost when permanents drop below ten.** (S) — area: engine
+- [x] **544. The city's blessing is lost when permanents drop below ten.** (S) — area: engine
   - Problem: once you have the city's blessing you keep it for the rest of the game (702.131b); the engine recounts it.
   - Evidence: `node h7/blessing.mjs`: ten permanents → blessing true; two Plains leave → false.
   - Where: the ascend / city's blessing check (`triggers.js` / `mana.js` condition reading).
   - Fix idea: a player flag set once and never cleared; also check ascend on instants and sorceries (702.131a, unproven). Rules 28.
   - Done when: the blessing board keeps it after the Plains leave.
+  - Done: rules 50. Checked on its board on 2026-12-25 (program Phase 10).
 - [ ] **545. Engine steps get quadratically slower on big boards.** (M) — area: performance
   - Problem: each state-based-actions pass reads every creature's toughness, and each read scans the board for
     attachments and anthems. The stall game runs 245 steps a second at 313 permanents and 4.7 at 1,025, with the AI idle;

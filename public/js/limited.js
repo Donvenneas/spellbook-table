@@ -1,6 +1,8 @@
 // Sealed and draft pods: packs from a real set (card lists from Scryfall), AI drafters, and deck building
 // into small Commander decks (a legendary creature from the pool as commander, 39 more cards, basics added).
 import { sf, normalize, fetchCollection } from './scryfall.js';
+import { keepOutOfAi } from './aihints.js';
+import { synergyBonus } from './synergy.js';
 import { makeRng } from './util.js';
 import { boosterData, boosterPacker } from './boosters.js';
 
@@ -67,7 +69,7 @@ const ratingOf = c => RATINGS && !(RATING_OPTS.readOnly && c.fx.unread?.length) 
 // How much a drafter wants a card, given what it already picked
 // HEURISTIC.v2 (item 116): more kinds of removal, creature size for its cost, the curve, and cards the simulator
 // can't fully read count for less
-export const HEURISTIC = { v2: true };
+export const HEURISTIC = { v2: true, synergy: true };
 const REMOVAL_V2 = ['remove', 'wipe', 'counter', 'damage', 'bounce', 'tuck', 'fight', 'edict', 'shrink', 'minus', 'sweep'];
 export function pickScore(c, picks, v2 = HEURISTIC.v2) {
   let s = RARITY[c.rarity] || 1;
@@ -82,6 +84,10 @@ export function pickScore(c, picks, v2 = HEURISTIC.v2) {
     if (picks.length >= 10 && twos < 4 && c.fx.type.creature && mv <= 2) s += 0.5;
     if (mv >= 6 && picks.filter(p => (p.cmc || 0) >= 6).length >= 2) s -= 1;
     if (c.fx.unread?.length) s -= 0.5;
+    // (FORGE-STUDY F31) a card the coverage checks find misread, or one hinted out of AI decks (aihints.js)
+    if (keepOutOfAi(c)) s -= 3;
+    // (FORGE-STUDY F21) cards that work with what was already picked (synergy.js tags)
+    if (HEURISTIC.synergy) s += synergyBonus(c, picks);
   }
   // With ratings, the card's real win rate counts too (5 points of win rate over the set's average ≈ +2.5)
   const r = ratingOf(c);

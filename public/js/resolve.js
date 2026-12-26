@@ -1,16 +1,22 @@
 // Effects resolving (rule 608): targets, the effect kinds card text is read into, damage, life, tokens and the rest.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
-import { parseCost, COLORS } from './engine.js';
+import { parseCost, COLORS } from './basics.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
+import * as C65 from './cards65.js';
 import { needsTarget, needsTargetIn, condText } from './effects.js';
 import { shuffle, esc } from './util.js';
 import * as K from './kingdomsPlay.js';
 import * as R from './replacements.js';
 import { tokenFx, createJace42 } from './zones.js';
-import { wayMatch } from './triggers.js';
+import { wayMatch } from './basics.js';
+import { effectDef } from './registry.js';
+import { forbids } from './forbids.js';
 
+/** (rules 60) does player q have hexproof against p ("you have hexproof": only opponents are kept out, 702.11c; a
+ * Two-Headed Giant or Kingdoms teammate is not an opponent) @param {any} g @param {any} q @param {any} p */
+export const hexPlayer60 = (g, q, p) => g.rules >= 60 && !!q && q.idx !== p.idx && g.opponents(p).includes(q) && q.battlefield.some((/** @type {any} */ s) => s.fx.hexPlayer);
 /** @param {import('./engine.js').Game} g */
 export function validTarget(g, t, p, src) {
   if (!t) return false;
@@ -18,6 +24,9 @@ export function validTarget(g, t, p, src) {
   if (t.obj) return g.canTarget(p, t.obj, src);
   // (rules 13) A player with protection from everything (Teferi's Protection) can't be targeted by others (702.16j)
   if (t.player != null && g.rules >= 13 && t.player !== p?.idx && g.players[t.player]?.shield >= g.turn) return false;
+  // (rules 60, coverage-auditor) a player with hexproof (Leyline of Sanctity) can't be targeted by an opponent (702.11c);
+  // before, the target was allowed and the effect skipped them
+  if (t.player != null && p && hexPlayer60(g, g.players[t.player], p)) return false;
   return t.player != null && !g.players[t.player].lost;
 }
 // (rules 13) Chaos Warp: the owner of the permanent shuffles it into their library (a token ceases to exist), then
@@ -163,8 +172,36 @@ export function legalTargets(g, p, e, src) {
       const players = /any|player|opponent/.test(e.to) ? g.alive().filter(q => !/opponent/.test(e.to) || q !== p).map(q => q.idx) : [];
       return { objs, players };
     }
-    default: return {};
+    default: { const d = effectDef(e.k, g.rules); return d?.targets ? d.targets(g, p, e, src) : {}; }
   }
+}
+// (rules 58, 700.2 / 601.2c) Can this mode of a modal spell be chosen: every effect in it that targets has a legal target
+// (a counter or copy of a spell needs a spell on the stack; a kind with no target list is taken as choosable)
+/** @param {import('./engine.js').Game} g @param {any} p @param {any} src @param {any[]} mode */
+export function modeLegal58(g, p, src, mode) {
+  return mode.every(e => {
+    if (!needsTargetIn(e, g.rules)) return true;
+    if (['counter', 'counterAbility', 'copySpell'].includes(e.k)) return g.stack.some((/** @type {any} */ it) => it.o !== src);
+    const prev = g.targetSrc;
+    g.targetSrc = src;
+    try {
+      const l = legalTargets(g, p, e, src);
+      if (!l.objs && !l.players) return true;
+      return (l.objs || []).some(o => targetFits(g, p, e, o, src)) || !!l.players?.length;
+    } finally { g.targetSrc = prev; }
+  });
+}
+// (rules 58, 700.2) How many modes a modal spell takes: { n, min }. "Choose two" is exactly two (fewer only when fewer can
+// be chosen legally); "one or both", "one or more", "up to one" (min58) and a commander's "you may choose both instead"
+// allow fewer. same: a mode may be chosen more than once (700.2d).
+/** @param {import('./engine.js').Game} g @param {any} p @param {any} o @param {any} m */
+export function modeCount58(g, p, o, m) {
+  const up = !!m.up && g.evalCond(p, o, m.up.cond, { kicked: o.kicked });
+  const n = up ? m.up.n : m.n;
+  const legal = m.modes.filter((/** @type {any[]} */ x) => modeLegal58(g, p, o, x)).length;
+  const most = m.same58 ? (legal ? n : 0) : Math.min(n, legal);
+  const min = Math.min(most, up ? 1 : m.min58 ?? n);
+  return { n: most, min, same: !!m.same58 };
 }
 // (item 209, rules 17) The effect with its "what" replaced by the list of kinds its words name, when they name several
 /** @param {import('./engine.js').Game} g @param {any} e */
@@ -183,9 +220,25 @@ export function cantBeCountered(g, item) {
   if (!item || item.ability) return false;
   const o = item.o;
   return !!(o.fx.uncounterable || item.uncounterable || (g.rules >= 5 && item.p?.shieldTurn === g.turn) || g.alive().some(q => q.battlefield.some(x => x.fx.noCounterAll))
-    || g.players[o.owner]?.battlefield.some(x => x.fx.protectsSpells && (!x.fx.costReduce?.minMv || (o.card.cmc || 0) >= x.fx.costReduce.minMv)));
+    || g.players[o.owner]?.battlefield.some(x => x.fx.protectsSpells && (!x.fx.costReduce?.minMv || (o.card.cmc || 0) >= x.fx.costReduce.minMv) && (g.rules < 61 || protFits61(g, o, x.fx.protects61))));
+}
+// (rules 61, Sprint 6) Does a "… spells you control can't be countered" line cover this spell (effects.js protWhat61)?
+// Rhythm of the Wild: creature spells only; before, every spell.
+/** @param {import('./engine.js').Game} g @param {any} o @param {any} w */
+function protFits61(g, o, w) {
+  if (!w) return true;
+  const t = o.fx.type, cols = g.colorsOf(o);
+  if (w.types.length && !w.types.some((/** @type {string} */ x) => t[x])) return false;
+  if (w.non.some((/** @type {string} */ x) => t[x])) return false;
+  if (w.colors.length && !w.colors.some((/** @type {string} */ c) => cols.includes(c))) return false;
+  if (w.colorless && cols.length) return false;
+  return true;
 }
 export function targetFits(g, p, e, o, src) {
+  // (rules 65) "target creature that player controls": the player the trigger was about, while the target is chosen
+  // (rules 65) Fatal Push: "if it has mana value 2 or less" (a bigger creature could be targeted, with no effect)
+  if (e.maxMv65 != null && (o.card.cmc || 0) > e.maxMv65) return false;
+  if (e.that65 && g.trig59 && o.zone === 'battlefield' && o.controller !== (g.trig59.target ?? g.trig59.p)) return false;
   // (item 389: a copy's restrictions are read from rules 24, e.tr24)
   const r = e.tr || (g.rules >= 24 ? e.tr24 : null);
   if (r && g.rules >= 17 && !wordsFit(g, p, r, o, src)) return false;
@@ -226,12 +279,23 @@ function wordsFit(g, p, r, o, src) {
   if (r.ctl === 'opp' && o.controller === p.idx) return false;
   // (rules 51) "target permanent you own" (Staff of Compleation)
   if (r.own51 && o.owner !== p.idx) return false;
+  // (rules 62, Sprint 7) "with a counter on it" (Hidden Hideout): any kind of counter, loyalty included
+  if (r.counter62 && !((o.counters || 0) !== 0 || Object.values(o.named || {}).some(v => Number(v) > 0) || (o.fx.type.planeswalker && (o.loyalty || 0) > 0))) return false;
   return true;
 }
 /** (items 200 and 209, rules 17) Is t a legal target for the effect e: for a permanent, one of the effect kind's
  * targets (legalTargets) that also fits the restrictions in its words (targetFits).
  * @param {import('./engine.js').Game} g @param {any} p @param {any} e @param {any} t @param {any} [src] */
 export function targetLegal(g, p, e, t, src) {
+  // (rules 56, rules-judge review of R30) no effect means no legal target; a player target must be one the effect allows
+  // ("target opponent" is never its own caster)
+  if (g.rules >= 56 && t && !t.obj && t.player != null) {
+    if (!e) return false;
+    const prev = g.targetSrc;
+    g.targetSrc = src;
+    try { const l = legalTargets(g, p, e, src); return !l.players || l.players.includes(t.player); } finally { g.targetSrc = prev; }
+  }
+  if (g.rules >= 56 && t?.obj && !e) return false;
   if (g.rules < 17 || !t?.obj) return true;
   if (!targetFits(g, p, e, t.obj, src)) return false;
   const prev = g.targetSrc;
@@ -245,6 +309,10 @@ export function tutorFits(g, e, o) {
   if (e.types?.length && !e.types.some((/** @type {string} */ t) => o.fx.type[t])) return false;
   // (rules 51) the search words the old reading dropped (cards51.js: mana value, mana cost, a mana ability)
   if (e.fit51 && g.rules >= 51 && !C51.fits51(e, o)) return false;
+  // (rules 64, Sprint 9) the mana value limit and different names (worked out in the tutor case from e.mv64)
+  if (e.mvMax64 != null && g.rules >= 64 && (o.card.cmc || 0) > e.mvMax64) return false;
+  if (e.lim65 && !C65.tutorFits65(g, e.lim65, o)) return false;
+  if (e.notNames64 && g.rules >= 64 && e.notNames64.includes(o.card.name)) return false;
   if (g.rules < 26 || !e.subs26) return true;
   const COL = { white: 'W', blue: 'U', black: 'B', red: 'R', green: 'G' };
   /** @param {string} w @returns {boolean} */
@@ -305,6 +373,10 @@ export async function doEffect(g, p, src, e, ctx, i) {
   if (e.nPer && g.rules >= 17) e = { ...e, n: e.nPer };
   // (rules 29) "… for each experience counter you have" (Otharri): counted now
   if (e.nPer29 && g.rules >= 29) e = { ...e, n: e.nPer29 };
+  // (rules 64, Sprint 9) "draw a card for each …", Smuggler's Share's Treasures: counted now (effects.js each64)
+  if (e.nPer64 && g.rules >= 64) e = { ...e, n: e.nPer64 };
+  // (rules 65) the same for every other kind (cards65.js forEach65)
+  if (e.per65) e = C65.per65(e, X);
   // (rules 6: a second reading of the same words does nothing; see readRiders in effects.js)
   if (e.dup && g.rules >= 6) return;
   // (an effect read from rules 16 on: older games and their replays play without it)
@@ -313,7 +385,7 @@ export async function doEffect(g, p, src, e, ctx, i) {
   if (e.until && g.rules >= e.until) return;
   let tgt = ctx.targets?.[i];
   // (item 389, rules 24) a person chose no target for "up to one target": this part does nothing
-  if (tgt?.none) { g.log(`${S}: no target chosen`, { kind: 'minor' }); return; }
+  if (tgt?.none) { if (!tgt.dropped57) g.log(`${S}: no target chosen`, { kind: 'minor' }); return; }
   // (item 389, rules 24) a further target of "up to two target …": optional, chosen now only for the AI when none was, and
   // never the same object as another target of the effect
   if (e.more) {
@@ -343,6 +415,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
   if (g.rules >= 17 && e.ifColor && e.k !== 'counter' && tgt?.obj && !g.colorsOf(tgt.obj).includes(e.ifColor)) { g.log(`${S}: ${g.cn(tgt.obj)} isn't ${protName(e.ifColor)}, nothing happens`, { kind: 'minor' }); return; }
   // Shalai, Leyline of Sanctity-style: an opponent with hexproof can't be targeted
   if (tgt?.player != null && tgt.player !== p.idx && g.players[tgt.player]?.battlefield.some(s => s.fx.hexPlayer)) { g.log(`${S}: ${g.pn(g.players[tgt.player])} has hexproof`, { kind: 'minor' }); return; }
+  // (FORGE-STUDY F1) a kind in the effect registry resolves there (registry.js)
+  { const d = effectDef(e.k, g.rules); if (d?.resolve) { await d.resolve(g, p, src, e, ctx, tgt, X); return; } }
   switch (e.k) {
     // Rhystic Study, Smothering Tithe, Esper Sentinel: the other player pays, or the watcher gets the effect
     case 'tax': {
@@ -350,7 +424,9 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const plan = payer && !payer.lost && g.planPayment(payer, { generic: e.tax, pips: [], x: 0 });
       const pays = plan && (await (payer.agent.payTaxAsync ? payer.agent.payTaxAsync(g, payer, src, e) : payer.agent.payTax(g, payer, src, e)));
       if (pays) {
-        g.commitPayment(payer, g.planPayment(payer, { generic: e.tax, pips: [], x: 0 }) || plan);
+        // (rules 61) the payment keeps back the colors a combo of the payer's still needs (Agent.comboAvoid61)
+        const avoid61 = g.rules >= 61 && payer.agent.comboAvoid61 ? payer.agent.comboAvoid61(g, payer) : null;
+        g.commitPayment(payer, g.planPayment(payer, { generic: e.tax, pips: [], x: 0 }, 0, null, avoid61) || plan);
         g.log(`${g.pn(payer)} pays {${e.tax}} for ${S}`, { kind: 'minor' });
       } else {
         if (payer && !payer.lost) g.log(`${g.pn(payer)} doesn't pay {${e.tax}} for ${S}`, { kind: 'minor' });
@@ -409,7 +485,12 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const it = tgt?.spell;
       if (!it) break;
       const idx = (it.targets || []).findIndex(Boolean);
-      const pick = idx >= 0 && p.agent.redirectTarget?.(g, p, it, idx);
+      let pick = idx >= 0 && p.agent.redirectTarget?.(g, p, it, idx);
+      // (rules 56, R30, 115.7a) a target can only be changed to another legal target of that spell or ability
+      if (pick && g.rules >= 56 && !(g.validTarget(pick, it.p, it.o) && targetLegal(g, it.p, it.effects?.[idx], pick, it.o))) {
+        g.log(`${S} can't change ${g.cn(it.o)}'s target: ${g.tname(pick)} is not a legal target for it, so the target stays`, { kind: 'minor', rule: '115.7a' });
+        pick = null;
+      }
       if (pick) {
         const was = g.tname(it.targets[idx]);
         it.targets[idx] = pick;
@@ -498,8 +579,11 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const orig = tgt.spell;
       // (Phase 2D-8, rules 25) Twinning Staff: "copy it that many times plus an additional time"
       const extraCopies = g.rules >= 25 ? p.battlefield.filter(s => s.fx.copyPlus).length : 0;
-      for (let k = 0; k < extraCopies; k++) { g.log(`${g.pn(p)} copies ${g.cn(orig.o)} an additional time`, { kind: 'cast', p: p.idx, rule: '707.10' }); await g.runEffects(p, orig.o, orig.o.fx.spell.filter(x => x.k !== 'copySpell'), { x: orig.x, copy: true }); }
+      // (rules 60, S5-2) each copy of an instant or sorcery triggers the copier's magecraft (cards51.js magecraftCopy60)
+      const mage60 = () => { if (g.rules >= 60 && !orig.ability) C51.magecraftCopy60(g, p, orig.o); };
+      for (let k = 0; k < extraCopies; k++) { g.log(`${g.pn(p)} copies ${g.cn(orig.o)} an additional time`, { kind: 'cast', p: p.idx, rule: '707.10' }); mage60(); await g.runEffects(p, orig.o, orig.o.fx.spell.filter(x => x.k !== 'copySpell'), { x: orig.x, copy: true }); }
       g.log(`${g.pn(p)} copies ${g.cn(orig.o)}`, { kind: 'cast', p: p.idx, rule: '707.10' });
+      mage60();
       await g.beat(0.8);
       const copyEffects = orig.o.fx.spell.filter(x => x.k !== 'copySpell');
       // (Phase 2D-3, rules 25: a copy wasn't cast, so no mana was spent on it: converge counts 0, 707.10)
@@ -514,6 +598,7 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const from = g.players[o.controller];
       from.battlefield.splice(from.battlefield.indexOf(o), 1);
       o.controller = p.idx;
+      g.leaveCombat66(o);
       p.battlefield.push(o);
       from.grudge[p.idx] += 5;
       // (rules 47) kept with its timestamp and how long it lasts (Game.ctlApply47)
@@ -538,6 +623,7 @@ export async function doEffect(g, p, src, e, ctx, i) {
       const a = g.players[src.controller], b = g.players[o.controller];
       a.battlefield.splice(a.battlefield.indexOf(src), 1); b.battlefield.splice(b.battlefield.indexOf(o), 1);
       src.controller = b.idx; o.controller = a.idx;
+      g.leaveCombat66(src); g.leaveCombat66(o);
       if (g.rules >= 47) { g.ctlAdd47(src, b.idx, 'perm'); g.ctlAdd47(o, a.idx, 'perm'); }
       b.battlefield.push(src); a.battlefield.push(o);
       src.sick = true; o.sick = true;
@@ -669,7 +755,22 @@ export async function doEffect(g, p, src, e, ctx, i) {
     }
     // An X draw never decks its own caster (matters with infinite mana)
     // (rules 7) "you may draw a card" (Curiosity): nobody draws from an empty library on purpose without Laboratory Maniac
-    case 'draw': if (g.rules >= 7 && e.may && !p.library.length && !p.battlefield.some(o => o.fx.labMan)) break; g.draw(p, e.n === 'X' ? Math.min(X(e.n), Math.max(0, p.library.length - 1)) : X(e.n)); break;
+    // (rules 64, Sprint 9) Cut a Deal: "each opponent draws a card, then you draw a card for each opponent who drew a
+    // card this way" (an opponent with an empty library draws nothing: 121.3)
+    case 'oppsDraw64': {
+      p.oppsDrew64 = 0;
+      for (const q of g.opponents(p)) { if (q.library.length) p.oppsDrew64++; g.draw(q, X(e.n)); }
+      break;
+    }
+    case 'draw': if (e.itsCtl64 && g.rules >= 64) {
+      // (rules 64, Sprint 9) "Its controller draws a card": the controller of the spell or ability countered, or of the
+      // permanent destroyed (as it last existed: ctx.trail)
+      const t0 = (ctx.targets || []).find((/** @type {any} */ x) => x?.spell || x?.obj);
+      const who = t0?.spell ? t0.spell.p : t0?.obj ? g.players[(ctx.trail || []).find((/** @type {any} */ m) => m.o === t0.obj && m.from === 'battlefield')?.ctl ?? t0.obj.controller] : null;
+      if (who && !who.lost) g.draw(who, X(e.n));
+      break;
+    }
+    if (g.rules >= 7 && e.may && !p.library.length && !p.battlefield.some(o => o.fx.labMan)) break; g.draw(p, e.n === 'X' ? Math.min(X(e.n), Math.max(0, p.library.length - 1)) : X(e.n)); break;
     case 'gain': { const n = g.lifeGain(p, X(e.n)); p.life += n; g.emit('life', { p: p.idx, d: n }); g.log(`${g.pn(p)} gains ${n} life (${S})`, { kind: 'minor' }); break; }
     case 'drain': {
       const n = X(e.n) * (e.times || 1);
@@ -696,8 +797,10 @@ export async function doEffect(g, p, src, e, ctx, i) {
         const q = g.thatPlayer(p, ctx);
         if (q) { g.damagePlayer(q, n, src, false); g.log(`${S} deals ${n} damage to ${g.pn(q)}`); }
       } else if (e.to === 'each opponent' || e.to === 'each player') {
-        for (const q of e.to === 'each player' ? g.alive() : g.opponents(p)) g.damagePlayer(q, n, src, false);
-        g.log(`${S} deals ${n} damage to ${e.to}`);
+        // (rules 62, Sprint 7) Super State, Kediss: "each other opponent" leaves out the one the combat damage hit
+        const not62 = g.rules >= 62 && e.other62 ? ctx.trig?.target ?? ctx.trig?.p2 ?? null : null;
+        for (const q of e.to === 'each player' ? g.alive() : g.opponents(p)) if (q.idx !== not62) g.damagePlayer(q, n, src, false);
+        g.log(`${S} deals ${n} damage to ${not62 != null ? 'each other opponent' : e.to}`);
       } else if (e.divided > 1 && n > 1 && g.rules >= 5) {
         // "Divided as you choose among any number of targets" (601.2d): the caster splits it (the AI kills what it
         // can and sends the rest to the chosen target; people are asked). Chosen as it resolves here.
@@ -763,6 +866,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
         const theirs = q.idx !== p.idx;
         // (Wakening Sun's Avatar: all non-Dinosaur creatures)
         if (e.notTribe && g.isA(o, e.notTribe)) continue;
+        // (rules 64, Sprint 9) "that aren't legendary", "nonlegendary"
+        if (e.nonLegend64 && g.rules >= 64 && t.legendary) continue;
         // (Phase 2F-7, rules 27: Kindred Dominance, "creatures that aren't of the chosen type")
         if (e.notChosen27 && g.rules >= 27 && src.chosenType && g.isA(o, src.chosenType)) continue;
         const hit = { creatures: t.creature, 'other creatures': t.creature && o !== src, 'nonland permanents': !t.land, artifacts: t.artifact, enchantments: t.enchantment, 'artifacts and enchantments': t.artifact || t.enchantment,
@@ -793,6 +898,10 @@ export async function doEffect(g, p, src, e, ctx, i) {
           const made = await tokens14(g, q, [{ kind: 'creature', n: X(e.n), spec: { ...e, p: X(e.p), t: X(e.t) } }], src);
           for (const m of made) {
             if (e.attacking && src.attacking != null) Object.assign(m, { tapped: true, attacking: src.attacking, blockedBy: [], blocked: false });
+            // (rules 65) "create a tapped …", "that's tapped and attacking" (Hero of Bladehold, Adeline: attWho65)
+            if (e.tapped65) m.tapped = true;
+            if (e.att65) { const at = e.attWho65 ?? C65.attackedBy65(g, q, src); m.tapped = true; if (at != null && g.phase === 'combat' && g.active === q.idx) Object.assign(m, { attacking: at, blockedBy: [], blocked: false }); }
+            if (g.rules >= 65) (ctx.made65 ||= []).push(m);
             if (e.temp || (e.temp25 && g.rules >= 25)) (g.endSac ||= []).push(m);
           }
         }
@@ -810,11 +919,20 @@ export async function doEffect(g, p, src, e, ctx, i) {
       if (made) g.extraTokens(p, 'creature', src);
       break;
     }
-    case 'treasure': { if (g.rules >= 14) { await tokens14(g, p, [{ kind: 'treasure', n: X(e.n) }], src); break; } const n = g.tokenCount(p, X(e.n)); for (let k = 0; k < n; k++) g.createTreasure(p, src); g.log(`${g.pn(p)} creates ${n} Treasure`, { kind: 'minor' }); if (n > 0) g.extraTokens(p, 'treasure', src); break; }
-    case 'rampLand': await g.fetchLands(p, e, src); break;
+    case 'treasure': { if (g.rules >= 14) { await tokens14(g, p, [{ kind: 'treasure', n: X(e.n), ...(e.tapped && g.rules >= 64 ? { tapped64: true } : {}) }], src); break; } const n = g.tokenCount(p, X(e.n)); for (let k = 0; k < n; k++) g.createTreasure(p, src); g.log(`${g.pn(p)} creates ${n} Treasure`, { kind: 'minor' }); if (n > 0) g.extraTokens(p, 'treasure', src); break; }
+    // (rules 64, Sprint 9) "search for up to X basic land cards, where X is …" (Harvest Season): X of them, not one
+    case 'rampLand': await g.fetchLands(p, g.rules >= 64 && e.n === 'X' ? { ...e, n: X(e.n) } : e, src); break;
     case 'tutor': {
       // (rules 7) Demonic Consultation and Tainted Pact exile from the top instead of searching (combo audit)
       if (g.rules >= 7 && (e.consult || e.pact)) { await exileUntil(g, p, src, e); break; }
+      // (rules 64, Sprint 9) the search's mana value limit, worked out now (effects.js mv64): a number, the lands you
+      // control, less than its power, that Aura's mana value; and "a different name than each Aura you control"
+      if (e.mv64 && g.rules >= 64) {
+        const lim = e.mv64.max ?? X(e.mv64.d);
+        e = { ...e, mvMax64: e.mv64.lt ? lim - 1 : lim, ...(e.mv64.diffName ? { notNames64: p.battlefield.filter((/** @type {any} */ o) => g.isA(o, e.mv64.diffName)).map((/** @type {any} */ o) => o.card.name) } : {}) };
+      }
+      // (rules 65) a limit on the mana value, power or toughness (cards65.js: Chord of Calling, Recruiter of the Guard)
+      if (e.fit65) e = { ...e, lim65: C65.tutorLimit65(p, e, X) };
       g.fire('search', { p: p.idx });
       // Transmute: a card with the same mana value
       let c = e.sameMv ? (await g.pickCards(p, p.library.filter(x => (x.card.cmc || 0) === (src.card.cmc || 0) && (!e.transfig37 || x.fx.type.creature)), 1, `${S}: choose a card with mana value ${src.card.cmc || 0}`))[0]
@@ -857,6 +975,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
       // "each green creature that entered this turn", "each artifact creature and/or vehicle you control"
       else if (e.on === 'each') objs = p.battlefield.filter(o => (o.fx.type.creature || /vehicle|artifact/.test(e.what)) && (!e.other || o !== src) && (!e.recent || o.enteredTurn === g.turn) && g.spellIs(o, e.what || 'creature'));
       else objs = p.battlefield.filter(o => o.fx.type.creature && (e.on.includes('other') ? o !== src : true));
+      // (rules 64, Sprint 9) "on each Vampire you control": only that type (Cordial Vampire, Edgar Markov, Nazgûl)
+      if (e.each64 && g.rules >= 64 && e.on.startsWith('each')) objs = objs.filter(o => g.isA(o, e.each64));
       for (const o of objs) { const k = g.moreCounters(o, n); o.counters += k; g.fire('counterPut', { o, p: o.controller, by: p.idx, n: k }); touch27(g, o); }
       if (objs.length) g.log(`${S} puts ${n} +1/+1 counter${n === 1 ? '' : 's'} on ${objs.length === 1 ? g.cn(objs[0]) : objs.length + ' creatures'}`, { kind: 'minor' });
       // (Phase 2D-7, rules 25) "It can't be blocked this turn" (Kappa Cannoneer)
@@ -890,7 +1010,8 @@ export async function doEffect(g, p, src, e, ctx, i) {
     }
     case 'regrow': {
       // (rules 34: soulshift's "Spirit card", which may be the creature itself)
-      const pool = p.graveyard.filter(o => (o !== src || e.sub34) && (!e.sub34 || o.fx.subtypes.includes(e.sub34)) && (e.types?.length ? e.types.some(t => o.fx.type[t]) : !o.fx.type.land) && (e.maxMv == null || (o.card.cmc || 0) <= e.maxMv) && (g.rules < 25 || !e.tr25 || targetFits(g, p, e, o, src)) && (!e.fit51 || g.rules < 51 || C51.fits51(e, o)));
+      // (rules 57, S2-2: "target card" (Eternal Witness, Regrowth) is any card, a land card too; before, lands were left out)
+      const pool = p.graveyard.filter(o => (o !== src || e.sub34) && (!e.sub34 || o.fx.subtypes.includes(e.sub34)) && (e.types?.length ? e.types.some(t => o.fx.type[t]) : !o.fx.type.land || (e.anyCard57 && g.rules >= 57)) && (e.maxMv == null || (o.card.cmc || 0) <= e.maxMv) && (g.rules < 25 || !e.tr25 || targetFits(g, p, e, o, src)) && (!e.fit51 || g.rules < 51 || C51.fits51(e, o)));
       // ("at random": Exalted Flamer of Tzeentch)
       const got = e.random ? (pool.length ? [pool[Math.floor(g.rand() * pool.length)]] : []) : await g.pickCards(p, pool, e.n || 1, `${S}: choose ${e.n > 1 ? `up to ${e.n} cards` : 'a card'} to return to your hand`);
       for (const c of got) g.move(c, e.top ? 'library' : 'hand');
@@ -949,6 +1070,7 @@ async function compensate(g, q, src, comp, pow) {
 function tokenCopyRiders(g, copy, e) {
   if (e.haste) copy.permKw = new Set([...(copy.permKw || []), 'haste']);
   if (e.notLegend) { copy.card = { ...copy.card, typeLine: (copy.card.typeLine || '').replace(/\bLegendary /, '') }; copy.fx = { ...copy.fx, type: { ...copy.fx.type, legendary: false } }; }
+  if (e.rid65) C65.except65(copy, e.rid65);
   if (e.temp) { if (e.temp === 'exile') copy.endExile = true; (g.endSac ||= []).push(copy); }
 }
 // (rules 6) "Exile target <type> card from a graveyard": an opponent's card first (Deathrite Shaman)
@@ -1029,7 +1151,8 @@ async function tokens14(g, p, groups, src) {
     let last = null;
     for (let k = 0; k < n; k++) {
       if (x.kind === 'creature') made.push(last = g.createToken(p, x.spec, src));
-      else if (x.kind === 'treasure') g.createTreasure(p, src);
+      // (rules 64, Sprint 9) "create a tapped Treasure token" (Magda, Gala Greeters, Alchemist's Talent)
+      else if (x.kind === 'treasure') { const tr = g.createTreasure(p, src); if (x.tapped64 && tr) tr.tapped = true; }
       else if (x.kind === 'squirrel') last = g.createToken(p, { p: 1, t: 1, desc: 'green squirrel', kw: [] }, src);
       else if (x.kind === 'thopter') last = g.createToken(p, x.spec, src);
       else g.createArtifactToken(p, x.kind, src);
@@ -1063,7 +1186,8 @@ export function tokenCount(g, p, n) {
 // Land drops this turn: one, plus Exploration-style permanents and "play an additional land this turn"
 /** @param {import('./engine.js').Game} g */
 export function landDrops(g, p) {
-  return 1 + p.battlefield.reduce((s, o) => s + (o.fx.extraLands || 0), 0) + (p.extraLand?.turn === g.turn ? p.extraLand.n : 0)
+  // (rules 54, Vanguard: Titania's extra land, from the command zone)
+  return 1 + p.battlefield.reduce((s, o) => s + (o.fx.extraLands || 0), 0) + (p.extraLand?.turn === g.turn ? p.extraLand.n : 0) + (g.vg54 ? p.vanguard54?.fx.extraLands || 0 : 0)
     + g.alive().reduce((s, q) => s + q.battlefield.filter(o => o.fx.extraLandsAll).length, 0);
 }
 // Hardened Scales (one more) and Doubling Season-style (twice as many) +1/+1 counter replacements
@@ -1260,7 +1384,9 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
         if (x) { rest.splice(rest.indexOf(x), 1); p.library.push(x); g.move(x, 'exile'); x.mayPlay = { p: p.idx, until: g.turn }; g.log(`${g.pn(p)} exiles ${g.cn(x)} and may play it this turn (${S})`, { kind: 'minor' }); }
       }
       if (e.gy) { p.library.push(...rest); for (const o of rest) g.move(o, 'graveyard'); } else p.library.unshift(...rest);
-      g.log(`${g.pn(p)} looks at the top ${n} cards and takes ${take.length ? take.map(o => g.cn(o)).join(', ') : 'nothing'} (${S})`, { kind: 'minor' });
+      // (rules 57, studio S-6) the log goes to every seat: a card taken into the hand unrevealed is counted, not named
+      const taken57 = g.rules >= 57 ? [...take.filter(o => o.zone !== 'hand').map(o => g.cn(o)), ...(take.some(o => o.zone === 'hand') ? [`${take.filter(o => o.zone === 'hand').length} card${take.filter(o => o.zone === 'hand').length === 1 ? '' : 's'} into their hand`] : [])] : take.map(o => g.cn(o));
+      g.log(`${g.pn(p)} looks at the top ${n} cards and takes ${take.length ? taken57.join(', ') : 'nothing'} (${S})`, { kind: 'minor' });
       break;
     }
     case 'impulse': {
@@ -1442,11 +1568,32 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       break;
     }
     case 'addManaN': {
+      // (rules 63, Sprint 8) a counting mana line activated by hand (engine.js lineAbility63): its count as it resolves;
+      // "X mana of any one color": one color chosen for all of it (a person is asked; the AI takes the color its hand
+      // needs most)
+      if (g.rules >= 63 && e.line63) {
+        const n0 = X(e.n), n = Math.max(0, Math.min(n0, 99));
+        if (n0 > 99) g.log(`${S}: ${n0} mana is counted; the table adds 99 at a time (activate it again for more)`, { kind: 'minor' });
+        const cols = e.line63.colors;
+        let col = cols.length === 1 ? cols[0] : null;
+        if (!col && e.line63.one && n) {
+          const want = C51.wantColor60(p);
+          col = cols.includes(want) ? want : cols[0];
+          if (p.agent.human && p.agent.ui && !g.sim) {
+            const r = await p.agent.ui.ask(`${g.cn(src)}: choose a color (${n} mana)`, { buttons: cols.map((/** @type {string} */ c) => ({ label: `{${c}}`, value: c })) });
+            if (cols.includes(r?.button)) col = r.button;
+          }
+        }
+        for (let k = 0; k < n; k++) p.pool.push({ colors: col ? [col] : [...cols] });
+        g.log(`${g.pn(p)} adds ${n ? (col ? `{${col}}`.repeat(Math.min(n, 20)) + (n > 20 ? ` (${n})` : '') : `${n} mana`) : 'no mana'} (${S})`, { kind: 'minor' });
+        break;
+      }
       // (rules 7) Food Chain: X counts the exiled creature's mana value (the "1 plus" is the {any} after it),
       // and the mana is for creature spells only
       const r7 = g.rules >= 7 && e.exiledMv;
       const n = r7 ? p.lastExiledMv || 0 : Math.min(X(e.n), 30);
-      for (let k = 0; k < n; k++) p.pool.push({ colors: e.color ? [e.color] : [...COLORS], ...(r7 && e.only ? { only: e.only } : {}), ...(g.rules >= 25 && e.keep25 ? { keepTurn: g.turn } : {}) });
+      // (rules 62) a spending restriction travels with the mana (Karn, Legacy Reforged: artifact spells and abilities only)
+      for (let k = 0; k < n; k++) p.pool.push({ colors: e.color ? [e.color] : [...COLORS], ...(r7 && e.only ? { only: e.only } : {}), ...(g.rules >= 25 && e.keep25 ? { keepTurn: g.turn } : {}), ...(g.rules >= 62 && e.spend62 ? { spend25: [{ colors: e.color ? [e.color] : [...COLORS], only: e.spend62 }] } : {}) });
       if (n) g.log(`${g.pn(p)} adds ${n} mana (${S})`, { kind: 'minor' });
       break;
     }
@@ -1904,6 +2051,15 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       g.log(`${S} becomes renowned: ${e.n} +1/+1 counter${e.n === 1 ? '' : 's'}`, { kind: 'minor', rule: '702.112a' });
       break;
     }
+    case 'eternal66': {
+      // (rules 66) "you may put it into its owner's library third from the top", if it is still where it went
+      if (g.rules < 66 || src.zone !== e.from) break;
+      const yes = p.agent.eternalAsync66 ? await p.agent.eternalAsync66(g, p, src) : src.owner === p.idx;
+      if (!yes || src.zone !== e.from) break;
+      g.move(src, 'library', { third: true });
+      if (src.zone === 'library') g.log(`${g.cn(src)} is put into its owner's library third from the top`, { kind: 'minor', rule: '603.6c' });
+      break;
+    }
     case 'recover34': {
       // (rules 34, 702.59a) pay the recover cost to return the card to its owner's hand; otherwise it is exiled
       if (g.rules < 34 || src.zone !== 'graveyard') break;
@@ -2156,7 +2312,15 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     case 'bounceOwn': {
       // Karoo lands and their kin: return the least useful one (a tapped land first)
       const pool = p.battlefield.filter(o => g.isA(o, e.what.replace('nonland permanent', 'nonland')));
-      const c = pool.sort((a, b) => (b.tapped ? 1 : 0) - (a.tapped ? 1 : 0) || p.agent.value(g, a) - p.agent.value(g, b))[0];
+      let c = pool.sort((a, b) => (b.tapped ? 1 : 0) - (a.tapped ? 1 : 0) || p.agent.value(g, a) - p.agent.value(g, b))[0];
+      // (rules 57, S2-2) the player chooses: a person is asked; the AI keeps the land that just entered (a Karoo enters
+      // tapped, so "a tapped one first" always sent it back) and returns another, a tapped one first, else its least
+      // useful one. Before, the tapped Karoo itself went back every time.
+      if (g.rules >= 57 && pool.length) {
+        const others = pool.filter(o => o !== src);
+        c = (others.length ? others : pool).sort((a, b) => (b.tapped ? 1 : 0) - (a.tapped ? 1 : 0) || p.agent.value(g, a) - p.agent.value(g, b) || a.iid - b.iid)[0];
+        if (p.agent.human && !g.sim && pool.length > 1) { const [x] = await g.pickCards(p, pool, 1, `${S}: choose a ${e.what} you control to return to its owner's hand`); if (x && pool.includes(x)) c = x; }
+      }
       if (c) { g.move(c, 'hand'); g.log(`${g.pn(p)} returns ${g.cn(c)} to their hand (${S})`, { kind: 'minor' }); }
       break;
     }
@@ -2177,7 +2341,11 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       g.log(`${S}: each player loses ${n} life`);
       break;
     }
-    case 'loseSelf': { const n = X(e.n); p.life -= n; g.emit('life', { p: p.idx, d: -n }); g.log(`${g.pn(p)} loses ${n} life (${S})`, { kind: 'minor' }); break; }
+    case 'loseSelf': {
+      // (rules 61, Sprint 6) "~ deals 1 damage to you" (City of Brass) is damage from the source: prevention, "whenever
+      // you're dealt damage" and the rest see it (120.3); before, life loss
+      if (e.dmg61 && g.rules >= 61) { const n = X(e.n); if (n > 0) { g.damagePlayer(p, n, src, false); g.log(`${S} deals ${n} damage to ${g.pn(p)}`, { kind: 'minor' }); } break; }
+      const n = X(e.n); p.life -= n; g.emit('life', { p: p.idx, d: -n }); g.log(`${g.pn(p)} loses ${n} life (${S})`, { kind: 'minor' }); break; }
     case 'monarch': g.setMonarch(p, S); break;
     case 'fromHand': {
       const pool = p.hand.filter(o => o !== src && (e.what === 'land' ? o.fx.type.land : e.what === 'nonland permanent' ? o.fx.type.permanent && !o.fx.type.land : g.isA(o, e.what) && o.fx.type.permanent) && (!e.tribes || e.tribes.some(t => g.isA(o, t.replace(/s$/, '')))));
@@ -2336,6 +2504,7 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       const objs = g.opponents(p).flatMap(q => q.battlefield.filter(o => o.fx.type.creature).map(o => ({ o, q })));
       for (const { o, q } of objs) {
         q.battlefield.splice(q.battlefield.indexOf(o), 1); o.controller = p.idx; p.battlefield.push(o);
+        g.leaveCombat66(o);
         if (g.rules >= 47) g.ctlAdd47(o, p.idx, 'eot');
         Object.assign(o, { tapped: false, sick: false, tempKw: new Set([...(o.tempKw || []), 'haste']) });
         g.tempSteals.push({ o, back: q.idx });
@@ -2370,12 +2539,21 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     case 'doublePT': {
       // (Thrakkus: each Dragon's power; Two-Handed Axe: the attacking creature; Tifa: itself)
       const objs = e.all ? p.battlefield.filter(o => o.fx.type.creature && (!e.what || g.isA(o, e.what))) : e.trig ? [ctx.trig?.o].filter(o => o?.zone === 'battlefield') : e.self ? [src].filter(o => o.zone === 'battlefield') : tgt?.obj ? [tgt.obj] : [];
-      for (const o of objs) { const pw = Math.max(0, g.power(o)), tg = Math.max(0, g.toughness(o)); o.tempP += pw; if (e.all && !e.powerOnly) o.tempT += tg; if (e.haste) o.tempKw = new Set([...(o.tempKw || []), 'haste']); }
+      for (const o of objs) {
+        const pw = Math.max(0, g.power(o)), tg = Math.max(0, g.toughness(o)); o.tempP += pw; if (e.all && !e.powerOnly) o.tempT += tg; if (e.haste) o.tempKw = new Set([...(o.tempKw || []), 'haste']);
+        // (rules 62, Sprint 7) Xenagos's "+X/+X, where X is that creature's power"; "double its power and toughness"; Legion
+        // Leadership's "and it gains first strike"
+        if (g.rules >= 62 && !e.all) { if (e.plusX62) o.tempT += pw; else if (e.pt62) o.tempT += tg; if (e.kw62?.length) o.tempKw = new Set([...(o.tempKw || []), ...e.kw62]); }
+      }
       if (objs.length) g.log(`${S} doubles the power${e.all ? ' and toughness' : ''} of ${objs.length === 1 ? g.cn(objs[0]) : `${objs.length} creatures`}`, { kind: 'minor' });
       break;
     }
     case 'pumpTrig': case 'pumpAttached': {
-      const o = e.k === 'pumpAttached' ? src.attachedTo : ctx.trig?.o;
+      // (rules 61, Sprint 6) with no trigger (a spell or an activated ability: "Put a +1/+1 counter on target creature you
+      // control. It gains hexproof until end of turn", Snakeskin Veil), "it" is the one permanent the effect before this
+      // one targeted or changed (ctx.them27); before, nothing happened
+      const them61 = g.rules >= 61 && e.k === 'pumpTrig' && !ctx.trig?.o ? (ctx.them27 || []).filter((/** @type {any} */ x) => x.zone === 'battlefield') : [];
+      const o = e.k === 'pumpAttached' ? src.attachedTo : ctx.trig?.o || (them61.length === 1 ? them61[0] : null);
       if (!o || o.zone !== 'battlefield') break;
       o.tempP += X(e.p); o.tempT += X(e.t);
       if (e.kw.length) o.tempKw = new Set([...(o.tempKw || []), ...e.kw]);
@@ -2387,7 +2565,11 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       if (!o) break;
       g.log(`${g.pn(p)} copies ${g.cn(o)} (${S})`, { kind: 'cast', p: p.idx, rule: '707.10' });
       if (o.fx.type.permanent) { const c = g.createCopy(p, o, false); g.trigger(c, 'etb'); }
-      else await g.runEffects(p, o, o.fx.spell.filter(x => x.k !== 'copySpell' && x.k !== 'counter'), { x: 0 });
+      else {
+        // (rules 60, coverage-auditor) a copy from "copy that spell" triggers magecraft too (Double Vision, Thousand-Year Storm)
+        if (g.rules >= 60) C51.magecraftCopy60(g, p, o);
+        await g.runEffects(p, o, o.fx.spell.filter(x => x.k !== 'copySpell' && x.k !== 'counter'), { x: 0 });
+      }
       break;
     }
     // ---- (rules 13, Phase 2E) Teferi's Protection, Arcane Denial
@@ -2442,13 +2624,14 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       break;
     }
     case 'shieldSpells': if (g.rules >= 5) { p.shieldTurn = g.turn; g.log(`${g.pn(p)}'s spells can't be countered this turn`, { kind: 'minor' }); } break;
-    case 'uncounterNext': p.uncounterTurn = g.turn; g.log(`${g.pn(p)}'s next spell this turn can't be countered`, { kind: 'minor' }); break;
+    case 'uncounterNext': p.uncounterTurn = g.turn; p.uncounterWhat62 = g.rules >= 62 ? e.what62 || null : null; g.log(`${g.pn(p)}'s next spell this turn can't be countered`, { kind: 'minor' }); break;
     case 'bottomSelf':
       if (src.zone === 'graveyard' || src.zone === 'battlefield') { g.move(src, 'library', { bottom: true }); g.log(`${S} goes to the bottom of its owner's library`, { kind: 'minor' }); }
       break;
     case 'returnTrig': {
       const o = ctx.trig?.o;
-      if (o && o.zone === 'graveyard') {
+      // (rules 62, Sprint 7) Kaya's Ghostform: "dies or is put into exile" (zones.js: trig.exile62)
+      if (o && (o.zone === 'graveyard' || (g.rules >= 62 && ctx.trig?.exile62 && o.zone === 'exile'))) {
         g.move(o, 'battlefield', { under: e.kw ? o.owner : p.idx });
         // Luminous Broodmoth: it comes back with a flying counter
         if (e.kw) o.permKw = new Set([...(o.permKw || []), e.kw]);
@@ -2532,6 +2715,8 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
         ctx.roll = r;
         const row = (e.table || []).find(x => r >= x.lo && r <= x.hi);
         g.log(`${g.pn(p)} rolls a d${e.d}: ${r} (${S})`, { kind: 'minor', rule: '706.2' });
+        // (Round 12, item 2166) the table may show the die; nothing reads this event
+        g.emit('dieRoll', { p: p.idx, d: e.d, r });
         if (row) await g.runEffects(p, src, row.effects, { ...ctx, targets: undefined, strict: false, x: r });
         if (!(g.rules >= 26 && ctx.share26?.again)) break;
         ctx.share26.again = false;
@@ -2577,6 +2762,8 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
       const P = X(e.p), T = X(e.t);
       const objs = p.battlefield.filter(o => o.fx.type.creature && (!e.what || g.isA(o, e.what)));
       for (const o of objs) o.animPT = { p: P, t: T, turn: g.turn, ts: ++g.tsN };
+      // (rules 64, Sprint 9) "… and becomes a Dinosaur in addition to its other creature types" (mana.js isA subTurn64)
+      if (e.becomes64 && g.rules >= 64) for (const o of objs) o.subTurn64 = { turn: g.turn, subs: [...(o.subTurn64?.turn === g.turn ? o.subTurn64.subs : []), e.becomes64] };
       if (objs.length) g.log(`${S}: ${objs.length} creature${objs.length === 1 ? '' : 's'} have base power and toughness ${P}/${T} until end of turn`, { kind: 'minor' });
       break;
     }
@@ -2588,7 +2775,9 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     }
     case 'devour': {
       // Devour: eat our own creature tokens as it enters, for +1/+1 counters
-      const food = p.battlefield.filter(o => o !== src && o.fx.type.creature && o.token);
+      // (rules 65: a person chooses any number of their creatures, tokens or not; 702.82a)
+      const mine = p.battlefield.filter(o => o !== src && o.fx.type.creature);
+      const food = g.rules >= 65 && p.agent.human ? (mine.length ? await g.pickCards(p, mine, mine.length, `${S}: choose creatures to sacrifice (devour ${e.n}), or none`) : []) : mine.filter(o => o.token);
       for (const o of food) g.sacrifice(p, o, ' (devoured)');
       if (food.length && src.zone === 'battlefield') { src.counters += g.moreCounters(src, e.n * food.length); g.log(`${S} devours ${food.length} creature${food.length === 1 ? '' : 's'}`, { kind: 'minor', rule: '702.82a' }); }
       break;
@@ -2604,7 +2793,10 @@ export async function doEffectMore(g, p, src, e, ctx, tgt, X) {
     case 'grasp': {
       // Praetor's Grasp: the best card in the richest opponent's library, exiled face down; we may play it
       const c = p.agent.pickBest(g, g.opponents(p).flatMap(q => q.library));
-      if (c) { g.move(c, 'exile'); c.mayPlay = { p: p.idx, until: Infinity }; shuffle(g.players[c.owner].library, g.rand); g.log(`${S}: ${g.pn(p)} exiles a card from ${g.pn(g.players[c.owner])}'s library face down and may play it`, { kind: 'removal' }); }
+      if (c) { g.move(c, 'exile'); c.mayPlay = { p: p.idx, until: Infinity };
+        // (rules 57, studio S-7) face down: only the player who exiled it may look at it (406.3), not its owner
+        if (g.rules >= 57) { c.hiddenExile = true; c.seenBy57 = p.idx; }
+        shuffle(g.players[c.owner].library, g.rand); g.log(`${S}: ${g.pn(p)} exiles a card from ${g.pn(g.players[c.owner])}'s library face down and may play it`, { kind: 'removal' }); }
       break;
     }
     case 'sacUnlessEscaped':
@@ -2756,6 +2948,8 @@ export function setMonarch(g, p, why = '') {
 // Boon Reflection, Rhox Faithmender: life gained is doubled
 /** @param {import('./engine.js').Game} g */
 export function lifeGain(g, p, n) {
+  // (rules 52, FORGE-STUDY F3) "can't gain life" rules in one place (forbids.js)
+  if (forbids(g, 'gainLife', { p })) return 0;
   // (rules 50) Grievous Wound
   if (C50.noGain50(g, p)) return 0;
   // Erebos, Sulfuric Vortex, Rampaging Ferocidon: no life is gained

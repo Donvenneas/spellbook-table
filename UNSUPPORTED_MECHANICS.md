@@ -9,10 +9,12 @@ mechanics still play: the reader reports the lines it can't read ("not read" in 
 
 | Mechanic | Rule | Why it is missing | Work needed | Batch |
 |---|---|---|---|---|
-| Prowl, Freerunning, Web-slinging, Assist | 702.76, 702.173, 702.188, 702.132 | alternative costs that need "dealt combat damage this turn with …" tracked per player (prowl, freerunning), a tapped creature returned as a cost (web-slinging), or another player paying (assist) | the tracking in combat.js, then castMode alternatives like emerge33 | 6 |
 | Level Up, Squad, Haunt, Epic, Offering, Surge, Collect Evidence, Chroma, Kinship, Augment and Host, Sneak | 702.87, 702.157, 702.55, 702.50, 702.48, 702.117, 701.59, 702.?, 702.?, 702.149, 702.190 | no card among the 3,500 most-played Commander cards; nothing reads or handles them (checked in batch 5) | each its own reading and engine rule (ROADMAP item 717) | 6+ |
 | Fateseal, Detain, Behold, Time Travel, Villainous Choice | 701.29, 701.35, 701.4, 701.56, 701.55 | keyword actions with few or no snapshot cards | each a reader pattern and an effect; villainous choice is the opponent's choice | 15 |
 | Ability words with no reading | 207.2c | celebration, descend, battalion, spell mastery, formidable, adamant, eerie, craft (a keyword: 702.167) have no condition reading by those words | a condition in `effects.js` `parseCond` for each, or the card's line stays "not read" | 17 |
+| Controlling another player's turn (Mindslaver, Sorin Markov's −7, Emrakul's cast trigger) | 722 | a player making every choice for another during a turn needs the controlling player's agent to answer for the controlled one, in that player's interest; no card among the 3,500 most played | an agent that answers for another seat, recorded like other answers | Forge study F9 |
+| Subgames (Shahrazad) | 725 | a game inside the game with the libraries as decks; no card among the 3,500 most played | a second Game built from the libraries, its result fed back | Forge study F9 |
+| Text-changing effects | 612 | layer 3 (Magical Hack, Sleight of Mind, Artificial Evolution); no card among the 3,500 most played. Layer 7d (switching power and toughness) is done from rules 52 | text replaced in the reading while the effect lasts | Forge study F5 |
 | Dependency between continuous effects | 613.8 | only the land-type case is ordered (Blood Moon before Urborg, rules 40); no general dependency check | the rest of the rule 613 layer system | 13 |
 
 ## Recognised but not simulated (status 4)
@@ -58,6 +60,92 @@ These work in the common case; the limit is written here so nobody counts them a
 | Casting keywords, the rest (rules 46) | prowl, freerunning and web-slinging are offered only when the full cost is out of reach (a person can't pick them otherwise); Scarlet Spider's "X is the returned creature's mana value"; assist from an opponent (only teammates are asked) | 20 |
 | Approximations, after batch 18 | the AI pays Necropotence only in its second main phase (never at instant speed); a chain of more than 40 extra turns in a row is stopped (a simulator limit, logged); the round limit (30 rounds) itself is a simulator rule | 18 |
 
+## Vanguard avatars not offered (rules 54)
+
+Vanguard (ROADMAP 743, `vanguard.js`) offers the 31 avatars whose whole text the card reader reads and the engine plays
+from the command zone; `tests/vanguard.mjs` checks that list. These 76 are left out until their reading is fixed (their
+modifiers would work; their abilities would not). Random avatars ("chosen at random", MTGO's digital-only kind) need a
+random card database pick saved in the replay, like Momir Basic.
+
+| Avatar | Why it isn't offered |
+|---|---|
+| Akroma, Angel of Wrath Avatar | one line not read by the card reader |
+| Arcanis, the Omnipotent Avatar | one line not read by the card reader |
+| Arcbound Overseer Avatar | one line not read by the card reader |
+| Ashling, the Extinguisher Avatar | "only once and only during your turn" isn't read |
+| Ashnod | its trigger is read for permanents on the battlefield only |
+| Birds of Paradise Avatar | the granted mana ability is read for permanents on the battlefield only |
+| Bosh, Iron Golem Avatar | the sacrificed artifact's mana value isn't checked against X |
+| Braids, Conjurer Adept Avatar | 3 of its lines not read by the card reader |
+| Chronatog Avatar | "you skip your next turn" isn't read |
+| Crovax | one line not read by the card reader |
+| Dakkon Blackblade Avatar | one line not read by the card reader |
+| Dauntless Escort Avatar | exalted given to creatures isn't counted by the engine |
+| Diamond Faerie Avatar | its {S} cost needs snow mana |
+| Eight-and-a-Half-Tails Avatar | one line not read by the card reader |
+| Eladamri | one line not read by the card reader |
+| Eladamri, Lord of Leaves Avatar | one line not read by the card reader |
+| Elvish Champion Avatar | one line not read by the card reader |
+| Enigma Sphinx Avatar | the artifact is chosen at random, the reading searches for one |
+| Etched Oracle Avatar | one line not read by the card reader |
+| Figure of Destiny Avatar | "fewer than X +1/+1 counters" isn't checked |
+| Flametongue Kavu Avatar | the damage is a random number |
+| Frenetic Efreet Avatar | one line not read by the card reader |
+| Greven il-Vec | one line not read by the card reader |
+| Haakon, Stromgald Scourge Avatar | 3 of its lines not read by the card reader |
+| Heartwood Storyteller Avatar | the tax on opponents isn't read |
+| Hermit Druid Avatar | one line not read by the card reader |
+| Higure, the Still Wind Avatar | one line not read by the card reader |
+| Ink-Eyes, Servant of Oni Avatar | 2 of its lines not read by the card reader |
+| Jaya Ballard Avatar | one line not read by the card reader |
+| Jhoira of the Ghitu Avatar | 2 of its lines not read by the card reader |
+| Karn | one line not read by the card reader |
+| Karona, False God Avatar | one line not read by the card reader |
+| Kresh the Bloodbraided Avatar | one line not read by the card reader |
+| Lyna | one line not read by the card reader |
+| Lyzolda, the Blood Witch Avatar | 2 of its lines not read by the card reader |
+| Maelstrom Archangel Avatar | one line not read by the card reader |
+| Malfegor Avatar | 2 of its lines not read by the card reader |
+| Maralen of the Mornsong Avatar | 2 of its lines not read by the card reader |
+| Maro Avatar | tapping a creature as a cost isn't read |
+| Master of the Wild Hunt Avatar | one line not read by the card reader |
+| Mayael the Anima Avatar | one line not read by the card reader |
+| Mirri | one line not read by the card reader |
+| Mirri the Cursed Avatar | one line not read by the card reader |
+| Mirror Entity Avatar | one line not read by the card reader |
+| Mishra | one line not read by the card reader |
+| Momir Vig, Simic Visionary Avatar | one line not read by the card reader |
+| Morinfen Avatar | the life lost is one for each permanent, read as 1 |
+| Multani | one line not read by the card reader |
+| Murderous Redcap Avatar | one line not read by the card reader |
+| Necropotence Avatar | "if it's not the first turn of the game" isn't read |
+| Nekrataal Avatar | one line not read by the card reader |
+| Oracle | one line not read by the card reader |
+| Orcish Squatters Avatar | the mana is one {C} for each land, read as one {C} |
+| Peacekeeper Avatar | one line not read by the card reader |
+| Phage the Untouchable Avatar | 2 of its lines not read by the card reader |
+| Platinum Angel Avatar | one line not read by the card reader |
+| Prodigal Sorcerer Avatar | one line not read by the card reader |
+| Raksha Golden Cub Avatar | "creatures you control get +0/+1" isn't read |
+| Ral's Vanguard | 3 of its lines not read by the card reader |
+| Reaper King Avatar | one line not read by the card reader |
+| Sakashima the Impostor Avatar | one line not read by the card reader |
+| Seshiro the Anointed Avatar | one line not read by the card reader |
+| Sisay | the extra mana is read for permanents on the battlefield only |
+| Sisters of Stone Death Avatar | one line not read by the card reader |
+| Sliver Queen Avatar | one line not read by the card reader |
+| Squee | one line not read by the card reader |
+| Squee, Goblin Nabob Avatar | one line not read by the card reader |
+| Starke | one line not read by the card reader |
+| Stonehewer Giant Avatar | one line not read by the card reader |
+| Stuffy Doll Avatar | one line not read by the card reader |
+| Tawnos | one line not read by the card reader |
+| Tradewind Rider Avatar | one line not read by the card reader |
+| Two-Headed Giant of Foriys Avatar | one line not read by the card reader |
+| Vampire Nocturnus Avatar | one line not read by the card reader |
+| Viridian Zealot Avatar | the search for the sacrificed creature's name isn't read |
+| Volrath | one line not read by the card reader |
+
 ## Out of scope
 
 | Mechanic | Why |
@@ -65,3 +153,14 @@ These work in the common case; the limit is written here so nobody counts them a
 | Mana burn | removed from the rules in 2010; the table plays current rules |
 | Ongoing schemes (Archenemy) | the table offers Commander, constructed and limited formats, not Archenemy |
 | Attractions, Contraptions, Stickers, Tickets | Un-set pieces; ROADMAP 708 and 714 keep them at the lowest priority |
+
+## Found in Phase 7 (rules 65), not done
+
+| What | Now |
+|---|---|
+| Dredge for a person | Never offered: the draw does not wait for an answer. The AI uses it |
+| Devour | Chosen as the creature enters, as a trigger, not as a replacement; the AI eats only tokens |
+| Clones | Copy only when cast (not when put onto the battlefield by an effect); added types (Phantasmal Image, Glasspool Mimic) are not kept |
+| Loyalty abilities of 17 planeswalkers | At least one ability of each does nothing; most are ultimates and emblems |
+| Voting between named choices (Expropriate), parley amounts (Selvala) | Read in part |
+| Fatal Push | A creature above the limit can't be targeted (in print it can, with no effect) |

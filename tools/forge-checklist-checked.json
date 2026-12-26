@@ -1,0 +1,4411 @@
+{
+ "_about": "Lines of FORGE-CHECKLIST.md checked by hand (2026-12-06; every line). Verdicts: gap (real gap with Commander-legal cards), rare gap (real gap, few or no cards in the 3,500 snapshot), card fixes (the mechanic works; some cards are misread, see tests/card-coverage.md), edges (done, with the edge cases the audit names), handled (here under another name), out of scope (Un-sets, digital-only, Conspiracy drafts, Forge's own internals). Card counts are Commander-legal cards in the bundled card database. Rules lines without a hand note are checked by evidence: how many of the 3,500 snapshot cards whose Forge script uses it are fully read by our reader (handled from 85%), and how many Commander-legal cards use it at all. AI, mode, data and layout lines were checked against our code by hand. More verdicts: partly (some of it is here), rare (no played card uses it, so it is not verified either way). Evidence caveat: a card counts against a line when the card as a whole is not fully read, even if the unread part is something else.",
+ "Effect: abandon": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: activate ability": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Effect: add or remove counter": [
+  "rare",
+  "no card among the 3,500 most played uses it; 9 Commander-legal cards do"
+ ],
+ "Effect: add phase": [
+  "gap",
+  "only 2 of 6 played cards using it are fully read; e.g. Moraug, Fury of Akoum (partial, #964), Full Throttle (partial, #1287), World at War (partial, #3237), All-Out Assault (partial, #3493)"
+ ],
+ "Effect: add turn": [
+  "card fixes",
+  "7 of 9 played cards using it are fully read; not yet: Final Fortune (partial, #1522), Teferi, Master of Time (partial, #2118)"
+ ],
+ "Effect: advance crank": [
+  "out of scope",
+  "Contraptions (Unstable); UNSUPPORTED_MECHANICS.md, item 708"
+ ],
+ "Effect: airbend": [
+  "card fixes",
+  "1 misread, 2 partly read of 4 snapshot cards"
+ ],
+ "Effect: alter attribute": [
+  "card fixes",
+  "3 of 6 played cards using it are fully read; not yet: Case of the Locked Hothouse (partial, #1554), Emeritus of Woe // Demonic Tutor (incorrect, #2677), Case of the Ransacked Lab (partial, #2904)"
+ ],
+ "Effect: amass": [
+  "handled",
+  "4 of 4 played cards using it are fully read"
+ ],
+ "Effect: animate": [
+  "gap",
+  "only 12 of 27 played cards using it are fully read; e.g. Destiny Spinner (incorrect, #1045), Tyrite Sanctum (partial, #1152), Karn, the Great Creator (incorrect, #2162), PuPu UFO (partial, #2298)"
+ ],
+ "Effect: animate all": [
+  "handled",
+  "8 of 9 played cards using it are fully read"
+ ],
+ "Effect: attach": [
+  "card fixes",
+  "10 of 14 played cards using it are fully read; not yet: The Aetherspark (restriction, #1791), Bloodthirsty Blade (restriction, #2234), Thornbite Staff (partial, #2632), Mjölnir, Storm Hammer (partial, #3267)"
+ ],
+ "Effect: assemble contraption": [
+  "out of scope",
+  "Contraptions (Unstable)"
+ ],
+ "Effect: assimilate": [
+  "edges",
+  "rules 42; cards assimilated from exiled or revealed cards (Borg Cube, Gift of Perfection) and Assimilate the Wounded's per-opponent targets unread"
+ ],
+ "Effect: assign group": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Effect: balance": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Effect: become monarch": [
+  "card fixes",
+  "5 of 9 played cards using it are fully read; not yet: Court of Garenbrig (incorrect, #2330), Court of Ire (partial, #3330), Court of Vantress (partial, #3341), Court of Locthwain (partial, #3465)"
+ ],
+ "Effect: becomes blocked": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Effect: bid life": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Effect: blight": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Effect: block": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: bond": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: branch": [
+  "handled",
+  "7 of 7 played cards using it are fully read"
+ ],
+ "Effect: camouflage": [
+  "rare gap",
+  "1 card (Miles Morales // Ultimate Spider-Man); attackers hidden and blocks assigned at random are not simulated"
+ ],
+ "Effect: change combatants": [
+  "handled",
+  "removing from combat is read (Maze of Ith, 506.4); changing what a creature attacks has no card in the snapshot"
+ ],
+ "Effect: change speed": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: change targets": [
+  "handled",
+  "6 of 7 played cards using it are fully read"
+ ],
+ "Effect: change text": [
+  "rare",
+  "no card among the 3,500 most played uses it; 6 Commander-legal cards do"
+ ],
+ "Effect: change x": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Unbound Flourishing (partial, #2581)"
+ ],
+ "Effect: change zone": [
+  "card fixes",
+  "421 of 517 played cards using it are fully read; not yet: Fabled Passage (partial, #34), Animate Dead (partial, #217), Reality Shift (partial, #281), Finale of Devastation (partial, #292)"
+ ],
+ "Effect: change zone all": [
+  "card fixes",
+  "38 of 52 played cards using it are fully read; not yet: Midnight Clock (partial, #657), Hedge Shredder (partial, #1282), Endurance (incorrect, #1338), Valakut Exploration (incorrect, #1583)"
+ ],
+ "Effect: chaos ensues": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: charm": [
+  "handled",
+  "101 of 118 played cards using it are fully read"
+ ],
+ "Effect: choose card": [
+  "card fixes",
+  "8 of 15 played cards using it are fully read; not yet: Sylvan Library (partial, #256), Dauthi Voidwalker (incorrect, #391), Mount Doom (restriction, #1212), Eladamri, Korvecdal (restriction, #2043)"
+ ],
+ "Effect: choose color": [
+  "card fixes",
+  "2 of 3 played cards using it are fully read; not yet: Skrelv, Defector Mite (incorrect, #1118)"
+ ],
+ "Effect: choose direction": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Effect: choose even odd": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Effect: choose number": [
+  "gap",
+  "only 1 of 3 played cards using it are fully read; e.g. Wheel of Misfortune (partial, #1229), Expel the Interlopers (partial, #2786)"
+ ],
+ "Effect: choose player": [
+  "gap",
+  "only 0 of 3 played cards using it are fully read; e.g. The Black Gate (partial, #1178), Xantcha, Sleeper Agent (partial, #3055), Gluntch, the Bestower (partial, #3093)"
+ ],
+ "Effect: choose sector": [
+  "out of scope",
+  "Space sculptor (Unfinity)"
+ ],
+ "Effect: choose source": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Effect: choose type": [
+  "handled",
+  "9 of 10 played cards using it are fully read"
+ ],
+ "Effect: claim the prize": [
+  "out of scope",
+  "Unfinity Attractions; 2 Commander-legal cards"
+ ],
+ "Effect: clash": [
+  "rare",
+  "no card among the 3,500 most played uses it; 13 Commander-legal cards do"
+ ],
+ "Effect: class level up": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: cleanup": [
+  "out of scope",
+  "Forge's own internal step (clears what an ability remembered); the partly read cards using it (Animate Dead, Necromancy) are partial for other reasons"
+ ],
+ "Effect: cloak": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Effect: clone": [
+  "card fixes",
+  "5 of 9 played cards using it are fully read; not yet: The Mycosynth Gardens (partial, #844), Likeness Looter (restriction, #2079), Gogo, Mysterious Mime (partial, #2461), Court of Vantress (partial, #3341)"
+ ],
+ "Effect: connive": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Effect: copy permanent": [
+  "card fixes",
+  "47 of 57 played cards using it are fully read; not yet: Springheart Nantuko (incorrect, #702), Kambal, Profiteering Mayor (partial, #1181), Twinflame (unhandled, #1248), For the Common Good (partial, #1918)"
+ ],
+ "Effect: copy spell ability": [
+  "card fixes",
+  "20 of 28 played cards using it are fully read; not yet: Plumb the Forbidden (partial, #1134), Illusionist's Bracers (partial, #1643), Twinning Staff (partial, #1682), Jin-Gitaxias, Progress Tyrant (partial, #1733)"
+ ],
+ "Effect: control spell": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Commandeer (partial, #1834)"
+ ],
+ "Effect: control player": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Emrakul, the Promised End (partial, #1825)"
+ ],
+ "Effect: counter": [
+  "card fixes",
+  "43 of 51 played cards using it are fully read; not yet: Tibalt's Trickery (partial, #594), Stubborn Denial (partial, #1526), Kozilek, the Great Distortion (incorrect, #1560), Jin-Gitaxias, Progress Tyrant (partial, #1733)"
+ ],
+ "Effect: damage all": [
+  "handled",
+  "15 of 17 played cards using it are fully read"
+ ],
+ "Effect: deal damage": [
+  "handled",
+  "112 of 131 played cards using it are fully read"
+ ],
+ "Effect: detain": [
+  "rare",
+  "no card among the 3,500 most played uses it; 11 Commander-legal cards do"
+ ],
+ "Effect: day time": [
+  "rare",
+  "no card among the 3,500 most played uses it; 13 Commander-legal cards do"
+ ],
+ "Effect: debuff": [
+  "handled",
+  "losing keywords and abilities is read (effects.js, layers.js)"
+ ],
+ "Effect: delayed trigger": [
+  "card fixes",
+  "7 of 9 played cards using it are fully read; not yet: Thunderclap Drake (partial, #2187), Nine-Lives Familiar (partial, #2320)"
+ ],
+ "Effect: destroy": [
+  "handled",
+  "84 of 97 played cards using it are fully read"
+ ],
+ "Effect: destroy all": [
+  "card fixes",
+  "24 of 29 played cards using it are fully read; not yet: Culling Ritual (partial, #592), Steel Hellkite (restriction, #1193), Blast Zone (partial, #1665), Liliana, Death's Majesty (partial, #2072)"
+ ],
+ "Effect: dig": [
+  "card fixes",
+  "56 of 86 played cards using it are fully read; not yet: Thassa's Oracle (partial, #456), Birgi, God of Storytelling // Harnfel, Horn of Bounty (partial, #498), Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun (partial, #577), Loot, Exuberant Explorer (partial, #843)"
+ ],
+ "Effect: dig multiple": [
+  "handled",
+  "look at the top N, some to hand and the rest elsewhere is read (effects.js)"
+ ],
+ "Effect: dig until": [
+  "card fixes",
+  "11 of 14 played cards using it are fully read; not yet: Etali, Primal Conqueror // Etali, Primal Sickness (partial, #809), Consuming Aberration (partial, #1609), Improvisation Capstone (partial, #2273)"
+ ],
+ "Effect: discard": [
+  "handled",
+  "25 of 29 played cards using it are fully read"
+ ],
+ "Effect: discover": [
+  "card fixes",
+  "4 of 6 snapshot cards fully read"
+ ],
+ "Effect: drain mana": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: draft": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: draw": [
+  "handled",
+  "320 of 356 played cards using it are fully read"
+ ],
+ "Effect: each damage": [
+  "rare",
+  "no card among the 3,500 most played uses it; 6 Commander-legal cards do"
+ ],
+ "Effect: earthbend": [
+  "card fixes",
+  "4 of 8 snapshot cards fully read"
+ ],
+ "Effect: effect": [
+  "card fixes",
+  "48 of 65 played cards using it are fully read; not yet: Inkshield (partial, #785), Archway of Innovation (partial, #918), Hunter's Insight (incorrect, #1067), Chainer, Nightmare Adept (partial, #1635)"
+ ],
+ "Effect: empower": [
+  "rare",
+  "no card among the 3,500 most played uses it; 23 Commander-legal cards do"
+ ],
+ "Effect: encode": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: end combat phase": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: end turn": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Effect: endure": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Warden of the Grove (partial, #2169)"
+ ],
+ "Effect: exchange life": [
+  "rare",
+  "no card among the 3,500 most played uses it; 7 Commander-legal cards do"
+ ],
+ "Effect: exchange life variant": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Effect: exchange control": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Effect: exchange control variant": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Effect: exchange power": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Effect: exchange zone": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: exchange text box": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Effect: explore": [
+  "rare",
+  "no card among the 3,500 most played uses it; 36 Commander-legal cards do"
+ ],
+ "Effect: fight": [
+  "card fixes",
+  "13 of 18 snapshot cards fully read"
+ ],
+ "Effect: flip coin": [
+  "card fixes",
+  "0 of 2 played cards using it are fully read; not yet: Invert Polarity (incorrect, #2270), The Gold Saucer (partial, #3260)"
+ ],
+ "Effect: flip onto battlefield": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: fog": [
+  "card fixes",
+  "3 of 4 played cards using it are fully read; not yet: Constant Mists (partial, #2344)"
+ ],
+ "Effect: gain control": [
+  "card fixes",
+  "8 of 12 played cards using it are fully read; not yet: Thieving Skydiver (restriction, #2424), Captivating Vampire (partial, #2475), Flayer of Loyalties (partial, #3208), Dihada, Binder of Wills (partial, #3475)"
+ ],
+ "Effect: gain control variant": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Homeward Path (partial, #1180)"
+ ],
+ "Effect: gain life": [
+  "handled",
+  "83 of 87 played cards using it are fully read"
+ ],
+ "Effect: gain ownership": [
+  "out of scope",
+  "ante and Conspiracy cards; no card in the snapshot"
+ ],
+ "Effect: game drawn": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: generic choice": [
+  "card fixes",
+  "4 of 7 played cards using it are fully read; not yet: Seize the Spotlight (partial, #1755), Abundance (partial, #1950), Pemmin's Aura (partial, #2630)"
+ ],
+ "Effect: goad": [
+  "card fixes",
+  "9 of 16 snapshot cards fully read"
+ ],
+ "Effect: haunt": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: heal damage": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Effect: heist": [
+  "out of scope",
+  "digital-only (Alchemy)"
+ ],
+ "Effect: investigate": [
+  "card fixes",
+  "2 of 3 snapshot cards fully read"
+ ],
+ "Effect: intensify": [
+  "out of scope",
+  "digital-only (Alchemy)"
+ ],
+ "Effect: immediate trigger": [
+  "card fixes",
+  "5 of 8 played cards using it are fully read; not yet: Guide of Souls (incorrect, #1445), Inti, Seneschal of the Sun (incorrect, #1938), Grist, the Hunger Tide (partial, #2048)"
+ ],
+ "Effect: incubate": [
+  "rare",
+  "no card among the 3,500 most played uses it; 22 Commander-legal cards do"
+ ],
+ "Effect: learn": [
+  "rare",
+  "no card among the 3,500 most played uses it; 8 Commander-legal cards do"
+ ],
+ "Effect: look at": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Effect: lose life": [
+  "handled",
+  "69 of 81 played cards using it are fully read"
+ ],
+ "Effect: lose perpetual": [
+  "out of scope",
+  "digital-only (Alchemy)"
+ ],
+ "Effect: loses game": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Effect: make card": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: mana": [
+  "handled",
+  "624 of 709 played cards using it are fully read"
+ ],
+ "Effect: mana reflected": [
+  "card fixes",
+  "12 of 17 played cards using it are fully read; not yet: Plaza of Heroes (restriction, #460), Incubation Druid (incorrect, #638), Extraplanar Lens (partial, #1684), Vorinclex, Voice of Hunger (restriction, #1761)"
+ ],
+ "Effect: manifest": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Effect: manifest dread": [
+  "rare",
+  "no card among the 3,500 most played uses it; 24 Commander-legal cards do"
+ ],
+ "Effect: meld": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Hanweir Battlements (partial, #3255)"
+ ],
+ "Effect: mill": [
+  "card fixes",
+  "56 of 77 snapshot cards fully read"
+ ],
+ "Effect: move counter": [
+  "gap",
+  "only 1 of 4 played cards using it are fully read; e.g. Forgotten Ancient (partial, #384), Resourceful Defense (incorrect, #1532), Diamond City (restriction, #3186)"
+ ],
+ "Effect: multiple piles": [
+  "gap",
+  "13 cards; Fact or Fiction (rank 695) is partly read: \"separates those cards into two piles\" is unread. Also Jace, Architect of Thought, Bend or Break, Phyrexian Portal"
+ ],
+ "Effect: multiply counter": [
+  "handled",
+  "\"double the number of +1/+1 counters\" is read (effects.js)"
+ ],
+ "Effect: must block": [
+  "rare",
+  "no card among the 3,500 most played uses it; 19 Commander-legal cards do"
+ ],
+ "Effect: mutate": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: name card": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Demonic Consultation (partial, #922)"
+ ],
+ "Effect: open attraction": [
+  "rare",
+  "no card among the 3,500 most played uses it; 17 Commander-legal cards do"
+ ],
+ "Effect: peek and reveal": [
+  "card fixes",
+  "8 of 13 played cards using it are fully read; not yet: Fact or Fiction (partial, #695), Mishra's Bauble (partial, #1098), Selvala, Explorer Returned (partial, #2088), Gathering Stone (restriction, #3016)"
+ ],
+ "Effect: permanent creature": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Rottenmouth Viper (partial, #3107)"
+ ],
+ "Effect: permanent noncreature": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Effect: phases": [
+  "gap",
+  "only 3 of 7 played cards using it are fully read; e.g. March of Swirling Mist (incorrect, #1612), Galadriel's Dismissal (partial, #1622), Teferi, Master of Time (partial, #2118), Robe of Stars (partial, #3075)"
+ ],
+ "Effect: planeswalk": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: play": [
+  "card fixes",
+  "6 of 9 played cards using it are fully read; not yet: Conduit of Worlds (restriction, #566), Torrential Gearhulk (partial, #2674), Emet-Selch of the Third Seat (partial, #2914)"
+ ],
+ "Effect: play land variant": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: poison": [
+  "card fixes",
+  "5 of 6 played cards using it are fully read; not yet: Etali, Primal Conqueror // Etali, Primal Sickness (partial, #809)"
+ ],
+ "Effect: prevent damage": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Effect: proliferate": [
+  "handled",
+  "22 of 25 played cards using it are fully read"
+ ],
+ "Effect: protection": [
+  "card fixes",
+  "6 of 9 snapshot cards fully read"
+ ],
+ "Effect: protection all": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Effect: pump": [
+  "card fixes",
+  "89 of 119 played cards using it are fully read; not yet: Dawn's Truce (partial, #353), Plaza of Heroes (restriction, #460), Veyran, Voice of Duality (partial, #729), Chatterfang, Squirrel General (partial, #1063)"
+ ],
+ "Effect: pump all": [
+  "handled",
+  "46 of 54 played cards using it are fully read"
+ ],
+ "Effect: put counter": [
+  "card fixes",
+  "147 of 185 played cards using it are fully read; not yet: The Great Henge (partial, #225), Forgotten Ancient (partial, #384), Incubation Druid (incorrect, #638), Midnight Clock (partial, #657)"
+ ],
+ "Effect: put counter all": [
+  "handled",
+  "31 of 35 played cards using it are fully read"
+ ],
+ "Effect: put sticker": [
+  "out of scope",
+  "Stickers (Unfinity); UNSUPPORTED_MECHANICS.md, item 714"
+ ],
+ "Effect: radiation": [
+  "rare",
+  "no card among the 3,500 most played uses it; 12 Commander-legal cards do"
+ ],
+ "Effect: recruit": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Effect: rearrange top of library": [
+  "handled",
+  "\"look at the top N, put them back in any order\" is read as scry-like (effects.js); Growing Rites of Itlimoc's \"bottom in any order\" is a card fix"
+ ],
+ "Effect: regenerate": [
+  "handled",
+  "11 of 11 played cards using it are fully read"
+ ],
+ "Effect: regeneration": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Effect: remove counter": [
+  "card fixes",
+  "2 of 3 played cards using it are fully read; not yet: Arixmethes, Slumbering Isle (partial, #2052)"
+ ],
+ "Effect: remove counter all": [
+  "rare",
+  "no card among the 3,500 most played uses it; 9 Commander-legal cards do"
+ ],
+ "Effect: remove from combat": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Effect: remove from game": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: remove from match": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: reorder zone": [
+  "out of scope",
+  "graveyard order (old cards); no card in the snapshot"
+ ],
+ "Effect: repeat": [
+  "gap",
+  "only 1 of 7 played cards using it are fully read; e.g. Torment of Hailfire (partial, #623), Tainted Pact (partial, #895), Ad Nauseam (partial, #1354), Delina, Wild Mage (incorrect, #1742)"
+ ],
+ "Effect: repeat each": [
+  "handled",
+  "19 of 22 played cards using it are fully read"
+ ],
+ "Effect: replace counter": [
+  "handled",
+  "13 of 14 played cards using it are fully read"
+ ],
+ "Effect: replace effect": [
+  "card fixes",
+  "22 of 26 played cards using it are fully read; not yet: Tekuthal, Inquiry Dominus (partial, #1158), Ojer Axonil, Deepest Might // Temple of Power (partial, #1534), Twinning Staff (partial, #1682), Fated Firepower (partial, #2797)"
+ ],
+ "Effect: replace mana": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Effect: replace damage": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Effect: replace token": [
+  "handled",
+  "14 of 16 played cards using it are fully read"
+ ],
+ "Effect: replace split damage": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: restart game": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Effect: reveal": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Urza's Bauble (partial, #2807)"
+ ],
+ "Effect: reveal hand": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Silent-Blade Oni (partial, #2961)"
+ ],
+ "Effect: reverse turn order": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Effect: ring tempts you": [
+  "handled",
+  "5 of 5 played cards using it are fully read"
+ ],
+ "Effect: roll dice": [
+  "gap",
+  "only 2 of 7 played cards using it are fully read; e.g. Ancient Copper Dragon (partial, #619), Ancient Silver Dragon (partial, #1461), Ancient Brass Dragon (partial, #1767), Ancient Gold Dragon (partial, #2167)"
+ ],
+ "Effect: roll planar dice": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Effect: run chaos": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: sacrifice": [
+  "card fixes",
+  "43 of 56 played cards using it are fully read; not yet: Victimize (partial, #125), Braids, Arisen Nightmare (partial, #294), Underworld Breach (partial, #383), Portal to Phyrexia (partial, #1060)"
+ ],
+ "Effect: sacrifice all": [
+  "card fixes",
+  "2 of 3 played cards using it are fully read; not yet: Grafted Exoskeleton (partial, #2306)"
+ ],
+ "Effect: scry": [
+  "handled",
+  "35 of 38 played cards using it are fully read"
+ ],
+ "Effect: seek": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: set in motion": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: set life": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: The Endstone (partial, #3099)"
+ ],
+ "Effect: set state": [
+  "card fixes",
+  "9 of 15 played cards using it are fully read; not yet: Growing Rites of Itlimoc // Itlimoc, Cradle of the Sun (partial, #577), Etali, Primal Conqueror // Etali, Primal Sickness (partial, #809), Ojer Axonil, Deepest Might // Temple of Power (partial, #1534), Ojer Kaslem, Deepest Growth // Temple of Cultivation (partial, #2059)"
+ ],
+ "Effect: shuffle": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Urza, Lord High Artificer (partial, #790)"
+ ],
+ "Effect: skip phase": [
+  "rare",
+  "no card among the 3,500 most played uses it; 12 Commander-legal cards do"
+ ],
+ "Effect: skip turn": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Effect: store s var": [
+  "rare",
+  "no card among the 3,500 most played uses it; 14 Commander-legal cards do"
+ ],
+ "Effect: subgame": [
+  "out of scope",
+  "Shahrazad; listed in UNSUPPORTED_MECHANICS.md (F9)"
+ ],
+ "Effect: surveil": [
+  "handled",
+  "19 of 21 played cards using it are fully read"
+ ],
+ "Effect: switch block": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Effect: take initiative": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Effect: bookkeeping": [
+  "out of scope",
+  "Forge's own internal effect"
+ ],
+ "Effect: end of turn": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Effect: nothing": [
+  "rare",
+  "no card among the 3,500 most played uses it; 7 Commander-legal cards do"
+ ],
+ "Effect: target only": [
+  "card fixes",
+  "18 of 29 played cards using it are fully read; not yet: Nesting Grounds (incorrect, #556), Ram Through (partial, #1080), Carpet of Flowers (incorrect, #1352), Avatar's Wrath (incorrect, #1470)"
+ ],
+ "Effect: tap": [
+  "handled",
+  "314 of 337 played cards using it are fully read"
+ ],
+ "Effect: tap all": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Effect: tap or untap": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Derevi, Empyrial Tactician (partial, #2975)"
+ ],
+ "Effect: tap or untap all": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: time travel": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Effect: token": [
+  "handled",
+  "262 of 299 played cards using it are fully read"
+ ],
+ "Effect: two piles": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Liliana of the Veil (partial, #3000)"
+ ],
+ "Effect: unattach": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Effect: unlock door": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Effect: untap": [
+  "handled",
+  "46 of 49 played cards using it are fully read"
+ ],
+ "Effect: untap all": [
+  "card fixes",
+  "14 of 17 played cards using it are fully read; not yet: Karlach, Fury of Avernus (partial, #1062), Overpowering Attack (partial, #2028), Anzrag, the Quake-Mole (partial, #2700)"
+ ],
+ "Effect: venture": [
+  "rare",
+  "no card among the 3,500 most played uses it; 31 Commander-legal cards do"
+ ],
+ "Effect: villainous choice": [
+  "edges",
+  "rules 42; unread options (This Is How It Ends) and The Valeyard's extra choice"
+ ],
+ "Effect: vote": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Expropriate (partial, #2505)"
+ ],
+ "Effect: wins game": [
+  "handled",
+  "11 of 11 played cards using it are fully read"
+ ],
+ "Effect: blank line": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: damage resolve": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: change zone resolve": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: companion choose": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Effect: internal legendary rule": [
+  "handled",
+  "Forge's internal step; our legend rule is a state-based action"
+ ],
+ "Effect: internal ignore effect": [
+  "out of scope",
+  "Forge's own internal effect"
+ ],
+ "Effect: internal radiation": [
+  "handled",
+  "rad counters are played (effects.js, resolve.js)"
+ ],
+ "Effect: api type": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: abandoned": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: ability cast": [
+  "card fixes",
+  "3 of 4 played cards using it are fully read; not yet: Illusionist's Bracers (partial, #1643)"
+ ],
+ "Trigger on: ability resolves": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Trigger on: ability triggered": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Firebender Ascension (partial, #2492)"
+ ],
+ "Trigger on: adapt": [
+  "card fixes",
+  "1 misread of 3 snapshot cards"
+ ],
+ "Trigger on: airbend": [
+  "card fixes",
+  "as Effect: airbend"
+ ],
+ "Trigger on: always": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Endrek Sahr, Master Breeder (partial, #3205)"
+ ],
+ "Trigger on: attached": [
+  "rare",
+  "no card among the 3,500 most played uses it; 9 Commander-legal cards do"
+ ],
+ "Trigger on: attacker blocked": [
+  "gap",
+  "only 1 of 3 played cards using it are fully read; e.g. Grazilaxx, Illithid Scholar (partial, #2009), Anzrag, the Quake-Mole (partial, #2700)"
+ ],
+ "Trigger on: attacker blocked once": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Trigger on: attacker blocked by creature": [
+  "rare",
+  "no card among the 3,500 most played uses it; 63 Commander-legal cards do"
+ ],
+ "Trigger on: attackers declared": [
+  "card fixes",
+  "20 of 27 played cards using it are fully read; not yet: Karlach, Fury of Avernus (partial, #1062), Guide of Souls (incorrect, #1445), Inti, Seneschal of the Sun (incorrect, #1938), Rev, Tithe Extractor (partial, #2267)"
+ ],
+ "Trigger on: attackers declared one target": [
+  "card fixes",
+  "4 of 5 played cards using it are fully read; not yet: Akiri, Fearless Voyager (partial, #2071)"
+ ],
+ "Trigger on: attacker unblocked": [
+  "rare",
+  "no card among the 3,500 most played uses it; 36 Commander-legal cards do"
+ ],
+ "Trigger on: attacker unblocked once": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Coveted Jewel (partial, #1254)"
+ ],
+ "Trigger on: attacks": [
+  "card fixes",
+  "97 of 122 played cards using it are fully read; not yet: Six (partial, #591), Hedge Shredder (partial, #1282), Phelia, Exuberant Shepherd (incorrect, #1568), Delina, Wild Mage (incorrect, #1742)"
+ ],
+ "Trigger on: become monarch": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Trigger on: become monstrous": [
+  "rare",
+  "no card among the 3,500 most played uses it; 19 Commander-legal cards do"
+ ],
+ "Trigger on: become renowned": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Trigger on: becomes crewed": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Trigger on: becomes plotted": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Trigger on: becomes saddled": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: becomes target": [
+  "card fixes",
+  "4 of 5 played cards using it are fully read; not yet: Tectonic Giant (partial, #3146)"
+ ],
+ "Trigger on: becomes target once": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Trigger on: blockers declared": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: blocks": [
+  "handled",
+  "4 of 4 played cards using it are fully read"
+ ],
+ "Trigger on: case solved": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: championed": [
+  "rare gap",
+  "Champion keyword is not read at all; 12 cards (Lorwyn, Morningtide: Mistbind Clique, Changeling Hero), none in the snapshot"
+ ],
+ "Trigger on: changes controller": [
+  "rare",
+  "no card among the 3,500 most played uses it; 6 Commander-legal cards do"
+ ],
+ "Trigger on: changes zone": [
+  "card fixes",
+  "584 of 690 played cards using it are fully read; not yet: Animate Dead (partial, #217), The Great Henge (partial, #225), Guardian Project (incorrect, #316), Thassa's Oracle (partial, #456)"
+ ],
+ "Trigger on: changes zone all": [
+  "card fixes",
+  "18 of 24 played cards using it are fully read; not yet: Kambal, Profiteering Mayor (partial, #1181), Hedge Shredder (partial, #1282), The Skullspore Nexus (partial, #1657), Colossal Grave-Reaver (partial, #1822)"
+ ],
+ "Trigger on: chaos ensues": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: claim prize": [
+  "out of scope",
+  "Unfinity Attractions"
+ ],
+ "Trigger on: clashed": [
+  "rare gap",
+  "Clash is not read at all; 34 cards (Lorwyn block), none in the snapshot"
+ ],
+ "Trigger on: class level gained": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: commit crime": [
+  "handled",
+  "4 of 4 played cards using it are fully read"
+ ],
+ "Trigger on: connives": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Trigger on: conjure all": [
+  "out of scope",
+  "digital-only (Alchemy)"
+ ],
+ "Trigger on: collect evidence": [
+  "rare gap",
+  "audit 5 missing; no card in the snapshot (Murders at Karlov Manor)"
+ ],
+ "Trigger on: counter added": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Midnight Clock (partial, #657)"
+ ],
+ "Trigger on: counter added once": [
+  "handled",
+  "8 of 8 played cards using it are fully read"
+ ],
+ "Trigger on: counter player added all": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Trigger on: counter type added all": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: counter added all": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Trigger on: countered": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Trigger on: counter removed": [
+  "rare",
+  "no card among the 3,500 most played uses it; 11 Commander-legal cards do"
+ ],
+ "Trigger on: counter removed once": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Trigger on: crank contraption": [
+  "out of scope",
+  "Contraptions (Unstable)"
+ ],
+ "Trigger on: crewed": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Trigger on: cycled": [
+  "handled",
+  "6 of 6 played cards using it are fully read"
+ ],
+ "Trigger on: damage all": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Trigger on: damage dealt once": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Trigger on: damage done": [
+  "card fixes",
+  "86 of 108 played cards using it are fully read; not yet: Ancient Copper Dragon (partial, #619), Etali, Primal Conqueror // Etali, Primal Sickness (partial, #809), Sword of Hearth and Home (partial, #909), Mikaeus, the Unhallowed (partial, #1318)"
+ ],
+ "Trigger on: damage done once": [
+  "handled",
+  "25 of 29 played cards using it are fully read"
+ ],
+ "Trigger on: damage done once by controller": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: damage prevented once": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Selfless Squire (partial, #2509)"
+ ],
+ "Trigger on: day time changes": [
+  "rare",
+  "no card among the 3,500 most played uses it; 10 Commander-legal cards do"
+ ],
+ "Trigger on: destroyed": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Trigger on: devoured": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: discarded": [
+  "card fixes",
+  "14 of 17 played cards using it are fully read; not yet: Necropotence (partial, #520), Currency Converter (partial, #2295), Tinybones, Bauble Burglar (restriction, #2547)"
+ ],
+ "Trigger on: discarded all": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Inti, Seneschal of the Sun (incorrect, #1938)"
+ ],
+ "Trigger on: discover": [
+  "card fixes",
+  "as Effect: discover"
+ ],
+ "Trigger on: drawn": [
+  "handled",
+  "31 of 33 played cards using it are fully read"
+ ],
+ "Trigger on: dungeon completed": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Trigger on: earthbend": [
+  "card fixes",
+  "as Effect: earthbend"
+ ],
+ "Trigger on: evolved": [
+  "rare gap",
+  "evolve works; \"whenever a creature you control evolves\" is unread: 2 cards (Renegade Krasis, Watchful Radstag)"
+ ],
+ "Trigger on: excess damage": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Trigger on: excess damage all": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: elemental bend": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: enlisted": [
+  "rare gap",
+  "enlist works; \"whenever ~ enlists a creature\" is unread: 1 Commander-legal card (Guardian of New Benalia)"
+ ],
+ "Trigger on: exerted": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Trigger on: exiled": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Trigger on: exploited": [
+  "handled",
+  "\"when ~ exploits a creature\" is read (effects.js)"
+ ],
+ "Trigger on: explores": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Trigger on: faces dilemma": [
+  "rare gap",
+  "\"whenever an opponent faces a villainous choice\": 13 Doctor Who cards (The Dalek Emperor)"
+ ],
+ "Trigger on: fight": [
+  "card fixes",
+  "as Effect: fight"
+ ],
+ "Trigger on: fight once": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: firebend": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: flipped coin": [
+  "rare",
+  "no card among the 3,500 most played uses it; 6 Commander-legal cards do"
+ ],
+ "Trigger on: flipped coin once": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: forage": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: foretell": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: fully unlock": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Trigger on: give gift": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: immediate": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: investigated": [
+  "rare gap",
+  "\"whenever you investigate\": 1 card (Erdwal Illuminator)"
+ ],
+ "Trigger on: land played": [
+  "card fixes",
+  "3 of 6 played cards using it are fully read; not yet: Prosper, Tome-Bound (partial, #2163), The Endstone (partial, #3099), Serra Paragon (partial, #3334)"
+ ],
+ "Trigger on: life gained": [
+  "handled",
+  "18 of 18 played cards using it are fully read"
+ ],
+ "Trigger on: life lost": [
+  "handled",
+  "6 of 6 played cards using it are fully read"
+ ],
+ "Trigger on: life lost all": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Emet-Selch of the Third Seat (partial, #2914)"
+ ],
+ "Trigger on: loses game": [
+  "rare",
+  "no card among the 3,500 most played uses it; 7 Commander-legal cards do"
+ ],
+ "Trigger on: mana added": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Trigger on: mana expend": [
+  "rare",
+  "no card among the 3,500 most played uses it; 12 Commander-legal cards do"
+ ],
+ "Trigger on: manifest dread": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: mentored": [
+  "rare gap",
+  "mentor works; \"whenever a creature you control mentors\": 1 card (Aegis of the Legion)"
+ ],
+ "Trigger on: milled": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Trigger on: milled once": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Zellix, Sanity Flayer (partial, #3068)"
+ ],
+ "Trigger on: milled all": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Trigger on: mutates": [
+  "rare",
+  "no card among the 3,500 most played uses it; 32 Commander-legal cards do"
+ ],
+ "Trigger on: new game": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: pay cumulative upkeep": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Trigger on: pay echo": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: pay life": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: phase": [
+  "card fixes",
+  "179 of 239 played cards using it are fully read; not yet: Sylvan Library (partial, #256), Braids, Arisen Nightmare (partial, #294), Underworld Breach (partial, #383), Forgotten Ancient (partial, #384)"
+ ],
+ "Trigger on: phase in": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Trigger on: phase out": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Trigger on: phase out all": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: planar dice": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: planeswalked from": [
+  "handled",
+  "Planechase's \"when you planeswalk away from\" is in planar.js"
+ ],
+ "Trigger on: planeswalked to": [
+  "handled",
+  "Planechase's \"when you planeswalk to\" is in planar.js"
+ ],
+ "Trigger on: proliferate": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Trigger on: ring tempts you": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Trigger on: rolled die": [
+  "rare",
+  "no card among the 3,500 most played uses it; 12 Commander-legal cards do"
+ ],
+ "Trigger on: rolled die once": [
+  "rare",
+  "no card among the 3,500 most played uses it; 7 Commander-legal cards do"
+ ],
+ "Trigger on: room entered": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: saddled": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Trigger on: sacrificed": [
+  "handled",
+  "15 of 15 played cards using it are fully read"
+ ],
+ "Trigger on: sacrificed once": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Trigger on: scry": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Planetarium of Wan Shi Tong (partial, #3216)"
+ ],
+ "Trigger on: searched library": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Trigger on: seek all": [
+  "out of scope",
+  "digital-only (Alchemy)"
+ ],
+ "Trigger on: set in motion": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: shuffled": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Trigger on: specializes": [
+  "out of scope",
+  "digital-only (Alchemy)"
+ ],
+ "Trigger on: spell ability cast": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Unbound Flourishing (partial, #2581)"
+ ],
+ "Trigger on: spell ability copy": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: spell cast": [
+  "card fixes",
+  "161 of 200 played cards using it are fully read; not yet: Forgotten Ancient (partial, #384), Birgi, God of Storytelling // Harnfel, Horn of Bounty (partial, #498), K'rrik, Son of Yawgmoth (partial, #1066), Plumb the Forbidden (partial, #1134)"
+ ],
+ "Trigger on: spell cast or copy": [
+  "card fixes",
+  "4 of 6 played cards using it are fully read; not yet: Veyran, Voice of Duality (partial, #729), Professor Onyx (partial, #2407)"
+ ],
+ "Trigger on: spell copy": [
+  "rare",
+  "no card among the 3,500 most played uses it; 6 Commander-legal cards do"
+ ],
+ "Trigger on: stationed": [
+  "handled",
+  "Station is read and played (effects.js, engine.js); a trigger on being stationed has no card in the snapshot"
+ ],
+ "Trigger on: sticker placed": [
+  "out of scope",
+  "Stickers (Unfinity)"
+ ],
+ "Trigger on: surveil": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Planetarium of Wan Shi Tong (partial, #3216)"
+ ],
+ "Trigger on: takes initiative": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Trigger on: tap all": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Trigger on: taps": [
+  "handled",
+  "4 of 4 played cards using it are fully read"
+ ],
+ "Trigger on: taps for mana": [
+  "card fixes",
+  "19 of 23 played cards using it are fully read; not yet: Nissa, Who Shakes the World (partial, #1683), Extraplanar Lens (partial, #1684), Vorinclex, Voice of Hunger (restriction, #1761), Roxanne, Starfall Savant (partial, #3221)"
+ ],
+ "Trigger on: token created": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Trigger on: token created once": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Trigger on: trains": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: transformed": [
+  "rare",
+  "no card among the 3,500 most played uses it; 28 Commander-legal cards do"
+ ],
+ "Trigger on: turn begin": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Planetarium of Wan Shi Tong (partial, #3216)"
+ ],
+ "Trigger on: turn face up": [
+  "rare",
+  "no card among the 3,500 most played uses it; 121 Commander-legal cards do"
+ ],
+ "Trigger on: unattached": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Grafted Exoskeleton (partial, #2306)"
+ ],
+ "Trigger on: unlock door": [
+  "handled",
+  "4 of 4 played cards using it are fully read"
+ ],
+ "Trigger on: untap all": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: untaps": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Trigger on: visit attraction": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Trigger on: vote": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Trigger on: waterbend": [
+  "card fixes",
+  "1 misread, 1 partly read of 3 snapshot cards"
+ ],
+ "Trigger on: trigger type": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Replace: add counter": [
+  "handled",
+  "13 of 14 played cards using it are fully read"
+ ],
+ "Replace: assemble contraption": [
+  "out of scope",
+  "Contraptions (Unstable)"
+ ],
+ "Replace: assign deal damage": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Replace: attached": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Replace: begin phase": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Necropotence (partial, #520)"
+ ],
+ "Replace: begin turn": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Replace: cascade": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Replace: connive": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Replace: counter": [
+  "handled",
+  "22 of 24 played cards using it are fully read"
+ ],
+ "Replace: copy spell": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Twinning Staff (partial, #1682)"
+ ],
+ "Replace: create token": [
+  "handled",
+  "14 of 16 played cards using it are fully read"
+ ],
+ "Replace: damage done": [
+  "handled",
+  "22 of 24 played cards using it are fully read"
+ ],
+ "Replace: dealt damage": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Replace: declare blocker": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Replace: destroy": [
+  "rare",
+  "no card among the 3,500 most played uses it; 6 Commander-legal cards do"
+ ],
+ "Replace: draw": [
+  "card fixes",
+  "5 of 8 played cards using it are fully read; not yet: Abundance (partial, #1950), Underrealm Lich (partial, #3019), Out of the Tombs (restriction, #3438)"
+ ],
+ "Replace: draw cards": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Replace: explore": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Replace: gain life": [
+  "handled",
+  "7 of 7 played cards using it are fully read"
+ ],
+ "Replace: game loss": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Replace: game win": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Replace: learn": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Replace: life reduced": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Replace: lose mana": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Replace: mill": [
+  "card fixes",
+  "as Effect: mill"
+ ],
+ "Replace: moved": [
+  "handled",
+  "322 of 353 played cards using it are fully read"
+ ],
+ "Replace: pay life": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Replace: planar dice result": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Replace: planeswalk": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Replace: produce mana": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Replace: proliferate": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Tekuthal, Inquiry Dominus (partial, #1158)"
+ ],
+ "Replace: remove counter": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Replace: roll dice": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Replace: roll planar dice": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Replace: scry": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Replace: set in motion": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Replace: tap": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Replace: transform": [
+  "card fixes",
+  "17 of 32 snapshot cards fully read"
+ ],
+ "Replace: turn face up": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Replace: untap": [
+  "card fixes",
+  "5 of 6 played cards using it are fully read; not yet: Dance of the Dead (partial, #2291)"
+ ],
+ "Replace: replacement type": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: continuous": [
+  "card fixes",
+  "400 of 501 played cards using it are fully read; not yet: Animate Dead (partial, #217), Bolas's Citadel (partial, #274), Underworld Breach (partial, #383), Maskwood Nexus (partial, #487)"
+ ],
+ "Static: cant attack unless": [
+  "handled",
+  "7 of 7 played cards using it are fully read"
+ ],
+ "Static: cant block unless": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Static: optional attack cost": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Static: optional cost": [
+  "card fixes",
+  "0 of 2 played cards using it are fully read; not yet: Defiler of Vigor (partial, #1649), Spirit Water Revival (incorrect, #3314)"
+ ],
+ "Static: alternative cost": [
+  "handled",
+  "22 of 25 played cards using it are fully read"
+ ],
+ "Static: cant be cast": [
+  "handled",
+  "17 of 18 played cards using it are fully read"
+ ],
+ "Static: cant be activated": [
+  "card fixes",
+  "6 of 8 played cards using it are fully read; not yet: Drana and Linvala (partial, #1947), Karn, the Great Creator (incorrect, #2162)"
+ ],
+ "Static: cant play land": [
+  "rare",
+  "no card among the 3,500 most played uses it; 10 Commander-legal cards do"
+ ],
+ "Static: disable triggers": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Nowhere to Run (restriction, #2898)"
+ ],
+ "Static: panharmonicon": [
+  "handled",
+  "18 of 20 played cards using it are fully read"
+ ],
+ "Static: must target": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Static: cant attack": [
+  "card fixes",
+  "8 of 11 played cards using it are fully read; not yet: The Aetherspark (restriction, #1791), Stormtide Leviathan (restriction, #2921), Xantcha, Sleeper Agent (partial, #3055)"
+ ],
+ "Static: can attack defender": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Weathered Sentinels (partial, #2805)"
+ ],
+ "Static: cant block": [
+  "handled",
+  "8 of 9 played cards using it are fully read"
+ ],
+ "Static: cant block by": [
+  "handled",
+  "23 of 24 played cards using it are fully read"
+ ],
+ "Static: can attack if haste": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Static: can block if reach": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: can block if shadow": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Static: min max blocker": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Static: block tapped": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: attack vigilance": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: must attack": [
+  "card fixes",
+  "4 of 5 played cards using it are fully read; not yet: Xantcha, Sleeper Agent (partial, #3055)"
+ ],
+ "Static: player must attack": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Static: must block": [
+  "rare",
+  "no card among the 3,500 most played uses it; 8 Commander-legal cards do"
+ ],
+ "Static: assign combat damage as unblocked": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Static: combat damage toughness": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Assault Formation (partial, #2536)"
+ ],
+ "Static: combat damage negate power": [
+  "handled",
+  "done in 1.97.0 (rules 55, ROADMAP 755): Game.dmgPower; Doran, Arcades, Assault Formation and the rest"
+ ],
+ "Static: colorless damage source": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: no cleanup damage": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: block restrict": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Static: cant gain life": [
+  "card fixes",
+  "5 of 6 played cards using it are fully read; not yet: The Lord of Pain (partial, #2523)"
+ ],
+ "Static: cant lose life": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: cant change life": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: cant pay life": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Static: raise cost": [
+  "card fixes",
+  "7 of 9 played cards using it are fully read; not yet: March of Swirling Mist (incorrect, #1612), Aven Interrupter (partial, #1934)"
+ ],
+ "Static: reduce cost": [
+  "card fixes",
+  "77 of 105 played cards using it are fully read; not yet: The Great Henge (partial, #225), Training Grounds (restriction, #1028), Ugin, the Ineffable (partial, #1092), The Darkness Crystal (partial, #1111)"
+ ],
+ "Static: set cost": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: ignore hexproof": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Nowhere to Run (restriction, #2898)"
+ ],
+ "Static: ignore shroud": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: attack restrict": [
+  "card fixes",
+  "2 of 4 played cards using it are fully read; not yet: The Eternal Wanderer (partial, #1795), Mirri, Weatherlight Duelist (restriction, #2682)"
+ ],
+ "Static: assign no combat damage": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: can adapt": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: cant be copied": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Static: cant be beamed up": [
+  "out of scope",
+  "Beam me up (Star Trek Secret Lair cards); the keyword itself is a rare gap: 11 cards"
+ ],
+ "Static: cant be suspected": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: cant become monarch": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: cant gain control": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: cant attach": [
+  "rare",
+  "no card among the 3,500 most played uses it; 7 Commander-legal cards do"
+ ],
+ "Static: cant crew": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: cant draw": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Static: draw from bottom": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: cant discard": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: cant exile": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: cant phase in": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: cant phase out": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: cant prevent damage": [
+  "card fixes",
+  "3 of 4 played cards using it are fully read; not yet: Questing Beast (partial, #2668)"
+ ],
+ "Static: cant put counter": [
+  "rare",
+  "no card among the 3,500 most played uses it; 7 Commander-legal cards do"
+ ],
+ "Static: cant regenerate": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: cant sacrifice": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Static: cant target": [
+  "rare",
+  "no card among the 3,500 most played uses it; 28 Commander-legal cards do"
+ ],
+ "Static: cant transform": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: cant venture": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: cant change day time": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: activate ability as if haste": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Static: cast with flash": [
+  "card fixes",
+  "10 of 14 played cards using it are fully read; not yet: Forge Anew (partial, #1206), Timely Ward (partial, #1764), Teferi, Master of Time (partial, #2118), Gandalf the White (partial, #2695)"
+ ],
+ "Static: ignore landwalk": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: ignore legend rule": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Mirror Box (partial, #1711)"
+ ],
+ "Static: ignore planeswalker zero loyalty rule": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: max counter": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: infect damage": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: wither damage": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: flip coin mod": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: flip coin doubler": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: plot zone": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: foretell any turn": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: num loyalty act": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Oath of Teferi (partial, #2543)"
+ ],
+ "Static: activations": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Birgi, God of Storytelling // Harnfel, Horn of Bounty (partial, #498)"
+ ],
+ "Static: devotion": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: gain life radiation": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: surveil num": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: tap power value": [
+  "rare",
+  "no card among the 3,500 most played uses it; 8 Commander-legal cards do"
+ ],
+ "Static: unspent mana": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Static: mana burn": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Static: mana convert": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Static: untap other player": [
+  "handled",
+  "7 of 8 played cards using it are fully read"
+ ],
+ "Static: turn reversed": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: phase reversed": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Static: attack requirement": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Static: counters remain": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Static: mana restriction": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Keyword: Absorb": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Keyword: Affinity": [
+  "card fixes",
+  "4 of 5 played cards using it are fully read; not yet: Mycosynth Golem (partial, #3285)"
+ ],
+ "Keyword: Afflict": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Lost Monarch of Ifnir (incorrect, #3026)"
+ ],
+ "Keyword: Afterlife": [
+  "rare",
+  "no card among the 3,500 most played uses it; 11 Commander-legal cards do"
+ ],
+ "Keyword: Aftermath": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Amplify": [
+  "rare",
+  "no card among the 3,500 most played uses it; 9 Commander-legal cards do"
+ ],
+ "Keyword: Annihilator": [
+  "handled",
+  "7 of 8 played cards using it are fully read"
+ ],
+ "Keyword: Ascend": [
+  "handled",
+  "7 of 7 played cards using it are fully read"
+ ],
+ "Keyword: Assist": [
+  "edges",
+  "rules 46; outside teams no one is asked; Huddle Up's two draws read as one"
+ ],
+ "Keyword: Aura swap": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Keyword: Awaken": [
+  "rare",
+  "no card among the 3,500 most played uses it; 15 Commander-legal cards do"
+ ],
+ "Keyword: Backup": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Banding": [
+  "edges",
+  "rules 36; \"bands with other\" not read"
+ ],
+ "Keyword: Bands with other": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Keyword: Bargain": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Beseech the Mirror (partial, #863)"
+ ],
+ "Keyword: Battle cry": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Beam me up": [
+  "rare",
+  "no card among the 3,500 most played uses it; 10 Commander-legal cards do"
+ ],
+ "Keyword: Bestow": [
+  "card fixes",
+  "1 misread, 1 partly read of 3 snapshot cards"
+ ],
+ "Keyword: Blitz": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Bloodthirst": [
+  "rare",
+  "no card among the 3,500 most played uses it; 23 Commander-legal cards do"
+ ],
+ "Keyword: Bushido": [
+  "rare",
+  "no card among the 3,500 most played uses it; 36 Commander-legal cards do"
+ ],
+ "Keyword: Buyback": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Constant Mists (partial, #2344)"
+ ],
+ "Keyword: Cascade": [
+  "card fixes",
+  "3 of 4 played cards using it are fully read; not yet: Call Forth the Tempest (partial, #1788)"
+ ],
+ "Keyword: Casualty": [
+  "gap",
+  "rules 32 for instants and sorceries; casualty on creature spells is not handled"
+ ],
+ "Keyword: Champion": [
+  "rare",
+  "no card among the 3,500 most played uses it; 12 Commander-legal cards do"
+ ],
+ "Keyword: Changeling": [
+  "handled",
+  "11 of 12 played cards using it are fully read"
+ ],
+ "Keyword: Choose a Background": [
+  "card fixes",
+  "4 of 7 played cards using it are fully read; not yet: Karlach, Fury of Avernus (partial, #1062), Zellix, Sanity Flayer (partial, #3068), Abdel Adrian, Gorion's Ward (incorrect, #3070)"
+ ],
+ "Keyword: Cipher": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Companion": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Zirda, the Dawnwaker (restriction, #3370)"
+ ],
+ "Keyword: Compleated": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Conspire": [
+  "rare",
+  "no card among the 3,500 most played uses it; 11 Commander-legal cards do"
+ ],
+ "Keyword: Convoke": [
+  "handled",
+  "10 of 11 played cards using it are fully read"
+ ],
+ "Keyword: Craft": [
+  "rare gap",
+  "audit 5 missing; no card in the snapshot (The Lost Caverns of Ixalan)"
+ ],
+ "Keyword: Crew": [
+  "card fixes",
+  "9 of 13 snapshot cards fully read"
+ ],
+ "Keyword: Cumulative upkeep": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Cycling": [
+  "handled",
+  "49 of 49 played cards using it are fully read"
+ ],
+ "Keyword: Dash": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Daybound": [
+  "rare",
+  "no card among the 3,500 most played uses it; 35 Commander-legal cards do"
+ ],
+ "Keyword: Deathtouch": [
+  "handled",
+  "34 of 36 played cards using it are fully read"
+ ],
+ "Keyword: Decayed": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Keyword: Defender": [
+  "handled",
+  "17 of 18 played cards using it are fully read"
+ ],
+ "Keyword: Delve": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Keyword: Demonstrate": [
+  "rare",
+  "no card among the 3,500 most played uses it; 6 Commander-legal cards do"
+ ],
+ "Keyword: Dethrone": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Devour": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Devoid": [
+  "handled",
+  "7 of 7 played cards using it are fully read"
+ ],
+ "Keyword: Disguise": [
+  "rare",
+  "no card among the 3,500 most played uses it; 43 Commander-legal cards do"
+ ],
+ "Keyword: Disturb": [
+  "edges",
+  "rules 34; an Aura back face (Catlike Curiosity) is not tested"
+ ],
+ "Keyword: Doctor's companion": [
+  "rare",
+  "no card among the 3,500 most played uses it; 27 Commander-legal cards do"
+ ],
+ "Keyword: Double agenda": [
+  "out of scope",
+  "Conspiracy drafts, which the game doesn't have"
+ ],
+ "Keyword: Double Strike": [
+  "handled",
+  "9 of 10 played cards using it are fully read"
+ ],
+ "Keyword: Double team": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Keyword: Dredge": [
+  "handled",
+  "4 of 4 played cards using it are fully read"
+ ],
+ "Keyword: Echo": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Embalm": [
+  "rare",
+  "no card among the 3,500 most played uses it; 15 Commander-legal cards do"
+ ],
+ "Keyword: Emerge": [
+  "rare",
+  "no card among the 3,500 most played uses it; 15 Commander-legal cards do"
+ ],
+ "Keyword: Enchant": [
+  "handled",
+  "58 of 66 played cards using it are fully read"
+ ],
+ "Keyword: Encore": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Keyword: Enlist": [
+  "rare",
+  "no card among the 3,500 most played uses it; 12 Commander-legal cards do"
+ ],
+ "Keyword: Entwine": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Epic": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Keyword: Equip": [
+  "handled",
+  "72 of 84 played cards using it are fully read"
+ ],
+ "Keyword: Escape": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Escalate": [
+  "card fixes",
+  "0 of 2 played cards using it are fully read; not yet: Collective Resistance (unhandled, #749), Collective Effort (unhandled, #3192)"
+ ],
+ "Keyword: Eternalize": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Fanatic of Rhonas (incorrect, #401)"
+ ],
+ "Keyword: Evoke": [
+  "handled",
+  "6 of 7 played cards using it are fully read"
+ ],
+ "Keyword: Evolve": [
+  "handled",
+  "4 of 4 played cards using it are fully read"
+ ],
+ "Keyword: Exalted": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Exploit": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Extort": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Fabricate": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Fading": [
+  "rare",
+  "no card among the 3,500 most played uses it; 17 Commander-legal cards do"
+ ],
+ "Keyword: Fear": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Firebending": [
+  "edges",
+  "rules 35; \"Firebending X\" unread"
+ ],
+ "Keyword: First Strike": [
+  "handled",
+  "29 of 31 played cards using it are fully read"
+ ],
+ "Keyword: Flanking": [
+  "rare",
+  "no card among the 3,500 most played uses it; 29 Commander-legal cards do"
+ ],
+ "Keyword: Flash": [
+  "card fixes",
+  "43 of 59 snapshot cards fully read; the keyword itself works"
+ ],
+ "Keyword: Flashback": [
+  "handled",
+  "18 of 19 played cards using it are fully read"
+ ],
+ "Keyword: Flying": [
+  "card fixes",
+  "224 of 266 played cards using it are fully read; not yet: Ancient Copper Dragon (partial, #619), Tekuthal, Inquiry Dominus (partial, #1158), Steel Hellkite (restriction, #1193), Valgavoth, Terror Eater (partial, #1291)"
+ ],
+ "Keyword: For Mirrodin": [
+  "rare",
+  "no card among the 3,500 most played uses it; 13 Commander-legal cards do"
+ ],
+ "Keyword: Foretell": [
+  "card fixes",
+  "4 of 5 played cards using it are fully read; not yet: Lifestream's Blessing (partial, #2735)"
+ ],
+ "Keyword: Fortify": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Keyword: Freerunning": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Overpowering Attack (partial, #2028)"
+ ],
+ "Keyword: Frenzy": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Keyword: Fuse": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Gift": [
+  "card fixes",
+  "4 of 8 played cards using it are fully read; not yet: Dawn's Truce (partial, #353), Starfall Invocation (partial, #2282), Wear Down (partial, #2478), Peerless Recycling (partial, #2867)"
+ ],
+ "Keyword: Graft": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Gravestorm": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Keyword: Harmonize": [
+  "edges",
+  "rules 34; with {X} in the cost only the fixed part is lowered"
+ ],
+ "Keyword: Haste": [
+  "handled",
+  "39 of 44 played cards using it are fully read"
+ ],
+ "Keyword: Haunt": [
+  "rare",
+  "no card among the 3,500 most played uses it; 10 Commander-legal cards do"
+ ],
+ "Keyword: Hexproof": [
+  "handled",
+  "5 of 5 played cards using it are fully read"
+ ],
+ "Keyword: Hideaway": [
+  "card fixes",
+  "3 of 4 played cards using it are fully read; not yet: Cemetery Tampering (partial, #2884)"
+ ],
+ "Keyword: Hidden agenda": [
+  "out of scope",
+  "Conspiracy drafts"
+ ],
+ "Keyword: Horsemanship": [
+  "rare",
+  "no card among the 3,500 most played uses it; 28 Commander-legal cards do"
+ ],
+ "Keyword: Impending": [
+  "card fixes",
+  "2 of 3 snapshot cards fully read"
+ ],
+ "Keyword: Improvise": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Keyword: Increment": [
+  "rare",
+  "no card among the 3,500 most played uses it; 9 Commander-legal cards do"
+ ],
+ "Keyword: Indestructible": [
+  "handled",
+  "45 of 49 played cards using it are fully read"
+ ],
+ "Keyword: Infect": [
+  "handled",
+  "5 of 5 played cards using it are fully read"
+ ],
+ "Keyword: Ingest": [
+  "rare",
+  "no card among the 3,500 most played uses it; 9 Commander-legal cards do"
+ ],
+ "Keyword: Intimidate": [
+  "card fixes",
+  "0 of 2 played cards using it are fully read; not yet: Mikaeus, the Unhallowed (partial, #1318), Sepulchral Primordial (incorrect, #2175)"
+ ],
+ "Keyword: Kicker": [
+  "card fixes",
+  "6 of 10 snapshot cards fully read"
+ ],
+ "Keyword: Job select": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Jump-start": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Landwalk": [
+  "card fixes",
+  "3 of 5 snapshot cards fully read"
+ ],
+ "Keyword: Level up": [
+  "rare gap",
+  "audit 5 missing; no card in the snapshot (Rise of the Eldrazi)"
+ ],
+ "Keyword: Lifelink": [
+  "card fixes",
+  "36 of 49 snapshot cards fully read; the keyword itself works"
+ ],
+ "Keyword: Living metal": [
+  "rare",
+  "no card among the 3,500 most played uses it; 13 Commander-legal cards do"
+ ],
+ "Keyword: Living Weapon": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Keyword: Madness": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Mayhem": [
+  "edges",
+  "rules 34; mayhem without a cost (Oscorp Industries) not handled"
+ ],
+ "Keyword: Melee": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Mentor": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Menace": [
+  "card fixes",
+  "18 of 26 snapshot cards fully read; the keyword itself works"
+ ],
+ "Keyword: Megamorph": [
+  "rare",
+  "no card among the 3,500 most played uses it; 31 Commander-legal cards do"
+ ],
+ "Keyword: Miracle": [
+  "card fixes",
+  "1 misread of 3 snapshot cards"
+ ],
+ "Keyword: Mobilize": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Modular": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: More Than Meets the Eye": [
+  "rare",
+  "no card among the 3,500 most played uses it; 15 Commander-legal cards do"
+ ],
+ "Keyword: Morph": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Multikicker": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Mutate": [
+  "rare",
+  "no card among the 3,500 most played uses it; 34 Commander-legal cards do"
+ ],
+ "Keyword: Myriad": [
+  "handled",
+  "4 of 4 played cards using it are fully read"
+ ],
+ "Keyword: Nightbound": [
+  "rare",
+  "no card among the 3,500 most played uses it; 35 Commander-legal cards do"
+ ],
+ "Keyword: Ninjutsu": [
+  "card fixes",
+  "4 of 9 snapshot cards fully read"
+ ],
+ "Keyword: Outlast": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Offering": [
+  "rare gap",
+  "audit 5 missing; 8 cards (the Patrons, Kamigawa)"
+ ],
+ "Keyword: Offspring": [
+  "handled",
+  "5 of 5 played cards using it are fully read"
+ ],
+ "Keyword: Overload": [
+  "card fixes",
+  "6 of 9 snapshot cards fully read"
+ ],
+ "Keyword: Paradigm": [
+  "card fixes",
+  "2 of 3 played cards using it are fully read; not yet: Improvisation Capstone (partial, #2273)"
+ ],
+ "Keyword: Partner": [
+  "card fixes",
+  "5 of 9 snapshot cards fully read"
+ ],
+ "Keyword: Partner with": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Persist": [
+  "handled",
+  "4 of 4 played cards using it are fully read"
+ ],
+ "Keyword: Phasing": [
+  "rare",
+  "no card among the 3,500 most played uses it; 12 Commander-legal cards do"
+ ],
+ "Keyword: Plot": [
+  "card fixes",
+  "2 of 3 snapshot cards fully read"
+ ],
+ "Keyword: Poisonous": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Keyword: Prismatic": [
+  "out of scope",
+  "digital-only and an Unknown Event card; 2 Commander-legal cards"
+ ],
+ "Keyword: Protection": [
+  "card fixes",
+  "as Effect: protection"
+ ],
+ "Keyword: Prototype": [
+  "rare",
+  "no card among the 3,500 most played uses it; 19 Commander-legal cards do"
+ ],
+ "Keyword: Provoke": [
+  "rare",
+  "no card among the 3,500 most played uses it; 8 Commander-legal cards do"
+ ],
+ "Keyword: Prowess": [
+  "handled",
+  "8 of 8 played cards using it are fully read"
+ ],
+ "Keyword: Prowl": [
+  "rare",
+  "no card among the 3,500 most played uses it; 10 Commander-legal cards do"
+ ],
+ "Keyword: Rampage": [
+  "rare",
+  "no card among the 3,500 most played uses it; 12 Commander-legal cards do"
+ ],
+ "Keyword: Ravenous": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Reach": [
+  "handled",
+  "29 of 34 played cards using it are fully read"
+ ],
+ "Keyword: Read ahead": [
+  "rare",
+  "no card among the 3,500 most played uses it; 10 Commander-legal cards do"
+ ],
+ "Keyword: Rebound": [
+  "card fixes",
+  "3 of 4 played cards using it are fully read; not yet: World at War (partial, #3237)"
+ ],
+ "Keyword: Recover": [
+  "edges",
+  "rules 34; recover with a life cost (Garza's Assassin) unread"
+ ],
+ "Keyword: Reconfigure": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Keyword: Reflect": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Keyword: Reinforce": [
+  "rare",
+  "no card among the 3,500 most played uses it; 11 Commander-legal cards do"
+ ],
+ "Keyword: Renown": [
+  "rare",
+  "no card among the 3,500 most played uses it; 20 Commander-legal cards do"
+ ],
+ "Keyword: Replicate": [
+  "rare",
+  "no card among the 3,500 most played uses it; 19 Commander-legal cards do"
+ ],
+ "Keyword: Retrace": [
+  "rare",
+  "no card among the 3,500 most played uses it; 17 Commander-legal cards do"
+ ],
+ "Keyword: Riot": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Ripple": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Keyword: Saddle": [
+  "edges",
+  "rules 35; \"isn't saddled\" and \"a creature that saddled it\" (The Gitrog, Calamity) unread"
+ ],
+ "Keyword: Scavenge": [
+  "rare",
+  "no card among the 3,500 most played uses it; 14 Commander-legal cards do"
+ ],
+ "Keyword: Shadow": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Dauthi Voidwalker (incorrect, #391)"
+ ],
+ "Keyword: Shroud": [
+  "rare",
+  "no card among the 3,500 most played uses it; 34 Commander-legal cards do"
+ ],
+ "Keyword: Skulk": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Sneak": [
+  "rare gap",
+  "audit 5 missing; 1 card in the snapshot list of keywords"
+ ],
+ "Keyword: Soulbond": [
+  "handled",
+  "2 of 2 played cards using it are fully read"
+ ],
+ "Keyword: Soulshift": [
+  "rare",
+  "no card among the 3,500 most played uses it; 26 Commander-legal cards do"
+ ],
+ "Keyword: Space sculptor": [
+  "out of scope",
+  "one Unfinity card (Space Beleren)"
+ ],
+ "Keyword: Specialize": [
+  "out of scope",
+  "digital-only (Alchemy)"
+ ],
+ "Keyword: Spectacle": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Splice": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Split second": [
+  "card fixes",
+  "3 of 6 snapshot cards fully read"
+ ],
+ "Keyword: Spree": [
+  "card fixes",
+  "5 of 8 snapshot cards fully read"
+ ],
+ "Keyword: Squad": [
+  "rare gap",
+  "audit 5 missing; no card in the snapshot (Warhammer 40,000)"
+ ],
+ "Keyword: Start your engines": [
+  "card fixes",
+  "4 of 5 played cards using it are fully read; not yet: Vnwxt, Verbose Host (partial, #3201)"
+ ],
+ "Keyword: Starting intensity": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Keyword: Station": [
+  "handled",
+  "10 of 11 played cards using it are fully read"
+ ],
+ "Keyword: Storied": [
+  "rare",
+  "no card among the 3,500 most played uses it; 9 Commander-legal cards do"
+ ],
+ "Keyword: Storm": [
+  "handled",
+  "7 of 7 played cards using it are fully read"
+ ],
+ "Keyword: Strive": [
+  "gap",
+  "read (fx.strive) but a spell takes one target, so the extra targets and cost never apply: Twinflame (rank 1248), Call the Coppercoats (rank 1655)"
+ ],
+ "Keyword: Sunburst": [
+  "rare",
+  "no card among the 3,500 most played uses it; 15 Commander-legal cards do"
+ ],
+ "Keyword: Surge": [
+  "rare gap",
+  "audit 5 missing; 4 cards mention it, none fully in the snapshot"
+ ],
+ "Keyword: Suspend": [
+  "handled",
+  "6 of 7 played cards using it are fully read"
+ ],
+ "Keyword: Teamwork": [
+  "rare",
+  "no card among the 3,500 most played uses it; 17 Commander-legal cards do"
+ ],
+ "Keyword: Tiered": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Restoration Magic (partial, #1018)"
+ ],
+ "Keyword: Toxic": [
+  "card fixes",
+  "5 of 6 played cards using it are fully read; not yet: Skrelv, Defector Mite (incorrect, #1118)"
+ ],
+ "Keyword: Training": [
+  "rare",
+  "no card among the 3,500 most played uses it; 11 Commander-legal cards do"
+ ],
+ "Keyword: Trample": [
+  "card fixes",
+  "77 of 94 played cards using it are fully read; not yet: Etali, Primal Conqueror // Etali, Primal Sickness (partial, #809), Ojer Axonil, Deepest Might // Temple of Power (partial, #1534), Defiler of Vigor (partial, #1649), Vorinclex, Voice of Hunger (restriction, #1761)"
+ ],
+ "Keyword: Transfigure": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Keyword: Transmute": [
+  "handled",
+  "3 of 3 played cards using it are fully read"
+ ],
+ "Keyword: Tribute": [
+  "rare",
+  "no card among the 3,500 most played uses it; 11 Commander-legal cards do"
+ ],
+ "Keyword: TypeCycling": [
+  "handled",
+  "5 of 5 played cards using it are fully read"
+ ],
+ "Keyword: Umbra armor": [
+  "handled",
+  "4 of 4 played cards using it are fully read"
+ ],
+ "Keyword: Undaunted": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Keyword: Undying": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Unearth": [
+  "card fixes",
+  "2 of 3 snapshot cards fully read"
+ ],
+ "Keyword: Unleash": [
+  "rare",
+  "no card among the 3,500 most played uses it; 14 Commander-legal cards do"
+ ],
+ "Keyword: Vanishing": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Vigilance": [
+  "handled",
+  "50 of 55 played cards using it are fully read"
+ ],
+ "Keyword: Ward": [
+  "card fixes",
+  "23 of 29 played cards using it are fully read; not yet: Valgavoth, Terror Eater (partial, #1291), Ulamog, the Defiler (partial, #1556), Maha, Its Feathers Night (partial, #1982), Ygra, Eater of All (partial, #2770)"
+ ],
+ "Keyword: Warp": [
+  "handled",
+  "8 of 8 played cards using it are fully read"
+ ],
+ "Keyword: Web-slinging": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: Wither": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Keyword: MayFlashCost": [
+  "rare",
+  "no card among the 3,500 most played uses it; 11 Commander-legal cards do"
+ ],
+ "Keyword: MayFlashSac": [
+  "card fixes",
+  "0 of 1 played cards using it are fully read; not yet: Necromancy (partial, #1030)"
+ ],
+ "Cost: add mana": [
+  "rare",
+  "no card among the 3,500 most played uses it; 10 Commander-legal cards do"
+ ],
+ "Cost: behold": [
+  "edges",
+  "rules 42; behold-and-exile (the Champions), behold on enter and several creatures unread"
+ ],
+ "Cost: behold exile": [
+  "rare",
+  "no card among the 3,500 most played uses it; 5 Commander-legal cards do"
+ ],
+ "Cost: blight": [
+  "rare",
+  "no card among the 3,500 most played uses it; 19 Commander-legal cards do"
+ ],
+ "Cost: choose color": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Cost: choose creature type": [
+  "rare",
+  "no card among the 3,500 most played uses it; 2 Commander-legal cards do"
+ ],
+ "Cost: collect evidence": [
+  "rare gap",
+  "as Trigger on: collect evidence"
+ ],
+ "Cost: damage": [
+  "rare",
+  "no card among the 3,500 most played uses it; 17 Commander-legal cards do"
+ ],
+ "Cost: discard": [
+  "card fixes",
+  "44 of 55 played cards using it are fully read; not yet: Birgi, God of Storytelling // Harnfel, Horn of Bounty (partial, #498), Torment of Hailfire (partial, #623), Kozilek, the Great Distortion (incorrect, #1560), Chainer, Nightmare Adept (partial, #1635)"
+ ],
+ "Cost: draw": [
+  "card fixes",
+  "4 of 5 played cards using it are fully read; not yet: Sylvan Library (partial, #256)"
+ ],
+ "Cost: enlist": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Cost: exert": [
+  "card fixes",
+  "1 of 2 played cards using it are fully read; not yet: Arena of Glory (incorrect, #366)"
+ ],
+ "Cost: exile": [
+  "handled",
+  "17 of 20 played cards using it are fully read"
+ ],
+ "Cost: exile from stack": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Cost: exiled move to grave": [
+  "rare",
+  "no card among the 3,500 most played uses it; 16 Commander-legal cards do"
+ ],
+ "Cost: flip coin": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Cost: forage": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Cost: gain control": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Cost: gain life": [
+  "rare",
+  "no card among the 3,500 most played uses it; 3 Commander-legal cards do"
+ ],
+ "Cost: mill": [
+  "card fixes",
+  "as Effect: mill"
+ ],
+ "Cost: pay energy": [
+  "card fixes",
+  "3 of 5 played cards using it are fully read; not yet: Guide of Souls (incorrect, #1445), Chthonian Nightmare (restriction, #2357)"
+ ],
+ "Cost: pay life": [
+  "card fixes",
+  "75 of 95 played cards using it are fully read; not yet: Sylvan Library (partial, #256), Bolas's Citadel (partial, #274), Necropotence (partial, #520), Ripples of Undeath (partial, #530)"
+ ],
+ "Cost: pay shards": [
+  "out of scope",
+  "Forge's Adventure mode currency"
+ ],
+ "Cost: promise gift": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Cost: put card to lib": [
+  "rare",
+  "no card among the 3,500 most played uses it; 10 Commander-legal cards do"
+ ],
+ "Cost: put counter": [
+  "card fixes",
+  "mostly planeswalker loyalty costs: 19 of 41 played cards using it are fully read; e.g. Elspeth, Storm Slayer (partial, #628), Ugin, the Ineffable (partial, #1092), Ugin, Eye of the Storms (partial, #1638), Nissa, Who Shakes the World (partial, #1683); those planeswalkers are partly read for other abilities, not for the cost"
+ ],
+ "Cost: put counter you": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Cost: remove any counter": [
+  "card fixes",
+  "5 of 7 played cards using it are fully read; not yet: Tekuthal, Inquiry Dominus (partial, #1158), Scholar of New Horizons (restriction, #2628)"
+ ],
+ "Cost: remove counter": [
+  "card fixes",
+  "39 of 65 played cards using it are fully read; not yet: Wishclaw Talisman (partial, #522), Elspeth, Storm Slayer (partial, #628), Ugin, the Ineffable (partial, #1092), Ugin, Eye of the Storms (partial, #1638)"
+ ],
+ "Cost: return": [
+  "card fixes",
+  "7 of 9 played cards using it are fully read; not yet: Shigeki, Jukai Visionary (incorrect, #1766), Chthonian Nightmare (restriction, #2357)"
+ ],
+ "Cost: reveal": [
+  "handled",
+  "11 of 12 played cards using it are fully read"
+ ],
+ "Cost: reveal chosen": [
+  "rare",
+  "no card among the 3,500 most played uses it; 4 Commander-legal cards do"
+ ],
+ "Cost: roll dice": [
+  "rare",
+  "no card among the 3,500 most played uses it; 1 Commander-legal card does"
+ ],
+ "Cost: sacrifice": [
+  "handled",
+  "233 of 270 played cards using it are fully read"
+ ],
+ "Cost: tap": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Cost: tap type": [
+  "card fixes",
+  "17 of 25 played cards using it are fully read; not yet: Urza, Lord High Artificer (partial, #790), Sephara, Sky's Blade (partial, #1343), Eladamri, Korvecdal (restriction, #2043), Thousand Moons Smithy // Barracks of the Thousand (partial, #2091)"
+ ],
+ "Cost: teamwork": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Cost: unattach": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Cost: untap": [
+  "out of scope",
+  "no Commander-legal card script uses it (Un-sets, digital-only, or Forge's own internals)"
+ ],
+ "Cost: untap type": [
+  "handled",
+  "1 of 1 played cards using it are fully read"
+ ],
+ "Cost: waterbend": [
+  "card fixes",
+  "as Trigger on: waterbend"
+ ],
+ "AI decision: default max planar die rolls per turn": [
+  "rare gap",
+  "Planechase here rolls the planar die once a turn for free; extra rolls paid with mana are not offered"
+ ],
+ "AI decision: default min turn to roll planar die": [
+  "rare gap",
+  "Planechase here rolls the planar die once a turn for free; extra rolls paid with mana are not offered"
+ ],
+ "AI decision: default planar die roll chance": [
+  "rare gap",
+  "Planechase here rolls the planar die once a turn for free; extra rolls paid with mana are not offered"
+ ],
+ "AI decision: mulligan threshold": [
+  "handled",
+  "Agent.keepHand and the pilot profiles (pilots.js)"
+ ],
+ "AI decision: planar die roll hesitation chance": [
+  "rare gap",
+  "Planechase here rolls the planar die once a turn for free; extra rolls paid with mana are not offered"
+ ],
+ "AI decision: hold land drop for main2 if unused": [
+  "gap",
+  "holding the land drop for the second main phase (information, Landfall timing) is not done"
+ ],
+ "AI decision: hold land drop only if have other perms": [
+  "gap",
+  "holding the land drop for the second main phase (information, Landfall timing) is not done"
+ ],
+ "AI decision: cheat with mana on shuffle": [
+  "out of scope",
+  "a cheating option; never"
+ ],
+ "AI decision: move equipment to better creatures": [
+  "partly",
+  "equip abilities are used; moving Equipment off a weak creature onto a better one is not weighed"
+ ],
+ "AI decision: move equipment creature eval threshold": [
+  "partly",
+  "equip abilities are used; moving Equipment off a weak creature onto a better one is not weighed"
+ ],
+ "AI decision: prioritize move equipment if useless": [
+  "partly",
+  "equip abilities are used; moving Equipment off a weak creature onto a better one is not weighed"
+ ],
+ "AI decision: sac to reattach target eval threshold": [
+  "partly",
+  "equip abilities are used; moving Equipment off a weak creature onto a better one is not weighed"
+ ],
+ "AI decision: predict spells for main2": [
+  "handled",
+  "Agent.reserveFor keeps mana in the second main phase"
+ ],
+ "AI decision: reserve mana for main2 chance": [
+  "handled",
+  "Agent.reserveFor keeps mana in the second main phase"
+ ],
+ "AI decision: play aggro": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: chance to attack into trade": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: randomly atktrade only on lower life pressure": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: attack into trade when tapped out": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: chance to atktrade when opp has mana": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: try to avoid attacking into certain block": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: try to hold combat tricks until block": [
+  "partly",
+  "checked by hand: see FORGE-AI.md"
+ ],
+ "AI decision: chance to hold combat tricks until block": [
+  "partly",
+  "checked by hand: see FORGE-AI.md"
+ ],
+ "AI decision: enable random favorable trades on block": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: randomly trade even when have less creats": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: max diff in creature count to trade": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: also trade when have a replacement creat": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: max diff in creature count to trade with repl": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: min chance to randomly trade on block": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: max chance to randomly trade on block": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: chance decrease to trade vs embalm": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: chance to trade to save planeswalker": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: chance to trade down to save planeswalker": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: threshold token chump to save planeswalker": [
+  "partly",
+  "blocks protect our planeswalkers when lethal to them; separate token/nontoken chump thresholds are not knobs"
+ ],
+ "AI decision: threshold nontoken chump to save planeswalker": [
+  "partly",
+  "blocks protect our planeswalkers when lethal to them; separate token/nontoken chump thresholds are not knobs"
+ ],
+ "AI decision: chump to save planeswalker only on lethal": [
+  "partly",
+  "blocks protect our planeswalkers when lethal to them; separate token/nontoken chump thresholds are not knobs"
+ ],
+ "AI decision: try to preserve buyback spells": [
+  "gap",
+  "buyback spells are valued like any spell; keeping them for the buyback cost is not planned"
+ ],
+ "AI decision: min spell cmc to counter": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: chance to counter cmc 1": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: chance to counter cmc 2": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: chance to counter cmc 3": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: always counter other counterspells": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: always counter damage spells": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: always counter cmc 0 mana making perms": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: always counter removal spells": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: always counter pump spells": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: always counter auras": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: always counter spells from named cards": [
+  "partly",
+  "counterResponse/wantCountered; see FORGE-AI A6"
+ ],
+ "AI decision: chance to copy own spell while on stack": [
+  "partly",
+  "copyResponse copies valuable spells; no chance knob"
+ ],
+ "AI decision: always copy spell if cmc diff": [
+  "partly",
+  "copyResponse copies valuable spells; no chance knob"
+ ],
+ "AI decision: actively destroy arts and nonaura enchs": [
+  "partly",
+  "threat ranking (threatRank, lethalKey) picks the creature that makes a lethal attack; no unblockable-specific rule"
+ ],
+ "AI decision: actively destroy immediately unblockable": [
+  "partly",
+  "threat ranking (threatRank, lethalKey) picks the creature that makes a lethal attack; no unblockable-specific rule"
+ ],
+ "AI decision: actively protect vs curse auras": [
+  "partly",
+  "threat ranking (threatRank, lethalKey) picks the creature that makes a lethal attack; no unblockable-specific rule"
+ ],
+ "AI decision: destroy immediately unblockable threshold": [
+  "partly",
+  "threat ranking (threatRank, lethalKey) picks the creature that makes a lethal attack; no unblockable-specific rule"
+ ],
+ "AI decision: destroy immediately unblockable only in dngr": [
+  "partly",
+  "threat ranking (threatRank, lethalKey) picks the creature that makes a lethal attack; no unblockable-specific rule"
+ ],
+ "AI decision: destroy immediately unblockable life in dngr": [
+  "partly",
+  "threat ranking (threatRank, lethalKey) picks the creature that makes a lethal attack; no unblockable-specific rule"
+ ],
+ "AI decision: avoid targeting creats that will die": [
+  "handled",
+  "Agent.doomed (FORGE-AI A1)"
+ ],
+ "AI decision: dont eval killspells on stack with permission": [
+  "handled",
+  "Agent.doomed (FORGE-AI A1)"
+ ],
+ "AI decision: chance to chain two damage spells": [
+  "gap",
+  "no two-spell chains outside combos (FORGE-AI A18)"
+ ],
+ "AI decision: hold x damage spells for more damage chance": [
+  "handled",
+  "chooseSpellX (FORGE-AI A4)"
+ ],
+ "AI decision: hold x damage spells threshold": [
+  "handled",
+  "chooseSpellX (FORGE-AI A4)"
+ ],
+ "AI decision: priority reduction for storm spells": [
+  "partly",
+  "storm counts in combos and effectValue; no minimum-count knob"
+ ],
+ "AI decision: use berserk aggressively": [
+  "rare gap",
+  "card-specific AI for one card; aihints.js is where it would go"
+ ],
+ "AI decision: min count for storm spells": [
+  "partly",
+  "storm counts in combos and effectValue; no minimum-count knob"
+ ],
+ "AI decision: stripmine min lands in hand to activate": [
+  "gap",
+  "land destruction timing (Strip Mine, Wasteland: cut a colour, deny a land drop) is not planned"
+ ],
+ "AI decision: stripmine min lands for no timing check": [
+  "gap",
+  "land destruction timing (Strip Mine, Wasteland: cut a colour, deny a land drop) is not planned"
+ ],
+ "AI decision: stripmine min lands otb for no tempo check": [
+  "gap",
+  "land destruction timing (Strip Mine, Wasteland: cut a colour, deny a land drop) is not planned"
+ ],
+ "AI decision: stripmine max lands to attempt manalocking": [
+  "gap",
+  "land destruction timing (Strip Mine, Wasteland: cut a colour, deny a land drop) is not planned"
+ ],
+ "AI decision: stripmine high priority on skipped landdrop": [
+  "gap",
+  "land destruction timing (Strip Mine, Wasteland: cut a colour, deny a land drop) is not planned"
+ ],
+ "AI decision: token generation ability chance": [
+  "partly",
+  "token makers are valued; timing (second main, when attacked) is not (FORGE-AI A8)"
+ ],
+ "AI decision: token generation always if from planeswalker": [
+  "partly",
+  "blocks protect our planeswalkers when lethal to them; separate token/nontoken chump thresholds are not knobs"
+ ],
+ "AI decision: token generation always if opp attacks": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: scry num lands to still need more": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: scry num lands to not need more": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: scry num creatures to not need subpar ones": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: scry evalthr creatcount to scry away lowcmc": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: scry evalthr to scry away lowcmc creature": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: scry evalthr cmc threshold": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: scry immediately uncastable to bottom": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: scry immediately uncastable cmc diff": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: surveil num cards in library to bail": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: surveil lifeperc after paying life": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: combat assault attack evasion prediction": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: combat attrition attack evasion prediction": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: conservative energy payment only in combat": [
+  "partly",
+  "energy is spent when an ability needs it; no keep-for-defence knob"
+ ],
+ "AI decision: conservative energy payment only defensively": [
+  "partly",
+  "energy is spent when an ability needs it; no keep-for-defence knob"
+ ],
+ "AI decision: bounce all to hand creat eval diff": [
+  "partly",
+  "mass bounce is valued by effectValue; no per-side value threshold"
+ ],
+ "AI decision: bounce all elsewhere creat eval diff": [
+  "partly",
+  "mass bounce is valued by effectValue; no per-side value threshold"
+ ],
+ "AI decision: bounce all to hand noncreat eval diff": [
+  "partly",
+  "mass bounce is valued by effectValue; no per-side value threshold"
+ ],
+ "AI decision: bounce all elsewhere noncreat eval diff": [
+  "partly",
+  "mass bounce is valued by effectValue; no per-side value threshold"
+ ],
+ "AI decision: intuition alternative logic": [
+  "rare gap",
+  "card-specific AI for one card; aihints.js is where it would go"
+ ],
+ "AI decision: explore max cmc diff to put in graveyard": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: explore num lands to still need more": [
+  "handled",
+  "Agent.chooseScry and the explore/surveil choices"
+ ],
+ "AI decision: momir basic land strategy": [
+  "handled",
+  "momir.js AI (land first, then Momir with all mana)"
+ ],
+ "AI decision: mojhosto num lands to activate jhoira": [
+  "rare gap",
+  "the MoJhoSto mode (Momir, Jhoira and Stonehewer avatars) is not offered"
+ ],
+ "AI decision: mojhosto chance to prefer jhoira over momir": [
+  "handled",
+  "momir.js AI (land first, then Momir with all mana)"
+ ],
+ "AI decision: mojhosto chance to use jhoira copy instant": [
+  "partly",
+  "copyResponse copies valuable spells; no chance knob"
+ ],
+ "AI decision: ai in danger threshold": [
+  "handled",
+  "danger checks in ai.js and combatai.js"
+ ],
+ "AI decision: ai in danger max threshold": [
+  "handled",
+  "danger checks in ai.js and combatai.js"
+ ],
+ "AI decision: flash enable advanced logic": [
+  "partly",
+  "flash creatures are held for the end of an opponent's turn and as surprise blockers (F15); Auras with flash as combat tricks are not"
+ ],
+ "AI decision: flash chance to obey ambushai": [
+  "partly",
+  "flash creatures are held for the end of an opponent's turn and as surprise blockers (F15); Auras with flash as combat tricks are not"
+ ],
+ "AI decision: flash chance to cast due to etb effects": [
+  "partly",
+  "flash creatures are held for the end of an opponent's turn and as surprise blockers (F15); Auras with flash as combat tricks are not"
+ ],
+ "AI decision: flash chance to cast for etb before main1": [
+  "partly",
+  "flash creatures are held for the end of an opponent's turn and as surprise blockers (F15); Auras with flash as combat tricks are not"
+ ],
+ "AI decision: flash chance to respond to stack with etb": [
+  "partly",
+  "flash creatures are held for the end of an opponent's turn and as surprise blockers (F15); Auras with flash as combat tricks are not"
+ ],
+ "AI decision: flash chance to cast as valuable blocker": [
+  "partly",
+  "flash creatures are held for the end of an opponent's turn and as surprise blockers (F15); Auras with flash as combat tricks are not"
+ ],
+ "AI decision: flash use buff auras as combat tricks": [
+  "partly",
+  "flash creatures are held for the end of an opponent's turn and as surprise blockers (F15); Auras with flash as combat tricks are not"
+ ],
+ "AI decision: flash buff aura chance to cast early": [
+  "partly",
+  "flash creatures are held for the end of an opponent's turn and as surprise blockers (F15); Auras with flash as combat tricks are not"
+ ],
+ "AI decision: flash buff aura chance cast at eot": [
+  "partly",
+  "flash creatures are held for the end of an opponent's turn and as surprise blockers (F15); Auras with flash as combat tricks are not"
+ ],
+ "AI decision: flash buff aura chance to respond to stack": [
+  "partly",
+  "flash creatures are held for the end of an opponent's turn and as surprise blockers (F15); Auras with flash as combat tricks are not"
+ ],
+ "AI decision: blink reload planeswalker chance": [
+  "partly",
+  "blocks protect our planeswalkers when lethal to them; separate token/nontoken chump thresholds are not knobs"
+ ],
+ "AI decision: blink reload planeswalker max loyalty": [
+  "partly",
+  "blocks protect our planeswalkers when lethal to them; separate token/nontoken chump thresholds are not knobs"
+ ],
+ "AI decision: blink reload planeswalker loyalty diff": [
+  "partly",
+  "blocks protect our planeswalkers when lethal to them; separate token/nontoken chump thresholds are not knobs"
+ ],
+ "AI decision: sacrifice default pref enable": [
+  "handled",
+  "Agent.pickSacrifice and aihints.js sacrifice-first hints (F13)"
+ ],
+ "AI decision: sacrifice default pref min cmc": [
+  "handled",
+  "Agent.pickSacrifice and aihints.js sacrifice-first hints (F13)"
+ ],
+ "AI decision: sacrifice default pref max cmc": [
+  "handled",
+  "Agent.pickSacrifice and aihints.js sacrifice-first hints (F13)"
+ ],
+ "AI decision: sacrifice default pref allow tokens": [
+  "handled",
+  "Agent.pickSacrifice and aihints.js sacrifice-first hints (F13)"
+ ],
+ "AI decision: sacrifice default pref max creature eval": [
+  "handled",
+  "Agent.pickSacrifice and aihints.js sacrifice-first hints (F13)"
+ ],
+ "AI decision: sideboarding enable": [
+  "handled",
+  "match.js sideboards between games (F19)"
+ ],
+ "AI decision: sideboarding chance per card": [
+  "handled",
+  "match.js sideboards between games (F19)"
+ ],
+ "AI decision: sideboarding chance on win": [
+  "handled",
+  "match.js sideboards between games (F19)"
+ ],
+ "AI decision: sideboarding in limited formats": [
+  "handled",
+  "match.js sideboards between games (F19)"
+ ],
+ "AI decision: sideboarding shared type only": [
+  "handled",
+  "match.js sideboards between games (F19)"
+ ],
+ "AI decision: sideboarding planeswalker eq creature": [
+  "partly",
+  "blocks protect our planeswalkers when lethal to them; separate token/nontoken chump thresholds are not knobs"
+ ],
+ "AI decision: flat mc max candidates": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc rollouts per candidate": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc max playout plays": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc combo playout plays": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc decision budget ms": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc turn budget ms": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc heuristic bonus": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc consider holding": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc hold mana weight": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc risk weight": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc override majority": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc enabled": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc extra rounds": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc pruning": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc category hold": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc adaptive playout": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc target variants": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc strategic weight": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc discovery": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc extra candidates": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc broad discovery": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc attack": [
+  "handled",
+  "the combat moods and trade knobs in pilots.js (F11)"
+ ],
+ "AI decision: flat mc opponent lookahead": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc opponent responses": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc deck plan": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc mulligan": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc land choice": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: land planner": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI decision: flat mc reactive": [
+  "partly",
+  "lookahead.js plays candidate moves on copied games with hidden-card guesses and a risk weight (F16); no time budget per decision or per turn"
+ ],
+ "AI reason: will play": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: mandatory play": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: play to empty hand": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: add board presence": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: impact combat": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: response to stack resolve": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: removal": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: tempo": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: card advantage": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: wait for combat": [
+  "partly",
+  "timing waits exist for counterspells, tricks and flash; not as recorded reasons (FORGE-AI A23)"
+ ],
+ "AI reason: wait for end of turn": [
+  "partly",
+  "timing waits exist for counterspells, tricks and flash; not as recorded reasons (FORGE-AI A23)"
+ ],
+ "AI reason: stack not empty": [
+  "partly",
+  "timing waits exist for counterspells, tricks and flash; not as recorded reasons (FORGE-AI A23)"
+ ],
+ "AI reason: another time": [
+  "partly",
+  "timing waits exist for counterspells, tricks and flash; not as recorded reasons (FORGE-AI A23)"
+ ],
+ "AI reason: cant play sa": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: cant play ai": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: cant afford": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: cant afford x": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: targeting failed": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: stop runaway activations": [
+  "handled",
+  "loops.js stops endless loops (rules 10)"
+ ],
+ "AI reason: cost not acceptable": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: doesnt impact combat": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: doesnt impact game": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: timing restrictions": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: missing phase restrictions": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: missing logic": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: missing needed cards": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: needs to play criteria not met": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: conditions not met": [
+  "handled",
+  "Agent.refused records refused plays with a reason"
+ ],
+ "AI reason: increases life in danger": [
+  "handled",
+  "scoreCast and effectValue weigh board presence, combat, removal, tempo and card advantage"
+ ],
+ "AI reason: bad etb effects": [
+  "partly",
+  "scoreCast avoids some self-harm (legend rule, dying 0-toughness) case by case"
+ ],
+ "AI reason: curse effects": [
+  "partly",
+  "scoreCast avoids some self-harm (legend rule, dying 0-toughness) case by case"
+ ],
+ "AI reason: would become zero toughness creature": [
+  "partly",
+  "scoreCast avoids some self-harm (legend rule, dying 0-toughness) case by case"
+ ],
+ "AI reason: would destroy legend": [
+  "partly",
+  "scoreCast avoids some self-harm (legend rule, dying 0-toughness) case by case"
+ ],
+ "AI reason: would destroy world enchantment": [
+  "partly",
+  "scoreCast avoids some self-harm (legend rule, dying 0-toughness) case by case"
+ ],
+ "AI reason: would be recast": [
+  "partly",
+  "scoreCast avoids some self-harm (legend rule, dying 0-toughness) case by case"
+ ],
+ "AI reason: hybrid sim rejected": [
+  "out of scope",
+  "Forge's own simulation switch"
+ ],
+ "AI part: ai ability decision": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: ai attack controller": [
+  "handled",
+  "combatai.js"
+ ],
+ "AI part: ai block controller": [
+  "handled",
+  "combatai.js"
+ ],
+ "AI part: ai cache": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: ai card memory": [
+  "gap",
+  "no memory of revealed cards (FORGE-STUDY F38, ROADMAP 750)"
+ ],
+ "AI part: ai controller": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: ai cost decision": [
+  "handled",
+  "costs.js and Agent.costWorth"
+ ],
+ "AI part: ai deck statistics": [
+  "handled",
+  "learn.js, pilots and dechealth"
+ ],
+ "AI part: ai player predicates": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: ai profile util": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: attack restriction deal": [
+  "handled",
+  "combatai.js"
+ ],
+ "AI part: available actions": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: bounce value": [
+  "handled",
+  "Agent.value and planScore"
+ ],
+ "AI part: computer util": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: computer util ability": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: computer util card": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: computer util combat": [
+  "handled",
+  "combatai.js"
+ ],
+ "AI part: computer util cost": [
+  "handled",
+  "costs.js and Agent.costWorth"
+ ],
+ "AI part: computer util mana": [
+  "handled",
+  "mana.js payment planning with the avoid colours"
+ ],
+ "AI part: copy targets": [
+  "handled",
+  "chooseTarget, divideDamage, chooseSpellX"
+ ],
+ "AI part: creature evaluator": [
+  "handled",
+  "Agent.value and planScore"
+ ],
+ "AI part: domain lands": [
+  "handled",
+  "mana.js payment planning with the avoid colours"
+ ],
+ "AI part: guarded abilities": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: land planner": [
+  "handled",
+  "Agent.chooseLand (F18)"
+ ],
+ "AI part: mana denial": [
+  "gap",
+  "land destruction and mana denial are not planned (see stripmine)"
+ ],
+ "AI part: mana sacrifice": [
+  "gap",
+  "land destruction and mana denial are not planned (see stripmine)"
+ ],
+ "AI part: mana source allocation": [
+  "handled",
+  "mana.js payment planning with the avoid colours"
+ ],
+ "AI part: named discard": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: number choice": [
+  "handled",
+  "chooseTarget, divideDamage, chooseSpellX"
+ ],
+ "AI part: placeholder target ai": [
+  "handled",
+  "chooseTarget, divideDamage, chooseSpellX"
+ ],
+ "AI part: play relevance": [
+  "handled",
+  "Agent.value and planScore"
+ ],
+ "AI part: prowess timing": [
+  "handled",
+  "combatai.js"
+ ],
+ "AI part: runaway loop": [
+  "handled",
+  "loops.js and looprun.js; combos played out with real cards (comboplay.js)"
+ ],
+ "AI part: sideboard advisor": [
+  "handled",
+  "match.js"
+ ],
+ "AI part: special ai logic": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: special card ai": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: spell ability ai": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: activation guard": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: affinity plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: ai card lists": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: aluren plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: anti combo": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: artifact loop plan": [
+  "handled",
+  "loops.js and looprun.js; combos played out with real cards (comboplay.js)"
+ ],
+ "AI part: ascendancy plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: breach plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: combo assembly": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: combo catalog": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: combo guard": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: combo plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: commander plan": [
+  "handled",
+  "learn.js, pilots and dechealth"
+ ],
+ "AI part: consultation win": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: deck plan": [
+  "handled",
+  "learn.js, pilots and dechealth"
+ ],
+ "AI part: donate combo": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: doomsday pile": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: dread return win": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: dredge line": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: elf loop": [
+  "handled",
+  "loops.js and looprun.js; combos played out with real cards (comboplay.js)"
+ ],
+ "AI part: enabler guard": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: engine loop plan": [
+  "handled",
+  "loops.js and looprun.js; combos played out with real cards (comboplay.js)"
+ ],
+ "AI part: extra combat plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: flat monte carlo picker": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: flat monte carlo stats": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: flicker loop plan": [
+  "handled",
+  "loops.js and looprun.js; combos played out with real cards (comboplay.js)"
+ ],
+ "AI part: forecast": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: game copier": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: game simulator": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: game state evaluator": [
+  "handled",
+  "Agent.value and planScore"
+ ],
+ "AI part: goblin plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: hand abilities": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: hidden info shuffler": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: landfall guard": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: legality guard": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: library out win": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: life draw guard": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: loop runner": [
+  "handled",
+  "loops.js and looprun.js; combos played out with real cards (comboplay.js)"
+ ],
+ "AI part: mana conversion": [
+  "handled",
+  "mana.js payment planning with the avoid colours"
+ ],
+ "AI part: mana loop plan": [
+  "handled",
+  "mana.js payment planning with the avoid colours"
+ ],
+ "AI part: mass removal": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: multi target selector": [
+  "handled",
+  "chooseTarget, divideDamage, chooseSpellX"
+ ],
+ "AI part: oath timing": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: one play safety checker": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: opening hand": [
+  "handled",
+  "Agent.keepHand"
+ ],
+ "AI part: paradox outcome": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: pod plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: possible target selector": [
+  "handled",
+  "chooseTarget, divideDamage, chooseSpellX"
+ ],
+ "AI part: ramp plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: sac marks": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: sacrifice loop plan": [
+  "handled",
+  "loops.js and looprun.js; combos played out with real cards (comboplay.js)"
+ ],
+ "AI part: sim audit": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: simulation controller": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: special actions": [
+  "handled",
+  "parts of Agent.bestPlay, scoreCast and effectValue; Forge splits the same work into these classes"
+ ],
+ "AI part: spell ability choice copier": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: spell ability choices iterator": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: spell ability picker": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: stack loops": [
+  "handled",
+  "loops.js and looprun.js; combos played out with real cards (comboplay.js)"
+ ],
+ "AI part: stifle combo": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: storm solver": [
+  "gap",
+  "no storm count solver (FORGE-STUDY F17)"
+ ],
+ "AI part: strategic evaluator": [
+  "handled",
+  "Agent.value and planScore"
+ ],
+ "AI part: surprise entry": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: target top up": [
+  "handled",
+  "chooseTarget, divideDamage, chooseSpellX"
+ ],
+ "AI part: tide plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: tide solver": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: timed ability guard": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: trigger loop plan": [
+  "handled",
+  "loops.js and looprun.js; combos played out with real cards (comboplay.js)"
+ ],
+ "AI part: tutor plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: upheaval plan": [
+  "handled",
+  "in general form: combos.js and comboplay.js play every Commander Spellbook combo with the real cards and guard the pieces (heldPieces); Forge writes one plan per combo"
+ ],
+ "AI part: vault loop": [
+  "handled",
+  "loops.js and looprun.js; combos played out with real cards (comboplay.js)"
+ ],
+ "AI part: veto log": [
+  "partly",
+  "Agent.refused (FORGE-AI A23)"
+ ],
+ "AI part: will replay": [
+  "partly",
+  "lookahead.js copies the game, guesses hidden cards and replays exactly; flat Monte Carlo search with budgets is not built (F16)"
+ ],
+ "AI part: x choice": [
+  "handled",
+  "chooseTarget, divideDamage, chooseSpellX"
+ ],
+ "Mode: sealed": [
+  "handled",
+  "limited.js"
+ ],
+ "Mode: draft": [
+  "handled",
+  "limited.js"
+ ],
+ "Mode: commander draft": [
+  "handled",
+  "limited.js draft packs carry a legendary card each so every pool has commanders (makePack); the drafted deck is a Commander deck"
+ ],
+ "Mode: winston": [
+  "rare gap",
+  "Winston draft (two players, piles) is not offered"
+ ],
+ "Mode: gauntlet": [
+  "handled",
+  "the gauntlet in progress.js"
+ ],
+ "Mode: tournament": [
+  "partly",
+  "brackets.js plays AI tournaments; no person-entered tournament mode"
+ ],
+ "Mode: commander gauntlet": [
+  "partly",
+  "the gauntlet uses Commander decks"
+ ],
+ "Mode: rogue commander": [
+  "partly",
+  "campaign.js has a rogue-like run"
+ ],
+ "Mode: quest": [
+  "out of scope",
+  "shop and card economy (no shop or currency)"
+ ],
+ "Mode: quest commander": [
+  "out of scope",
+  "as quest"
+ ],
+ "Mode: quest draft": [
+  "out of scope",
+  "as quest"
+ ],
+ "Mode: planar conquest": [
+  "out of scope",
+  "map campaign with Forge's own content; our campaign and Kingdoms cover it"
+ ],
+ "Mode: adventure": [
+  "out of scope",
+  "Forge's own art, maps and names"
+ ],
+ "Mode: adventure event": [
+  "out of scope",
+  "as adventure"
+ ],
+ "Mode: puzzle": [
+  "handled",
+  "puzzles.js and the puzzle editor (F27)"
+ ],
+ "Mode: constructed": [
+  "handled",
+  "formats.js"
+ ],
+ "Mode: deck manager": [
+  "handled",
+  "the deck library"
+ ],
+ "Mode: vanguard": [
+  "handled",
+  "vanguard.js (F26)"
+ ],
+ "Mode: commander": [
+  "handled",
+  "formats.js"
+ ],
+ "Mode: oathbreaker": [
+  "handled",
+  "formats.js"
+ ],
+ "Mode: tiny leaders": [
+  "handled",
+  "formats.js (F25)"
+ ],
+ "Mode: brawl": [
+  "handled",
+  "formats.js"
+ ],
+ "Mode: duel commander": [
+  "handled",
+  "formats.js duel"
+ ],
+ "Mode: planeswalker": [
+  "rare gap",
+  "a mode where each player starts with a planeswalker avatar is not offered"
+ ],
+ "Mode: planechase": [
+  "handled",
+  "planar.js"
+ ],
+ "Mode: archenemy": [
+  "handled",
+  "formats.js archenemy"
+ ],
+ "Mode: archenemy rumble": [
+  "rare gap",
+  "every player an archenemy with schemes is not offered"
+ ],
+ "Mode: two headed giant": [
+  "handled",
+  "formats.js twohg"
+ ],
+ "Mode: momir basic": [
+  "handled",
+  "momir.js (F24)"
+ ],
+ "Mode: mo jho sto": [
+  "rare gap",
+  "MoJhoSto is not offered"
+ ],
+ "Data: adventure": [
+  "out of scope",
+  "Forge's own content"
+ ],
+ "Data: ai": [
+  "handled",
+  "pilots.js profiles (F11)"
+ ],
+ "Data: blockdata": [
+  "partly",
+  "sets.js; no block or theme-draft data"
+ ],
+ "Data: cardsfolder": [
+  "handled",
+  "our reader reads Oracle text instead; overrides.js holds corrections (F2)"
+ ],
+ "Data: conquest": [
+  "out of scope",
+  "Forge's own content"
+ ],
+ "Data: cube": [
+  "handled",
+  "cube drafts (F23)"
+ ],
+ "Data: deckgendecks": [
+  "gap",
+  "decks generated from real lists (ROADMAP 747)"
+ ],
+ "Data: defaults": [
+  "handled",
+  "prefs.js"
+ ],
+ "Data: draft": [
+  "handled",
+  "17lands ratings (F22)"
+ ],
+ "Data: editions": [
+  "partly",
+  "the bundled set list; per-set booster slots are ROADMAP 748"
+ ],
+ "Data: effects": [
+  "handled",
+  "fx.js"
+ ],
+ "Data: fonts": [
+  "handled",
+  "the page's own fonts"
+ ],
+ "Data: formats": [
+  "handled",
+  "formats.js"
+ ],
+ "Data: geneticaidecks": [
+  "rare gap",
+  "decks tuned by AI self-play; learn.js learns per deck instead"
+ ],
+ "Data: languages": [
+  "handled",
+  "i18n.js"
+ ],
+ "Data: licenses": [
+  "handled",
+  "README"
+ ],
+ "Data: lists": [
+  "partly",
+  "presets.js and cEDH lists"
+ ],
+ "Data: music": [
+  "handled",
+  "music.js"
+ ],
+ "Data: puzzle": [
+  "handled",
+  "puzzles.js"
+ ],
+ "Data: quest": [
+  "out of scope",
+  "shop economy"
+ ],
+ "Data: rogue": [
+  "partly",
+  "campaign.js"
+ ],
+ "Data: sealed": [
+  "handled",
+  "limited.js"
+ ],
+ "Data: setlookup": [
+  "handled",
+  "sets.js"
+ ],
+ "Data: skins": [
+  "handled",
+  "skins.css"
+ ],
+ "Data: sound": [
+  "handled",
+  "ui.js sounds"
+ ],
+ "Data: tokenscripts": [
+  "handled",
+  "tokens are read from Oracle text"
+ ],
+ "Data: tutorial": [
+  "handled",
+  "manual.js and Help"
+ ],
+ "Layout: none": [
+  "handled",
+  "normal cards"
+ ],
+ "Layout: transform": [
+  "handled",
+  "carddata.js"
+ ],
+ "Layout: meld": [
+  "handled",
+  "carddata.js"
+ ],
+ "Layout: split": [
+  "handled",
+  "carddata.js"
+ ],
+ "Layout: flip": [
+  "handled",
+  "carddata.js"
+ ],
+ "Layout: adventure": [
+  "handled",
+  "carddata.js; but Omen cards are read as Adventures, see \"omen\""
+ ],
+ "Layout: omen": [
+  "gap",
+  "48 Omen cards (Tarkir: Dragonstorm) are read as Adventures: after the Omen half is cast the card waits in exile to be cast again, instead of being shuffled into its owner's library (Marang River Regent, rank 3097)"
+ ],
+ "Layout: vengeance": [
+  "rare",
+  "no Commander-legal card uses this layout yet"
+ ],
+ "Layout: modal": [
+  "handled",
+  "carddata.js modal_dfc"
+ ],
+ "Layout: prepare": [
+  "handled",
+  "carddata.js prepare"
+ ],
+ "Layout: specialize": [
+  "out of scope",
+  "digital-only (Alchemy)"
+ ],
+ "Layout: card split type": [
+  "out of scope",
+  "Forge's own internal name"
+ ]
+}

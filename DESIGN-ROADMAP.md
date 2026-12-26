@@ -161,7 +161,7 @@ without the conversation that produced it. Rules fixes are in `AUDIT-ROADMAP.md`
 - [x] **245. Names for icon-only buttons.** (S) ⏮ ◀ ▶ ⏭ ↶ ☀ ✕ ⠿ and the emote buttons need `aria-label`; decorative
   glyphs inside labelled buttons need `aria-hidden`. Done when the accessibility tree has no unnamed button.
   - Done: 1.33.0. Timeline buttons, the theme button (both pages), emotes, the card details close button, and 19 unlabeled fields (log filter and search, chat, rules search, the search boxes of Help, What's new, precons, meta and library, the deck editor fields, deal menus) have `aria-label`s; decorative glyphs in "⏸ Stops", "🤝 Deal" and the seat grip are `aria-hidden`. Not yet checked by a script (item 377).
-- [ ] **246. Keyboard play of a whole turn.** (L) Cards that can be chosen are focusable, but there is no order or
+- [x] **246. Keyboard play of a whole turn.** (L) Cards that can be chosen are focusable, but there is no order or
   shortcut map. Add: Tab order hand → battlefield → opponents; arrow keys within a zone; Enter to choose; number
   keys for action-bar buttons; Space to pass; `?` opens a shortcut sheet. Lives in `human.js` and `ui.js`.
 - [x] **247. Shortcut sheet.** (S, needs 246) A window listing every key, opened with `?` and from Help.
@@ -176,7 +176,7 @@ without the conversation that produced it. Rules fixes are in `AUDIT-ROADMAP.md`
 - [x] **250. Card images with alt text.** (S) Board cards and tiles use `alt=""` in 9 places. Board cards should
   say name, tapped, power/toughness and counters through `aria-label` on the card element, updated in `TableView.sync`.
   - Done: 1.34.0 for the table. `TableView.cardEl` gives each card `role="img"` and a label with its name and visible state (commander, power/toughness, loyalty, tapped, attacking, blocking, summoning sick, damage, counters, attached to), updated on every sync; a face-down card says only "Face-down card" unless this screen may look at it. Cards a person can choose keep the button label from `human.js`. Gallery tiles in the builder already name themselves; the draft and goldfish pictures are still to check.
-- [ ] **251. Contrast check of both themes.** (M) Measure every text token pair and the mana and type colors
+- [x] **251. Contrast check of both themes.** (M) Measure every text token pair and the mana and type colors
   against their backgrounds (4.5:1 for text, 3:1 for graphics). Known doubts: `--muted` on `--panel-2` in light,
   gold text on parchment, `.stat-l` at 10px. Fix the tokens, not the rules. Add the script to `tests/` (see 377).
 - [ ] **252. High contrast from tokens.** (M, needs 220) `body.contrast` is a handful of overrides. Make it a token
@@ -231,7 +231,7 @@ without the conversation that produced it. Rules fixes are in `AUDIT-ROADMAP.md`
 - [x] **268. Fit one screen at 1366×768 and 1440×900.** (S) The fourth group (Codex) falls below the fold. Tighten
   the hero, or make the right column two columns of compact rows above 1200 px.
   - Done: 1.41.0. Each group's buttons share one row; under 940px of height the hero and panels tighten, and under 800px the tagline, the ring and the buttons' second lines are dropped. Measured with no scrolling at 1366×768 and 1440×900.
-- [ ] **269. Search the whole game from the dashboard.** (M) One field (`/` or Ctrl+K) that finds modes, windows,
+- [x] **269. Search the whole game from the dashboard.** (M) One field (`/` or Ctrl+K) that finds modes, windows,
   settings, saved decks and Help sections, and opens the choice. Needs a small index of actions with keywords.
 - [x] **270. Rank and mastery at a glance.** (S) The ladder rank chip per format and the highest deck mastery,
   each linking to Progress.
@@ -520,6 +520,7 @@ without the conversation that produced it. Rules fixes are in `AUDIT-ROADMAP.md`
 
 - [ ] **372. Translate item 219's text.** (S) Dashboard panel titles and stats, builder inspector, checks, sort
   options, empty states: add to `i18n.js` / `i18n_more.js` for es, fr, de, pt, it, ja.
+  - Also (item 744): the puzzle editor's new labels (Add here, Adding to, Pick, Add as typed, Try it, Open a file…, Tapped, Library top, Rest of library, Seat 1 (you, to move), its status lines).
   - Also (1.55.0): the preview's "Other face" caption and the fallback face's "(picture unavailable)" label; the interface test page (uitest.html) is a developer page and stays English.
 - [ ] **373. Layout under translation.** (S) German and Japanese: check the dashboard buttons, stat labels, tab
   labels and the top bar for clipping; let labels wrap rather than truncate.

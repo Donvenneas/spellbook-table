@@ -1,10 +1,12 @@
 // The page a friend opens to play one seat of a game hosted on someone else's PC.
 // It polls the host for this seat's view of the table and any question waiting for this player,
 // draws the table with the same look as the host, and sends answers back.
-import { esc, symbolize, store, installImageFallback } from './util.js';
+import { esc, onlyBold, symbolize, store, installImageFallback, outShort, reactionAllowed } from './util.js';
 import { startI18n } from './i18n.js';
 import { startModals, askUser } from './dialogs.js';
 import { renderTabletop } from './manual.js';
+import { recap } from './lobby13.js';
+import { SeatLink } from './seatlink.js';
 
 /** @type {(id: string) => any} */
 const $ = id => document.getElementById(id);
@@ -18,9 +20,11 @@ function parseJoin(s) {
   const m = String(s).toUpperCase().replace(/[\s-]/g, '').match(/^([A-Z0-9]{10})(\d)$/);
   return m ? [m[1], +m[2] - 1] : [null, NaN];
 }
-const api = (action, opts) => fetch(`/api/room/${action}?code=${encodeURIComponent(code || '')}&seat=${seat}`, opts);
+// (Phase 6) every call gives up after 8 seconds: on a phone that changes networks a request can hang for minutes, and the
+// page would stop asking
+const api = (action, opts = {}, more = '') => fetch(`/api/room/${action}?code=${encodeURIComponent(code || '')}&seat=${seat}${more}`, { ...opts, ...(AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {}) });
 
-let lastRev = 0;
+const link = new SeatLink(api);
 let snap = null, question = null, answered = null, seenAt = 0, lastLog = '';
 const boardHtml = new Map();
 const cardData = new Map();
@@ -105,11 +109,28 @@ function rowHtml(cards, stack) {
   return cards.map(c => { const h = cardHtml(c, stack && prev === c.name ? 'stacked' : ''); prev = c.name; return h; }).join('');
 }
 
+// (Round 12, items 2106 and 2113) the table and every seat's deck as the table sees it (never the cards), and whether
+// yours fits the table's bracket and table rules
+function renderLobbyTable() {
+  const box = $('lobbyTable');
+  if (!box) return;
+  const l = snap;
+  const sum = x => x ? `<span class="lt-sum">${esc(x.commander || '')}${x.colors ? ` · ${symbolize([...x.colors].map(c => `{${c}}`).join(''))}` : ''} · Bracket ${x.bracket} ${esc(x.bracketName || '')} · ${x.changers} Game Changer${x.changers === 1 ? '' : 's'}${x.combos?.length ? ` · combos: ${x.combos.map(esc).join(', ')}` : ''}${x.chips?.length ? ` · ${x.chips.map(esc).join(', ')}` : ''} · power ${x.power}</span>` : '<span class="muted">no deck yet</span>';
+  const fit = l.fit ? (l.fit.fits ? '<p class="lt-fit ok">✓ Your deck fits this table.</p>' : `<p class="lt-fit bad">✗ Your deck doesn't fit this table: ${l.fit.why.map(esc).join(', ')}.${l.table?.strict ? ' The host only seats decks that fit.' : ''}</p>`) : '';
+  const html = `${l.table?.line ? `<p class="muted">Table: ${esc(l.table.line)}</p>` : ''}${fit}${(l.seats || []).length ? `<ul class="lt-seats">${l.seats.map(x => `<li style="--pc:${esc(x.color)}"><b>${esc(x.name)}</b> <small class="muted">${esc(x.who)}</small> ${sum(x.summary)}</li>`).join('')}</ul><p class="muted small">Opponents see each deck's bracket, Game Changer count, colors and combos by what they do, never its cards.</p>` : ''}`;
+  // (Round 12, items 2249, 2250, 2255, 2256, 2257, 2260) the table as a card: name, bracket level, each seat's status
+  const c = l.table?.card;
+  const card = c ? `<div class="lt-card">${c.welcome ? `<p class="twelcome">“${esc(c.welcome)}”</p>` : ''}<b>${esc(c.name)}</b> <span class="muted">${esc(c.label)} · ${esc(c.taken)}${c.botLine ? ` · ${esc(c.botLine)}` : ''}</span>
+    <ul class="tseats">${c.seats.map(x => `<li style="${x.color ? `--pc:${esc(x.color)}` : ''}"><span class="tav" aria-hidden="true">${esc(x.ai ? '✦' : x.initials)}${x.level ? `<i class="tlv">${x.level}</i>` : ''}</span><span><b>${esc(x.name)}</b>${x.host ? ' <span class="thost">Host</span>' : ''}<small>${esc([x.commander, x.status].filter(Boolean).join(' · '))}</small></span></li>`).join('')}</ul>
+    <p>${c.mismatch ? '<span class="ttag">Mismatch OK</span>' : '<span class="ttag">Strict bracket</span>'} <span class="ttag">${esc(c.chat)}</span>${c.voice ? ` <a href="${esc(c.voice)}" target="_blank" rel="noopener noreferrer">Join the host's voice room</a>` : ''}</p></div>` : '';
+  const all = card + html;
+  if (box.dataset.v !== all) { box.dataset.v = all; box.innerHTML = all; }
+}
 // The lobby before the game: choose your deck (paste a list, or one from the host's library)
 function renderLobby() {
   const l = snap;
   $('turnLabel').textContent = 'Lobby: waiting for the host to start';
-  if ($('table').dataset.lobby === '1') { $('lobbyChosen').textContent = l.chosen ? `The host has your deck: ${l.chosen}.` : ''; return; }
+  if ($('table').dataset.lobby === '1') { $('lobbyChosen').textContent = l.chosen ? `The host has your deck: ${l.chosen}.` : ''; renderLobbyTable(); return; }
   $('table').dataset.lobby = '1';
   $('table').innerHTML = `<div class="lobby">
     <h2>Choose your deck</h2>
@@ -117,7 +138,9 @@ function renderLobby() {
     ${l.library?.length ? `<label>From the host's library <select id="lobbyLib" class="input"><option value="">—</option>${l.library.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>` : ''}
     <textarea id="lobbyText" class="input" spellcheck="false" placeholder="1 Atraxa, Praetors' Voice *CMDR*&#10;1 Sol Ring&#10;…"></textarea>
     <p><button class="btn primary" id="btnLobbySend">Use this deck</button> <span id="lobbyChosen" class="muted">${l.chosen ? `The host has your deck: ${esc(l.chosen)}.` : ''}</span></p>
+    <div id="lobbyTable" class="lobby-table"></div>
   </div>`;
+  renderLobbyTable();
   $('btnLobbySend').addEventListener('click', async () => {
     const lib = $('lobbyLib')?.value;
     const body = lib ? `library:${lib}` : $('lobbyText').value.trim();
@@ -129,7 +152,7 @@ function renderLobby() {
 
 // ---------- the Tabletop (manual.js): you move your own cards; each move goes to the host, and the
 // next one waits until the host's state says the last was applied
-let mSeq = 0, mSending = false;
+let mSeq = 0, mSending = false, mAct = null, mAt = 0;
 const mQueue = [];
 let lastManual = '';
 function renderManual() {
@@ -147,10 +170,13 @@ async function pumpManual() {
   const acked = snap?.acks?.[seat] || 0;
   // (after a reload, carry on from what the host already applied)
   if (acked > mSeq) mSeq = acked;
-  if (mSending || !mQueue.length || acked < mSeq) return;
+  // (Phase 6) a move that got lost on the way is sent again with the same number: the host applies each number once
+  const again = acked < mSeq && mAct && Date.now() - mAt > 3000;
+  if (mSending || !again && (!mQueue.length || acked < mSeq)) return;
   mSending = true;
-  const act = mQueue.shift();
-  mSeq++;
+  if (!again) { mAct = mQueue.shift(); mSeq++; }
+  const act = mAct;
+  mAt = Date.now();
   await api('answer', { method: 'POST', body: JSON.stringify({ manual: true, seq: mSeq, act }) }).catch(() => {});
   mSending = false;
 }
@@ -164,6 +190,9 @@ function render() {
   if ($('table').dataset.lobby === '1') { $('table').dataset.lobby = ''; $('table').innerHTML = ''; boardHtml.clear(); }
   const me = snap.players[seat];
   $('btnConcede').hidden = watching || snap.over || !me || me.lost || me.conceded;
+  $('btnLeave12').hidden = watching || snap.over || !me || me.lost || me.conceded || left12;
+  // (Round 12, item 2263) dropping in during a game: a short recap of what happened so far, once
+  if (!recapShown && !snap.over && (snap.turn || 0) > 1) { recapShown = true; const r = recap(snap); if (r) showRecap(r); }
   $('turnLabel').textContent = snap.over ? (snap.draw ? 'The game is a draw' : snap.winners?.length > 1 ? `${snap.winners.map(i => snap.players[i].name).join(', ')} win` : snap.winner != null ? `${snap.players[snap.winner].name} wins` : 'Game over')
     : snap.turn ? `Turn ${snap.turn} · Round ${snap.round} · ${snap.players[snap.active].name} · ${PHASES[snap.phase] || ''}` : 'Shuffling up…';
   const table = $('table');
@@ -185,6 +214,7 @@ function render() {
     const chips = (snap.priority === p.idx && !p.lost && !snap.over ? '<span class="polchip prio" title="This player has priority: they may respond, or pass">◆ Priority</span>' : '')
       + (p.conceded && !p.lost ? '<span class="polchip">🏳 Conceding</span>' : '')
       + (p.offline && !p.lost ? '<span class="polchip" title="This player\'s page has stopped checking in">⚠ Disconnected</span>' : '')
+      + (p.lost ? `<span class="polchip out" title="${esc(p.lossReason || '')}">${esc(outShort(p.lossReason))}</span>` : '')
       + (p.poison ? `<span class="polchip poison">☠ Poison ${p.poison}</span>` : '')
       + (p.roleChip || '') + (snap.archenemy === p.idx && !p.lost ? '<span class="polchip arch">🎯 Archenemy</span>' : '')
       + p.cmdDamage.map(c => `<span class="cmdchip ${c.n >= (snap.cmdLimit || 21) - 6 ? 'hot' : ''}" style="--cc:var(--bad)">⚔ ${esc(c.name.split(',')[0])} ${c.n}/${snap.cmdLimit || 21}</span>`).join('');
@@ -274,9 +304,30 @@ function undoReply(r) {
   setTimeout(() => { $('btnAskUndo').textContent = 'Undo my last decision'; }, 4000);
 }
 
+// ---------- (Round 12, item 2261) leaving the table: the AI keeps playing your seat; not conceding
+let left12 = false, recapShown = false;
+$('btnLeave12').addEventListener('click', async () => {
+  if (!(await askUser('The AI plays your seat for the rest of the game. You can still watch from this page.', { title: 'Leave the table?', confirm: 'Leave' }))) return;
+  await sendChat('/leave');
+  left12 = true;
+  $('btnLeave12').hidden = true;
+});
+function showRecap(r) {
+  const box = document.createElement('div');
+  box.className = 'recap12';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', 'The game so far');
+  box.innerHTML = `<b>The game so far · ${esc(r.title)}</b><ul>${r.life.map(p => `<li style="--pc:${esc(p.color || '')}"${p.lost ? ' class="out"' : ''}><span>${esc(p.name)}</span><b>${p.lost ? 'out' : p.life}</b></li>`).join('')}</ul>
+    ${r.lines.length ? `<p class="muted">Lately:</p><ol>${r.lines.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}<button class="btn small primary">Got it</button>`;
+  box.querySelector('button').addEventListener('click', () => box.remove());
+  document.body.append(box);
+  setTimeout(() => box.remove(), 30000);
+}
 // ---------- conceding (104.3a): the host's game takes your seat out at your next decision
 $('btnConcede').addEventListener('click', async () => {
-  if (!(await askUser('Your seat leaves the game and the others play on.', { title: 'Concede this game?', confirm: 'Concede', danger: true }))) return;
+  const a = await askUser('Concede: you lose this game and the others play on. Leave the table: the AI keeps playing your seat and you can watch.', { title: 'Concede or leave?', confirm: 'Concede', danger: true, also: 'Leave the table' });
+  if (a === 'also') { await sendChat('/leave'); left12 = true; $('btnLeave12').hidden = true; return; }
+  if (!a) return;
   await sendChat('/concede');
   $('btnConcede').hidden = true;
 });
@@ -285,10 +336,16 @@ $('btnConcede').addEventListener('click', async () => {
 async function sendChat(text) {
   text = text.trim().slice(0, 200);
   if (!text) return;
-  await api('chat', { method: 'POST', body: `${store('ct.name') || (watching ? 'Spectator' : 'Friend')}\n${text}` }).catch(() => {});
+  // (one message a second is let through: a second one, such as Concede right after a hello, is tried again)
+  for (let i = 0; i < 4; i++) {
+    const r = await api('chat', { method: 'POST', body: `${store('ct.name') || (watching ? 'Spectator' : 'Friend')}\n${text}` }).catch(() => null);
+    if (r?.ok || r?.status === 403) return;
+    await new Promise(res => setTimeout(res, 1200));
+  }
+  banner14(`Your message didn't get through: "${text.slice(0, 60)}"`, true);
 }
 $('chatInput').addEventListener('keydown', e => { if (e.key === 'Enter') { sendChat(e.target.value); e.target.value = ''; } });
-$('chatBox').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b) sendChat(b.dataset.say); });
+$('chatBox').addEventListener('click', e => { const b = e.target.closest('[data-say]'); if (b && reactionAllowed()) sendChat(b.dataset.say); });
 // Table talk: offer another player a deal (the host puts it to them at the start of the next turn)
 if (watching) $('btnDealOpen').hidden = true;
 $('btnDealOpen').addEventListener('click', () => {
@@ -334,7 +391,7 @@ let draftShown = null;
 function renderDraftPick() {
   const d = question.draft;
   draftShown = question.id;
-  $('abText').innerHTML = `${question.text.replace(/<(?!\/?b>)[^>]*>/g, '')} <span class="muted">(${d.picks.length} picked so far)</span>
+  $('abText').innerHTML = `${onlyBold(question.text)} <span class="muted">(${d.picks.length} picked so far)</span>
     <div class="lim-grid draft-pack">${d.pack.map(c => `<div class="lim-card" data-pick="${esc(c.name)}" title="${esc(c.name)}">${c.img ? `<img decoding="async" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy">` : ''}<span class="lim-name">${esc(c.name)}</span></div>`).join('')}</div>
     ${d.picks.length ? `<p class="muted">Your picks: ${d.picks.map(esc).join(', ')}</p>` : ''}`;
   $('abButtons').innerHTML = ''; $('abButtons').dataset.v = '';
@@ -345,15 +402,22 @@ document.addEventListener('click', e => {
   if (c && question?.draft && question.id !== answered) answer({ draftPick: c.dataset.pick });
 });
 function renderQuestion() {
+  document.title = question && question.id !== answered && !watching ? '● Your call · Spellbook Table' : baseTitle14;
   document.querySelectorAll('.pickable').forEach(e => e.classList.remove('pickable'));
   if (!question || question.id === answered) { $('actionBar').hidden = true; return; }
   if (question.sideboard) { if (sbDraft?.id !== question.id) renderSideboard(); return; }
   if (question.draft) { if (draftShown !== question.id) renderDraftPick(); return; }
   if (seenAt === 0) seenAt = Date.now();
   // The host sends bold text only; anything else is stripped
-  const text = question.text.replace(/<(?!\/?b>)[^>]*>/g, '');
+  // (item 2101) the host's opening-hand read comes as one plain line (its data-plain); the fan of pictures is left out
+  const raw = String(question.text);
+  const read = raw.indexOf('<div class="hr-fan"') >= 0 ? raw.indexOf('<div class="hr-fan"') : raw.indexOf('<div class="hand-read');
+  const plain = read >= 0 ? (raw.match(/data-plain="([^"]*)"/)?.[1] || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : '';
+  const text = onlyBold(read >= 0 ? raw.slice(0, read) : raw) + (plain ? ` <span class="muted">${esc(plain)}</span>` : '');
+  // (item 2127) the keep question says what happens when time runs out
+  const keepQ = /Opening hand/.test(raw);
   const left = Math.max(0, Math.round(question.timeout - (Date.now() - seenAt) / 1000));
-  $('abText').innerHTML = `${nudgeNote ? '<b class="nudge-note">⏰ The host nudged you.</b> ' : ''}${text} <span class="muted">(${question.bank ? `time bank ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `${left}s`})</span>`;
+  $('abText').innerHTML = `${nudgeNote ? '<b class="nudge-note">⏰ The host nudged you.</b> ' : ''}${text} <span class="muted">(${question.bank ? `time bank ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : keepQ ? `keeps this hand in ${left}s` : `${left}s`})</span>`;
   const btns = question.buttons.map((b, i) => `<button class="btn ${b.primary ? 'primary' : ''}" data-b="${i}">${esc(b.label)}</button>`).join('');
   if ($('abButtons').dataset.v !== btns) { $('abButtons').innerHTML = btns; $('abButtons').dataset.v = btns; }
   for (const iid of question.objs) document.querySelectorAll(`.card[data-iid="${iid}"]`).forEach(e => e.classList.add('pickable'));
@@ -368,7 +432,7 @@ async function answer(a) {
   nudgeNote = false;
   $('actionBar').hidden = true;
   document.querySelectorAll('.pickable').forEach(e => e.classList.remove('pickable'));
-  await api('answer', { method: 'POST', body: JSON.stringify({ id, ...a }) }).catch(() => { answered = null; });
+  await link.answer(id, a);
 }
 $('abButtons').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) answer({ button: +b.dataset.b }); });
 document.addEventListener('click', e => {
@@ -406,26 +470,87 @@ document.addEventListener('mouseover', e => {
 // (1.55.0) a card picture that fails to load shows the card's face in words
 installImageFallback(host => { const c = host && cardData.get(+(host.dataset.iid || 0)); return c ? { name: c.name, manaCost: c.cost, typeLine: c.type, pt: c.pt, colors: [] } : null; });
 
-// ---------- polling the host
-async function poll() {
-  try {
-    const r = await api('view');
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error || r.status);
-    $('connLabel').textContent = '● connected';
-    $('connLabel').style.color = 'var(--good)';
-    // (Phase 2J) A view older than the one on screen is dropped: views carry a revision number that only goes up
-    if (data.state && !(data.state.rev && lastRev && data.state.rev < lastRev)) { snap = data.state; lastRev = data.state.rev || 0; }
-    undoReply(data.undoReply);
-    if (!data.question || data.question.id !== question?.id) seenAt = 0;
-    question = data.question;
-    render();
-  } catch (e) {
-    $('connLabel').textContent = `● ${e.message || 'connection lost'}, retrying…`;
-    $('connLabel').style.color = 'var(--bad)';
-  }
-  setTimeout(poll, 600);
+// ---------- (Round 12, fourth study) tab title, reconnecting banner, version notice, problem report, drop-in chips
+const baseTitle14 = document.title;
+let lostAt14 = 0, verSaid14 = false, myVer14 = '';
+fetch('data/whatsnew.json', { cache: 'no-store' }).then(r => r.json()).then(j => { myVer14 = String(j.version || ''); }).catch(() => {});
+function banner14(text, close = false) {
+  const b = document.createElement('div');
+  b.className = 'banner14';
+  b.setAttribute('role', 'status');
+  b.innerHTML = `<span>${esc(text)}</span>${close ? '<button class="btn tiny ghost">OK</button>' : ''}`;
+  b.querySelector('button')?.addEventListener('click', () => b.remove());
+  document.body.append(b);
+  return b;
 }
+let reconnEl = /** @type {HTMLElement | null} */ (null), reconnTimer = 0;
+function reconn14(on) {
+  if (!on) { reconnEl?.remove(); reconnEl = null; clearInterval(reconnTimer); return; }
+  if (reconnEl) return;
+  reconnEl = banner14('Reconnecting… your seat is kept.');
+  reconnTimer = setInterval(() => { if (reconnEl) /** @type {HTMLElement} */ (reconnEl.firstElementChild).textContent = `Reconnecting… ${Math.round((Date.now() - lostAt14) / 1000)} s. Your seat is kept: the AI plays it meanwhile.`; }, 1000);
+}
+// (item 2403) a problem report from this page, saved here for the host (nothing is sent)
+{
+  const b = document.createElement('button');
+  b.className = 'btn tiny ghost report14';
+  b.textContent = 'Save a problem report';
+  b.title = 'Saves a file about this page (your browser, screen and the last things the table showed) to give the host. Nothing is sent.';
+  b.addEventListener('click', () => {
+    const report = { kind: 'Spellbook Table friend page report', version: myVer14, at: new Date().toISOString(), seat, watching, screen: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio }, agent: navigator.userAgent, connection: $('connLabel').textContent, turn: snap?.turn ?? null, players: (snap?.players || []).map(p => ({ name: p.name, life: p.life, lost: !!p.lost })), log: (snap?.log || []).slice(-30).map(e => e.text) };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(report, null, 1)], { type: 'application/json' }));
+    a.download = 'spellbook-table-friend-report.json';
+    document.body.append(a); a.click(); a.remove();
+  });
+  $('connLabel').after(b);
+}
+// (item 2364) watching: AI seats show Drop in; tapping asks the host
+document.addEventListener('click', e => {
+  const b = /** @type {HTMLElement} */ (e.target).closest?.('[data-dropin14]');
+  if (!b) return;
+  sendChat(`/dropin ${b.dataset.dropin14}`);
+  b.textContent = 'Asked the host…'; b.setAttribute('disabled', '');
+});
+function dropChips14() {
+  if (!watching || streamer || !snap?.ai14) return;
+  for (const i of snap.ai14) {
+    const slot = document.querySelector(`[data-slot="${i}"]`);
+    if (slot && !slot.querySelector('[data-dropin14]')) slot.insertAdjacentHTML('afterbegin', `<button class="btn tiny dropin14" data-dropin14="${i}" title="Ask the host to let you play this AI seat">✦ Drop in</button>`);
+  }
+}
+// ---------- polling the host
+let pollTimer = 0, polling = false;
+async function poll() {
+  polling = true;
+  const got = await link.poll();
+  polling = false;
+  if (got.ok) {
+    // The host's own page looks in every second or two. When it has gone quiet, nothing on this page can move
+    const quiet = link.host > 12;
+    $('connLabel').textContent = quiet ? `● connected, but the host's page has been quiet for ${link.host} s (closed or minimised?)` : '● connected';
+    $('connLabel').style.color = quiet ? 'var(--warn)' : 'var(--good)';
+    if (got.back && !watching && $('joinModal').hidden) api('hello', { method: 'POST', body: store('ct.name') || 'Friend' }).catch(() => {});
+    reconn14(false);
+    if (link.state?.ver14 && myVer14 && link.state.ver14 !== myVer14 && !verSaid14) { verSaid14 = true; banner14(`The host is on version ${link.state.ver14}; this page is ${myVer14}. Reload it between games.`, true); }
+    snap = link.state;
+    undoReply(got.undoReply);
+    if (!link.question || link.question.id !== question?.id) seenAt = 0;
+    question = link.question;
+    // (a slip while drawing must not stop the page asking)
+    try { render(); dropChips14(); } catch (e) { console.error(e); }
+  } else {
+    $('connLabel').textContent = `● ${got.error}, retrying…`;
+    $('connLabel').style.color = 'var(--bad)';
+    lostAt14 = link.lostAt;
+    if (Date.now() - lostAt14 > 2500) reconn14(true);
+  }
+  pollTimer = setTimeout(poll, link.wait);
+}
+// Coming back to the page, or back online, asks at once
+const pollNow = () => { if (document.hidden || polling) return; link.fails = 0; clearTimeout(pollTimer); poll(); };
+document.addEventListener('visibilitychange', pollNow);
+addEventListener('online', pollNow);
 poll();
 setInterval(() => { if (question && question.id !== answered) renderQuestion(); }, 1000);
 

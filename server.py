@@ -10,6 +10,7 @@ The same endpoints as Spellbook Table.exe and server.ps1, using only Python's st
   * /api/img        Scryfall card images, kept in data/images for offline play
   * /api/imgcache   the image folder's size and its cap (data/image-cache-mb.txt; 400 MB unless changed)
   * /api/library    your deck library in data/decks
+  * /api/backups    the automatic backups in data/backups (the newest ten, and three made before a restore)
   * /api/update     updates, only when you ask, from an address you choose
   * /api/room/...   online seats for friends (on ports 8800-8820), plus the free Cloudflare tunnel
   * /api/exit       shuts the server down
@@ -52,6 +53,8 @@ UA = 'SpellbookTable/1.0 (local deck viewer; no browser)'
 CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.scryfall.io; media-src 'self' data: blob:; connect-src 'self' https://api.scryfall.com https://*.scryfall.io https://backend.commanderspellbook.com https://mtgjson.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 # (item 202) The most a friend's page may send in one request (a 200,000-character decklist fits)
 FRIEND_BODY_MAX = 262144
+# (Phase 11) The largest automatic backup
+BACKUP_MAX = 60 * 1024 * 1024
 ALLOWED_HOSTS = {
     'archidekt.com', 'www.archidekt.com',
     'api2.moxfield.com', 'api.moxfield.com', 'moxfield.com', 'www.moxfield.com',
@@ -129,11 +132,30 @@ class Seat:
         self.state, self.question, self.answer, self.name = 'null', 'null', None, ''
         self.seen, self.last_chat, self.undo_ask, self.undo_reply, self.deck = 0.0, 0.0, 0.0, None, None
         self.key = seat_key()
+        # (Phase 6) ver: a number that changes with every view, so an unchanged one isn't sent again; qid: the id of the
+        # question that is waiting; late/fast: answers refused as out of date, calls refused as too many (for the host's
+        # connection history); win/calls: this second's calls
+        self.ver, self.qid, self.late, self.fast, self.win, self.calls = next_ver(), None, 0, 0, 0, 0
 
 
 # Each seat (and the spectators' view) has its own secret join code, so a friend can't open another
 # seat's view (and see that hand) by changing the seat number in their link. 10 characters from 32
 # letters and digits (no 0/O, 1/I) is about 50 bits; wrong codes are also limited to 30 a minute.
+# (Phase 6) one seat's page asks about twice a second; the spectators' link is shared by everyone watching
+SEAT_RATE, WATCH_RATE = 30, 300
+VER = [int(time.time() * 1000)]
+
+
+def next_ver():
+    VER[0] += 1
+    return VER[0]
+
+
+def question_id(text):
+    m = re.match(r'\{"id":"([^"]{1,100})"', text or '')
+    return m.group(1) if m else None
+
+
 KEY_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 MAX_FAILS = 30
 
@@ -143,7 +165,7 @@ def seat_key():
 
 
 ROOM_LOCK = threading.Lock()
-ROOM = {'code': None, 'seats': {}, 'chat': [], 'chat_id': 0, 'fails': []}
+ROOM = {'code': None, 'seats': {}, 'chat': [], 'chat_id': 0, 'fails': [], 'host': 0.0}
 LAN = {'server': None, 'port': 0}
 TUNNEL = {'status': 'off', 'url': '', 'error': '', 'proc': None}
 
@@ -165,7 +187,7 @@ def local_ips():
     return sorted(ip for ip in ips if not ip.startswith('127.') and not ip.startswith('169.254.'))
 
 
-def room(method, action, seat, code, body, local):
+def room(method, action, seat, code, body, local, have=''):
     """(status, json text)"""
     with ROOM_LOCK:
         if action in ('view', 'hello') or (action in ('answer', 'chat', 'undo', 'deck') and method == 'POST'):
@@ -176,11 +198,21 @@ def room(method, action, seat, code, body, local):
                 if len(ROOM['fails']) > MAX_FAILS:
                     return 429, '{"error":"Too many wrong join codes. Wait a minute and try again."}'
                 return 403, '{"error":"This game isn\'t open, or the link is out of date."}'
+            now = time.time()
+            if int(now) != s.win:
+                s.win, s.calls = int(now), 0
+            s.calls += 1
+            if s.calls > (SEAT_RATE if seat >= 0 else WATCH_RATE):
+                s.fast += 1
+                return 429, '{"error":"Too many requests. Slow down."}'
             if seat >= 0:
-                s.seen = time.time()
+                s.seen = now
             if action == 'view':
                 reply, s.undo_reply = s.undo_reply, None
-                return 200, '{"state":%s,"question":%s,"undoReply":%s}' % (s.state, s.question, json.dumps(reply))
+                same = have == str(s.ver)
+                return 200, '{"state":%s,"same":%s,"ver":%d,"host":%d,"question":%s,"undoReply":%s}' % (
+                    'null' if same else s.state, 'true' if same else 'false', s.ver,
+                    int(now - ROOM['host']) if ROOM['host'] else -1, s.question, json.dumps(reply))
             if action == 'undo':
                 if seat >= 0:
                     s.undo_ask, s.undo_reply = time.time(), None
@@ -205,10 +237,21 @@ def room(method, action, seat, code, body, local):
                     ROOM['chat'].append({'id': ROOM['chat_id'], 'seat': seat, 'name': clean(who)[:24], 'text': text})
                     del ROOM['chat'][:-50]
                 return 200, '{}'
+            # (Phase 6) an answer counts only for the question that is waiting, and the first one stands: a delayed or
+            # repeated message can't replace a good answer. (The manual tabletop numbers its moves and has no question)
+            if not body.startswith('{"manual":true'):
+                if s.qid is None or question_id(body) != s.qid:
+                    s.late += 1
+                    return 409, '{"error":"That question is over."}'
+                if s.answer is not None:
+                    return 200, '{}'
             s.answer = body
             return 200, '{}'
         if not local:
             return 403, '{"error":"Only the host can do that."}'
+        ROOM['host'] = time.time()
+        if action == 'info':   # which room is open: after a restart there is none, and the host's page opens it again
+            return 200, json.dumps({'code': ROOM['code'], 'protocol': 2})
         if action == 'open':
             if not start_lan():
                 return 500, '{"error":"Couldn\'t open a port for other players (8800-8820 are busy)."}'
@@ -246,7 +289,7 @@ def room(method, action, seat, code, body, local):
             return 200, json.dumps({'key': s.key})
         if action == 'state':
             if seat in ROOM['seats']:
-                ROOM['seats'][seat].state = body or 'null'
+                ROOM['seats'][seat].state, ROOM['seats'][seat].ver = body or 'null', next_ver()
             return 200, '{}'
         if action == 'deck':
             s = ROOM['seats'].get(seat)
@@ -258,7 +301,8 @@ def room(method, action, seat, code, body, local):
             return 200, '{}'
         if action == 'ask':
             if seat in ROOM['seats']:
-                ROOM['seats'][seat].question, ROOM['seats'][seat].answer = body or 'null', None
+                s = ROOM['seats'][seat]
+                s.question, s.answer, s.qid = body or 'null', None, question_id(body)
             return 200, '{}'
         if action == 'answer':
             s = ROOM['seats'].get(seat)
@@ -269,7 +313,7 @@ def room(method, action, seat, code, body, local):
         if action == 'status':
             return 200, json.dumps({str(k): {'name': v.name, 'seen': -1 if not v.seen else int(time.time() - v.seen),
                                              'undo': -1 if not v.undo_ask else int(time.time() - v.undo_ask),
-                                             'deck': v.deck is not None} for k, v in ROOM['seats'].items() if k >= 0})
+                                             'deck': v.deck is not None, 'late': v.late, 'fast': v.fast} for k, v in ROOM['seats'].items() if k >= 0})
         if action == 'chat':   # host: messages newer than ?seat=<last id>
             return 200, json.dumps([c for c in ROOM['chat'] if c['id'] > seat])
     return 404, '{"error":"unknown"}'
@@ -282,27 +326,80 @@ def cloudflared_path():
     return os.path.join(DATA, 'cloudflared.exe' if os.name == 'nt' else 'cloudflared')
 
 
-def download_cloudflared(target):
-    """Cloudflare's official tool from its GitHub releases (only when you start internet play)."""
+CLOUDFLARED_API = 'https://api.github.com/repos/cloudflare/cloudflared/releases'
+CLOUDFLARED_DOWNLOAD = 'https://github.com/cloudflare/cloudflared/releases/download/'
+
+
+def cloudflared_asset():
     system, machine = platform.system().lower(), platform.machine().lower()
     arch = 'arm64' if machine in ('arm64', 'aarch64') else 'amd64'
-    base = 'https://github.com/cloudflare/cloudflared/releases/latest/download/'
     if system == 'darwin':
-        status, _, body = get_remote(base + f'cloudflared-darwin-{arch}.tgz', timeout=300)
-        if status != 200:
-            raise RuntimeError(f'Download failed (HTTP {status})')
+        return f'cloudflared-darwin-{arch}.tgz'
+    return 'cloudflared-windows-amd64.exe' if system == 'windows' else f'cloudflared-linux-{arch}'
+
+
+def cloudflared_published(tag=None):
+    """(item 203, S-5) (tag, asset name, SHA-256) of Cloudflare's release asset for this computer, as GitHub's releases
+    API lists it (GitHub works out each asset's digest when it is uploaded; Cloudflare also lists the checksums in
+    the release notes). Raises RuntimeError when GitHub can't be asked or lists no digest: nothing unchecked is run."""
+    name = cloudflared_asset()
+    url = CLOUDFLARED_API + ('/tags/' + urllib.parse.quote(tag) if tag else '/latest')
+    status, _, body = get_remote(url, timeout=30)
+    if status != 200:
+        raise RuntimeError(f"Couldn't ask GitHub which tunnel tool Cloudflare published (HTTP {status}), so none was used.")
+    rel = json.loads(body.decode('utf-8', 'replace'))
+    tag = str(rel.get('tag_name') or '')
+    if not re.fullmatch(r'[0-9A-Za-z._-]{1,40}', tag):
+        raise RuntimeError("GitHub's answer about the tunnel tool had no usable release name, so none was used.")
+    asset = next((a for a in rel.get('assets') or [] if a.get('name') == name), None)
+    m = re.fullmatch(r'sha256:([0-9a-f]{64})', str((asset or {}).get('digest') or '').lower())
+    if not m:
+        raise RuntimeError(f"GitHub lists no SHA-256 for {name} in Cloudflare's release {tag}, so the tunnel tool wasn't downloaded or run.")
+    return tag, name, m.group(1)
+
+
+def download_cloudflared(target):
+    """Cloudflare's official tool from its GitHub releases (only when you start internet play). (item 203, S-5) The file
+    comes from the pinned release asset address and must match the SHA-256 GitHub publishes for it; what was checked
+    is kept next to it (cloudflared.verified.json) so a reused copy is checked again before it runs."""
+    tag, name, want = cloudflared_published()
+    status, _, body = get_remote(CLOUDFLARED_DOWNLOAD + tag + '/' + name, timeout=300)
+    if status != 200:
+        raise RuntimeError(f'Download failed (HTTP {status})')
+    got = hashlib.sha256(body).hexdigest()
+    if got != want:
+        raise RuntimeError(f"The downloaded tunnel tool doesn't match the SHA-256 GitHub lists for {name} ({got[:16]}…, expected {want[:16]}…), so it wasn't used.")
+    if name.endswith('.tgz'):
         with tarfile.open(fileobj=io.BytesIO(body)) as t:
             member = next(m for m in t.getmembers() if os.path.basename(m.name) == 'cloudflared' and m.isfile())
             data = t.extractfile(member).read()
     else:
-        name = 'cloudflared-windows-amd64.exe' if system == 'windows' else f'cloudflared-linux-{arch}'
-        status, _, data = get_remote(base + name, timeout=300)
-        if status != 200:
-            raise RuntimeError(f'Download failed (HTTP {status})')
+        data = body
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target, 'wb') as f:
+    tmp = target + '.download'
+    with open(tmp, 'wb') as f:
         f.write(data)
-    os.chmod(target, os.stat(target).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.chmod(tmp, os.stat(tmp).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    os.replace(tmp, target)
+    with open(target + '.verified.json', 'w', encoding='utf-8') as f:
+        json.dump({'tag': tag, 'asset': name, 'assetSha256': want, 'fileSha256': hashlib.sha256(data).hexdigest()}, f)
+
+
+def checked_cloudflared(exe):
+    """(item 203, S-5) A copy this server downloaded earlier runs only if it is still the file it checked, and GitHub
+    still lists that digest for that release; otherwise it is downloaded again (and checked)."""
+    try:
+        with open(exe + '.verified.json', encoding='utf-8') as f:
+            rec = json.load(f)
+        with open(exe, 'rb') as f:
+            same = hashlib.sha256(f.read()).hexdigest() == rec.get('fileSha256')
+        if same and rec.get('asset') == cloudflared_asset():
+            _, _, want = cloudflared_published(str(rec.get('tag') or ''))
+            if want == rec.get('assetSha256'):
+                return
+    except (OSError, ValueError, RuntimeError):
+        pass
+    download_cloudflared(exe)
 
 
 def start_tunnel():
@@ -317,9 +414,11 @@ def start_tunnel():
     def run():
         try:
             exe = cloudflared_path()
-            if not os.path.exists(exe):
+            # (a cloudflared on the PATH is one you installed yourself, and is used as it is; the copy this server
+            # downloads into data/ is checked against GitHub's published SHA-256 every time, see checked_cloudflared)
+            if not shutil.which('cloudflared'):
                 TUNNEL['status'] = 'downloading'
-                download_cloudflared(exe)
+                checked_cloudflared(exe)
             TUNNEL['status'] = 'starting'
             proc = subprocess.Popen([exe, 'tunnel', '--no-autoupdate', '--url', f'http://localhost:{LAN["port"]}'],
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
@@ -349,7 +448,9 @@ def start_tunnel():
 # ---------- deck library, image cache, updates
 def safe_name(name):
     name = re.sub(r"[^\w ,.'&+()-]", '', name or '').strip().lstrip('.')
-    return name[:80]
+    name = name[:80].strip()
+    # (Round 15, Phase 10) names Windows keeps for devices can't be files there, and the folder travels between computers
+    return '' if re.match(r'(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$', name, re.I) else name
 
 
 def card_image(url):
@@ -550,7 +651,7 @@ class Handler(BaseHTTPRequestHandler):
                     seat = int(q.get('seat', '0'))
                 except ValueError:
                     seat = 0
-                status, out = room(self.command, path[len('/api/room/'):], seat, q.get('code'), self.body(), self.local)
+                status, out = room(self.command, path[len('/api/room/'):], seat, q.get('code'), self.body(), self.local, q.get('have') or '')
                 return self.send(status, 'application/json', out)
             if not self.local:
                 return self.serve_friend_file(path)
@@ -584,6 +685,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, 'application/json', json.dumps({'files': n, 'bytes': size, 'capMB': image_cap() // (1024 * 1024)}))
             if path == '/api/library':
                 return self.library(q)
+            if path == '/api/backups':
+                return self.backups(q)
             if path == '/api/update':
                 return self.update(q)
             if path == '/api/exit':
@@ -604,6 +707,9 @@ class Handler(BaseHTTPRequestHandler):
     def serve_file(self, path, root=ROOT):
         if path == '/':
             path = '/index.html'
+        # (Round 15, Phase 10) no drive letters, file streams (index.html::$DATA) or control characters
+        if re.search(r'[:\x00-\x1f]', path):
+            return self.text(404, 'Not found')
         full = os.path.realpath(os.path.join(root, *path.lstrip('/').split('/')))
         if not full.startswith(os.path.realpath(root) + os.sep) or not os.path.isfile(full):
             return self.text(404, 'Not found')
@@ -619,6 +725,49 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith('/api/') or os.path.normcase(full) == os.path.normcase(host_page):
             return self.text(404, 'Not found')
         return self.serve_file(path)
+
+    def backups(self, q):
+        """(Round 15, Phase 11) Automatic backups the page makes: GET lists them, GET ?name= gives one, POST ?name= saves,
+        DELETE ?name= removes. The names are the page's own pattern, so nothing else can be read or written here."""
+        folder = os.path.join(DATA, 'backups')
+        name = q.get('name') or ''
+        if (name or self.command != 'GET') and not re.fullmatch(r'(auto|before)-\d{4}-\d\d-\d\d-[a-z0-9]{4}', name, re.ASCII):
+            return self.text(400, "That isn't the name of a backup.")
+        path = os.path.join(folder, name + '.json')
+        if self.command == 'GET':
+            if name:
+                return self.send(200, 'application/json', open(path, 'rb').read()) if os.path.isfile(path) else self.text(404, 'Not found')
+            items = []
+            for f in os.listdir(folder) if os.path.isdir(folder) else []:
+                if f.endswith('.json'):
+                    p = os.path.join(folder, f)
+                    items.append((os.path.getmtime(p), {'name': f[:-5], 'bytes': os.path.getsize(p), 'modified': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(os.path.getmtime(p)))}))
+            return self.send(200, 'application/json', json.dumps([x for _, x in sorted(items, key=lambda x: x[0], reverse=True)]))
+        if self.headers.get('X-Spellbook-Table') != 'backups':
+            return self.text(400, 'Use Backup in the app.')
+        if self.command == 'POST':
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > BACKUP_MAX:
+                return self.text(413, 'That backup is too big.')
+            body = self.rfile.read(n) if n > 0 else b''
+            if not body.startswith(b'{') or not body.endswith(b'}'):
+                return self.text(400, 'That backup is cut off, so it was not saved.')
+            os.makedirs(folder, exist_ok=True)
+            with open(path + '.tmp', 'wb') as f:
+                f.write(body)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(path + '.tmp', path)
+            for kind, keep in (('auto', 10), ('before', 3)):
+                old = sorted((os.path.join(folder, f) for f in os.listdir(folder) if f.startswith(kind + '-') and f.endswith('.json')), key=os.path.getmtime, reverse=True)
+                for p in old[keep:]:
+                    os.remove(p)
+            return self.send(200, 'application/json', json.dumps({'name': name}))
+        if self.command == 'DELETE':
+            if os.path.exists(path):
+                os.remove(path)
+            return self.send(200, 'application/json', '{}')
+        return self.text(405, 'Use GET, POST or DELETE.')
 
     def library(self, q):
         folder = os.path.join(DATA, 'decks')
@@ -670,28 +819,37 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if step == 'check':
                 url = self.body().strip()
-                if urllib.parse.urlparse(url).scheme != 'https':
+                u = urllib.parse.urlparse(url)
+                # (a plain http address only on this computer itself, 127.0.0.1: tests/servers.mjs serves its test zips there)
+                if u.scheme != 'https' and not (u.scheme == 'http' and u.hostname == '127.0.0.1'):
                     return self.text(400, 'The update address must start with https://')
-                os.makedirs(folder, exist_ok=True)
-                open(url_file, 'w', encoding='utf-8').write(url)
                 status, _, body = get_remote(url, timeout=300)
                 if status != 200:
                     return self.text(502, f'The update address answered HTTP {status}.')
                 if body[:2] != b'PK':
                     return self.text(400, "That address didn't give a .zip file.")
-                # (item 183) the zip's SHA-256, checked against a published "<address>.sha256" when there is one
+                # (item 183, item 203) the zip's SHA-256 must match the "<address>.sha256" published next to it: a missing
+                # or different checksum is refused. That file comes from the same host, so it only proves the download is
+                # whole and the one that host published; the Updates window shows the full SHA-256 and the host so the
+                # person can compare it with the checksum in the release notes before Install.
                 digest = hashlib.sha256(body).hexdigest()
                 s_status, _, s_body = get_remote(url + '.sha256', timeout=30)
-                published = re.search(r'\b[0-9a-fA-F]{64}\b', s_body.decode('utf-8', 'replace')).group(0).lower() if s_status == 200 and re.search(r'\b[0-9a-fA-F]{64}\b', s_body.decode('utf-8', 'replace')) else ''
-                if published and published != digest:
-                    return self.text(400, f"The download doesn't match its published checksum (SHA-256 {digest[:16]}…, expected {published[:16]}…). Nothing was installed.")
+                m = re.search(r'\b[0-9a-fA-F]{64}\b', s_body.decode('utf-8', 'replace')) if s_status == 200 else None
+                if not m:
+                    return self.text(400, f'No checksum is published next to that update ({url}.sha256), so it was not installed. SHA-256 of the download: {digest}.')
+                published = m.group(0).lower()
+                if published != digest:
+                    return self.text(400, f"The download doesn't match its published checksum (SHA-256 {digest}, expected {published}). Nothing was installed.")
+                os.makedirs(folder, exist_ok=True)
                 open(zip_file, 'wb').write(body)
                 try:
                     _, version, count = inspect_update(zip_file)
                 except ValueError:
                     os.remove(zip_file)
                     raise
-                return self.send(200, 'application/json', json.dumps({'version': version, 'current': local_version(), 'files': count, 'size': len(body), 'sha256': digest, 'verified': bool(published)}))
+                open(url_file, 'w', encoding='utf-8').write(url)
+                return self.send(200, 'application/json', json.dumps({'version': version, 'current': local_version(), 'files': count, 'size': len(body), 'sha256': digest, 'verified': True,
+                                                                      'host': (u.hostname or '').lower(), 'checksumUrl': url + '.sha256'}))
             if step == 'apply':
                 if not os.path.exists(zip_file):
                     return self.text(400, 'Check for an update first.')
@@ -702,13 +860,66 @@ class Handler(BaseHTTPRequestHandler):
         return self.text(400, 'Unknown step.')
 
 
+FRIEND_DEADLINE = 10   # (S-8) seconds a friend's request may take in all, however slowly it trickles in
+
+
 class FriendHandler(Handler):
     local = False
+    timeout = FRIEND_DEADLINE   # (S-8) each read and write, and below the whole request, ends after 10 seconds
+
+    def setup(self):
+        super().setup()
+        # (S-8) a total deadline: a connection that sends a byte now and then is closed after 10 seconds in all
+        self._deadline = threading.Timer(FRIEND_DEADLINE, self._expire)
+        self._deadline.daemon = True
+        self._deadline.start()
+
+    def handle(self):
+        try:
+            super().handle()
+        except OSError:   # (closed by the deadline, or by the friend's device)
+            pass
+
+    def _expire(self):
+        try:
+            self.connection.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+
+    def finish(self):
+        self._deadline.cancel()
+        try:
+            super().finish()
+        except OSError:
+            pass
 
 
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
+    # (Python's own default is 5: when a table's friends all ask at once, the rest would be turned away)
+    request_queue_size = 64
+
+
+class FriendServer(Server):
+    """At most 64 connections from friends at once, like the other two servers; the rest are closed straight away"""
+    slots = threading.BoundedSemaphore(64)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 def start_lan():
@@ -716,7 +927,7 @@ def start_lan():
         return True
     for port in range(8800, 8821):
         try:
-            srv = Server(('0.0.0.0', port), FriendHandler)
+            srv = FriendServer(('0.0.0.0', port), FriendHandler)
         except OSError:
             continue
         LAN.update(server=srv, port=port)

@@ -2,6 +2,8 @@
 
 Watch four AI pilots play a game of Magic: The Gathering Commander in real time, or take a seat and play against them.
 
+**Unofficial:** Spellbook Table is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC. It is free and has no shop, adverts or tracking. Guides for installing, developing, known issues, versions and licences are in [`docs`](docs/README.md).
+
 Spellbook Table was called Commander Table until 1.68.0 (the GitHub repository was `commander-table`; that address forwards to the new one). Replays and challenge codes saved under the old name still load. It is not connected to Commander Spellbook, the combo database it reads combos from. If you update an older copy, start `Spellbook Table.exe` from then on; the old `Commander Table.exe` can be deleted. Your decks, settings and saves stay in `data/`.
 
 ## Run it
@@ -38,7 +40,7 @@ It uses the C# compiler that comes with Windows, so nothing needs installing.
 The whole game lives in this one folder, so you can move or copy it anywhere: another folder, a USB stick, a cloud drive, or another computer. Nothing is installed, and nothing outside the folder is needed.
 
 - **What the other PC needs:** Windows 10 or 11 (which includes .NET Framework 4, the only other thing the program needs), a web browser other than Microsoft Edge (such as Chrome, Firefox or Brave), and an internet connection for card images and deck imports.
-- **To move it:** copy the whole `MTG AI Arena` folder, or use the ready-made zip, `Spellbook Table (portable).zip`, next to it in Downloads. Extract the zip first (right-click it, then **Extract All…**), then open `Spellbook Table.exe` inside the extracted folder. Running the .exe from inside the zip doesn't work.
+- **To move it:** copy the whole game folder, or use the ready-made zip, `Spellbook Table (portable).zip`, next to it in Downloads. Extract the zip first (right-click it, then **Extract All…**), then open `Spellbook Table.exe` inside the extracted folder. Running the .exe from inside the zip doesn't work.
 - **Keep the folder together.** `Spellbook Table.exe` needs `public` and `cache` beside it. To start it from the desktop, make a shortcut instead of moving the .exe.
 - **Your settings travel with it.** The app keeps its window settings (seats, decks, theme) and the internet-play tool in a `data` folder inside this one. Copy the folder with `data` to bring them along. Leave `data` out, as the zip does, to start fresh or to share the game with a friend.
 - **On a new PC,** Windows shows "Windows protected your PC" once: click **More info**, then **Run anyway**. If the folder came from a download, you can also right-click the zip, choose **Properties** and tick **Unblock** before extracting.
@@ -74,7 +76,7 @@ After a deck has been loaded once, it loads without an internet connection:
 ## Updates
 
 **Updates…** on the setup screen installs a newer version from an address you choose, such as a GitHub release's download link for a zip of this folder. Nothing is checked or installed by itself.
-1. Paste the https address and click **Download and check**. It shows the version in the zip (from its `VERSION` file) and how many files it has. It also shows the zip's SHA-256: when a checksum is published next to it (`<address>.sha256`, as every GitHub release of this game has from 1.18.0), the download must match it or nothing is installed.
+1. Paste the https address and click **Download and check**. It shows the version in the zip (from its `VERSION` file) and how many files it has. It also checks the zip against the checksum published next to it (`<address>.sha256`, as every GitHub release of this game has from 1.18.0): from 1.99.0 a missing or different checksum means nothing is installed. That proves the download arrived whole from that address, not who made it, so the window shows the full SHA-256 and the host: compare the SHA-256 with the one in the release notes on the game's release page before you click Install. The tunnel tool for online seats (cloudflared) is checked against the SHA-256 GitHub lists for it, and on Windows also against Cloudflare's signature.
 2. **Install** copies the files over this folder. The `data` folder is never touched, and every file it replaces is backed up to `data\update\backup-<date>` first.
 3. Restart Spellbook Table to finish.
 
@@ -104,6 +106,43 @@ For the official versions, use the project's GitHub releases address, which alwa
 **Report a problem** (on the timeline while a game is open, and at the foot of the start menu) saves one file to your Downloads: this game as a replay, its log, the version, your browser and the last errors, with a sentence from you. Player names become seat numbers, and anything that looks like a home folder, an email or an IP address is masked. Nothing is sent anywhere: share the file by hand if you want to.
 - It has one printing per card, so searches that depend on rarity or paper availability can find slightly fewer cards than Scryfall would.
 - **Turn off and remove** in Updates deletes it.
+
+## Backup and recovery
+
+**By itself:** when your decks, history, collection or settings change, the game keeps a copy in `data\backups`: one for each day, the newest ten. Updates lists them under **Backup**, each with **Restore…**. Untick **Back up by itself** there to stop it.
+
+**By hand:** **Save a backup** in Updates saves one file to your Downloads. Keep it on another PC or a USB stick: the automatic copies are on the same disk as the game.
+
+| What happened | What to do |
+|---|---|
+| Your decks and progress are gone (another default browser, cleared browser data, a damaged profile) | Start the game. It finds the newest backup and offers **Restore it…**. Later: Updates → Backup |
+| You restored the wrong backup | What was there before is in the list as "(before a restore)" |
+| The game closed in the middle of a game | Start it again and choose **Resume** |
+| "Saved records can't be read properly" | **Repair** in that message, or **Check my saved data** in Updates |
+| An update went wrong | Copy the files from `data\update\backup-<date>` over the game folder |
+| A new PC | Copy the whole folder with `data`, or restore a backup file there |
+
+A restore replaces settings, history, statistics, achievements and collection. Decks are added; one with the same name keeps its earlier list under History. Not in a backup: card data and pictures (fetched again), links to friends' tables, and the game in progress (**Save replay** keeps that).
+
+## Troubleshooting
+
+| Problem | What to try |
+|---|---|
+| "Windows protected your PC" | **More info**, then **Run anyway**. The program is not signed |
+| Nothing opens, or "the public folder wasn't found" | Extract the whole zip first, and keep the .exe beside `public` |
+| No window, only a tray icon | Install a browser other than Microsoft Edge, or open http://localhost:8777 in one |
+| It opens empty, without your decks and games | See Backup and recovery. The port may also have changed: free 8777 and start again |
+| The table is slow or jerky | Settings → Graphics: a lower quality, or 3D table off |
+| The table is flat, not 3D | The browser has no WebGL 2. Turn on hardware acceleration in its settings, or play the flat table |
+| No sound | Click the page once (browsers wait for that), then look at Settings → Sound |
+| Card pictures are missing | They load from Scryfall the first time. Offline, a card shows its text |
+| A deck link does not load | The site may be down or the deck private. Copy the list and paste it |
+| A card does nothing | The deck viewer says which cards are only partly played |
+| A friend can't join | Same network: allow the game through the firewall. Elsewhere: use **Play over the internet**, and send the new link each time |
+| The game waits for a friend | **Seats** shows who is away; you can give the seat to the AI |
+| "The browser could not save" | Its storage is full: Updates → Storage, clear a cache |
+
+Still stuck? **Problems** in Updates shows what went wrong lately, and **Save a problem report** puts it in one file, without personal details. Nothing is sent by itself.
 
 ## Privacy and sharing
 
@@ -162,6 +201,9 @@ Like any website you visit, these services see your internet address, but no acc
 | Archenemy | 4 (one against three) | at least 60, up to 4 of each (random decks from Standard) | 40 for the archenemy, 20 for the others | a deck of 20 schemes from Scryfall |
 | Planechase (Commander) | 4 | Commander decks | 40 | a deck of 10 planes from Scryfall and the planar die |
 | Limited (draft or sealed) | 2 | at least 40, from a draft or sealed pool | 20 | the rest of the pool is the sideboard |
+| Tiny Leaders | 2 | exactly 50, one of each, a commander; every card mana value 3 or less (Commander's ban list) | 25 | no commander damage, 10-card sideboard, best of three offered |
+| Momir Basic | 2 | 60 basic lands (an empty seat gets 12 of each) | 24 | once each turn: pay {X} and discard a card for a token copy of a random creature with mana value X |
+| Vanguard | 2 | at least 60, up to 4 of each (random decks from Legacy) | 20 ± the avatar's life modifier | each player's avatar changes the starting and maximum hand size, and its ability works from the command zone |
 
 - **Oathbreaker:** put the planeswalker and the signature spell under the `Commander` heading. The signature spell can only be cast while its oathbreaker is on the battlefield. Like the oathbreaker, it goes back to the command zone, and each costs {2} more for every earlier cast from there.
 - **Two-Headed Giant:** seats 1 and 2 are one team, seats 3 and 4 the other. Each team shares one life total (30) and one poison count (15 loses). Teammates take their turns one after the other as the team's turn (the team going first skips its first draw), never attack or target each other with the AI's choices, and both can block an attack on either of them. When one teammate loses, so does the other.
@@ -169,7 +211,10 @@ Like any website you visit, these services see your internet address, but no acc
 - **Planechase:** a Commander table with a deck of 10 planes from Scryfall. One plane is face up; at the start of each player's first main phase they roll the planar die once: planeswalk (1 in 6), chaos (1 in 6) or a blank. Abilities on planeswalking, on chaos and at the beginning of upkeep are played (upkeep ones at the start of the first main phase); statics and other abilities aren't yet, and the log says which text on each card wasn't played.
 - Scheme and plane cards are fetched from Scryfall once and kept; each table's pick is saved with the game, so replays play the same cards.
 - **Pauper Commander:** the commander is checked by its own rule (an uncommon creature), since Scryfall lists uncommons as not legal in the format.
-- Brawl, Pauper Commander, Oathbreaker and Duel Commander have no brackets or EDHTop16 decks. An empty seat gets a random deck for the variant, built from Scryfall's most-played cards that are legal in it.
+- **Tiny Leaders:** the deck check names every card over mana value 3, the commander included; random decks and the deck builder's search keep to the limit.
+- **Momir Basic:** every player has Momir's ability: once each turn, in your own main phase with nothing on the stack, pay {X} and discard a card to create a token copy of a creature card with mana value X chosen at random (it has summoning sickness; with no creature at that mana value, nothing is created). Use the **Momir** button in your main phase: choose X, then the card to discard. The creatures come from the card database on this PC (bundled with the game; tokens, Un-cards and digital-only cards are left out), picked with the game's own random numbers, and each one is saved with the game, so replays, undo and resumed games play the same creatures even after the card database changes. The AI plays its land, then uses Momir with all its mana, and keeps its last card for Momir once it has five lands.
+- **Vanguard:** each seat has an avatar (a Vanguard card from Scryfall), chosen in the seat's **Avatar** list on the setup screen or left on "Random avatar". It sits in the command zone all game: your starting life is 20 plus or minus its life modifier, and your starting hand, your mulligans and your maximum hand size are 7 plus or minus its hand modifier. Its ability works from the command zone: anthems and keywords for your creatures, triggers, an extra land drop, cheaper spells, and abilities you activate by clicking the avatar (Urza's {3}: 1 damage, Takara's sacrifice outlet). The 31 avatars whose whole text the game reads are offered; the rest are listed in UNSUPPORTED_MECHANICS.md. The avatars are fetched from Scryfall once and kept; each game's avatars are saved with it, so replays play the same.
+- Brawl, Pauper Commander, Oathbreaker, Duel Commander and Tiny Leaders have no brackets or EDHTop16 decks. An empty seat gets a random deck for the variant, built from Scryfall's most-played cards that are legal in it.
 - **1v1 Commander** uses ordinary Commander decks, so random decks by bracket, EDHTop16 lists and precons all work there.
 - **Limited:** an empty seat gets a random sealed deck: six packs of a recent set, built into 40 cards.
 
@@ -261,7 +306,7 @@ In a one-on-one format, set **Match** to **Best of three**. The first player to 
 
 ## Progress
 
-**Progress** in the top bar has four tabs. Everything is kept in the game folder's browser profile, with nothing to buy: badges are only for show.
+**Progress** in the top bar opens on your profile; its tabs hold statistics, achievements and everything below. Everything is kept in the game folder's browser profile, with nothing to buy: badges are only for show.
 
 - **Ladder:** tick **Ranked** on the setup screen and play one seat yourself (no friends online). Each format has its own rating (Elo, starting at 1500).
   - Your opponents are the AI pilots. In Commander a pilot is rated by its seat's bracket (bracket 1 = 1200 up to 5 = 1800); in other formats every pilot is 1500. In a four-player game you're scored against each opponent by who placed higher.
@@ -338,7 +383,7 @@ To swap two seats, drag one seat's ⠿ grip onto another seat.
 
 In a seat's style menu, choose **You play this seat**. Your hand is shown face up, and an action bar at the bottom asks for each decision:
 
-- whether to keep your opening hand, and which cards to put back after a mulligan
+- whether to keep your opening hand, and which cards to put back after a mulligan. Under the question, a **hand read** (from version 1.107.0) counts the lands, ramp and plays you can make by turn three, the average mana value and the colors your lands make, guesses about which turn your commander comes down, and gives a verdict (strong, solid, risky or mulligan this) with its reason. It's advice only: the choice is yours, and the game never reads it
 - in your main phases, what to play: click a highlighted card to play a land, cast a spell (including from your graveyard with flashback), activate a planeswalker or ability, equip, or sacrifice
 - **Phyrexian mana** ({B/P}, also hybrid ones like {G/W/P}; from version 1.27.0): each symbol is paid with its color or 2 life, in costs to cast and costs to activate (Birthing Pod). When there's more than one way to pay, you're asked: **Pay with mana**, **Pay 2 life and the rest with mana** or **Pay 4 life**. Only complete payments are offered. Paying life is a payment, not damage, and counts as losing life. A payment never takes you below 1 life. The AI pays with life while it stays at half its starting life or more.
 - **Hybrid and two-brid mana:** {W/U} is paid with either color, and {2/W} with one white mana or two of any kind (Spectral Procession for six Swamps, Reaper King with any mix). The game picks which, using mana you've already tapped first; tap the sources yourself to choose. A cost is only paid when all of it can be: nothing is tapped or lost for a spell you can't finish paying for. Replays saved before 1.27.0 keep the old reading, where {B/P} needed black mana and {2/W} needed white.
@@ -474,6 +519,102 @@ Keyboard shortcuts:
 - Space when it isn't your decision: pause or resume
 - N or →: step
 
+## At the table: setup, look and sound
+
+From version 1.108.0 (Round 12, `MANAFOLD-STUDY.md`).
+
+**Before the game** (setup screen):
+- **Opening deal**: an honest shuffle, three lands in every opening hand, three lands in your commander's colors, or two lands and a mana rock. **Roll for first**: every player rolls a d20, the highest goes first and tied players roll again. Both are saved with the game, so replays deal and roll the same.
+- **Precons only** (random seats get official precons, played at bracket 2), **Rule 0** (banned and non-Commander cards allowed), **Strict bracket** (in the online lobby, a friend's deck above the table's bracket or against its table rules can't sit down), and budget ceilings for random decks (about $2, $10 or $50 a card, from Scryfall's prices when the deck is built).
+- A line under the buttons sums up the table. **Quick start** seats you with seat 1's deck against random decks of its bracket.
+- **Change deck** on each seat opens the deck chooser: your decks and ready ones (the cEDH presets, official precons), each with its bracket, whether it fits the table and why not, average mana value, Game Changers, spice and power, ramp, fast mana and tutors against healthy ranges, and how it plays. **Fix deck to fit…** offers a copy with the cards that break the table swapped for similar ones.
+- In the online lobby, friends see every seat's deck as the table sees it (commander, colors, bracket, Game Changers, combos by what they do; never the cards) and whether their own fits.
+
+**During the game:**
+- The opening hand is fanned out with its read; Commander's first mulligan says **Mulligan (free)**.
+- Your hand has filter chips (All, Creatures, Lands, Other) and a suggested order (lands first, then mana value). Drag a playable card onto the table to play it; drop it on a permanent to aim at it.
+- The stack panel lists who has passed priority and whose call it is (Nudge a friend from there). **Hold priority** in Stops asks you about your own spells first. Combat names its step on the phase strip.
+- **⋯ More** in the game bar gathers the table, players, performance, sound and settings, with their keys: P pause, F fast-forward, E pass to the end of the turn, S stack, V board view, M mute, H hold priority, Shift+U or Ctrl+Y redo.
+- **Redo** brings back a decision you undid. When you're out while the others play on, you can leave, rewind or stay and watch. Concede offers **Concede and leave**.
+- An AI seat can be opened to a friend during the game (Invite window): the AI plays it until their page connects.
+
+**Look and sound** (Display → Table and motion, and the buttons beside the Sound switch):
+- Graphics presets (Auto, High, Balanced, Battery saver) and **Check this device**; performance mode; board view (every board, or yours large) and camera; card motion (Full, Calm, Still); card close-ups that turn with the pointer; larger card text; entrances (big arrivals for dragons and the like); how combo loops are shown; resolution; background glass; ambient glow; card depth; a fanned hand; a color-identity band; reminder text in card details. The table shows through the Display window while a game is on.
+- **3D table** (from version 1.111.0): the table is a real 3D scene, with cards that have weight and thickness, light, shadows and a hall that changes with the skin. **Auto** turns it on when this PC has a graphics card and the window is wide enough; **On** and **Off** choose for yourself, and Off is the flat table as before. **3D quality** (Auto, Ultra, High, Medium, Low) sets sharpness, shadows and how much flies about; Auto gets lighter by itself when frames slow down. High contrast always uses the flat table, and Fewer animations keeps the 3D table still.
+- **Big moments** (3D table, from version 1.114.0): a commander being cast, a spell of mana value 7 or more, a board wipe, a combo, a player going out, the winning blow and the ending each get a short scene, one at a time. **Esc** ends one early, and a question to you ends it by itself. *Display → Animation speed* sets how fast the pictures run; the game keeps its own speed.
+- **Sound and music** (from version 1.115.0): the music changes with where you are (start menu, deck builder, table, the last duel, a win, a loss) and grows with the fight. *Display* has a master volume and one each for music, effects and ambience, *Weather* (rain, wind or a far storm on some battlefields) and *Soften loud moments*. Everything is made by the game itself; there are no sound files.
+- **Settings, search and combat** (from version 1.116.0): *Display* is now called *Settings*: seven sections with a search. **Ctrl+K** finds any screen, setting, deck, card or help topic. Blocks are planned on one panel that shows what each block would do, five or more alike creatures are one chip with a number, and *Interface size* (Settings → Comfort and access) makes menus and windows up to 150% as large.
+- **Automatic backups** (Updates → Backup), an offer to restore them when a browser starts empty, and a record of problems that stays on your PC
+- **Rules 66**: the legend rule asks you which copy to keep; Toxic Deluge, Animate Dead and Dance of the Dead work; creatures you stole or copied give you their death triggers. Saved games and replays play as they did
+- **Your profile, collection and backups** (from version 1.121.0): Progress opens on your profile, with full statistics (by format, AI level, commander, deck, color and card) and 29 achievements. **Collection…** lists your cards with search, filters, counts, stars, tags and the decks they are in. **Updates → Backup** saves everything you made or earned in one file and puts it back, here or on another PC; **Check my saved data** finds damaged records and repairs them when you say so. Library decks have **Copy** and **Export**.
+- **Formats of your own** (from version 1.120.0): "Make your own…" beside Format sets life, opening hands, 2 to 6 players, deck size, copies, a ban list, cards allowed anyway and lands already in play. Vintage is in the list too, with its restricted cards. Learn to play has 13 lessons, now with the stack, priority, triggers and commander damage.
+- **Cards closer to print** (from version 1.119.0): fetch lands wait until you use them and cost 1 life, tokens have their printed colors
+  and types, "for each" counts, and Edgar Markov makes his Vampires. New games used rules 65 from then on; saved games and replays play as they did.
+- **Online tables that hold** (from version 1.118.0): a friend on a bad connection no longer loses answers, a restarted Spellbook Table opens the room again with the same home-network links, and a friend's page says when the host's page has gone quiet. The Invite window has a **Connection history**. A resumed game is checked turn by turn against the original and tells you if it differs.
+- **AI levels and personalities** (from version 1.117.0): *AI strength* on the setup screen has six levels, Beginner, Easy, Normal, Hard, Expert and Competitive. They differ in what the AI notices, never in its cards, and no level sees hidden cards. Each AI seat can also play as Control, Value, Political (makes deals, leaves you alone if you leave it alone) or Casual (a different player each game).
+- **Battlefields** (from version 1.112.0): your table stands in a forest, a volcano, on ice, in an arcane sanctum, a nightmare hollow, a celestial court, under the sea or among ruins. Auto goes by your commander's colors; Display → Battlefield chooses. Spells color the light, and effects follow the card: a burn spell flies to its target, a counterspell breaks the spell, and dragons, angels, undead and 13 other kinds of creature move, attack and fall in their own ways.
+- Display also sets camera movement (Alt+wheel zooms, Alt+drag moves, Alt+0 goes back), effect strength, creature motion, reduced flashes, and single graphics settings such as shadows, glow and frame rate.
+- **Cards in your hands** (from version 1.113.0): right-click a card (or open the deck builder's inspector) and the picture is the solid card. Drag to turn it and see its foil or holographic finish, double-click to turn it over, use the wheel to come nearer, or use the arrow keys, Enter and Home. Without a graphics card, or with Card close-ups set to Flat, it stays a picture.
+- Creatures strike, break apart and arrive in 3D, spells glow in their colors, and dice (d4, d6, d8, d12 and d20) are thrown as solid dice that land on the number rolled.
+- Sound: Full (with generated table sounds and a quiet room tone), Simple (only the key cues) or Muted, a quick volume slider, a chime when a decision opens, and desktop notifications when the window is hidden (🔔, stays on this PC).
+- Spells sparkle in their colors as they arrive, lands land in a ring of light, dice show for turn order and for cards that roll.
+
+**Progress:** Records (your games, wins, best streak, boards of your decks) and Finishes (each deck's rank from its mastery, and the holo finishes it has earned for its commander: Rime, Spectrum, Ember; earned by playing only).
+
+## Commander Draft
+
+Start menu → **Commander Draft**. Tear open a commander pack (drag across the top, or click) and choose your commander from six; three AI drafters take three of the rest. Each player then opens 13 packs made for their own commander, each around one of its themes (or interaction, ramp or staples), and keeps 5 of the 12 cards. Every card shows how popular it is in Commander, its role and how well it fits; **Pick for me** keeps the AI's choice. A panel follows your deck: picks, mana curve, themes against 12–30 and roles against their targets. The table rules you chose leave their cards out of every pack. Lands fill each list to 100, then the four decks are seated (you in seat 1) and the game starts. It needs Scryfall online.
+
+With friends: set seats 2 to 4 to "A friend plays this seat (online)" and open the lobby first. Each friend chooses a commander from what is left of the pack and keeps five of every pack on their own page, at the same time as you; a pick not made in time (a minute) is the best fit. AI drafters fill the empty places. Drafted decks are saved to the library's **Drafts** tab, and Progress → Records has a **Draft** board.
+
+## Deck Wizard
+
+From version 1.109.0 (Round 12, third study, `MANAFOLD-STUDY.md` sections M to V). Start menu → **Build a deck**, or **Tune** on a deck in the library or the recent decks.
+
+**1 Commander.** Search by words: colors ("esper", "mono red", "wub"), themes ("tokens", "lifegain"), a playstyle ("control"), a bracket ("b3") and a budget ("$150"); each part becomes a chip you can remove. Or pick from the most played and newest commanders, start from a combo (the build puts its pieces in and finds commanders that can play it), paste a list ("Reading this as …" says what it understood), start an empty 99, or import the public decks of an Archidekt user (Moxfield blocks automated downloads: paste those).
+
+**2 Wizard.** Name the deck, pick its strategies (the commander's creature types and themes, each with how many cards in its pool fit), how much of the deck they take (Light, Balanced, Heavy), the playstyle (win plan, pace, table presence), the bracket target (with what it allows; it warns before a card pushes past it), a budget for the whole list (Scryfall's price estimate, asked when you build; nothing about prices is saved), the mana base (Basic, Good, Optimized: it steps down by itself for the budget), the card pool (Legal → Rule 0 → Anything), Universes Beyond cards, and the lean from staples to theme cards. **Build my deck** makes a full 100 with the reason each card is in.
+
+**3 Your deck.** The deck page:
+- **Wins by turn**: Measure plays the deck 20 times alone and gives its average winning turn.
+- The bracket ladder (B2 to B5 with Low / Mid / High; "plays like a low 4" when it sits above the target), chips (speed, tutors, Game Changers, combos), the price against the ceiling with **Fix for me**, the mana curve (pointing at a suggestion shows what it would change), and the mana the lands and rocks make against the pips the spells need.
+- **Goals**: bracket, budget, strategies and the roles against their ranges, with the suggested land count and why. Moving a goal suggests swaps beside the deck; the list stays as it is until you accept one.
+- **Suggested**: cards to add, each with the card it would replace (⇅) and why. **Optimize** applies the best swaps as one change you can undo. **Maybe** holds cards set aside (saved as a Maybeboard section, which games skip): drag them, or use ⇣.
+- Search the deck in plain words ("ramp under 3 mana", "sac outlets under $5"), sort it **For you** (best fit first, with a fit tag: our own synergy score), and switch between Cards, List and Combos.
+- Undo and redo (Ctrl+Z, Ctrl+Y), the save state, **Save**, and ⋯: put it in a seat, open it in the deck builder, keep it in Saved, copy a share link (the list rides after # in the link, so it never reaches a server), save the page as a picture, copy as text.
+
+**Library tabs:** My decks (sort by name or recently edited; **Import several lists** at once), Explore (the built-in cEDH lists and official precons), Drafts, and Saved (decks you opened from a share link or kept from Explore, not copied into your library).
+
+## Find a table
+
+Start menu → **Find a table**. Every table runs on its host's PC (there is no shared server), so this lists the tables you know: the one you host, live, and the ones whose join links you pasted. Join links from 1.109.0 carry the table's card after #: its name, bracket with Low / Mid / High, seats and what each is doing ("Choosing a commander", "Here from the beginning", "Down to 0 life", AI seats with **Drop in**), table rules, budget and chat. Group the tables by bracket, filter by bracket, budget, disliked plays and chat, and open a table to see whether your seat-1 deck fits before you **Sit down**. An unfinished online game you hosted can be rejoined from here.
+
+In the Invite window: name your table, say whether chat is text in the game or voice elsewhere (with a link to your own voice room), and **Hand the table over…** saves the game for another person to host; they open it with Load replay…, and friends rejoin with the same join codes at the new address. Friends can **Leave the table** from their page: the AI keeps their seat. A friend dropping in during a game gets a short recap. When a newer version is put in the game folder, the game says so; a game in progress finishes on the version it started on.
+
+**Start screen:** Play, My decks and Draft along the top, the notification bell, and your menu (level, progress, decks, settings, sound, reload: no account). The updates strip shows your number one deck, the event weekend (one extra challenge from Friday to Sunday, with a countdown; nothing to buy), Commander Draft, the Wizard, new sets and a tip. Progress → Records has your level (from games played and won and puzzles solved; points can't be spent), Games, Draft and Puzzles boards with the top ten and 11 to 100, and how many problem reports you saved.
+
+## Phones, hosting and looks
+
+From version 1.110.0 (Round 12, fourth study, `MANAFOLD-STUDY.md` sections W to AE).
+
+**Host a table** (Find a table → Host a table): a short form with good defaults. Name, 2 or 4 players, one slider for the bracket and its level (Low, Mid, High) over a bar graph of their power, **Fill empty seats with bots** (start at once; open any AI seat to a friend from the Invite window), Precons only (locks the rest), a budget, what to keep off the table (each rule with how much tables mind it), chat, and a **welcome line** friends see. It remembers your last table. The Invite window adds the welcome line, **Closed to new friends** (seats nobody joined get new, hidden links), a checklist for playing with friends, and each friend's answers so far.
+
+**On a phone or tablet:** windows are bottom sheets with a handle you drag down to close; the main button stays at the bottom; boards are a strip you swipe through, yours first; your hand stays at the bottom; press and hold a card for its menu; pinch to zoom the close-up; and, if you say yes once, the cards lean as you tilt the device. The friend's page puts your own board near your hand. You can add the game to a home screen where the browser offers it.
+
+**Display → Comfort and table extras:** tilt, vibration cues, quiet hours, reduce glare, mana symbols with letters, plain words for brackets, **Mana you can make** (a bar above your hand), **Turn summary** (what changed since your last turn), **Who is ahead** (a bar from the AI's threat read), AI seats that wave or talk, and the AI pace (Quick, Natural, Slow: timing only). Offers you answered are listed there, with Ask again. Each change can be undone for a few seconds.
+
+**At the table:** your seat shows your level and sigil; AI seats show ✦, a style word and a level; the AI seat whose turn it is pulses gently; a friend's seat the AI is playing says so. Press **J** (or press and hold your avatar) for six emotes. Tap an AI seat's line in the log to see why it played that (with Explain on). **Practice vs my deck** on the setup screen seats AI copies of your seat-1 deck.
+
+**After a game:** the winner's commander art and how they won, the **card of the game**, life over the game as a chart, the commander damage grid, and a line when your deck reached a new level or rank.
+
+**Looks earned by playing** (Progress → Looks; never sold): a sigil beside your name (levels 5, 10, 20, 40), and for each deck a sleeve (unlocked by your level or a Champion deck), a playmat and one more card that wears its finish; what you'll earn next and how far you are; season marks. During an event weekend, wins that fit its theme count double toward the deck's finishes.
+
+**Library → Explore** is shelves of deck tiles: official precons newest first ("new", crossovers marked UB), cEDH lists, decks you kept, and the decks you played most here, each with See all (search, bracket, budget word) and Surprise me. Tiles show games played and won here, and a budget word (Shoestring to Big spender) once the deck has been priced this session. Library rows show games and wins too.
+
+**Friends' pages:** the tab title says "● Your call"; Concede also offers Leave the table; a banner says when the host can't be reached; a page older than the host's says so; spectators can ask to **Drop in** to an AI seat; and **Save a problem report** saves a file for the host.
+
+**Learning:** short tours the first time you open Find a table and the deck page, "Why this card?" on the deck page, example decks for each strategy, glossary words underlined with their meaning, and a dot on start-screen tiles with something new since your last visit.
+
 ## Brackets
 
 Every seat has a **bracket** menu, using Wizards' Commander Brackets. **Bracket for every seat** on the setup screen sets all four at once.
@@ -493,6 +634,10 @@ Every loaded deck shows its **estimated bracket** next to its name. Hover it to 
 
 How the estimate reads the current bracket rules: up to three Game Changers is bracket 3, more is 4; a two-card combo is at least bracket 3, and an early one (its two pieces cost 6 mana or less together) is 4; two or more extra-turn cards count as able to chain (3), three or more as 4; mass land destruction is 4. Tutors no longer limit a bracket but are counted and listed. When the two estimates differ, hovering the Spellbook chip (or the **Bracket** section of the deck viewer) explains why: different Game Changer or combo counts, late-game combos, extra turns or land destruction that Spellbook doesn't weigh, or bracket 1 being about intent.
 Next to it, a dashed chip shows **Commander Spellbook's own estimate** (Exhibition, Core, Oddball, Powerful, Spicy or Ruthless; hover for its count of Game Changers and two-card combos). If Spellbook finds a card that's banned in Commander, the seat says which.
+
+**Table rules** (from version 1.107.0): tick the strategies you'd rather not play against: resource denial (stax, land destruction, taxes), two-card combos, milling opponents, extra turns, chaos (coins, dice, random effects), theft, and punishing draws and spells. Random decks are built without those cards, and any seat whose deck uses them says which cards (a deck you chose is never changed). The choice is remembered on this PC.
+
+**Take back my last decision** (results screen, from version 1.107.0): after a game you lost or drew, undo your last decision and play on, as Undo does. Not in ranked games, match games, expedition fights or games with friends.
 
 **Deal a matched table** replaces all four decks with random decks of the table's bracket (bracket 3 if none is chosen) and loads them.
 
@@ -593,6 +738,8 @@ Replays saved from version 1.24.0 on keep everything the game was played with: e
 
 **Puzzles…** on the setup screen: you get one turn, starting in your first main phase, to win. Three puzzles come built in. **Save board as puzzle** on the timeline turns any game's current board into a puzzle file (seat 1 to move) that you can share; **Load a puzzle file…** plays one.
 
+**Make a puzzle…** opens the puzzle editor. Click **Add here** on a zone (a player's battlefield, hand, graveyard, exile, the top of the library in order, or the rest of the library; **Pick** for the commander), then search for cards and click them to put them there (**Add as typed** adds a name without searching). On the battlefield each card has **Tapped** and a +1/+1 counter box; each player has a name, a life total (empty: the format's starting life) and a commander that can start on the battlefield. Write the goal and a hint, then **Try it** to play the board (the results screen has **Back to the editor**), **Save as file** to keep it, **Open a file…** to edit a saved one, **Copy a challenge link** to send it, or **From the current board** to start from the game on the table. The board you are building is kept between visits.
+
 **Puzzle of the day:** at the top of the Puzzles window, a new position each day (the same for everyone that day). Each one is a real moment from an AI game where the player to move won that turn, and the engine has checked that an AI pilot wins from that board on three different shuffles. Solving it on consecutive days builds a streak. The list is made with `node tools/dailypuzzles.mjs` (91 positions now, from 120 games of the built-in cEDH decks).
 
 ## Draft and sealed
@@ -624,7 +771,7 @@ Choose **A cube** in Draft / Sealed to draft or open a cube instead of a set.
 **Batch** plays 10 to 250 games at full speed with the seated decks. They run on every CPU core at once, as do the matchup grid and the tournament (**Cores** sets how many for a batch; 25 four-player games took under a second on a 16-core PC instead of 7 seconds on one), and the same **Seed** repeats a batch exactly, whatever the number of cores.
 - **Run** reports each deck's wins, win rate, average place, combo wins and damage per game; game speed (average and median winning round, share of wins by round 4) and interaction spells per game; each combo's attempts, how often it landed and how often it won; how games were won and how players were eliminated; and per-card performance.
 - **Draft and sealed with friends:** open the lobby with friend seats, then open Draft / Sealed. Friends in seats 2–4 pick from their packs on their own page while you pick on yours (a friend who doesn't pick in 90 seconds gets the AI's pick), and they play the pools they drafted: one on one in seat 2, or in the pod.
-- **Tune styles** has every seat try all four play styles and suggests the best one for each deck. Decks also learn their best style on their own: once one style clearly wins more (12+ games), **Auto** plays it.
+- **Tune styles** has every seat try the play styles made to win and suggests the best one for each deck. Decks also learn their best style on their own: once one style clearly wins more (12+ games), **Auto** plays it.
 
 **Matchup grid** in the deck library plays the decks shown (up to 8) head to head, 2, 4 or 10 games per pairing, and shows a win-rate table.
 
@@ -686,7 +833,7 @@ Choose **A cube** in Draft / Sealed to draft or open a cube instead of a set.
   - cards show what they're doing: -1/-1 counters, regeneration shields 🛡, goad 🎯, time and age counters ⏳, crewed vehicles ⚙, dashed, blitzed or unearthed creatures, monstrous 👹; players show the monarch 👑, poison counters ☠ and, with Courser of Kruphix and friends, the top card of your library 👁
   - **keyword actions**: investigate, fight and "bite" removal, goad, proliferate, populate, monstrosity, adapt, bolster, support, connive, explore, discover, cascade, regenerate, tap effects, -1/-1 counters and shrink effects, each-player draws, looting, and the monarch
   - **keyword abilities**: fear, intimidate, shadow, horsemanship, skulk, landwalk, protection from colors, ward, infect, wither, toxic, exalted, battle cry, bushido, flanking, rampage, annihilator, afflict, melee, dethrone, training, mentor, evolve, riot, modular, fabricate, backup, bloodthirst, undying, persist, afterlife, decayed, changeling, kicker, buyback, cycling and landcycling, channel, dash, blitz, spectacle, affinity for artifacts, improvise, echo, vanishing, fading, cumulative upkeep, split second, extort and ninjutsu
-- **AI pilots** play in one of four styles: Aggressive, Balanced, Defensive or Combo (Auto picks one from the deck). They:
+- **AI pilots** play in one of nine styles: Aggressive, Balanced, Defensive, Control, Value, Combo, cEDH, Political or Casual (Auto picks one from the deck). They:
   - weigh each opponent's threat and remember grudges
   - plan attacks and blocks, and keep enough home to survive the backswing
   - pick the set of spells that uses the turn's mana best

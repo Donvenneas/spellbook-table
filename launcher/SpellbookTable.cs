@@ -329,6 +329,7 @@ static class SpellbookTable
             else if (path == "/api/img") CardImage(ctx);
             else if (path == "/api/imgcache") ImageCacheInfo(ctx);
             else if (path == "/api/library") Library(ctx);
+            else if (path == "/api/backups") Backups(ctx);
             else if (path == "/api/update") Update(ctx);
             else if (path == "/api/edhtop16" && req.HttpMethod == "POST")
             {
@@ -374,8 +375,10 @@ static class SpellbookTable
     static void ServeFile(HttpListenerContext ctx, string path)
     {
         if (path == "/") path = "/index.html";
+        // (Round 15, Phase 10) no drive letters, file streams (index.html::$DATA) or control characters
+        if (Regex.IsMatch(path, "[:\\x00-\\x1f]")) { SendText(ctx, 404, "Not found"); return; }
         var full = Path.GetFullPath(Path.Combine(Root, path.TrimStart('/').Replace('/', '\\')));
-        if (!full.StartsWith(Root, StringComparison.OrdinalIgnoreCase) || !File.Exists(full)) { SendText(ctx, 404, "Not found"); return; }
+        if (!full.StartsWith(Root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || !File.Exists(full)) { SendText(ctx, 404, "Not found"); return; }
         string type;
         if (!Mime.TryGetValue(Path.GetExtension(full), out type)) type = "application/octet-stream";
         Send(ctx, 200, type, File.ReadAllBytes(full));
@@ -395,6 +398,55 @@ static class SpellbookTable
         Send(ctx, status, type, body, "X-Upstream-Status", status.ToString());
     }
 
+    // (Round 15, Phase 11) Automatic backups the page makes, in data\backups: GET lists them, GET ?name= gives one,
+    // POST ?name= saves, DELETE ?name= removes. The names are the page's own pattern, so nothing else can be read or written here.
+    const int BackupMax = 60 * 1024 * 1024;
+    static void Backups(HttpListenerContext ctx)
+    {
+        var dir = Path.Combine(DataDir, "backups");
+        var req = ctx.Request;
+        var name = req.QueryString["name"] ?? "";
+        if ((name != "" || req.HttpMethod != "GET") && !Regex.IsMatch(name, @"\A(auto|before)-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]{4}\z")) { SendText(ctx, 400, "That isn't the name of a backup."); return; }
+        var file = Path.Combine(dir, name + ".json");
+        lock (LibraryLock)
+        {
+            if (req.HttpMethod == "GET")
+            {
+                if (name != "") { if (File.Exists(file)) Send(ctx, 200, "application/json", File.ReadAllBytes(file)); else SendText(ctx, 404, "Not found"); return; }
+                var parts = new List<string>();
+                if (Directory.Exists(dir))
+                {
+                    var files = new DirectoryInfo(dir).GetFiles("*.json");
+                    Array.Sort(files, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+                    foreach (var f in files) parts.Add("{\"name\":" + Js(Path.GetFileNameWithoutExtension(f.Name)) + ",\"bytes\":" + f.Length + ",\"modified\":" + Js(f.LastWriteTimeUtc.ToString("o")) + "}");
+                }
+                Send(ctx, 200, "application/json", Encoding.UTF8.GetBytes("[" + string.Join(",", parts) + "]"));
+                return;
+            }
+            if (req.Headers["X-Spellbook-Table"] != "backups") { SendText(ctx, 400, "Use Backup in the app."); return; }
+            if (req.HttpMethod == "POST")
+            {
+                if (req.ContentLength64 > BackupMax) { SendText(ctx, 413, "That backup is too big."); return; }
+                var body = ReadBody(req.InputStream, req.ContentLength64);
+                if (!body.StartsWith("{", StringComparison.Ordinal) || !body.EndsWith("}", StringComparison.Ordinal)) { SendText(ctx, 400, "That backup is cut off, so it was not saved."); return; }
+                Directory.CreateDirectory(dir);
+                var tmp = file + ".tmp";
+                File.WriteAllText(tmp, body, new UTF8Encoding(false));
+                if (File.Exists(file)) File.Replace(tmp, file, null); else File.Move(tmp, file);
+                foreach (var kind in new[] { "auto", "before" })
+                {
+                    var old = new DirectoryInfo(dir).GetFiles(kind + "-*.json");
+                    Array.Sort(old, (a, b) => b.LastWriteTimeUtc.CompareTo(a.LastWriteTimeUtc));
+                    for (int i = kind == "auto" ? 10 : 3; i < old.Length; i++) old[i].Delete();
+                }
+                Send(ctx, 200, "application/json", Encoding.UTF8.GetBytes("{\"name\":" + Js(name) + "}"));
+                return;
+            }
+            if (req.HttpMethod == "DELETE") { if (File.Exists(file)) File.Delete(file); Send(ctx, 200, "application/json", Encoding.UTF8.GetBytes("{}")); return; }
+        }
+        SendText(ctx, 405, "Use GET, POST or DELETE.");
+    }
+
     // Deck library: plain-text decklists in data\decks, one file per deck, so they travel with the folder.
     // GET lists them (name, modified, text); POST ?name= saves the body; DELETE ?name= removes one.
     static readonly object LibraryLock = new object();
@@ -405,7 +457,9 @@ static class SpellbookTable
         var name = (req.QueryString["name"] ?? "").Trim();
         // File names: letters, digits, spaces and a few safe marks only
         var safe = Regex.Replace(name, "[^\\w ,.'&+()-]", "").Trim().TrimStart('.');
-        if (safe.Length > 80) safe = safe.Substring(0, 80);
+        if (safe.Length > 80) safe = safe.Substring(0, 80).Trim();
+        // (Phase 10) names Windows keeps for devices can't be files
+        if (Regex.IsMatch(safe, "^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\\..*)?$", RegexOptions.IgnoreCase)) safe = "";
         lock (LibraryLock)
         {
             if (req.HttpMethod == "GET")
@@ -469,26 +523,31 @@ static class SpellbookTable
             {
                 Uri u;
                 var url = ReadBody(req.InputStream, req.ContentLength64).Trim();
-                if (!Uri.TryCreate(url, UriKind.Absolute, out u) || u.Scheme != "https") { SendText(ctx, 400, "The update address must start with https://"); return; }
-                Directory.CreateDirectory(dir);
-                File.WriteAllText(urlFile, u.AbsoluteUri);
+                // (a plain http address only on this computer itself, 127.0.0.1: tests/servers.mjs serves its test zips there)
+                if (!Uri.TryCreate(url, UriKind.Absolute, out u) || !(u.Scheme == "https" || (u.Scheme == "http" && u.Host == "127.0.0.1"))) { SendText(ctx, 400, "The update address must start with https://"); return; }
                 int status; string type;
                 var body = GetRemote(u.AbsoluteUri, out status, out type);
                 if (status != 200) { SendText(ctx, 502, "The update address answered HTTP " + status + "."); return; }
                 if (body.Length < 4 || body[0] != 'P' || body[1] != 'K') { SendText(ctx, 400, "That address didn't give a .zip file."); return; }
-                // (item 183) the zip's SHA-256, checked against a published "<address>.sha256" when there is one
+                // (item 183, item 203) the zip's SHA-256 must match the "<address>.sha256" published next to it: a missing or
+                // different checksum is refused. That file comes from the same host, so it only proves the download is whole
+                // and the one that host published; the Updates window shows the full SHA-256 and the host so the person can
+                // compare it with the checksum in the release notes before Install.
                 string digest;
                 using (var sha = System.Security.Cryptography.SHA256.Create()) digest = BitConverter.ToString(sha.ComputeHash(body)).Replace("-", "").ToLowerInvariant();
                 int sStatus; string sType;
                 var sBody = GetRemote(u.AbsoluteUri + ".sha256", out sStatus, out sType);
                 var sm = sStatus == 200 ? Regex.Match(Encoding.UTF8.GetString(sBody), @"\b[0-9a-fA-F]{64}\b") : Match.Empty;
                 var published = sm.Success ? sm.Value.ToLowerInvariant() : "";
-                if (published.Length > 0 && published != digest) { SendText(ctx, 400, "The download doesn't match its published checksum (SHA-256 " + digest.Substring(0, 16) + "…, expected " + published.Substring(0, 16) + "…). Nothing was installed."); return; }
+                if (published.Length == 0) { SendText(ctx, 400, "No checksum is published next to that update (" + u.AbsoluteUri + ".sha256), so it was not installed. SHA-256 of the download: " + digest + "."); return; }
+                if (published != digest) { SendText(ctx, 400, "The download doesn't match its published checksum (SHA-256 " + digest + ", expected " + published + "). Nothing was installed."); return; }
+                Directory.CreateDirectory(dir);
                 File.WriteAllBytes(zipFile, body);
                 string prefix, version; int count;
                 var err = InspectUpdate(zipFile, out prefix, out version, out count);
                 if (err != null) { File.Delete(zipFile); SendText(ctx, 400, err); return; }
-                Send(ctx, 200, "application/json", Encoding.UTF8.GetBytes("{\"version\":" + Js(version) + ",\"current\":" + Js(LocalVersion()) + ",\"files\":" + count + ",\"size\":" + body.Length + ",\"sha256\":" + Js(digest) + ",\"verified\":" + (published.Length > 0 ? "true" : "false") + "}"));
+                File.WriteAllText(urlFile, u.AbsoluteUri);
+                Send(ctx, 200, "application/json", Encoding.UTF8.GetBytes("{\"version\":" + Js(version) + ",\"current\":" + Js(LocalVersion()) + ",\"files\":" + count + ",\"size\":" + body.Length + ",\"sha256\":" + Js(digest) + ",\"verified\":true,\"host\":" + Js(u.Host.ToLowerInvariant()) + ",\"checksumUrl\":" + Js(u.AbsoluteUri + ".sha256") + "}"));
                 return;
             }
             if (step == "apply")
@@ -510,7 +569,7 @@ static class SpellbookTable
                         rel = rel.Substring(prefix.Length);
                         if (rel.Length == 0 || rel.StartsWith("data/", StringComparison.OrdinalIgnoreCase)) continue;
                         var target = Path.GetFullPath(Path.Combine(root, rel.Replace('/', '\\')));
-                        if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!target.StartsWith(root.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) continue;
                         byte[] bytes;
                         using (var s = e.Open()) using (var ms = new MemoryStream()) { s.CopyTo(ms); bytes = ms.ToArray(); }
                         if (File.Exists(target))
@@ -752,7 +811,17 @@ static class SpellbookTable
     // The game runs in the host's window. For each seat a friend plays, the host posts that seat's view of
     // the board and any question waiting for them; the friend's page polls for it and posts an answer.
     // Host-only calls are accepted only from this PC; friends need the room code.
-    class Seat { public string State = "null", Question = "null", Answer = null, Name = "", UndoReply = null, Deck = null, Key = SeatKey(); public DateTime Seen = DateTime.MinValue, LastChat = DateTime.MinValue, UndoAsk = DateTime.MinValue; }
+    class Seat { public string State = "null", Question = "null", Answer = null, Name = "", UndoReply = null, Deck = null, Key = SeatKey(); public DateTime Seen = DateTime.MinValue, LastChat = DateTime.MinValue, UndoAsk = DateTime.MinValue;
+        // (Phase 6) Ver: a number that changes with every view, so an unchanged one isn't sent again; Qid: the id of the
+        // question that is waiting; Late/Fast: answers refused as out of date, calls refused as too many (for the host's
+        // connection history); Win/Calls: this second's calls
+        public long Ver = NextVer(), Win; public string Qid; public int Late, Fast, Calls; }
+    // (one seat's page asks about twice a second; the spectators' link is shared by everyone watching)
+    const int SeatRate = 30, WatchRate = 300;
+    static long LastVer = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
+    static long NextVer() { return Interlocked.Increment(ref LastVer); }
+    static string QuestionId(string s) { var m = Regex.Match(s ?? "", "^\\{\"id\":\"([^\"]{1,100})\""); return m.Success ? m.Groups[1].Value : null; }
+    static DateTime HostSeen = DateTime.MinValue;
     // Each seat (and the spectators' view) has its own secret join code, so a friend can't open another
     // seat's view (and see that hand) by changing the seat number in their link. 10 characters from 32
     // letters and digits (no 0/O, 1/I) is about 50 bits; wrong codes are also limited to 30 a minute.
@@ -805,7 +874,7 @@ static class SpellbookTable
         return sb.Append('"').ToString();
     }
 
-    static Reply Room(string method, string path, string seatStr, string code, string body, bool local)
+    static Reply Room(string method, string path, string seatStr, string code, string body, bool local, string have = null)
     {
         var r = new Reply();
         int seat;
@@ -823,10 +892,15 @@ static class SpellbookTable
                     Fails.Add(DateTime.Now);
                     if (Fails.Count > 30) { r.Status = 429; r.Body = "{\"error\":\"Too many wrong join codes. Wait a minute and try again.\"}"; return r; }
                     r.Status = 403; r.Body = "{\"error\":\"This game isn't open, or the link is out of date.\"}"; return r; }
+                var sec = DateTime.UtcNow.Ticks / TimeSpan.TicksPerSecond;
+                if (sec != s.Win) { s.Win = sec; s.Calls = 0; }
+                if (++s.Calls > (seat >= 0 ? SeatRate : WatchRate)) { s.Fast++; r.Status = 429; r.Body = "{\"error\":\"Too many requests. Slow down.\"}"; return r; }
                 if (seat >= 0) s.Seen = DateTime.Now;
                 if (action == "view")
                 {
-                    r.Body = "{\"state\":" + s.State + ",\"question\":" + s.Question + ",\"undoReply\":" + (s.UndoReply == null ? "null" : Js(s.UndoReply)) + "}";
+                    var same = have == s.Ver.ToString();
+                    r.Body = "{\"state\":" + (same ? "null" : s.State) + ",\"same\":" + (same ? "true" : "false") + ",\"ver\":" + s.Ver
+                        + ",\"host\":" + (HostSeen == DateTime.MinValue ? -1 : (int)(DateTime.Now - HostSeen).TotalSeconds) + ",\"question\":" + s.Question + ",\"undoReply\":" + (s.UndoReply == null ? "null" : Js(s.UndoReply)) + "}";
                     s.UndoReply = null;
                 }
                 else if (action == "undo") { if (seat >= 0) { s.UndoAsk = DateTime.Now; s.UndoReply = null; } }
@@ -848,13 +922,23 @@ static class SpellbookTable
                         if (Chat.Count > 50) Chat.RemoveAt(0);
                     }
                 }
+                // (Phase 6) an answer counts only for the question that is waiting, and the first one stands: a delayed or
+                // repeated message can't replace a good answer. (The manual tabletop numbers its moves and has no question)
+                else if (!body.StartsWith("{\"manual\":true", StringComparison.Ordinal))
+                {
+                    if (s.Qid == null || QuestionId(body) != s.Qid) { s.Late++; r.Status = 409; r.Body = "{\"error\":\"That question is over.\"}"; }
+                    else if (s.Answer == null) s.Answer = body;
+                }
                 else s.Answer = body;
                 return r;
             }
             if (!local) { r.Status = 403; r.Body = "{\"error\":\"Only the host can do that.\"}"; return r; }
             // Host calls
+            HostSeen = DateTime.Now;
             switch (action)
             {
+                // which room is open: after a restart there is none, and the host's page opens it again
+                case "info": r.Body = "{\"code\":" + (RoomCode == null ? "null" : Js(RoomCode)) + ",\"protocol\":2}"; return r;
                 case "open":
                 {
                     if (!StartLan()) { r.Status = 500; r.Body = "{\"error\":\"Couldn't open a port for other players (8800–8820 are busy).\"}"; return r; }
@@ -904,10 +988,10 @@ static class SpellbookTable
                     r.Body = "{\"key\":" + Js(s.Key) + "}";
                     return r;
                 }
-                case "state": { Seat s; if (Seats.TryGetValue(seat, out s)) s.State = body; return r; }
+                case "state": { Seat s; if (Seats.TryGetValue(seat, out s)) { s.State = body == "" ? "null" : body; s.Ver = NextVer(); } return r; }
                 case "deck": { Seat s; if (Seats.TryGetValue(seat, out s) && s.Deck != null) { r.Type = "text/plain; charset=utf-8"; r.Body = s.Deck; s.Deck = null; } else r.Body = ""; return r; }
                 case "undoack": { Seat s; if (Seats.TryGetValue(seat, out s)) { s.UndoAsk = DateTime.MinValue; s.UndoReply = body == "yes" ? "allowed" : "declined"; } return r; }
-                case "ask": { Seat s; if (Seats.TryGetValue(seat, out s)) { s.Question = body; s.Answer = null; } return r; }
+                case "ask": { Seat s; if (Seats.TryGetValue(seat, out s)) { s.Question = body == "" ? "null" : body; s.Answer = null; s.Qid = QuestionId(body); } return r; }
                 case "answer":
                 {
                     Seat s;
@@ -922,7 +1006,7 @@ static class SpellbookTable
                     foreach (var kv in Seats)
                         if (kv.Key >= 0) parts.Add("\"" + kv.Key + "\":{\"name\":" + Js(kv.Value.Name) + ",\"seen\":" + (kv.Value.Seen == DateTime.MinValue ? "-1" : ((int)(DateTime.Now - kv.Value.Seen).TotalSeconds).ToString())
                             + ",\"undo\":" + (kv.Value.UndoAsk == DateTime.MinValue ? "-1" : ((int)(DateTime.Now - kv.Value.UndoAsk).TotalSeconds).ToString())
-                            + ",\"deck\":" + (kv.Value.Deck != null ? "true" : "false") + "}");
+                            + ",\"deck\":" + (kv.Value.Deck != null ? "true" : "false") + ",\"late\":" + kv.Value.Late + ",\"fast\":" + kv.Value.Fast + "}");
                     r.Body = "{" + string.Join(",", parts) + "}";
                     return r;
                 }
@@ -938,7 +1022,83 @@ static class SpellbookTable
     // its digital signature is checked, and it only runs while Spellbook Table does.
     static string TunnelStatus = "off", TunnelUrl = "", TunnelError = "";
     static Process Tunnel;
-    const string CloudflaredUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe";
+    const string CloudflaredAsset = "cloudflared-windows-amd64.exe";
+    const string CloudflaredDownload = "https://github.com/cloudflare/cloudflared/releases/download/";
+
+    // (item 203, S-5) Cloudflare's latest release and the SHA-256 GitHub publishes for its Windows asset (GitHub works out
+    // each asset's digest when it is uploaded; Cloudflare also lists the checksums in the release notes)
+    static void CloudflaredPublished(out string tag, out string sha)
+    {
+        int status; string type;
+        var json = Encoding.UTF8.GetString(GetRemote("https://api.github.com/repos/cloudflare/cloudflared/releases/latest", out status, out type));
+        if (status != 200) throw new Exception("Couldn't ask GitHub which tunnel tool Cloudflare published (HTTP " + status + "), so none was used.");
+        var t = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([0-9A-Za-z._-]{1,40})\"");
+        if (!t.Success) throw new Exception("GitHub's answer about the tunnel tool had no usable release name, so none was used.");
+        // the asset's own digest: it comes before that asset's download address, so the search can't run into the next asset
+        var d = Regex.Match(json, "\"name\"\\s*:\\s*\"" + Regex.Escape(CloudflaredAsset) + "\"(?:(?!\"browser_download_url\").)*?\"digest\"\\s*:\\s*\"sha256:([0-9a-fA-F]{64})\"", RegexOptions.Singleline);
+        if (!d.Success) throw new Exception("GitHub lists no SHA-256 for " + CloudflaredAsset + " in Cloudflare's release " + t.Groups[1].Value + ", so the tunnel tool wasn't downloaded or run.");
+        tag = t.Groups[1].Value; sha = d.Groups[1].Value.ToLowerInvariant();
+    }
+
+    // (item 203, S-5) A real Authenticode check: WinVerifyTrust (the signature matches the file, the chain leads to a trusted
+    // root, the certificate is for code signing), then the signer must be Cloudflare, Inc. (its common name or organization,
+    // punctuation and case ignored). Reading the certificate alone (CreateFromSignedFile) proves nothing about the file.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    class WinTrustFileInfo
+    {
+        public uint cbStruct = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(WinTrustFileInfo));
+        public string pcwszFilePath;
+        public IntPtr hFile = IntPtr.Zero;
+        public IntPtr pgKnownSubject = IntPtr.Zero;
+    }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    class WinTrustData
+    {
+        public uint cbStruct = (uint)System.Runtime.InteropServices.Marshal.SizeOf(typeof(WinTrustData));
+        public IntPtr pPolicyCallbackData = IntPtr.Zero;
+        public IntPtr pSIPClientData = IntPtr.Zero;
+        public uint dwUIChoice = 2;            // WTD_UI_NONE
+        public uint fdwRevocationChecks = 0;   // WTD_REVOKE_NONE (as Get-AuthenticodeSignature in server.ps1)
+        public uint dwUnionChoice = 1;         // WTD_CHOICE_FILE
+        public IntPtr pFile = IntPtr.Zero;
+        public uint dwStateAction = 0;         // WTD_STATEACTION_IGNORE
+        public IntPtr hWVTStateData = IntPtr.Zero;
+        public IntPtr pwszURLReference = IntPtr.Zero;
+        public uint dwProvFlags = 0;
+        public uint dwUIContext = 0;
+        public IntPtr pSignatureSettings = IntPtr.Zero;
+    }
+    [System.Runtime.InteropServices.DllImport("wintrust.dll", ExactSpelling = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int WinVerifyTrust(IntPtr hwnd, [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPStruct)] Guid action, WinTrustData data);
+    static readonly Guid GenericVerifyV2 = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+
+    static bool SignedByCloudflare(string file)
+    {
+        try
+        {
+            var info = new WinTrustFileInfo { pcwszFilePath = Path.GetFullPath(file) };
+            var data = new WinTrustData();
+            data.pFile = System.Runtime.InteropServices.Marshal.AllocHGlobal(System.Runtime.InteropServices.Marshal.SizeOf(typeof(WinTrustFileInfo)));
+            int result;
+            try
+            {
+                System.Runtime.InteropServices.Marshal.StructureToPtr(info, data.pFile, false);
+                result = WinVerifyTrust(new IntPtr(-1), GenericVerifyV2, data);
+            }
+            finally
+            {
+                System.Runtime.InteropServices.Marshal.DestroyStructure(data.pFile, typeof(WinTrustFileInfo));
+                System.Runtime.InteropServices.Marshal.FreeHGlobal(data.pFile);
+            }
+            if (result != 0) return false;
+            var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(file));
+            var cn = cert.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType.SimpleName, false) ?? "";
+            var o = Regex.Match(cert.Subject, "(?:^|,\\s*)O=(\"[^\"]*\"|[^,]*)");
+            Func<string, string> norm = s => Regex.Replace(s ?? "", "[^A-Za-z]", "").ToLowerInvariant();
+            return norm(cn) == "cloudflareinc" || (o.Success && norm(o.Groups[1].Value) == "cloudflareinc");
+        }
+        catch { return false; }
+    }
 
     static void StartTunnel()
     {
@@ -951,20 +1111,31 @@ static class SpellbookTable
             {
                 var exe = Path.Combine(DataDir, "cloudflared.exe");
                 // Reuse a copy downloaded before the app became portable instead of downloading it again
+                // (item 203, S-5: only if its Cloudflare signature checks out, like every copy below)
                 var old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CommanderTable", "cloudflared.exe");
-                if (!File.Exists(exe) && File.Exists(old) && !string.Equals(Path.GetFullPath(old), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase)) File.Copy(old, exe);
+                if (!File.Exists(exe) && File.Exists(old) && !string.Equals(Path.GetFullPath(old), Path.GetFullPath(exe), StringComparison.OrdinalIgnoreCase) && SignedByCloudflare(old)) File.Copy(old, exe);
+                // (item 203, S-5) a copy kept from before runs only while its Cloudflare signature still checks out
+                if (File.Exists(exe) && !SignedByCloudflare(exe)) File.Delete(exe);
                 if (!File.Exists(exe))
                 {
                     TunnelStatus = "downloading";
                     var tmp = exe + ".download";
-                    var req = (HttpWebRequest)WebRequest.Create(CloudflaredUrl);
+                    // (item 203, S-5) the release asset GitHub lists for Cloudflare's latest release, checked against the
+                    // SHA-256 GitHub publishes for that asset, then against Cloudflare's Authenticode signature
+                    string tag, want;
+                    CloudflaredPublished(out tag, out want);
+                    var req = (HttpWebRequest)WebRequest.Create(CloudflaredDownload + tag + "/" + CloudflaredAsset);
                     req.UserAgent = UA; req.Timeout = 300000; req.AllowAutoRedirect = true;
+                    byte[] data;
                     using (var resp = req.GetResponse())
                     using (var src = resp.GetResponseStream())
-                    using (var dst = File.Create(tmp)) src.CopyTo(dst);
+                    using (var ms = new MemoryStream()) { src.CopyTo(ms); data = ms.ToArray(); }
+                    string got;
+                    using (var sha = System.Security.Cryptography.SHA256.Create()) got = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "").ToLowerInvariant();
+                    if (got != want) throw new Exception("The downloaded tunnel tool doesn't match the SHA-256 GitHub lists for it (" + got.Substring(0, 16) + "…, expected " + want.Substring(0, 16) + "…), so it wasn't used.");
+                    File.WriteAllBytes(tmp, data);
                     // Only run it if Cloudflare signed it
-                    var signer = System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(tmp);
-                    if (signer.Subject.IndexOf("Cloudflare", StringComparison.OrdinalIgnoreCase) < 0) { File.Delete(tmp); throw new Exception("The downloaded tunnel tool isn't signed by Cloudflare, so it wasn't used."); }
+                    if (!SignedByCloudflare(tmp)) { File.Delete(tmp); throw new Exception("The downloaded tunnel tool isn't signed by Cloudflare, so it wasn't used."); }
                     File.Move(tmp, exe);
                 }
                 TunnelStatus = "starting";
@@ -1036,7 +1207,21 @@ static class SpellbookTable
                 var l = new TcpListener(IPAddress.Any, port);
                 l.Start();
                 Lan = l; LanPort = port;
-                new Thread(() => { while (!Quitting) { try { var c = Lan.AcceptTcpClient(); ThreadPool.QueueUserWorkItem(_ => LanClient(c)); } catch { return; } } }) { IsBackground = true }.Start();
+                // (S-8) each friend's connection on its own thread, not the thread pool the host's page is served from, and
+                // at most 64 at once; LanClient closes each one 10 seconds after it was accepted, finished or not
+                new Thread(() =>
+                {
+                    while (!Quitting)
+                    {
+                        try
+                        {
+                            var c = Lan.AcceptTcpClient();
+                            if (Interlocked.Increment(ref LanBusy) > LanMaxConns) { Interlocked.Decrement(ref LanBusy); c.Close(); continue; }
+                            new Thread(() => { try { LanClient(c); } finally { Interlocked.Decrement(ref LanBusy); } }) { IsBackground = true }.Start();
+                        }
+                        catch { return; }
+                    }
+                }) { IsBackground = true }.Start();
                 return true;
             }
             catch { }
@@ -1044,13 +1229,18 @@ static class SpellbookTable
         return false;
     }
 
+    const int LanDeadlineMs = 10000, LanMaxConns = 64;
+    static int LanBusy;
     static void LanClient(TcpClient client)
     {
         using (client)
+        // (S-8) a total deadline: a device that sends a byte now and then (each read within its own time limit) is still
+        // cut off 10 seconds after it connected; closing the connection ends any read or write waiting on it
+        using (new System.Threading.Timer(_ => { try { client.Close(); } catch { } }, null, LanDeadlineMs, Timeout.Infinite))
         {
             try
             {
-                client.ReceiveTimeout = 10000; client.SendTimeout = 10000;
+                client.ReceiveTimeout = LanDeadlineMs; client.SendTimeout = LanDeadlineMs;
                 var stream = client.GetStream();
                 // Read the request head, then the body by Content-Length
                 var head = new List<byte>();
@@ -1082,12 +1272,13 @@ static class SpellbookTable
                 int status; string type; byte[] body;
                 if (path.StartsWith("/api/room/"))
                 {
-                    var r = Room(first[0], path, query["seat"], query["code"], Encoding.UTF8.GetString(buf), false);
+                    var r = Room(first[0], path, query["seat"], query["code"], Encoding.UTF8.GetString(buf), false, query["have"]);
                     status = r.Status; type = r.Type; body = Encoding.UTF8.GetBytes(r.Body);
                 }
                 else
                 {
                     if (path == "/") path = "/play.html";
+                    if (Regex.IsMatch(path, "[:\\x00-\\x1f]")) path = "/not found";   // (Phase 10, as in ServeFile)
                     var full = Path.GetFullPath(Path.Combine(Root, path.TrimStart('/').Replace('/', '\\')));
                     // Friends only get the join page and the files it uses, never the host's own page
                     // (item 202: compared as files, so "/INDEX.HTML" or "/./index.html" is the host's page too)

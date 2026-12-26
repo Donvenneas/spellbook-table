@@ -24,6 +24,7 @@ import { normalize } from '../public/js/scryfall.js';
 import { ignoredText, droppedSentences, cleanText, KEYWORDS, MORE_KEYWORDS } from '../public/js/effects.js';
 import { replacementGaps } from '../public/js/replacements.js';
 import { RULES } from '../public/js/engine.js';
+import { withOverride } from '../public/js/overrides.js';
 // (Phase 2E) Defects verified by hand that the checks below can't see: the card stays "incorrect" with this reason until
 // the defect is fixed and the entry removed (tests/known-defects.json; audit/phase-2e/PHASE_2E_REMAINING_DEFECTS.md)
 const KNOWN_DEFECTS = JSON.parse(readFileSync(new URL('./known-defects.json', import.meta.url), 'utf8'));
@@ -40,7 +41,7 @@ const snap = JSON.parse(readFileSync(new URL('./cards-snapshot.json', import.met
 // ---------- what the engine handles: every effect kind it switches on or compares, every fx field it reads
 const JS = new URL('../public/js/', import.meta.url);
 const engineSrc = readdirSync(JS).filter(f => f.endsWith('.js') && f !== 'effects.js').map(f => readFileSync(new URL(f, JS), 'utf8')).join('\n');
-const handled = new Set([...engineSrc.matchAll(/case '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\bk === '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\.k === '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\['([A-Za-z0-9', ]+)'\]\.includes\(e\.k\)/g)].flatMap(m => m[1].split(/', '/)));
+const handled = new Set([...engineSrc.matchAll(/registerEffect\('([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/case '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\bk === '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\.k === '([A-Za-z0-9]+)'/g), ...engineSrc.matchAll(/\['([A-Za-z0-9', ]+)'\]\.includes\(e\.k\)/g)].flatMap(m => m[1].split(/', '/)));
 // (fields read as fx.name, or through a key held as a string: o.fx[k] for k of ['kicker', 'buyback'])
 const readFields = new Set([...engineSrc.matchAll(/fx\??\.([A-Za-z0-9]+)/g), ...engineSrc.matchAll(/'([A-Za-z0-9]+)'/g)].map(m => m[1]));
 // (fields every reading has, and plain data: not abilities in themselves)
@@ -63,7 +64,19 @@ const RESTRICTION = /\b(activate only|spend this mana only|only if|only during|o
 // card here is counted as "incorrect" even when every line is read. Each entry is a check on the card's text and
 // reading, so it stays true only while the misreading is there (a fixed card drops out by itself).
 const lifeKinds = new Set(['loseSelf', 'loseLife', 'drain', 'loseEach', 'drawLose']);
+// (studio S2-2) how many modes a reading has: every list of modes in it (fx.modes, etbModes, a modal trigger's)
+const modesRead = (x, seen = new Set()) => {
+  if (!x || typeof x !== 'object' || seen.has(x) || x instanceof Set) return 0;
+  seen.add(x);
+  if (Array.isArray(x)) return x.reduce((n, y) => n + modesRead(y, seen), 0);
+  return Object.entries(x).reduce((n, [k, v]) => n + (k === 'modes' && Array.isArray(v) && v.every(Array.isArray) ? v.length : modesRead(v, seen)), 0);
+};
 const MISREAD = [
+  // (Phase 7, rules 65) what the Phase 7 samples found, as checks
+  { why: 'an amount "for each …" is played as one', test: (t, fx, j) => /(?:creates? an? [^."]*token|gains? \d+ life|loses? \d+ life|deals? \d+ damage|gets? [+-]\d+\/[+-]\d+|put an? \+1\/\+1 counter[^."]*) (?:until end of turn )?for each (?!opponent|player|of |other player|target|mode|time)/.test(t.replace(/"[^"]*"/g, '""')) && !/"vigor31"|"attachColors62"|"text26"/.test(j) && !/"per65"|"dyn"|"nPer|"n":"X"|Per\d*"|"per[A-Z]|"entersDyn65"|"k":"[a-z]\w*(?:5\d|6\d)"|[A-Za-z]Each|"id":|PerOpp|perOpp|countOf|"each/.test(j) },
+  { why: 'cards that go back on the library stay in hand', test: (t, fx, j) => /draw [^.]*cards?, then put [^.]*from your hand on (?:top|the bottom) of your library/.test(t) && !/putBack/.test(j) },
+  { why: 'a loyalty ability does nothing', test: (t, fx, j) => (fx.pw || []).some((/** @type {any} */ a) => !(a.effects || []).length && !a.c50 && !Object.keys(a).some(k => !['cost', 'effects', 'text'].includes(k))) },
+  { why: 'an unread amount', test: (t, fx, j) => /"dyn":"\?"/.test(j) },
   { why: '"target player / each player draws … and loses N life": the life loss (and the target) is not read', test: (t, fx) => /(?:target player|each player|target opponent) draws? [^.]* and loses? (?:\d+|x) life/.test(t) && ![...kindsIn(fx)].some(k => lifeKinds.has(k)) },
   { why: '"protection from colorless or from the color of your choice" is played as hexproof', test: (t, fx, j) => / or from the color of your choice/.test(t) && [...kindsIn(fx)].includes('protect') && !/"prot25":true/.test(j) },
   // (item 213, the 1.31.0 audit) Families where a line counts as read but a condition in it is not in the reading.
@@ -87,6 +100,30 @@ const MISREAD = [
   { why: '"target … you control" is not read (a person could aim it at an opponent\'s permanent)', test: (t, fx, j) => /target (creature|permanent|artifact|nonland permanent|land) you control/.test(t) && !/you|own|mine|yours/i.test(j) && !(/target creature you control (?:fights|deals damage equal to its power)/.test(t) && /"k":"fight"/.test(j)) },
   { why: '"until ~ leaves the battlefield" is not read (exiled for good)', test: (t, fx, j) => /until (this [a-z]+|~) leaves the battlefield/.test(t) && !/until|leaves|linked|holds/i.test(j) },
   { why: 'a coin flip is not read', test: (t, fx, j) => /flip a coin/.test(t) && !/coin|flip/i.test(j) },
+  // (studio S2-2) Two families the S1-3 sample found: a modal card whose printed "•" modes outnumber the modes read (a
+  // mode dropped without being reported: Untimely Malfunction), and "destroy all creatures with …" read as every
+  // creature (Austere Command, Elspeth, Sun's Champion)
+  { why: 'a modal card with more "•" modes printed than read (a mode is dropped without being reported)', test: (t, fx, j, card) => { const bullets = ((card.text || '').match(/^\s*•/gm) || []).length; const read = modesRead(fx); return bullets > 0 && read > 0 && bullets > read; } },
+  { why: '"destroy all creatures with …" is read without its condition (every creature is destroyed)', test: (t, fx, j) => /(?:destroy|exile) all [a-z -]*creatures with\b/.test(t) && /"k":"wipe","mode":"\w+","what":"(?:other )?creatures"/.test(j) },
+  // (studio S8-1) The shared misreads the Sprint 7 samples found, for the cards the Sprint 7 fixes don't reach: a handler
+  // exists, so without these checks the cards count as full
+  { why: '"each other opponent" is read as each opponent (the opponent already dealt damage is hit again)', test: (t, fx, j) => /each other opponent/.test(t) && !/"other62"/.test(j) },
+  { why: '"exile ~, then return it to the battlefield transformed" never returns it', test: (t, fx, j) => /exile (?:~|this [a-z]+|it)[^.]*,? then return (?:it|~|him|her|this [a-z]+) to the battlefield transformed/.test(t) && !/"returnXf62"/.test(j) },
+  { why: 'warp is played as dash (haste, back to hand) instead of exiled and cast later (702.185a)', test: (t, fx, j) => /(?:^|\n|\. )warp \{/.test(t) && !/"warp62"/.test(j) },
+  { why: '"+1/+1 for each color among … permanents" is not counted', test: (t, fx, j) => /gets? \+1\/\+1 for each color among/.test(t) && !/"attachColors62"|color among (?:other )?(?:[a-z ]+ )?permanent/.test(j) },
+  // (S8 coverage-auditor: spells have no "mana" field, and a plain addMana is the misread itself)
+  { why: '"add {C} for each …" / "an amount of mana equal to …" is read as one mana', test: (t, fx, j) => /(?:^|\n|: )add (?:\{[wubrgc]\} for each|an amount of \{[wubrgc]\} equal to|x mana)/.test(t) && !/"dyn62"|"dyn":|"manaAmt62"|"each62"|"line62"|addManaN/.test(j) },
+  // (studio S8, the second unbiased sample: families of the failures, each confirmed by play on several cards)
+  { why: '"enchanted/equipped creature gets +N/+N for each …" is read as a flat bonus (and the rest of the line is lost)', test: (t, fx, j) => /(?:^|\n)(?:enchanted|equipped) creature gets [+-]\d+\/[+-]\d+ for each\b/.test(t) && /"attachBuff":\{"p":-?[1-9]/.test(j) && !/"attachPer60"|"attachColors62"|"attachPer64"/.test(j) },
+  { why: '"draw a card for each …" draws one card', test: (t, fx, j) => /\bdraws? (?:a|one) card for each\b/.test(t) && /"k":"draw","n":1(?:\}|,(?!"nPer))/.test(j) },
+  { why: '"a +1/+1 counter on each <type> you control" goes on each creature', test: (t, fx, j) => /\+1\/\+1 counter on each (?!creature\b|other creature\b|permanent\b|artifact\b)[a-z]+ you control/.test(t) && /"on":"each creature you control"/.test(j) && !/"each64"/.test(j) },
+  { why: '"search for up to X basic lands" finds one', test: (t, fx, j) => RULES < 64 && /"k":"rampLand","n":"X"/.test(j) },
+  { why: '"untap all <type> you control during each other player\'s untap step" untaps every permanent', test: (t, fx, j) => /untap all (?:artifacts|creatures|lands|nonland permanents) you control during each other player's untap step/.test(t) && /"untapOthers":true/.test(j) && !/"untapOthersCond"|"untapWhat64"/.test(j) },
+  { why: 'a legendary instant or sorcery can be cast without a legendary creature or planeswalker (205.4e)', test: (t, fx, j, card) => RULES < 64 && /\blegendary\b.*\b(?:instant|sorcery)\b/i.test(card.typeLine || card.type_line || '') && !/"legendarySpell63"/.test(j) },
+  { why: '"… that aren\'t legendary" / "nonlegendary" is dropped from a mass effect', test: (t, fx, j) => /(?:destroy|exile|return) all [a-z ]*(?:that aren't legendary|nonlegendary)/.test(t) && !/legend/i.test(j) },
+  { why: '"create a tapped Treasure": the Treasure enters untapped', test: (t, fx, j) => /create (?:a|one|two|three|x|that many) tapped treasure/.test(t) && /"k":"treasure"/.test(j) && !/"tapped":true/.test(j) },
+  { why: 'a tutor\'s mana value limit is dropped', test: (t, fx, j) => /search your library for [^.]*with mana value (?:less than (?!or equal to x)[a-z~]|\d+ or less)/.test(t) && /"k":"tutor"/.test(j) && !/"mv|maxMv|manaValue|"cmc|"fit51"/i.test(j) },
+  // (studio S9: rampLand X and legendary sorceries are fixed in the engine at rules 64, so those checks stop at 64)
   { why: '"you may play/cast … this turn" is not read', test: (t, fx, j) => /you may (cast|play) (?!an additional land|up to (?:one|two|three) additional lands)[^.]* (this turn|until end of turn|until the end of your next turn)/.test(t) && !/mayPlay|impulse|until|play/i.test(j) && !/"(?:one25|n25|exileOne25|castFrom25)":|"k":"flashTurn"|"flash25":/.test(j) },
 ];
 // (Phase 2I) Cards named in a test file: their reading is checked by at least one game test. A full reading of a card
@@ -120,7 +157,8 @@ for (const [i, raw] of snap.entries()) {
   // (Phase 2E: the reading games at the current rules use: a non-legendary card's rules 26 reading, card.v26; rules 51:
   // a card a deck audit corrected, card.v51)
   const card0 = normalize({ ...raw, legalities: raw.legalities || {}, image_uris: {} });
-  const card = card0.v51 || card0.v26 || card0;
+  // (studio S2-2: and a card with an entry in the override table, overrides.js, as games at the current rules play it)
+  const card = withOverride(card0.v51 || card0.v26 || card0, RULES);
   const fx = card.fx;
   const ign = ignoredText(card);
   const unread = fx.unread || [];

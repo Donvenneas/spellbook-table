@@ -1,174 +1,72 @@
 {
- "version": "1.95.0",
- "round": "Round 9",
+ "version": "1.123.0",
+ "round": "Round 15: the 11-phase program",
  "items": [
   {
-   "n": 736,
-   "section": "Deck audits",
-   "title": "Audit every card of a Commander deck (Zirda, the Dawnwaker artifact combo) and fix the ones not played as printed (asked 2026-11-30).",
-   "done": "1.92.0 (rules 51)."
+   "n": 2711,
+   "section": "",
+   "title": "Phase 11: ready for release.",
+   "done": "automatic backups in `data\\backups` with Restore in Updates and an offer when a browser starts empty; a record of problems that stays on this PC; guides in `docs`, Backup and Troubleshooting in Help; the zip is checked when it is built (`to"
   },
   {
-   "n": 737,
-   "section": "Interface",
-   "title": "A way back to the start menu or the setup screen from the end-of-game results (asked 2026-12-02).",
-   "done": "1.92.1."
+   "n": 2710,
+   "section": "",
+   "title": "Phase 10: quality, performance and security.",
+   "done": "rules 66 repairs 8 old rules defects (death triggers of stolen creatures and Clones, damage after a planeswalker left, Banishing Light when its player leaves, stolen blockers, the legend rule asks) and makes Toxic Deluge, Animate Dead and D"
   },
   {
-   "n": 738,
-   "section": "Interface",
-   "title": "Ship the card database in the shared package so card data works offline on any PC (asked 2026-12-04).",
-   "done": "1.93.0."
+   "n": 2709,
+   "section": "",
+   "title": "Phase 9: progression and collection.",
+   "done": "Progress has Overview, Statistics and 29 achievements in 8 groups; statistics cover every game, not only the last 500; the collection is a searchable card list with counts, stars, tags and decks; library decks can be copied and exported; on"
   },
   {
-   "n": 739,
-   "section": "Interface",
-   "title": "Every set and every printing in the offline card database, checked against Scryfall, with a read-out of every set and card (asked 2026-12-05).",
-   "done": "1.94.0."
+   "n": 2708,
+   "section": "",
+   "title": "Phase 8: game modes.",
+   "done": "Vintage and restricted cards, custom formats (2 to 6 players, life, hands, lands in play, deck rules, ban and allow lists), six lessons (combat abilities, triggers, the stack, priority, commander damage, card engines), the Sun-crowned puzzl"
   },
   {
-   "n": 740,
-   "section": "Interface",
-   "title": "At startup, update the card list when a new set has come out; offline, wait for the connection (asked 2026-12-05).",
-   "done": "1.95.0."
+   "n": 2707,
+   "section": "",
+   "title": "Phase 7: rules and card compatibility.",
+   "done": "1.119.0 (rules 65)."
   },
   {
-   "n": 735,
-   "section": "Cards read at last",
-   "title": "Every card the reader read nothing of, and the rest of the restriction fixes (asked 2026-11-28).",
-   "done": "1.91.0 (rules 50)."
+   "n": 2706,
+   "section": "",
+   "title": "Phase 6: multiplayer.",
+   "done": "1.118.0."
   },
   {
-   "n": 734,
-   "section": "Card restrictions",
-   "title": "Restrictions the reader skipped, so cards played stronger than printed (asked 2026-11-26, after the mechanics audit).",
-   "done": "1.90.0 (rules 49)."
+   "n": 2705,
+   "section": "",
+   "title": "Phase 5: AI.",
+   "done": "1.117.0."
   },
   {
-   "n": 733,
-   "section": "Un-set pieces",
-   "title": "Attractions; Contraptions and Stickers decided, items 708 and 714 (asked 2026-11-26, mechanics batch 19).",
-   "done": "1.89.0 (rules 48)."
+   "n": 2704,
+   "section": "",
+   "title": "Phase 4: interface.",
+   "done": "1.116.0."
   },
   {
-   "n": 732,
-   "section": "Layers, the rest",
-   "title": "Copy, control and color effects by timestamp, the rest of AUDIT-ROADMAP 212 (asked 2026-11-26, mechanics batch 21).",
-   "done": "1.88.0 (rules 47)."
+   "n": 2703,
+   "section": "",
+   "title": "Phase 3: audio.",
+   "done": "1.115.0."
   },
   {
-   "n": 731,
-   "section": "Casting keywords",
-   "title": "Prowl, freerunning, web-slinging and assist, the rest of item 701 (asked 2026-11-26, mechanics batch 20).",
-   "done": "1.87.0 (rules 46)."
+   "n": 2702,
+   "section": "",
+   "title": "Phase 2: animation and gameplay integration.",
+   "done": "1.114.0."
   },
   {
-   "n": 730,
-   "section": "Known approximations",
-   "title": "Necropotence, Sylvan Library, extra turns, the round limit, AUDIT-ROADMAP 214 (asked 2026-11-26, mechanics batch 18).",
-   "done": "1.86.0 (rules 45)."
-  },
-  {
-   "n": 729,
-   "section": "Ability words",
-   "title": "The conditions after ability words, item 709 (asked 2026-11-26, mechanics batch 17).",
-   "done": "1.85.0 (rules 44)."
-  },
-  {
-   "n": 728,
-   "section": "Universes Beyond keywords and token kinds",
-   "title": "Living metal, more than meets the eye, job select, teamwork, storied, beam me up, expend, Lander and Mutagen tokens, prepared, items 706, 711 and 712 (asked 2026-11-26, mechanics batch 16).",
-   "done": "1.84.0 (rules 43)."
-  },
-  {
-   "n": 727,
-   "section": "Keyword actions",
-   "title": "Fateseal, detain, behold, time travel, harness, villainous choice, recruit, empower Jace, assimilate, item 707 (asked 2026-11-26, mechanics batch 15).",
-   "done": "1.83.0 (rules 42)."
-  },
-  {
-   "n": 726,
-   "section": "Exile and hidden information",
-   "title": "Cipher, ingest, ripple, demonstrate, forecast, item 705 (asked 2026-11-25, mechanics batch 14).",
-   "done": "1.82.0 (rules 41)."
-  },
-  {
-   "n": 725,
-   "section": "Layers",
-   "title": "Layers: abilities taken away, AUDIT-ROADMAP 212 (asked 2026-11-25, mechanics batch 13).",
-   "done": "1.81.0 (rules 40)."
-  },
-  {
-   "n": 722,
-   "section": "Counters and permanents",
-   "title": "Counters and permanents, item 704 (asked 2026-11-25, mechanics batch 10).",
-   "done": "1.78.0 (rules 37)."
-  },
-  {
-   "n": 721,
-   "section": "Combat",
-   "title": "Banding and \"bands with other\", the rest of item 703 (asked 2026-11-25, mechanics batch 9).",
-   "done": "1.77.0 (rules 36)."
-  },
-  {
-   "n": 720,
-   "section": "Combat",
-   "title": "Combat keywords, item 703 without banding (asked 2026-11-25, mechanics batch 8).",
-   "done": "1.76.0 (rules 35)."
-  },
-  {
-   "n": 724,
-   "section": "Casting",
-   "title": "Gift (asked 2026-11-25, mechanics batch 12).",
-   "done": "1.80.0 (rules 39)."
-  },
-  {
-   "n": 723,
-   "section": "Casting",
-   "title": "Splice onto Arcane (asked 2026-11-25, mechanics batch 11).",
-   "done": "1.79.0 (rules 38)."
-  },
-  {
-   "n": 719,
-   "section": "Casting",
-   "title": "Casting and returning from the graveyard, item 702 with disturb, harmonize and paradigm (asked 2026-11-25, mechanics batch 7).",
-   "done": "1.75.0 (rules 34)."
-  },
-  {
-   "n": 718,
-   "section": "Casting",
-   "title": "Optional costs and copies when casting, the first part of item 701 (asked 2026-11-25, mechanics batch 6).",
-   "done": "1.74.0 (rules 33)."
-  },
-  {
-   "n": 700,
-   "section": "Checks of rarely mentioned mechanics",
-   "title": "Check the mechanics that are only mentioned once or twice and may not really work: Level Up (702.87), Casualty (702.153), Disturb (702.146), Squad (702.157), Haunt (702.55), Epic (702.50), Offering (702.48), Surge (702.117), Incubate (701.53), Collect Evidence (701.59) and Paradigm (702.192, 0 of 3 snapshot cards full). Mark each as working (with a test) or move it into the items below.",
-   "done": "1.73.0 (mechanics batch 5, rules 32)."
-  },
-  {
-   "n": 713,
-   "section": "Checks of rarely mentioned mechanics",
-   "title": "Check the mechanics mentioned only once in the code and may not really work: Bargain (702.166), Strive, Chroma, Kinship, Compleated (702.150), Augment and Host, Sneak (702.190), Harmonize (702.180) and Renew. Mark each as working (with a test) or fix it.",
-   "done": "1.73.0 (mechanics batch 5, rules 32)."
-  },
-  {
-   "n": 716,
-   "section": "Damage",
-   "title": "Damage to permanents through the replacement loop, and prevention cards (asked 2026-11-25, mechanics batch 4).",
-   "done": "1.72.0 (rules 31)."
-  },
-  {
-   "n": 715,
-   "section": "Counters",
-   "title": "Counter doublers on every kind of counter (asked 2026-11-25, mechanics batch 3).",
-   "done": "1.71.0 (rules 30)."
-  },
-  {
-   "n": 710,
-   "section": "Counters",
-   "title": "Counter kinds with their own rules: stun (122.1d), shield (122.1c), finality (122.1h), rad (122.1i and 729) and hone counters (122.1j), and experience counters.",
-   "done": "1.70.0 (rules 28 and 29)."
+   "n": 2701,
+   "section": "",
+   "title": "Phase 1: 3D graphics and effects.",
+   "done": "1.113.0."
   }
  ]
 }

@@ -69,7 +69,10 @@ async function openFrame(w = 1366, h = 768) {
   T = await waitFor(() => W.ctTest, 'the game page to start');
   return T;
 }
-function sizeFrame(w, h) { const f = $('frame'); f.width = w; f.height = h; return sleep(350); }
+// (browsers pause drawing in a frame that is scrolled out of view, so it is kept in view)
+function sizeFrame(w, h) { const f = $('frame'); f.width = w; f.height = h; f.scrollIntoView(); return sleep(350).then(drawn); }
+// (two frames of the page itself: a browser in the background draws only once a second)
+const drawn = () => Promise.race([sleep(4000), new Promise(r => { const w = W || window; w.requestAnimationFrame(() => w.requestAnimationFrame(r)); })]);
 const g = () => T.game();
 const view = () => T.view();
 const ui = () => T.humanUI;
@@ -215,6 +218,8 @@ async function suite() {
     await waitFor(() => !D.getElementById('setup').hidden, 'the seats');
     const areas = [...D.querySelectorAll('#setup textarea')].filter(t => t.offsetParent);
     expect(areas.length >= 2, `${areas.length} seat lists`);
+    // (every seat an AI: a seat saved in the profile as "You play this seat" would stop check 23's AI game at the mulligan)
+    for (const sel of [...D.querySelectorAll('#setup .sstyle')].filter(x => x.offsetParent && x.value === 'human')) { sel.value = 'auto'; sel.dispatchEvent(new W.Event('change', { bubbles: true })); }
     for (const a of areas) { a.value = `Commander\n1 ${KENRITH}\n\nDeck\n1 Sol Ring\n1 Llanowar Elves\n20 Forest`; a.dispatchEvent(new W.Event('input', { bubbles: true })); }
     D.getElementById('btnLoad').click();
     await waitFor(() => /Kenrith[^·]*· 23 cards/.test(areas[0].closest('.seat')?.textContent || ''), 'seat 1 to show the loaded deck', 60000);
@@ -334,7 +339,9 @@ async function suite() {
     const hawk = find(1, 'Vampire Nighthawk'), scout = find(1, 'Gladecover Scout');
     for (const o of [hawk, scout]) {
       const s = W.getComputedStyle(cardEl(o));
-      expect(!cardEl(o).classList.contains('pickable') && +s.opacity < 0.9, `${o.card.name} is not dimmed`);
+      // (1.111.0: on the 3D table the scene draws the card, so the scene dims it)
+      const light = D.body.classList.contains('three') ? T.table3d.actors.get(o.iid)?.dim : +s.opacity;
+      expect(!cardEl(o).classList.contains('pickable') && light < 0.9, `${o.card.name} is not dimmed`);
     }
     // clicking an illegal target answers nothing
     const before = ui().record.length;
@@ -625,7 +632,8 @@ async function suite() {
         pick(s);
         expect(de.dataset.skin === s, `${s}: the page shows "${de.dataset.skin || 'Grimoire'}"`);
         const frame = W.getComputedStyle(view().boards[0].el).borderImageSource;
-        if (['nightspire', 'highkeep', 'brass'].includes(s)) expect(/\.svg/.test(frame), `${s}: the boards have no frame (${frame})`);
+        // (the 3D table draws the frames itself, in the skin's metal)
+        if (['nightspire', 'highkeep', 'brass'].includes(s) && !D.body.classList.contains('three')) expect(/\.svg/.test(frame), `${s}: the boards have no frame (${frame})`);
         for (const [w, h] of [[1920, 1080], [1600, 900], [1366, 768], [1280, 720], [768, 1024], [375, 812]]) {
           await sizeFrame(w, h);
           view().render();
@@ -646,6 +654,135 @@ async function suite() {
     return `${out.join(', ')} at 6 sizes; Grimoire restored`;
   });
 
+  // (program phase 1) card details: the picture is a card to turn in 3D where there is a graphics card, and the text's mana
+  // symbols stay the size of the text (the picture's own width used to reach them)
+  await check('Card details: readable text, and the card turns in 3D', async () => {
+    const o = g().players.flatMap(p => [...p.command, ...p.battlefield]).find(x => view().cards.get(x.iid)?.isConnected && /\{/.test(x.card.manaCost || '') && x.card.imgNormal), el = view().cards.get(o.iid), box = D.getElementById('cardDetails');
+    el.dispatchEvent(new W.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    try {
+      expect(!box.hidden && box.textContent.includes(o.card.name), 'the details did not open');
+      expect(!/&#39;|<span/.test(box.textContent), 'the rules text shows page code');
+      const sym = box.querySelector('.cd-text img.sym'), big = sym ? sym.getBoundingClientRect().width : 0; expect(sym && big < 40, `a mana symbol is ${Math.round(big)} px wide`);
+      const host = box.querySelector('.card3d');
+      if (!host) { expect(box.querySelector('.cd-cols > img'), 'there is no picture at all'); return `${o.card.name}: plain picture (no graphics card here)`; }
+      await waitFor(() => host.classList.contains('on'), 'the 3D card', 8000);
+      const inspect3 = T.inspect3;
+      host.dispatchEvent(new W.MouseEvent('dblclick', { bubbles: true })); expect(inspect3.hold.side === 1, 'a double click does not turn it over');
+      host.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Home', bubbles: true })); expect(inspect3.hold.side === 0, 'Home does not put it back');
+      expect(inspect3.gl.getError() === 0, 'the graphics card reported an error');
+      return `${o.card.name}: symbols ${Math.round(big)} px, turned over and back`;
+    } finally { box.hidden = true; }
+  });
+
+  // (1.111.0) the 3D table: every card the page shows is in the scene and still takes the click where it is drawn; Off puts
+  // the flat table back exactly as it was
+  await check('Keyboard only: a land is played, a creature cast and the attack declared without the mouse', async () => {
+    await puzzle([
+      { name: 'You', commander: KENRITH, battlefield: ['Forest', 'Forest', 'Hill Giant'], hand: ['Forest', 'Grizzly Bears'] },
+      { name: 'Opponent', commander: KENRITH, life: 20, battlefield: ['Island'] },
+    ], 'Keys');
+    const g = T.game(), me = g.players[0], press = key => (D.activeElement || D.body).dispatchEvent(new W.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    const pick = name => { const o = me.hand.find(x => x.card.name === name), el = o && view().cards.get(o.iid); expect(el && el.tabIndex === 0, `${name} can't be reached with Tab`); el.focus(); expect(D.activeElement === el, `${name} does not take the focus`); press('Enter'); };
+    pick('Forest'); await waitFor(() => me.battlefield.filter(o => o.card.name === 'Forest').length === 3, 'the land'); await settle();
+    pick('Grizzly Bears'); await waitFor(() => me.battlefield.some(o => o.card.name === 'Grizzly Bears'), 'the creature', 8000); await settle();
+    /** @type {HTMLElement | null} */ (D.activeElement)?.blur(); press('Enter');
+    await waitFor(() => D.querySelector('.atk-plan'), 'the attack planner', 8000);
+    const chip = /** @type {HTMLElement} */ (D.querySelector('.atk-chip:not(.off)')); chip.focus(); chip.click(); await sleep(60);
+    expect(D.activeElement?.closest?.('.atk-plan'), 'the focus left the planner after a choice');
+    /** @type {HTMLElement} */ (D.querySelector('.atk-lane-head')).click(); await sleep(60);
+    /** @type {HTMLElement} */ (D.querySelector('.atk-acts .primary')).click();
+    await waitFor(() => g.players[1].life === 17, 'three damage', 8000);
+    return 'land, creature and attack; 3 damage dealt';
+  });
+
+  await check('Settings: sections, search, and a control keeps its value', async () => {
+    const modal = D.getElementById('displayModal'), find = /** @type {HTMLInputElement} */ (D.getElementById('setFind'));
+    D.getElementById('btnDisplay').click();
+    await waitFor(() => !modal.hidden, 'the settings');
+    const rows = () => [...modal.querySelectorAll('.set-page:not([hidden]) .disp-row:not([hidden])')];
+    const tabs = [...modal.querySelectorAll('#setNav button')];
+    for (const b of tabs) { /** @type {any} */ (b).click(); expect(rows().length > 0, `${b.textContent} is empty`); expect(modal.querySelectorAll('.set-page:not([hidden])').length === 1, `${b.textContent} shows more than its own section`); }
+    const type = v => { find.value = v; find.dispatchEvent(new W.Event('input', { bubbles: true })); };
+    type('volume'); expect(rows().length === 4, `"volume" finds ${rows().length} rows, not the 4 volumes`);
+    type('zzqx'); expect(!rows().length && !D.getElementById('setNone').hidden, 'nonsense finds something, or says nothing');
+    type(''); expect(rows().length > 0, 'an empty search shows nothing');
+    const ui = /** @type {HTMLSelectElement} */ (D.getElementById('dispUi')), was = ui.value;
+    ui.value = '1.25'; ui.dispatchEvent(new W.Event('change', { bubbles: true }));
+    expect(D.body.classList.contains('ui-scaled') && T.prefs.uiScale === '1.25', 'the interface size did not change');
+    ui.value = was; ui.dispatchEvent(new W.Event('change', { bubbles: true }));
+    D.getElementById('btnDisplayClose').click();
+    return `${tabs.length} sections, ${modal.querySelectorAll('.set-page .disp-row').length} settings`;
+  });
+
+  await check('AI levels: six to choose from, and every personality on each seat', async () => {
+    const sel = /** @type {HTMLSelectElement} */ (D.getElementById('aiStrength'));
+    expect([...sel.options].map(o => o.value).join() === 'auto,beginner,easy,normal,hard,expert,competitive', `the levels are ${[...sel.options].map(o => o.value).join()}`);
+    const styles = [...D.querySelectorAll('.sstyle')].map(x => [...(/** @type {any} */ (x)).options].map(o => o.value));
+    expect(styles.length >= 2 && styles.every(l => ['aggressive', 'defensive', 'control', 'combo', 'political', 'value', 'casual'].every(k => l.includes(k))), 'a personality is missing');
+  });
+  await check('Find anything: Ctrl+K opens it, a setting and a screen are found by name and opened with Enter', async () => {
+    const box = D.getElementById('findModal'), input = /** @type {HTMLInputElement} */ (D.getElementById('findInput'));
+    const seek = async v => {
+      D.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+      await waitFor(() => !box.hidden, 'the finder');
+      input.value = v; input.dispatchEvent(new W.Event('input', { bubbles: true }));
+      await waitFor(() => D.querySelector('.find-row'), `a result for "${v}"`, 6000);
+      const first = D.querySelector('.find-row b')?.textContent || '';
+      input.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await sleep(150);
+      return first;
+    };
+    expect(/Music volume/.test(await seek('music volume')) && !D.getElementById('displayModal').hidden, 'the setting did not open');
+    D.getElementById('btnDisplayClose').click();
+    expect(/Help/.test(await seek('help')) && !D.getElementById('helpModal').hidden, 'Help did not open');
+    D.getElementById('btnHelpClose').click();
+    return 'a setting and a screen opened';
+  });
+
+  await check('3D table: switched on and off, each card drawn where it is clicked', async () => {
+    const sel = /** @type {HTMLSelectElement} */ (D.getElementById('look_three')), before = sel.value, three = T.table3d;
+    const pick = async v => { sel.value = v; sel.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(1200); };
+    try {
+      await sizeFrame(1600, 900);
+      await pick('auto');
+      // (its shaders are made in the background: the flat table stays until they are ready)
+      if (!three.on && /Getting ready/.test(three.status())) await waitFor(() => three.on || !/Getting ready/.test(three.status()), 'the 3D table to be ready', 20000);
+      if (!three.on) { expect(!D.querySelector('.three-back'), 'the 3D layer is there while it is off'); return `flat here: ${three.status()}`; }
+      expect(D.body.classList.contains('three') && D.querySelector('.three-back') && D.querySelector('.three-front'), 'its layers are missing');
+      let n = 0, apart = 0;
+      const measure = () => {
+        n = 0; apart = 0;
+        const q = view().els.table.parentElement.getBoundingClientRect();
+        for (const [iid, el] of view().cards) {
+          if (!el.isConnected || !el.offsetWidth || el.closest('.spot')) continue;
+          const a = three.actors.get(iid), r = el.getBoundingClientRect();
+          if (!a) return false;
+          const p = three.toScreen(a.p.x, a.p.y, 0);
+          apart = Math.max(apart, Math.hypot(p.x + q.left - r.left - r.width / 2, p.y + q.top - r.top - r.height / 2)); n++;
+        }
+        return n > 0 && apart < 4;
+      };
+      try { await waitFor(measure, 'the cards to come to rest', 8000); } catch { throw new Error(`${n} cards in the scene, one ${Math.round(apart)} px from where it is clicked`); }
+      expect(three.gl.getError() === 0, 'the graphics card reported an error');
+      synced();
+      const level = three.level;
+      // (Round 14) every quality level and every battlefield draws without an error, and the settings reach the scene
+      const set = async (k, v) => { const x = /** @type {HTMLSelectElement} */ (D.getElementById('look_' + k)), was = x.value; x.value = v; x.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(260); return was; };
+      const was = {};
+      for (const [k, list] of [['threeQ', ['ultra', 'high', 'medium', 'low']], ['threeArena', ['hall', 'forest', 'volcano', 'ice', 'arcane', 'dark', 'celestial', 'sea', 'ruins']], ['threeShadow', ['off', 'sharp']], ['threeAA', ['off', 'x8']], ['threeCam', ['cinematic', 'off']]]) for (const v of list) {
+        const old = await set(k, v); was[k] ??= old;
+        expect(three.on && !three.broken && three.gl.getError() === 0, `${k} ${v}: ${three.broken || 'the graphics card reported an error'}`);
+        if (k === 'threeQ') expect(three.level === v, `quality ${v} shows ${three.level}`); if (k === 'threeArena') { await waitFor(() => three.arena === (v === 'hall' ? '' : v), `the battlefield ${v} (it shows ${three.arena || 'hall'})`, 15000); await sleep(120); expect(three.on && !three.broken && three.gl.getError() === 0, `${v}: ${three.broken || 'the graphics card reported an error'}`); }
+      }
+      for (const [k, v] of Object.entries(was)) await set(k, v);
+      await pick('off');
+      expect(!three.on && !D.body.classList.contains('three') && !D.querySelector('.three-back, .three-front'), 'Off leaves the 3D layers behind');
+      expect(!view().els.table.style.transform, 'Off leaves the camera on the table');
+      synced();
+      return `${n} cards within ${apart.toFixed(1)} px, ${level} quality; Off puts the flat table back`;
+    } finally { await pick(before); await sizeFrame(1366, 768); }
+  });
+
   await check('24. Online seats stay in step with the host', async () => {
     throw new Skip('Not run here: it needs a room with a friend\'s page; tests/net.mjs and tests/multiplayer.mjs check the views and answers');
   });
@@ -663,6 +800,185 @@ async function suite() {
     expect(G.winner ? head.includes(G.winner.name) : /Draw/.test(head), `the heading says "${head}", the engine's winner is ${G.winner?.name || 'nobody'}`);
     D.querySelector('#results [data-close], #results .btn')?.click();
     return head.trim();
+  });
+
+  // Item 744: the puzzle editor builds a board by clicks (search, Add here, tapped, counters, life, remove), saves it
+  // as a file and opens it again, fits a phone screen, and "Try it" starts exactly that board
+  await check('2707. A fetch land stays until you use it: click it, pay 1 life, get the land', async () => {
+    await puzzle([{ name: 'You', commander: KENRITH, battlefield: ['Swamp'], hand: ['Wooded Foothills'], library: ['Forest', 'Mountain', 'Forest', 'Grizzly Bears'] }, { name: 'Opponent', commander: KENRITH, life: 20, battlefield: ['Plains'] }]);
+    const f = find(0, 'Wooded Foothills', 'hand'), me = g().players[0], life = me.life;
+    clickCard(f);
+    await waitFor(() => f.zone === 'battlefield', 'the engine to play Wooded Foothills');
+    await waitAsk(/main phase/i, 'the next question');
+    expect(f.zone === 'battlefield' && me.life === life, 'the land was sacrificed by itself');
+    await settle();
+    clickCard(f);
+    await waitAsk(/search your library/i, 'the search question');
+    clickButton(/^Forest/);
+    await waitFor(() => me.battlefield.some(o => o.card.name === 'Forest'), 'the Forest to enter');
+    expect(me.battlefield.some(o => /^(Forest|Mountain)$/.test(o.card.name)), 'no land was found');
+    expect(f.zone === 'graveyard' && me.life === life - 1, `the fetch land is in the ${f.zone}, life ${me.life} from ${life}`);
+    await settle();
+    synced();
+    return 'kept, clicked, 1 life paid, land found';
+  });
+
+  await check('744. Puzzle editor: a board built by clicks is saved, opened again and played as built', async () => {
+    if (!D.getElementById('results').hidden) D.getElementById('results').hidden = true;
+    W.localStorage.removeItem('ct.puzzleDraft');
+    D.getElementById('btnPuzzleEdit').click();
+    const box = D.getElementById('pePlayersBox');
+    await waitFor(() => !D.getElementById('puzzleEditModal').hidden && box.querySelector('.pe-player'), 'the editor');
+    const seat = i => box.querySelector(`.pe-player[data-i="${i}"]`);
+    const head = (i, z) => seat(i).querySelector(`[data-target="${z}"]`);
+    const rows = (i, z) => [...seat(i).querySelectorAll(`.pe-card[data-z="${z}"]`)];
+    const type = (el, v) => { el.value = v; el.dispatchEvent(new W.Event('input', { bubbles: true })); };
+    // (the start board: three Mountains and a Lightning Bolt against Kenrith at 3 life)
+    expect(rows(0, 'battlefield').length === 3, `${rows(0, 'battlefield').length} cards on your battlefield at the start`);
+    type(D.getElementById('peName'), 'Editor test');
+    // Battlefield is the zone at the start; a search result clicked lands there
+    head(0, 'battlefield').click();
+    expect(head(0, 'battlefield').getAttribute('aria-pressed') === 'true', 'Add here is not marked on your battlefield');
+    D.getElementById('peQuery').value = 'Grizzly Bears';
+    D.getElementById('peGo').click();
+    const res = await waitFor(() => D.querySelector('#peResults [data-name="Grizzly Bears"]') || (/failed|No cards/.test(D.getElementById('peResults').textContent) ? 'none' : null), 'search results', 20000);
+    let how = 'from the search';
+    if (res === 'none') { D.getElementById('peAddTyped').click(); how = 'as typed (no card search here)'; } else res.click();
+    const bears = () => rows(0, 'battlefield').find(r => /Grizzly Bears/.test(r.textContent));
+    expect(bears(), 'Grizzly Bears is not on your battlefield');
+    bears().querySelector('[data-act="tap"]').click();
+    expect(bears().querySelector('[data-act="tap"]').getAttribute('aria-pressed') === 'true', 'Tapped is not marked');
+    type(bears().querySelector('[data-act="cnt"]'), '2');
+    // A Mountain removed; Shock added to the hand as typed; the opponent's life set to 2
+    rows(0, 'battlefield')[0].querySelector('[data-act="del"]').click();
+    head(0, 'hand').click();
+    D.getElementById('peQuery').value = 'Shock';
+    D.getElementById('peAddTyped').click();
+    type(seat(1).querySelector('.pe-life'), '2');
+    expect(rows(0, 'hand').map(r => r.querySelector('.pe-cname').textContent).join() === 'Lightning Bolt,Shock', `hand shows ${rows(0, 'hand').map(r => r.textContent).join()}`);
+    // A phone: the editor fits without sideways scrolling
+    await sizeFrame(375, 812);
+    const card = D.querySelector('#puzzleEditModal .modal-card');
+    const wide = card.scrollWidth - card.clientWidth;
+    await sizeFrame(1366, 768);
+    expect(wide <= 1, `the editor scrolls sideways by ${wide}px at 375 wide`);
+    // Save as file (the download is caught), change the name, open the file again
+    // (the anchor's click is held back and the Blob kept: the page's security policy doesn't fetch blob: links)
+    const A = W.HTMLAnchorElement.prototype, click0 = A.click, U = W.URL, make0 = U.createObjectURL;
+    /** @type {any} */ let saved = null;
+    /** @type {any} */ let blob = null;
+    A.click = function () { saved = { name: this.download }; };
+    U.createObjectURL = x => { blob = x; return make0.call(U, x); };
+    try { D.getElementById('btnPeSave').click(); } finally { A.click = click0; U.createObjectURL = make0; }
+    expect(saved?.name === 'Editor test.json' && blob, `saved as ${saved?.name}`);
+    const text = await blob.text();
+    const file = JSON.parse(text);
+    expect(file.app === 'spellbook-table-puzzle' && file.players[1].life === 2, 'the file is not the puzzle built');
+    type(D.getElementById('peName'), 'Changed');
+    const dt = new W.DataTransfer();
+    dt.items.add(new W.File([text], 'Editor test.json', { type: 'application/json' }));
+    const input = /** @type {HTMLInputElement} */ (D.getElementById('peFile'));
+    input.files = dt.files;
+    input.dispatchEvent(new W.Event('change'));
+    await waitFor(() => D.getElementById('peName').value === 'Editor test', 'the file to open in the editor');
+    expect(bears()?.querySelector('[data-act="tap"]').getAttribute('aria-pressed') === 'true' && bears().querySelector('[data-act="cnt"]').value === '2', 'the opened file lost tapped or counters');
+    // Try it: the engine's board is the one built
+    const before = T.game();
+    D.getElementById('btnPeTest').click();
+    const G = await waitFor(() => (T.game() !== before && T.setup()?.puzzle?.name === 'Editor test' ? T.game() : null), 'the puzzle game', 30000);
+    await waitFor(() => ui().pending, 'your first decision', 20000);
+    await settle();
+    expect(D.getElementById('puzzleEditModal').hidden, 'the editor is still open');
+    const me = G.players[0], b = me.battlefield.find(o => o.card.name === 'Grizzly Bears');
+    expect(b && b.tapped && b.counters === 2, `Grizzly Bears: ${b ? `tapped ${b.tapped}, counters ${b.counters}` : 'not on the battlefield'}`);
+    expect(me.battlefield.filter(o => o.card.name === 'Mountain').length === 2, 'not two Mountains');
+    expect(me.hand.map(o => o.card.name).sort().join() === 'Lightning Bolt,Shock', `hand: ${me.hand.map(o => o.card.name)}`);
+    expect(G.players[1].life === 2, `opponent at ${G.players[1].life} life`);
+    synced();
+    // (the puzzle is played to its end and the results window closed, so the next check starts from a finished game)
+    const bs = () => [...D.querySelectorAll('#abButtons button, .ab-panel .atk-acts button')].filter(x => x.offsetParent);
+    await waitFor(() => { if (G.over) return true; if (ui().pending) (bs().find(x => /^(Go to combat|End turn|No attack|Pass|No block|Done)/.test(x.textContent || '')) || bs().find(x => x.classList.contains('primary')))?.click(); return false; }, 'the puzzle to end', 30000);
+    await waitFor(() => !D.getElementById('results').hidden, 'the results window', 8000);
+    expect(D.getElementById('results').textContent.includes('Back to the editor'), 'no Back to the editor button on the results');
+    D.getElementById('results').hidden = true;
+    return `board built by clicks (Grizzly Bears ${how}), saved, opened again and played: the table matches`;
+  });
+
+  await check('2709. Progress (profile, statistics, achievements), a card added to the collection, and a bad backup refused', async () => {
+    D.getElementById('btnProgress').click();
+    for (const [tab, sel] of [['overview', '#ovName'], ['stats', '.stat-table, .muted'], ['achievements', '.ach progress, .ach.got']]) {
+      /** @type {HTMLElement} */ (D.querySelector(`.prog-tab[data-tab="${tab}"]`)).click();
+      expect(D.querySelector(`#progressBody ${sel}`), `${tab} is empty`);
+    }
+    D.getElementById('btnProgressClose').click();
+    D.getElementById('btnCollection').click();
+    await waitFor(() => D.getElementById('collCount')?.textContent, 'the card list', 30000);
+    const put = (k, v) => { const e = /** @type {HTMLInputElement} */ (D.querySelector(`[data-cf="${k}"]`)); e.value = v; e.dispatchEvent(new W.Event(k === 'q' ? 'input' : 'change', { bubbles: true })); };
+    let how = 'with card data';
+    put('show', 'all'); put('q', 'Llanowar Elves');
+    const row = () => /** @type {HTMLElement | null} */ (D.querySelector('.coll-row[data-n="Llanowar Elves" i]'));
+    await sleep(400);
+    if (!row()) how = 'no card file here';
+    else {
+      const n0 = +(row()?.querySelector('.coll-n')?.textContent || 0);
+      /** @type {HTMLElement} */ (row()?.querySelector('[data-ca="more"]')).click();
+      expect(+(row()?.querySelector('.coll-n')?.textContent || 0) === n0 + 1, 'the count did not go up');
+      /** @type {HTMLElement} */ (row()?.querySelector('[data-ca="less"]')).click();
+      // (the star twice: the card list is left as it was found)
+      const star = () => /** @type {HTMLElement} */ (row()?.querySelector('[data-ca="fav"]')), was = star().getAttribute('aria-pressed');
+      star().click(); expect(star().getAttribute('aria-pressed') !== was, 'the star did not change'); star().click();
+      expect(+(row()?.querySelector('.coll-n')?.textContent || 0) === n0, 'the count did not go back');
+    }
+    put('show', 'owned'); put('q', '');
+    D.getElementById('btnCollectionClose').click();
+    const input = /** @type {HTMLInputElement} */ (D.getElementById('backupFile')), dt = new DataTransfer();
+    dt.items.add(new File(['{"app":"something else"}'], 'x.json'));
+    input.files = dt.files; input.dispatchEvent(new W.Event('change', { bubbles: true }));
+    await waitFor(() => /Not restored/.test(D.getElementById('backupStatus').textContent), 'the refusal');
+    return how;
+  });
+  await check('2708. A custom format made by hand, and the priority lesson played by clicks', async () => {
+    const sel = /** @type {HTMLSelectElement} */ (D.getElementById('formatSel')), was = sel.value;
+    const own0 = W.localStorage.getItem('ct.houses');
+    D.getElementById('btnHouse').click();
+    const box = await waitFor(() => D.querySelector('#houseModal:not([hidden])'), 'the custom format window');
+    const set = (k, v) => { const f = box.querySelector(`[data-h="${k}"]`); f.value = v; f.dispatchEvent(new W.Event('input', { bubbles: true })); };
+    set('name', 'UI test three'); set('players', '3'); set('life', '25');
+    expect(/25 life, 3 players/.test(box.querySelector('#houseSum').textContent), `summary: ${box.querySelector('#houseSum').textContent}`);
+    box.querySelector('[data-act="use"]').click();
+    await settle();
+    expect(sel.selectedOptions[0]?.textContent === 'UI test three' && D.querySelectorAll('#seats .seat').length === 3, `${sel.selectedOptions[0]?.textContent}, ${D.querySelectorAll('#seats .seat').length} seats`);
+    D.getElementById('btnHouse').click();
+    (await waitFor(() => D.querySelector('#houseModal:not([hidden]) [data-act="remove"]'), 'Delete this format')).click();
+    await settle();
+    expect(sel.value === 'commander' && ![...sel.options].some(o => o.textContent === 'UI test three'), 'the deleted format is still listed');
+    sel.value = was; sel.dispatchEvent(new W.Event('change'));
+    if (own0 == null) W.localStorage.removeItem('ct.houses'); else W.localStorage.setItem('ct.houses', own0);
+    // the lesson: Bolt, their Counterspell, your Negate
+    D.getElementById('btnLearn').click();
+    const row = [...D.querySelectorAll('#learnList .standing')].find(r => /Priority/.test(r.textContent));
+    const before = T.game();
+    row.querySelector('[data-lesson]').click();
+    const G = await waitFor(() => (T.game() !== before ? T.game() : null), 'the lesson', 30000);
+    await waitAsk(/main phase/i, 'your main phase', 20000);
+    await settle();
+    clickCard(find(0, 'Lightning Bolt', 'hand'));
+    await waitAsk(/choose a target/i);
+    clickPlayer(1);
+    let negated = false;
+    await waitFor(() => {
+      if (G.over) return true;
+      if (!ui().pending) return false;
+      if (!negated && G.stack.some(x => x.o.card.name === 'Counterspell')) { const n = find(0, 'Negate', 'hand'); if (n) { negated = true; clickCard(n); } return false; }
+      const b = [...D.querySelectorAll('#abButtons button')].find(x => /^(Pass|No|Let it)/i.test(x.textContent.trim()));
+      if (b && !/choose a target/i.test(askText())) b.click();
+      return false;
+    }, 'the lesson to be won', 30000);
+    expect(negated && G.winner === G.players[0], negated ? 'the lesson was not won' : 'the opponent never cast Counterspell');
+    await waitFor(() => !D.getElementById('results').hidden, 'the results window', 8000);
+    expect(/Lesson complete/.test(D.getElementById('results').textContent), 'the lesson is not marked complete');
+    D.getElementById('results').hidden = true;
+    return 'three seats at 25 life, made and deleted; Bolt, Counterspell, Negate, won';
   });
 
   // AI turns: an ordinary game with four AI seats (the decks loaded in check 2) runs a few turns; held still, the

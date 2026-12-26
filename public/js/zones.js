@@ -1,12 +1,14 @@
 // Zones (rule 400): moving objects, drawing, milling, searching, entering and leaving the battlefield.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
-import { parseCost, COLORS, Abort } from './engine.js';
+import { parseCost, COLORS, Abort } from './basics.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
+import { tokenColors65 } from './cards65.js';
 import { analyzeCard, needsTarget, condText, droppedSentences } from './effects.js';
 import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './combos.js';
 import { shuffle, esc, makeRng } from './util.js';
+import { forbids } from './forbids.js';
 import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
 import * as R from './replacements.js';
@@ -48,6 +50,10 @@ export function move(g, o, to, opts = {}) {
   if (from === 'battlefield' && to !== 'battlefield') restoreLayers40(o);
   // (rules 39) a promised gift belongs to the spell and the permanent it becomes, not to a later object
   if (to !== 'battlefield' && o.gift39) o.gift39 = null;
+  // (rules 61, 400.7) a new object: Ashling's "times this ability has resolved this turn" starts over
+  if (o.ashling61 && to !== from) o.ashling61 = null;
+  // (rules 57, rules-judge review of S2-4, 406.3) a face-down exiled card is looked at only while it stays in exile
+  if (g.rules >= 57 && from === 'exile' && to !== 'exile' && o.seenBy57 != null) { o.seenBy57 = undefined; o.hiddenExile = false; }
   // Grafdigger's Cage, Soulless Jailer: cards in graveyards (and libraries) can't enter the battlefield
   if (to === 'battlefield' && (from === 'graveyard' || from === 'library') && g.alive().some(q => q.battlefield.some(s => s.fx.gyLock && (from === 'graveyard' || s.fx.gyLock.lib) && (s.fx.gyLock.what === 'permanent' || o.fx.type.creature)))) {
     g.log(`${g.cn(o)} can't enter the battlefield from the ${from}`, { kind: 'minor' });
@@ -103,12 +109,19 @@ export function move(g, o, to, opts = {}) {
   if (from === 'battlefield') {
     // What the permanent was like as it left (undying, persist, modular and "when it leaves" look back at it)
     const ctl = g.players[o.controller];
-    snap = { counters: o.counters, minus: !!o.hadMinus, controller: o.controller, blitzed: !!o.blitzed, granted };
+    snap = { counters: o.counters, minus: !!o.hadMinus, controller: o.controller, blitzed: !!o.blitzed, granted, fx: o.fx };
     ctl.leftTurn = g.turn;
+    // (rules 66) Animate Dead and kin: "when this leaves the battlefield, that creature's controller sacrifices it"; off the
+    // battlefield it is no Aura with a creature of its own any more
+    if (o.animate66) { g.queue.push({ o, effects: [{ k: 'sacThat66', since: 66, ...o.animate66 }], label: 'leaves the battlefield', p: ctl }); o.animate66 = null; o.fx = o.card.fx; }
     for (const w of [...(o.fx.watch || []), ...(g.rules >= 7 ? o.fx.watch7 || [] : [])]) if (w.ev === 'ltb' || (w.ev === 'selfGy' && to === 'graveyard')) g.queue.push({ o, effects: w.effects, label: w.ev === 'ltb' ? 'leaves the battlefield' : 'put into a graveyard', p: ctl });
     // (Phase 2E-4, rules 26) a "when this dies" trigger it gained this turn (Not Dead After All)
     if (died && g.rules >= 26 && o.tempDies26?.turn === g.turn) { g.queue.push({ o, effects: [{ k: 'returnSelf', counters: o.tempDies26.counters || 0, tapped26: o.tempDies26.tapped }], label: 'dies (gained this turn)', p: ctl }); o.tempDies26 = null; }
+    // (rules 66) the God-Eternals: a "you may" trigger when it dies or is exiled, not a replacement (effects.js godEternal)
+    if (g.rules >= 66 && o.fx.godEternal && !o.token && (to === 'graveyard' || to === 'exile') && (!died || !g.alive().some(q => q.battlefield.some(s => s.fx.noDieCreature)))) g.queue.push({ o, effects: [{ k: 'eternal66', from: to }], label: died ? 'dies trigger' : 'exiled', p: ctl });
     if (died) for (const a of g.attachments(o)) for (const w of a.fx.watch || []) if (w.ev === 'attachedDies') g.queue.push({ o: a, effects: w.effects, label: `${o.card.name} died`, p: g.players[a.controller], trig: { o, p: o.controller } });
+    // (rules 62, Sprint 7) Kaya's Ghostform: "When enchanted permanent dies or is put into exile" (effects.js exile62)
+    if (!died && to === 'exile' && g.rules >= 62) for (const a of g.attachments(o)) for (const w of a.fx.watch || []) if (w.ev === 'attachedDies' && w.exile62) g.queue.push({ o: a, effects: w.effects, label: `${o.card.name} was exiled`, p: g.players[a.controller], trig: { o, p: o.controller, exile62: true } });
     g.fire('leaveBf', { o, p: o.controller, ctl: o.controller, to });
     o.lastCounters = o.counters;
     g.leaveBattlefield(o);
@@ -152,7 +165,7 @@ export function move(g, o, to, opts = {}) {
       }
     }
   }
-  if (died) { g.diedTurn = g.turn; g.noteDeath(o, snap); }
+  if (died) { g.diedTurn = g.turn; if (o.fx.type.creature) g.died65 = { turn: g.turn, n: g.died65?.turn === g.turn ? g.died65.n + 1 : 1 }; g.noteDeath(o, snap); }
   // (rules 34, 702.59a) recover: a creature put into its owner's graveyard from the battlefield triggers the recover
   // cards already there
   if (died && g.rules >= 34) for (const c of p.graveyard) if (c !== o && c.fx.recover) g.queue.push({ o: c, effects: [{ k: 'recover34' }], label: 'recover', p });
@@ -247,12 +260,14 @@ export function move(g, o, to, opts = {}) {
   if (to === 'library' && opts.shuffle) shuffle(p.library, g.rand);
   if (to === 'battlefield' && o.fx.type.land) {
     const q = g.players[o.controller];
+    // (rules 64, Sprint 9) lands that entered under each player's control this turn (Smuggler's Share; mana.js landsIn64)
+    q.landsIn64 = { turn: g.turn, n: (q.landsIn64?.turn === g.turn ? q.landsIn64.n : 0) + 1 };
     for (const s of q.battlefield) {
       const effects = s.fx.landfallModes ? q.agent.chooseModes(g, q, s, s.fx.landfallModes) : s.fx.landfall;
-      if (effects?.length) g.queue.push({ o: s, effects, label: `landfall (${o.card.name})`, p: q });
+      if (effects?.length) g.queue.push({ o: s, effects, label: `landfall (${o.card.name})`, p: q, ...(g.rules >= 65 ? { land65: o } : {}) });
     }
     // Bloodghast-style landfall that brings the card back from the graveyard
-    for (const s of q.graveyard) if (s.fx.landfall.some(e => e.fromGy)) g.queue.push({ o: s, effects: s.fx.landfall, label: `landfall (${o.card.name})`, p: q });
+    for (const s of q.graveyard) if (s.fx.landfall.some(e => e.fromGy)) g.queue.push({ o: s, effects: s.fx.landfall, label: `landfall (${o.card.name})`, p: q, ...(g.rules >= 65 ? { land65: o } : {}) });
   }
   if (to === 'battlefield') {
     o.lore = 0;
@@ -260,6 +275,8 @@ export function move(g, o, to, opts = {}) {
     if (o.onceUsed) o.onceUsed = '';
     o.tapped = !!opts.tapped; o.sick = true; o.damage = 0; o.usedPW = false;
     o.counters = typeof o.fx.entersCounters === 'number' ? g.moreCounters(o, o.fx.entersCounters) : 0;
+    // (rules 65) "with a +1/+1 counter on it for each Zombie card in your graveyard" (Diregraf Colossus)
+    if (o.fx.entersDyn65) { const n = g.dynValue(g.players[o.controller], o.fx.entersDyn65, { src: o }); o.counters = n > 0 ? g.moreCounters(o, n) : 0; }
     o.enteredTurn = g.turn;
     const ctl = g.players[o.controller];
     // Amulet of Vigor-style "lands you control enter untapped"
@@ -273,9 +290,12 @@ export function move(g, o, to, opts = {}) {
       g.log(`${g.cn(o)} enters with ${o.impending} time counters (impending): it isn't a creature yet`, { kind: 'minor', rule: '702.176a' });
     }
     // Riot for the team, and "each other creature you control enters with an additional +1/+1 counter"
+    let riotK61 = 0;
     if (o.fx.type.creature) for (const s of ctl.battlefield) {
       if (s === o) continue;
-      if (s.fx.teamRiot && !o.token) o.counters += 1;
+      // (rules 61, Sprint 6, 702.136a-b) riot is a choice as it enters, one for each instance: a +1/+1 counter, or haste
+      // (riot61). Before, always the counter.
+      if (s.fx.teamRiot && !o.token) { if (g.rules >= 61) riot61(g, ctl, o, riotK61++); else o.counters += 1; }
       const tc = s.fx.teamCounter;
       // (Arwen, Master Biomancer: as many as its toughness or power; Giada: one for each Angel already there)
       if (tc?.dynSelf || tc?.perTribe) { if (!tc.tribe || g.isA(o, tc.tribe)) { const k = tc.dynSelf === 'power' ? g.power(s) : tc.dynSelf === 'toughness' ? g.toughness(s) : ctl.battlefield.filter(x => x !== o && x.fx.type.creature && g.isA(x, tc.tribe)).length; if (k > 0) o.counters += g.moreCounters(o, k); } }
@@ -290,6 +310,67 @@ export function move(g, o, to, opts = {}) {
     if (g.batch) g.batch.entering.push(o); else g.entered(o);
   }
   return o;
+}
+// (rules 61, Sprint 6, 702.136a) Riot granted by Rhythm of the Wild: "You may have this permanent enter with an additional
+// +1/+1 counter on it. If you don't, it gains haste." Each instance is its own choice (702.136b), k counts them.
+//   a person casting the creature was asked for each instance as the spell resolved (o.riotPicks61[k]);
+//   a person whose creature arrives any other way (reanimated, put onto the battlefield) gets the counter now, and is
+//   asked at the next state-based check, before anything else happens (riotAsk61, from Game.sba): "haste" there swaps
+//   the counter for haste (the move itself can't wait for an answer);
+//   the AI: haste when the creature could still attack this turn (its controller's turn, before combat, power above 0,
+//   no haste or defender yet), else the counter.
+/** @param {import('./engine.js').Game} g @param {any} p @param {any} o @param {number} [k] */
+export function riot61(g, p, o, k = 0) {
+  const asked = o.riotPicks61?.[k];
+  const later = !asked && !!p.agent.human && !!p.agent.riot61Async && !g.sim;
+  // (the AI: haste only when the creature would attack this turn: before combat on its turn, and not when every opponent
+  // has an untapped creature that would block it, kill it and survive — ai-evaluator S6)
+  const walled = () => g.opponents(p).every(q => q.battlefield.some(b => b.fx.type.creature && !b.tapped && g.power(b) >= g.toughness(o) && g.toughness(b) > g.power(o)));
+  const pick = asked ?? (later ? 'counter' : g.active === p.idx && ['untap', 'upkeep', 'draw', 'main1'].includes(g.phase) && g.power(o) > 0 && !g.has(o, 'haste') && !g.has(o, 'defender') && !walled() ? 'haste' : 'counter');
+  if (pick === 'haste') { (o.permKw ||= new Set()).add('haste'); g.log(`${g.cn(o)} enters with riot: it gains haste`, { kind: 'minor', rule: '702.136a' }); return; }
+  const n = g.moreCounters(o, 1);
+  o.counters += n;
+  if (later) { (g.riotLater61 ||= []).push({ o, ts: o.ts, n, p: p.idx }); return; }
+  g.log(`${g.cn(o)} enters with riot: a +1/+1 counter`, { kind: 'minor', rule: '702.136a' });
+}
+// (rules 61) The riot choices of people whose creatures entered other than by being cast (riot61): asked now
+/** @param {import('./engine.js').Game} g */
+export async function riotAsk61(g) {
+  while (g.riotLater61?.length) {
+    const { o, ts, n, p } = g.riotLater61.shift();
+    const q = g.players[p];
+    if (o.zone !== 'battlefield' || o.ts !== ts || !q) continue;
+    const pick = await q.agent.riot61Async(g, q, o);
+    if (pick === 'haste' && o.zone === 'battlefield' && o.ts === ts) {
+      o.counters = Math.max(0, o.counters - n);
+      (o.permKw ||= new Set()).add('haste');
+      g.log(`${g.cn(o)} entered with riot: it gains haste`, { kind: 'minor', rule: '702.136a' });
+    } else g.log(`${g.cn(o)} entered with riot: a +1/+1 counter`, { kind: 'minor', rule: '702.136a' });
+  }
+}
+// (rules 61, Sprint 6, 303.4a, 702.5a) Can this Aura enchant x by its "Enchant …" words? true or false when the words are
+// plain card types or land types ("Enchant Forest", "Enchant creature or planeswalker you control"); null when they
+// aren't read here ("Enchant creature card in a graveyard", "Enchant player"), which leaves the old choice alone.
+/** @param {import('./engine.js').Game} g @param {any} aura @param {any} x @returns {boolean | null} */
+// (ctl: who controls the Aura: its caster while it is cast, as with a card owned by someone else — Gonti, Night Minister)
+export function enchantOk61(g, aura, x, ctl = aura.controller) {
+  const line = String(aura?.card?.text || '').split('\n').find(l => /^enchant /i.test(l));
+  const w = line?.replace(/\s*\(.*$/, '').replace(/^enchant /i, '').trim().toLowerCase();
+  if (!w) return null;
+  // "Enchant creature with another Aura attached to it" (Daybreak Coronet); "Enchant modified creature" (Lion Umbra:
+  // counters, Equipment, or Auras its controller controls, 700.9: the Umbra itself keeps it modified)
+  if (w === 'creature with another aura attached to it') return !!x && x.zone === 'battlefield' && !!x.fx.type.creature && g.attachments(x).some((/** @type {any} */ a) => a !== aura && a.fx.type.aura);
+  if (w === 'modified creature') return !!x && x.zone === 'battlefield' && !!x.fx.type.creature && ((x.counters || 0) > 0 || Object.values(x.named || {}).some(v => Number(v) > 0)
+    || g.attachments(x).some((/** @type {any} */ a) => (a.fx.type.equipment || (a.fx.type.aura && a.controller === x.controller))));
+  const m = w.match(/^(.+?)(?: (you control|an opponent controls|you don't control))?$/);
+  const words = (m?.[1] || '').split(/,? or |, /).map(s => s.trim()).filter(Boolean);
+  const KNOWN = /^(creature|land|artifact|enchantment|planeswalker|permanent|nonland permanent|battle|forest|island|swamp|mountain|plains)$/;
+  if (!words.length || !words.every(s => KNOWN.test(s))) return null;
+  if (!x || x.zone !== 'battlefield') return false;
+  if (m?.[2] === 'you control' && x.controller !== ctl) return false;
+  if ((m?.[2] === 'an opponent controls' || m?.[2] === "you don't control") && x.controller === ctl) return false;
+  // (a land type needs a land: a changeling has every creature type, not land types, 702.73a)
+  return words.some(s => (/^(forest|island|swamp|mountain|plains)$/.test(s) ? !!x.fx.type.land && g.isA(x, s) : g.isA(x, s)));
 }
 // "Choose a creature type" on resolution: the commonest type among these cards (p's creatures by default)
 /** @param {import('./engine.js').Game} g */
@@ -364,6 +445,8 @@ export function entered(g, o) {
   if (o.fx.chargeKick) (o.named ||= {}).charge = o.kicked ? 1 : 0;
   if (o.fx.kwN?.vanishing) o.timeCounters = o.fx.kwN.vanishing;
   if (o.fx.kwN?.fading) o.timeCounters = o.fx.kwN.fading;
+  // (rules 63, Sprint 8) "enters tapped with a time counter on it" (Rotating Fireplace)
+  if (g.rules >= 63 && o.fx.entersTime63) o.timeCounters = (o.timeCounters || 0) + o.fx.entersTime63;
   if (o.fx.cumulative) o.age = 0;
   // Evolve (702.100): a bigger creature entering under your control grows the evolver
   if (o.fx.type.creature) for (const e of p.battlefield) {
@@ -381,13 +464,16 @@ export function entered(g, o) {
 /** @param {import('./engine.js').Game} g */
 export function leaveBattlefield(g, o) {
   // (rules 28, 400.7) counters of every kind stay behind: the object in its new zone is a new object
+  // (rules 63, Sprint 8) what its named counters were, for an ability that sacrificed it as a cost (Glittering Stockpile:
+  // "where X is the number of stash counters on this artifact", 608.2h)
+  if (g.rules >= 63) o.lastNamed63 = o.named ? { ...o.named } : null;
   if (g.rules >= 28) o.named = null;
   // A clone stops being a copy when it leaves (and a crewed vehicle stops being a creature)
   if (o.baseCard) { o.card = o.baseCard; o.fx = o.baseCard.fx; o.baseCard = null; }
   if (o.crewed) { o.fx = o.card.fx; o.crewed = false; }
   // (Phase 2F-7: a land's chosen color is forgotten as it leaves)
   if (o.colorFx27) { o.fx = o.card.fx; o.colorFx27 = false; }
-  Object.assign(o, { tapped: false, damage: 0, deathtouched: false, counters: 0, tempP: 0, tempT: 0, tempKw: null, tempProt: null, attachedTo: null, attacking: null, blocking: null, blockedBy: [], blocked: false, stolenBy: null, stolenFrom: null, hadMinus: false, regen: 0, suspected: false, chosenType: null, permKw: null, animPT: null, goaded: null, dashed: false, blitzed: false, echoDue: false, kicked: false, chosenColor: null, level: null, exerted: false });
+  Object.assign(o, { tapped: false, damage: 0, deathtouched: false, counters: 0, tempP: 0, tempT: 0, tempKw: null, tempProt: null, attachedTo: null, attacking: null, blocking: null, blockedBy: [], blocked: false, stolenBy: null, stolenFrom: null, hadMinus: false, regen: 0, suspected: false, chosenType: null, permKw: null, animPT: null, goaded: null, dashed: false, blitzed: false, warped62: false, echoDue: false, kicked: false, chosenColor: null, level: null, exerted: false });
   // (rules 47, 613.7) control effects that lasted while this permanent stayed end; the newest one still in force decides
   if (g.rules >= 47) for (const q of g.players) for (const s of [...q.battlefield]) {
     if (!s.ctl47?.some((/** @type {any} */ e) => e.kind === 'src' && e.src === o.iid)) continue;
@@ -417,6 +503,8 @@ export function leaveBattlefield(g, o) {
 }
 /** @param {import('./engine.js').Game} g */
 export function draw(g, p, n = 1, quiet = false) {
+  // (rules 52, FORGE-STUDY F3) "can't draw" rules in one place (forbids.js)
+  if (forbids(g, 'draw', { p })) return 0;
   if (g.rules >= 14) return draw14(g, p, n, quiet);
   let drawn = 0;
   // Alhammarret's Archive, Teferi's Ageless Insight: every draw but the first in your draw step is doubled
@@ -540,7 +628,7 @@ export function regenerate(g, o) {
   if (!(o.regen > 0)) return false;
   o.regen--;
   Object.assign(o, { tapped: true, damage: 0, deathtouched: false, attacking: null, blocking: null, blockedBy: [], blocked: false });
-  g.log(`${g.cn(o)} regenerates`, { kind: 'minor', rule: '701.15a' });
+  g.log(`${g.cn(o)} regenerates`, { kind: 'minor', rule: '701.19a' });
   return true;
 }
 // A creature died (700.4): its own "when ~ dies" and every "whenever a creature dies" watcher trigger
@@ -548,7 +636,12 @@ export function regenerate(g, o) {
 export function noteDeath(g, o, snap = {}) {
   // (Hushbringer, rules 6: a creature dying triggers nothing, its own undying and persist included)
   if (g.rules >= 6 && o.fx.type.creature && g.alive().some(q => q.battlefield.some(s => s.fx.noDieCreature))) { if (o.fx.kwN?.modular && snap.counters > 0) o.lastCounters = snap.counters; return; }
-  g.trigger(o, 'dies');
+  // (rules 66, 603.10a, 707.2) its own "when this dies" looks back at the permanent as it was: the player who controlled it
+  // gets the trigger (a stolen Solemn Simulacrum), and a Clone has the ability it copied. Before, it was read after the
+  // card was itself again, in its owner's hands.
+  const last66 = g.rules >= 66 && snap.controller != null ? snap : null;
+  if (last66) dies66(g, o, last66); else g.trigger(o, 'dies');
+  const died66 = last66 ? last66.controller : o.controller;
   const p = g.players[o.owner];
   // Undying and persist bring it back with a counter, if it didn't already have one (702.93, 702.79)
   const undying = snap.granted ? snap.granted.undying : o.fx.kw.has('undying');
@@ -557,6 +650,12 @@ export function noteDeath(g, o, snap = {}) {
   else if (!o.token && persist && !snap.minus) g.queue.push({ o, effects: [{ k: 'returnSelf', counters: -1 }], label: 'persist', p });
   if (o.fx.kwN?.modular && snap.counters > 0) o.lastCounters = snap.counters;
   if (snap.blitzed) g.queue.push({ o, effects: [{ k: 'draw', n: 1 }], label: 'blitz', p });
+  // (rules 54, Vanguard) the avatars' "whenever a creature dies", from the command zone (902.7)
+  if (g.vg54) for (const q of g.alive()) {
+    const w = q.vanguard54, d = w?.fx.onDeath, ctl = snap.controller ?? o.controller;
+    if (!d || (d.who === 'yours' && ctl !== q.idx) || (d.who === 'opponents' && ctl === q.idx) || (d.nontoken && o.token) || (d.what && !g.isA(o, d.what))) continue;
+    g.queue.push({ o: w, effects: d.effects, label: `${o.card.name} died`, p: q, trig: { o, p: ctl } });
+  }
   // (item 205, rules 17) In an event where several permanents leave together, the watchers are the ones that were
   // there before it (its own "when this dies" is the trigger above); the dead creature's controller is who had it
   const board = g.batch?.board;
@@ -576,15 +675,47 @@ export function noteDeath(g, o, snap = {}) {
   for (const q of g.alive()) for (const w of q.battlefield) {
     const d = w.fx.onDeath;
     if (!d || (d.other && w === o)) continue;
-    if (d.who === 'yours' && o.controller !== q.idx) continue;
-    if (d.who === 'opponents' && o.controller === q.idx) continue;
+    if (d.who === 'yours' && died66 !== q.idx) continue;
+    if (d.who === 'opponents' && died66 === q.idx) continue;
     if (d.nontoken && o.token) continue;
     if (d.what && !g.isA(o, d.what)) continue;
     if (d.without && o.fx.kw.has(d.without)) continue;
     if (d.turnOnce9 && !g.onceOk(w, 'death')) continue;
-    g.queue.push({ o: w, effects: d.effects, label: `${o.card.name} died`, p: q, trig: { o, p: o.controller } });
+    g.queue.push({ o: w, effects: d.effects, label: `${o.card.name} died`, p: q, trig: { o, p: died66 } });
     // Teysa Karlov: death triggers happen an additional time
-    if (q.battlefield.some(x => x.fx.deathTwice)) g.queue.push({ o: w, effects: d.effects, label: `${o.card.name} died (again)`, p: q, trig: { o, p: o.controller } });
+    if (q.battlefield.some(x => x.fx.deathTwice)) g.queue.push({ o: w, effects: d.effects, label: `${o.card.name} died (again)`, p: q, trig: { o, p: died66 } });
+  }
+}
+/** @param {import('./engine.js').Game} g @param {any} o @param {any} was */
+function dies66(g, o, was) {
+  const effects = was.fx?.dies, p = g.players[was.controller];
+  if (!effects?.length || !p || (effects.every((/** @type {any} */ e) => e.harness42) && !o.harnessed42)) return;
+  const h = g.humilitySource();
+  if (h && h !== o) return;
+  g.queue.push({ o, kind: 'dies', effects, p });
+}
+// (rules 66, 506.4) a creature that changes controllers, and a planeswalker or battle that does, leaves combat; what it
+// blocked stays blocked. Before, a stolen blocker still dealt and took combat damage.
+/** @param {import('./engine.js').Game} g @param {any} o */
+export function leaveCombat66(g, o) {
+  if (g.rules >= 66) Object.assign(o, { attacking: null, attackingObj: null, blocking: null, blockedBy: [], blocked: false });
+}
+// (rules 66, 610.3) what these permanents exiled "until this leaves the battlefield" comes back as their controller leaves
+// the game too (Banishing Light); a card of a player who is gone doesn't
+/** @param {import('./engine.js').Game} g @param {any[]} gone */
+export function releaseHeld66(g, gone) {
+  if (g.rules < 66) return;
+  for (const o of gone) {
+    const held = o.holds || [];
+    o.holds = null;
+    for (const iid of held) {
+      const c = g.objects.get(iid);
+      if (!c || c.zone !== 'exile' || g.players[c.owner]?.lost) continue;
+      g.log(`${g.cn(c)} returns to the battlefield now that ${g.cn(o)} is gone`, { kind: 'minor', rule: '610.3' });
+      c.mayPlay = null;
+      g.move(c, 'battlefield', { under: c.owner });
+      g.trigger(c, 'etb');
+    }
   }
 }
 /** @param {import('./engine.js').Game} g */
@@ -594,6 +725,9 @@ export function sacrifice(g, p, o, why = '') {
   g.log(`${g.pn(p)} sacrifices ${g.cn(o)}${why}`, { kind: 'removal' });
   g.move(o, 'graveyard');
   g.fire('sac', { o, p: p.idx });
+  // (rules 62, Sprint 7) "when you sacrifice it" (Heaped Harvest, overrides.js selfSac62): a leaves-the-battlefield
+  // trigger of its own, looking back at it
+  if (g.rules >= 62 && o.fx.selfSac62?.length) g.queue.push({ o, effects: o.fx.selfSac62, label: 'sacrificed', p });
 }
 // Discarding (701.8): "whenever you discard" watchers and madness-style payoffs see it
 /** @param {import('./engine.js').Game} g @param {any} p @param {any[]} cards @param {string | null} [why] */
@@ -620,19 +754,35 @@ export function blink(g, o) {
   g.trigger(o, 'etb');
   return o;
 }
+/** (rules 65, 111.3) the other types in a token's words: "colorless thopter artifact" is an artifact creature (before, only
+ * a creature) @param {string} desc */
+const types65 = desc => ['legendary', 'artifact', 'enchantment'].filter(w => (desc || '').split(' ').includes(w)).map(w => `${w[0].toUpperCase()}${w.slice(1)} `).join('');
+/** (rules 65) a colorless artifact token with a name and an ability (Weapons Manufacturing's Munitions)
+ * @param {import('./engine.js').Game} g @param {any} p @param {string} name @param {string} text @param {any} src */
+export function createNamedArtifact65(g, p, name, text, src) {
+  const card = { name, frontName: name, typeLine: 'Token Artifact', manaCost: '', cmc: 0, text, fullText: text, keywords: [], produced: [], art: src.card.art, isToken: true, colorIdentity: [], colors: [] };
+  card.fx = tokenFx(card);
+  const o = g.mk(card, p, { token: true });
+  o.zone = 'battlefield';
+  p.battlefield.push(o);
+  g.entered(o);
+  g.log(`${g.pn(p)} creates a ${esc(name)} token`, { kind: 'minor' });
+  return o;
+}
 /** @param {import('./engine.js').Game} g */
 export function createToken(g, p, e, src) {
   // Divine Visitation: creature tokens are 4/4 flying Angels instead
-  if (p.battlefield.some(s => s.fx.tokenAngel)) e = { ...e, p: 4, t: 4, desc: 'white angel', kw: ['flying'] };
+  if (p.battlefield.some(s => s.fx.tokenAngel)) e = { ...e, p: 4, t: 4, desc: 'white angel', kw: g.rules >= 65 ? ['flying', 'vigilance'] : ['flying'] };
   const kw = e.kw || [];
   const sub = (e.desc || '').split(' ').filter(w => w && !['white', 'blue', 'black', 'red', 'green', 'colorless', 'and', 'legendary', 'artifact', 'enchantment'].includes(w));
   const subName = sub.map(w => w[0].toUpperCase() + w.slice(1)).join(' ') || 'Token';
   // (Phase 2D-4, rules 25: a token "named Lightning Rager" has that name; its creature types stay those in its words)
   const name = g.rules >= 25 && e.name25 ? e.name25.split(' ').map((/** @type {string} */ w) => w[0].toUpperCase() + w.slice(1)).join(' ') : subName;
   const card = {
-    name, frontName: name, typeLine: `Token Creature — ${subName}`, manaCost: '', cmc: 0, text: g.rules >= 26 && e.text26 ? e.text26 : '',
+    name, frontName: name, typeLine: `Token ${g.rules >= 65 ? types65(e.desc) : ''}Creature — ${subName}`, manaCost: '', cmc: 0, text: g.rules >= 26 && e.text26 ? e.text26 : '',
     power: String(e.p), toughness: String(e.t), keywords: kw.map(k => k[0].toUpperCase() + k.slice(1)), produced: [],
-    art: src.card.art, colorIdentity: [], colors: [], isToken: true, fullText: kw.join(', '),
+    // (rules 65, 111.3) the token has the colors it is created with; before, every creature token was colorless
+    art: src.card.art, colorIdentity: [], colors: g.rules >= 65 ? tokenColors65(e.desc) : [], isToken: true, fullText: kw.join(', '),
   };
   card.fx = tokenFx(card);
   const o = g.mk(card, p, { token: true });
@@ -705,7 +855,7 @@ export async function fetchLands(g, p, e, src) {
   const score = o => Math.max(0, ...(o.fx.mana?.colors || []).map(c => (identity.has(c) ? 10 - have(c) : 0)));
   cands.sort((a, b) => score(b) - score(a));
   let got = cands.slice(0, n);
-  if (p.agent.chooseCardsAsync && cands.length) {
+  if (p.agent.chooseCardsAsync && cands.length && n > 0) {
     const what = `${e.basic ? 'basic ' : ''}${subs ? subs.join(' or ') : 'land'}`;
     const where = e.split && n > 1 ? ' (the first one you pick goes onto the battlefield, the rest to your hand)' : e.bf ? ` (onto the battlefield${e.tapped ? ' tapped' : ''})` : ' (to your hand)';
     const picked = await p.agent.chooseCardsAsync(g, p, cands, n, `<b>${src ? g.cn(src) : 'Search'}</b>: search your library for ${n > 1 ? `up to ${n} ${what} cards` : `a ${what} card`}${where}`);
@@ -717,5 +867,7 @@ export async function fetchLands(g, p, e, src) {
     g.move(o, toBf ? 'battlefield' : 'hand', { tapped: e.tapped, payLife });
   }
   shuffle(p.library, g.rand);
-  if (got.length) g.log(`${g.pn(p)} searches for ${got.map(o => g.cn(o)).join(', ')}${e.bf ? '' : ' (to hand)'}`, { kind: 'minor' });
+  // (rules 57, studio S-6) cards searched into the hand are counted, not named: the log goes to every seat
+  const toHand57 = g.rules >= 57 ? got.filter(o => o.zone === 'hand') : [];
+  if (got.length) g.log(`${g.pn(p)} searches for ${[...got.filter(o => !toHand57.includes(o)).map(o => g.cn(o)), ...(toHand57.length ? [`${toHand57.length} land card${toHand57.length === 1 ? '' : 's'} into their hand`] : [])].join(', ')}${e.bf || g.rules >= 57 ? '' : ' (to hand)'}`, { kind: 'minor' });
 }

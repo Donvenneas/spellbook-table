@@ -28,7 +28,7 @@
 // stay with loops.js (Phase 2B).
 import { yieldTick } from './util.js';
 import { needsTargetIn } from './effects.js';
-import { targetLegal } from './resolve.js';
+import { targetLegal, legalTargets, counterFits } from './resolve.js';
 import * as K from './kingdomsPlay.js';
 
 export const MAX_RESPONSES = 200;
@@ -120,11 +120,43 @@ export function targetsBad(g, p, src, effects, targets, given) {
     const t = targets[i];
     if (!t || t.none) continue;
     if (t.spell && (t.spell.o === src)) return 'a spell can\'t target itself';
-    if (given && !g.validTarget(t, p, src)) return `${g.tname(t) || 'that target'} is not a legal target`;
+    // (rules 56) targets the AI chose are checked too: one rules engine for every seat (R29)
+    const check = given || g.rules >= 56;
+    if (check && !g.validTarget(t, p, src)) return `${g.tname(t) || 'that target'} is not a legal target`;
     // (items 200 and 209, rules 17: the kind of permanent and the restrictions in the effect's words count too)
-    if (given && !targetLegal(g, p, effects[i], t, src)) return `${g.tname(t) || 'that target'} is not a legal target`;
+    if (check && !targetLegal(g, p, effects[i], t, src)) return `${g.tname(t) || 'that target'} is not a legal target`;
+    // (rules 58, R31) a counter's words limit the spell it may target (Red Elemental Blast: a blue spell)
+    if (g.rules >= 58 && t.spell && !counterWords58(g, p, effects[i], t)) return `${g.tname(t) || 'that spell'} is not a legal target`;
   }
   if (need.every(i => !targets[i] || targets[i].none) && !/\bup to (one|two|three|four|five|x|\w+) (other )?target/i.test(src?.card?.text || '')) return 'it has no legal target';
   return null;
+}
+/** (rules 58, R31) a spell target fits the words of the counter effect aiming at it (counterFits); other effects pass.
+ * "if it's blue" (Pyroblast, ifColor) is not a targeting restriction: any spell may be targeted, and nothing happens
+ * to one of another color (rules-judge review of Sprint 3) */
+export const counterWords58 = (g, p, e, t) => !(e && (e.k === 'counter' || e.k === 'counterAbility')) || counterFits(g, e.ifColor ? { ...e, ifColor: undefined } : e, t.spell, p);
+/** (608.2b) is a chosen target still legal as the spell or ability resolves? Before rules 58 only the kind of thing
+ * (validTarget); from rules 58 (R28) the effect's words too (targetLegal; counterFits for counters). An effect the
+ * target can't be matched to is judged by validTarget alone. */
+export function stillLegal58(g, p, src, e, t) {
+  if (!g.validTarget(t, p, src)) return false;
+  // (the same positions targetsBad checks as the spell is cast)
+  if (g.rules < 58 || !e || !needsTargetIn(e, g.rules)) return true;
+  if (t.spell) return counterWords58(g, p, e, t);
+  return targetLegal(g, p, e, t, src);
+}
+/** (rules 56) a target is legal for this effect: the kind of thing (validTarget) and the effect's words (targetLegal) */
+export const targetOk56 = (g, p, src, e, t) => !!t && g.validTarget(t, p, src) && targetLegal(g, p, e, t, src);
+/** (rules 57, rules-judge review of T-1, 601.2c) a legal target in place of an illegal pick: on the same side as the
+ * pick (an opponent's or the caster's own), the one the agent values most; null when no legal target exists */
+export function legalPick57(g, p, src, e, prev) {
+  const prevT = g.targetSrc; g.targetSrc = src;
+  let l; try { l = legalTargets(g, p, e, src); } finally { g.targetSrc = prevT; }
+  const cands = [...(l.objs || []).map((/** @type {any} */ o) => ({ obj: o })), ...(l.players || []).map((/** @type {number} */ q) => ({ player: q }))].filter(t => targetOk56(g, p, src, e, t));
+  if (!cands.length) return null;
+  const side = (/** @type {any} */ t) => (t.obj ? t.obj.controller : t.player) === p.idx;
+  const same = cands.filter(t => side(t) === side(prev));
+  const val = (/** @type {any} */ t) => (t.obj && p.agent.value ? p.agent.value(g, t.obj) : 0);
+  return [...(same.length ? same : cands)].sort((a, b) => val(b) - val(a))[0];
 }
 export const reasonText = (g, src, why) => `${g.cn(src)} can't be ${src?.zone === 'battlefield' ? 'activated' : 'cast'}: ${why}`;

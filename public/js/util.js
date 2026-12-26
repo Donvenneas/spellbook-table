@@ -42,6 +42,11 @@ export function shuffle(a, rand = Math.random) {
   return a;
 }
 
+/** The text of some HTML, without building a live page element: a picture in it is never asked for and nothing in it can
+ * run (outside a page, in the tests: the tags are cut out) @param {string} html */
+export const plainOf = html => { if (typeof document === 'undefined') return String(html).replace(/<[^>]*(?:>|$)/g, ''); const t = document.createElement('template'); t.innerHTML = html; return t.content.textContent || ''; };
+/** HTML with every tag but <b> cut out, an unfinished one at the end too (item S-9) @param {string} html */
+export const onlyBold = html => String(html).replace(/<(?!\/?b>)[^>]*(?:>|$)/g, '');
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -115,7 +120,7 @@ export const unproxy = u => (u && u.startsWith('/api/img?u=') ? decodeURICompone
 // loaded) and kept in memory as JSON text, so store() stays synchronous: a write updates memory at once and is saved
 // in the background. Other tabs of the game hear about each write. Without IndexedDB (an old browser, Node, a worker)
 // everything stays in localStorage as before. The first start after this change moves the keys over.
-const BIG = new Set(['ct.autosave', 'ct.spellbook', 'ct.learn', 'ct.history', 'ct.libVersions', 'ct.threat', 'ct.people', 'ct.collection',
+const BIG = new Set(['ct.autosave', 'ct.spellbook', 'ct.learn', 'ct.history', 'ct.statsOld', 'ct.cardMarks', 'ct.libVersions', 'ct.threat', 'ct.people', 'ct.collection',
   'ct.otags2', 'ct.precons', 'ct.preconList', 'ct.rulings', 'ct.i18nCards2', 'ct.planar.archenemy', 'ct.planar.planechase']);
 /** @type {Map<string, string>} */
 const bigVals = new Map();
@@ -198,3 +203,19 @@ export function whenText(at, opts) { try { return new Date(at).toLocaleString(la
 export function dayText(at, opts) { try { return new Date(at).toLocaleDateString(lang(), opts); } catch { return new Date(at).toLocaleDateString(); } }
 /** A number with the language's thousands separators. */
 export function numText(n) { try { return Number(n).toLocaleString(lang()); } catch { return String(n); } }
+
+// (Round 12, item 2192) how a player went out, in two or three words, for a chip on their board
+/** @param {string} reason */
+export function outShort(reason) {
+  const r = String(reason || '').toLowerCase();
+  return /concede/.test(r) ? 'Conceded' : /commander damage/.test(r) ? 'Commander damage' : /poison/.test(r) ? 'Poisoned' : /draw|library|deck/.test(r) ? 'Decked' : /life|damage/.test(r) ? 'Down to 0 life' : /left|leave/.test(r) ? 'Left the game' : 'Out';
+}
+
+// (Round 12, item 2203) quick reactions are rate-limited on each page: one every 1.5 seconds, five in 20 seconds
+const reactAt = [];
+export function reactionAllowed(now = Date.now()) {
+  while (reactAt.length && now - reactAt[0] > 20000) reactAt.shift();
+  if (reactAt.length >= 5 || (reactAt.length && now - reactAt[reactAt.length - 1] < 1500)) return false;
+  reactAt.push(now);
+  return true;
+}
