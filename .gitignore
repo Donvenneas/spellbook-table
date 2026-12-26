@@ -11,6 +11,9 @@ Spellbook Table.exe
 *.zip
 
 # Temporary files
+# Backups saved from the game (your settings and decks)
+spellbook-backup-*.json
+
 running-url.txt
 *.download
 *.log

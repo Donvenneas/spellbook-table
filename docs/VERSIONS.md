@@ -5,6 +5,7 @@ Saved games, replays and settings of every earlier version open in the newest on
 
 | Version | Date | Rules | What changed |
 |---|---|---|---|
+| 1.123.1 | 2026-12-25 | 66 | Card pictures are never bent: light plays over the art instead |
 | 1.123.0 | 2026-12-25 | 66 | Automatic backups, restore on an empty browser, record of problems, build check, release test, these guides |
 | 1.122.0 | 2026-12-25 | 66 | Old rules defects repaired, huge boards up to seven times faster, hostile-request tests |
 | 1.121.0 | 2026-12-25 | 65 | Profile, statistics over every game, achievements, collection view, backup and repair |

@@ -1998,6 +1998,8 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
 ### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 3154. Card pictures are never bent.
+  Done: version 1.123.1. The moving art on 3D cards is now light and small glints over an untouched picture, as Scryfall asks; resting creatures hover and tilt but stay flat.
 - [x] 2711. Phase 11: ready for release.
   Done: automatic backups in `data\backups` with Restore in Updates and an offer when a browser starts empty; a record of problems that stays on this PC; guides in `docs`, Backup and Troubleshooting in Help; the zip is checked when it is built (`tools/check-build.mjs`) and tried out as a new install and as an update (`tests/release.mjs`); readiness report in `program/PHASE-11-RELEASE.md`.
 - [x] 2710. Phase 10: quality, performance and security.
@@ -2042,6 +2044,11 @@ leads to start from, and hunts H0 to H10 that use the project agents (`fuzz-tria
 `ai-evaluator`, `design-worker`, `release-guard`) and plugins to list every improvement as findings numbered from 500.
 It is a survey: fixes come after, item by item. As with Round 8, start a "## Round 10" section only when the first
 finding is fixed, so the What's new window never shows an empty round.
+
+## Next: 1,000 graphics, sound and effect improvements (asked for 2026-12-25)
+
+The list is in `FX-ROADMAP.md`: items 3001 to 4000 in 21 sections, with the free sources and their licences. Item 3154 (card pictures are
+never bent) is done in 1.123.1; section U is next.
 
 ## Next: the polish round (asked for 2026-12-06: "audit and find at least 1000 improvements ... create a working roadmap")
 

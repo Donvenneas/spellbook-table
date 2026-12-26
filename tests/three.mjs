@@ -26,6 +26,12 @@ function test(name, f) {
 const ok = (c, m) => { if (!c) throw new Error(m); };
 const near = (a, b, e, m) => ok(Math.abs(a - b) <= e, `${m}: ${a} is not ${b}`);
 
+test('card pictures are drawn as they are, never moved or bent inside the frame', () => {
+  const src = SHADERS.card[1], reads = [...src.matchAll(/texture\(uFace,([^)]*)\)/g)].map(m => m[1]);
+  ok(reads.length === 1 && reads[0] === 'vUv', `the picture is read at ${reads.join(' and ')}`);
+  ok(!/vUv\s*[-+*]?=[^=]/.test(src), 'its place is changed');
+});
+
 test('camera: WebGL and the page put a point in the same place', () => {
   let worst = 0;
   for (const [W, H, p, ox, oy, tilt, turn] of [[1280, 720, 1900, 640, 300, 0.16, 0], [1600, 900, 1500, 800, 500, 0.3, 0.05], [2560, 1300, 2600, 1100, 400, 0.05, -0.08]]) {
@@ -95,6 +101,7 @@ test('creatures: each kind breathes, strikes and comes home, arrives and falls',
   const seen = new Set();
   for (const k of Object.keys(WAYS)) {
     for (let t = 0; t < 40; t += 0.13) for (const v of Object.values(idle(k, t, 2, t % 2 > 1))) ok(Number.isFinite(v) && Math.abs(v) < 40, `${k} idles at ${v}`);
+    for (let t = 0; t < 20; t += 0.37) ok(idle(k, t, 1, false).bend === 0, `${k} bends its card while it rests`);
     ok(idle(k, 3, 1, false).x === 0 && idle(k, 3, 1, false).y === 0, `${k} drifts from where it is clicked`);
     for (let q = 0; q <= 1.0001; q += 0.02) for (const v of Object.values(strikePose(k, q, SPOT, FAR, 0.86))) ok(Number.isFinite(v), `${k} strikes at ${v}`);
     const end = strikePose(k, 1, SPOT, FAR, 0.86), hit = strikePose(k, CONTACT, SPOT, FAR, 0.86); near(end.x, 0, 0.5, `${k} home`); near(end.y, 0, 0.5, `${k} home`); ok(Object.values(hit).some(v => Math.abs(v) > 0.01), `${k} never strikes`);

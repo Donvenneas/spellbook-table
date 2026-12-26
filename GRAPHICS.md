@@ -94,7 +94,7 @@ the engine's own events (cast, move, hit, life, turn, battle, combo, loss, over,
 ## 6. Animations
 
 - 16 kinds of creature (dragon, demon, angel, elemental, spirit, undead, construct, sea, plant, bird, giant, swarm, cosmic, mage, beast, warrior), each with its own idle movement, attack, arrival, fall and voice. They are the printed card moving, not modelled creatures (see Limits).
-- Art inside the frame stirs (breath, wings, flicker, drift, swell).
+- Light and small glints play over the art, one way per kind of creature. The picture itself is never moved or bent (since 1.123.1; Scryfall asks for that).
 - Cards bend and tilt in flight, turn over, flinch, are pushed back, cheer or sink at the end of the game.
 - Camera: leans to big moments (Subtle), moves in (Cinematic) or stays still (Off). Alt and the wheel zoom, Alt and a drag move, Alt+0 goes back.
 

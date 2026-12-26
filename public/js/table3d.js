@@ -38,7 +38,7 @@ const HALO = { pick: [0.12, 1.5, 0.6], chosen: [2, 0.25, 0.3], attack: [2.4, 0.3
 /**
  * Graphics levels. scale: the picture's size against the screen's; samples: edge smoothing; shadow: the shadow picture's
  * size (0 none) and every how many quiet frames it is drawn; amount: particles; bloom, glass (spells mirrored in the
- * ground), life (moving card pictures), waves (rings that bend the picture), props, air (floating particles), sharp (large card pictures).
+ * ground), life (light over card pictures), waves (rings that bend the picture), props, air (floating particles), sharp (large card pictures).
  */
 export const GRAPHICS = {
   ultra: { scale: 1, samples: 8, shadow: 3072, every: 1, amount: 1.3, bloom: 1, glass: 1, life: 1, waves: 1, props: 1, air: 1.4, sharp: 1 },
@@ -615,7 +615,7 @@ export class Table3D {
       if (a.hover > 0.01) { z += a.hover * (a.slot.startsWith('hand') ? 58 : 30); w *= 1 + 0.13 * a.hover; rx = mix(rx, -0.22, a.hover) ; ry += this.mouse.x * 0.16 * a.hover; this.moving = true; }
       if (a.idle && this.lively !== 'off' && this.cam.quiet !== true) { // its own small movements
         const q = idle(a.idle, time, a.phase, a.flying), k = (a.o.tapped && !a.attacking ? 0.3 : 1) * (this.lively === 'calm' ? 0.45 : 0.85) * (1 - a.hover);
-        z += q.z * k; rx += q.rx * k; ry += q.ry * k; rz += q.rz * k; if (!a.strike) a.bend += (q.bend * k - a.bend) * Math.min(1, dt * 6);
+        z += q.z * k; rx += q.rx * k; ry += q.ry * k; rz += q.rz * k;
       }
       if (a.rear > 0.01) { rx += a.rear * 0.35; z += a.rear * 14; }
       if (a.flinch > 0.01) { rz += Math.sin(time * 48) * 0.05 * a.flinch; rx += 0.14 * a.flinch; }

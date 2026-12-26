@@ -69,7 +69,7 @@ export function checkBuild(zip) {
   for (const s of ['server.ps1', 'server.py']) for (const c of src) need(calls(text(s)).includes(c), `${s} has no ${c}`);
   try { const cards = gunzipSync(files.get('public/cards/default-cards.jsonl.gz')?.() || Buffer.alloc(0)).toString('utf8').split('\n').length; need(cards > 30000, `only ${cards} cards`); notes.push(`${cards} cards`); } catch { problems.push('the card database can\'t be unpacked'); }
   // clean
-  for (const f of files.keys()) need(!/^(?:data|tests|\.git|\.claude|\.github)(?:\/|$)|^public\/roles\/|\.(?:log|tmp|docx|pdf|pem|key|env)$/i.test(f), `should not be in the zip: ${f}`);
+  for (const f of files.keys()) need(!/^(?:data|tests|\.git|\.claude|\.github)(?:\/|$)|^public\/roles\/|(?:^|\/)spellbook-backup-[^/]*\.json$|\.(?:log|tmp|docx|pdf|pem|key|env)$/i.test(f), `should not be in the zip: ${f}`);
   for (const f of files.keys()) if (/\.(?:js|html|css|md|json|py|ps1|cs|bat|sh|command)$/.test(f)) { const m = text(f).match(/[A-Z]:\\+Users\\+(?!<|\.\.\.|you\b|name\b)[\w.-]+/i); need(!m, `${f} names a home folder: ${m?.[0]}`); }
   // licences and the notice
   for (const d of ['public/fonts/', 'public/skins/fonts/']) for (const f of files.keys()) if (f.startsWith(d) && f.endsWith('.woff2')) { const stem = f.slice(d.length, -6).replace(/[^a-z]/gi, '').toLowerCase().slice(0, 8); need([...files.keys()].some(x => x.startsWith(d) && x.endsWith('.txt') && x.slice(d.length, -4).replace(/^(?:OFL|LICENSE)-/, '').replace(/[^a-z]/gi, '').toLowerCase().startsWith(stem)), `no licence beside ${f}`); }

@@ -1,6 +1,6 @@
 # Builds "Spellbook Table (portable).zip" next to this folder, safe to share:
 #  • leaves out the data folder (your private browser profile, saved settings, the internet-play tool)
-#  • leaves out logs and temporary files
+#  • leaves out logs, temporary files and backups saved from the game (spellbook-backup-*.json: your settings and decks)
 #  • refuses to build if any file mentions this PC's user name, computer name or home folder
 # Run:  powershell -ExecutionPolicy Bypass -File make-shareable-zip.ps1
 $ErrorActionPreference = 'Stop'
@@ -33,7 +33,7 @@ $files = Get-ChildItem -LiteralPath $root -Recurse -File -Force | Where-Object {
   # (public\roles holds the Kingdoms role card pictures from your own copy of the role card PDF: that art
   # belongs to Wizards of the Coast and its artists, so it stays on this PC and isn't shared)
   # (.git holds commit history with author names and emails, or in a git worktree the path of the main checkout; .claude, .github and tests are developer tooling)
-  -not ($rel -like 'data\*' -or $rel -like '.git\*' -or $rel -eq '.git' -or $rel -like '.claude\*' -or $rel -like '.github\*' -or $rel -like 'tests\*' -or $rel -like 'tools\*' -or $rel -like 'design\*' -or $rel -eq 'jsconfig.json' -or $rel -like '_*\*' -or $rel -like 'public\roles\*' -or $_.Name -eq 'running-url.txt' -or $_.Extension -in '.download', '.log', '.tmp', '.zip', '.docx', '.pdf')
+  -not ($rel -like 'data\*' -or $rel -like '.git\*' -or $rel -eq '.git' -or $rel -like '.claude\*' -or $rel -like '.github\*' -or $rel -like 'tests\*' -or $rel -like 'tools\*' -or $rel -like 'design\*' -or $rel -eq 'jsconfig.json' -or $rel -like '_*\*' -or $rel -like 'public\roles\*' -or $_.Name -like 'spellbook-backup-*.json' -or $_.Name -eq 'running-url.txt' -or $_.Extension -in '.download', '.log', '.tmp', '.zip', '.docx', '.pdf')
 }
 
 # Nothing that identifies this PC or its owner may be in the package

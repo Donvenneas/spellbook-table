@@ -70,24 +70,26 @@ export const SHADERS = {
     in vec3 vP,vN,vQ; in vec2 vUv; flat in float vPart; out vec4 o;
     uniform sampler2D uFace,uBack; uniform vec3 uGlow,uFlash; uniform vec4 uClip;
     uniform float uHas,uDissolve,uGray,uFoil,uTime,uLayers,uAlpha,uDim2,uSelf,uLife,uPhase; uniform int uFin,uArt; uniform vec3 uDim,uEdge;
-    // the picture inside the frame moves a little: it leans with the camera, and each kind of creature stirs its own way
-    vec2 alive(vec2 u,vec3 n){
-      vec2 q=(u-vec2(.5,.333))/vec2(.425,.222); float m=smoothstep(1.,.72,max(abs(q.x),abs(q.y))); if(m<=0.||uLife<=0.) return u;
-      float t=uTime+uPhase*3., near=1.-smoothstep(.0,1.25,length(q*vec2(.9,1.))); vec3 v=normalize(uEye-vP); vec2 d=(v.xy-n.xy*.6)*near*.022;
-      if(uArt==1) d+=q*(-.012*near*(.5+.5*sin(t*1.9)))+vec2(0.,.004*sin(t*3.8))*near;
-      else if(uArt==2) d+=vec2(sin(t*1.1+q.y*2.)*.006*abs(q.x),-.008*sin(t*2.2)*abs(q.x))*(1.-near*.6);
-      else if(uArt==3){ float w=noise(vec2(q.x*5.,q.y*4.+t*1.9)); d+=vec2(w-.5,(noise(vec2(q.x*4.+7.,q.y*5.+t*2.3))-.5)*1.4)*.02; }
-      else if(uArt==4) d+=vec2(sin(q.y*7.+t*1.5),cos(q.x*5.+t*1.1))*.0045*(1.+near);
-      else if(uArt==5) d+=vec2(0.,.0035*floor(sin(t*1.4)*2.)*near);
-      else if(uArt==6) d+=vec2(sin(q.y*5.+t*1.3)*.007,cos(q.x*4.+t)*.004);
-      else if(uArt==7){ float a=.09*sin(t*.55)*near; mat2 r=mat2(cos(a),sin(a),-sin(a),cos(a)); d+=(r*q-q)*vec2(.4,.22)+vec2(noise(q*3.+t*.4)-.5,noise(q*3.-t*.3)-.5)*.014; }
-      else d+=q*-.006*(.5+.5*sin(t*1.35))*near;
-      return u+d*m*uLife;
+    // Light over the picture, one kind for each kind of creature. The picture itself is never moved, bent or stretched:
+    // Scryfall, where card pictures come from, asks for that (tests/three.mjs checks it).
+    vec3 stir(vec2 u){
+      vec2 q=(u-vec2(.5,.333))/vec2(.425,.222); float m=smoothstep(1.,.72,max(abs(q.x),abs(q.y))); if(m<=0.||uLife<=0.) return vec3(0.);
+      float t=uTime+uPhase*3., near=1.-smoothstep(.0,1.25,length(q*vec2(.9,1.))); vec3 l;
+      if(uArt==1) l=vec3(1.,.5,.2)*near*(.5+.5*sin(t*1.9))*.09;
+      else if(uArt==2) l=vec3(1.,.95,.8)*pow(.5+.5*sin((q.x+q.y*.5)*2.6-t*.9),5.)*.08;
+      else if(uArt==3) l=vec3(1.,.8,.55)*noise(vec2(q.x*3.,q.y*2.5+t*1.6))*.09;
+      else if(uArt==4) l=vec3(.55,.85,.9)*noise(vec2(q.x*2.+t*.35,q.y*2.-t*.2))*.08;
+      else if(uArt==5) l=vec3(.8,.9,1.)*smoothstep(.05,0.,abs(fract(t*.16)*3.-1.5-q.y))*.1;
+      else if(uArt==6) l=vec3(.7,1.,.9)*pow(noise(q*3.2+vec2(t*.3,-t*.22)),2.)*.13;
+      else if(uArt==7) l=(.5+.5*cos(6.283*(length(q)*.5-t*.09+vec3(0.,.33,.67))))*.055;
+      else l=vec3(1.,.95,.85)*near*(.5+.5*sin(t*1.35))*.045;
+      vec2 g=u*vec2(34.,47.), id=floor(g); float s=hash(id+3.), tw=pow(max(sin(t*(.8+s)+s*40.),0.),18.)*step(.965,hash(id));
+      return (l+vec3(1.,.95,.8)*tw*smoothstep(.32,.0,length(fract(g)-.5))*.5)*m*uLife;
     }
     void main(){
       if(vP.x<uClip.x||vP.y<uClip.y||vP.x>uClip.z||vP.y>uClip.w) discard;
       vec3 n=normalize(vN), base; float rough=.42;
-      if(vPart<.5) base=uHas>.5?texture(uFace,alive(vUv,n)).rgb:vec3(.05,.045,.06);
+      if(vPart<.5) base=uHas>.5?texture(uFace,vUv).rgb:vec3(.05,.045,.06);
       else if(vPart<1.5) base=texture(uBack,vUv).rgb;
       else { float l=fract((vQ.z+.5)*uLayers); base=mix(vec3(.62,.58,.5),vec3(.16,.14,.13),smoothstep(.62,.95,l)*step(1.5,uLayers)); rough=.8;
         if(uLayers<1.5){ base=mix(base*.5,vec3(.05,.045,.04),step(.12,abs(vQ.z))); rough=.2; } }
@@ -106,6 +108,7 @@ export const SHADERS = {
       vec3 c=shade(base,metal,rough,n,vP,sh);
       // the printed face lights itself a little, so its words stay readable in the shade
       if(vPart<.5) c=mix(c,base*(.95+.12*sh),uSelf);
+      if(vPart<.5) c+=stir(vUv)*uDim2*(1.-uGray*.7);
       if(uFin==2&&vPart<.5){ // a hologram: bars of color that slide as the card or the camera turns
         vec3 v=normalize(uEye-vP); float a=dot(v.xy,vec2(1.7,1.1))+dot(n.xy,vec2(2.4,1.8)); float k=pow(.5+.5*sin((vUv.x+vUv.y*.7)*19.+a*21.+uTime*.35),6.);
         vec2 g=fract(vUv*vec2(26.,36.))-.5; float dots=smoothstep(.34,.2,abs(g.x)+abs(g.y)); vec3 rb=.5+.5*cos(6.283*(vUv.y*1.3+a*1.6+vec3(0.,.33,.67)));

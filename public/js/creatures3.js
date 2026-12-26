@@ -17,22 +17,22 @@ const smooth = k => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k
  * @type {Record<string, { idle: (t: number, p: Pose) => void, art: number, strike: string, dies: string, cry: string, pace: number }>}
  */
 export const WAYS = {
-  dragon: { idle: (t, p) => { const b = sin(t * 1.9); p.z += 7 + b * 4; p.rx += b * 0.05; p.ry += sin(t * 0.7) * 0.07; p.bend += b * 0.025; }, art: 1, strike: 'breath', dies: 'burn', cry: 'roar', pace: 0.86 },
+  dragon: { idle: (t, p) => { const b = sin(t * 1.9); p.z += 7 + b * 4; p.rx += b * 0.05; p.ry += sin(t * 0.7) * 0.07; }, art: 1, strike: 'breath', dies: 'burn', cry: 'roar', pace: 0.86 },
   demon: { idle: (t, p) => { p.z += 4 + sin(t * 1.2) * 2.4; p.ry += sin(t * 0.8) * 0.06; p.rx += sin(t * 2.3) * 0.018; }, art: 1, strike: 'slam', dies: 'burn', cry: 'growl', pace: 0.7 },
-  angel: { idle: (t, p) => { p.z += 9 + sin(t * 1.1) * 4.5; p.rx += sin(t * 1.1 + 0.8) * 0.045; p.bend += sin(t * 2.2) * 0.012; }, art: 2, strike: 'swoop', dies: 'rise', cry: 'choir', pace: 0.7 },
+  angel: { idle: (t, p) => { p.z += 9 + sin(t * 1.1) * 4.5; p.rx += sin(t * 1.1 + 0.8) * 0.045; }, art: 2, strike: 'swoop', dies: 'rise', cry: 'choir', pace: 0.7 },
   elemental: { idle: (t, p) => { p.z += 4 + sin(t * 2.7) * 2 + sin(t * 4.1) * 1.1; p.rz += sin(t * 1.7) * 0.012; p.ry += sin(t * 1.3) * 0.05; }, art: 3, strike: 'burst', dies: 'burst', cry: 'surge', pace: 0.62 },
   spirit: { idle: (t, p) => { p.z += 8 + sin(t * 0.9) * 5; p.ry += sin(t * 0.6) * 0.12; p.rz += sin(t * 0.5) * 0.018; }, art: 4, strike: 'phase', dies: 'rise', cry: 'ghost', pace: 0.7 },
   undead: { idle: (t, p) => { const j = Math.max(0, sin(t * 1.4)) ** 6; p.rz += sin(t * 0.8) * 0.02 + j * 0.02; p.z += 1 + j * 3; }, art: 4, strike: 'lurch', dies: 'ash', cry: 'moan', pace: 0.78 },
   construct: { idle: (t, p) => { const s = Math.floor(t * 0.7), k = Math.min(1, (t * 0.7 - s) * 7); const f = n => ((n * 7919) % 5) - 2; p.ry += (f(s) + (f(s + 1) - f(s)) * k) * 0.022; p.z += 1 + (k < 1 ? sin(k * Math.PI) * 2 : 0); }, art: 5, strike: 'ram', dies: 'scrap', cry: 'servo', pace: 0.56 },
-  sea: { idle: (t, p) => { p.z += 4 + sin(t * 1.1) * 3; p.rx += sin(t * 1.1 + 1.2) * 0.06; p.rz += sin(t * 0.7) * 0.02; p.bend += sin(t * 1.1) * 0.02; }, art: 6, strike: 'wave', dies: 'splash', cry: 'surf', pace: 0.7 },
-  plant: { idle: (t, p) => { p.bend += sin(t * 0.8) * 0.03; p.rx += sin(t * 0.8) * 0.02; p.z += 1.5 + sin(t * 0.8); }, art: 6, strike: 'lash', dies: 'leaves', cry: 'creak', pace: 0.76 },
-  bird: { idle: (t, p) => { const b = Math.abs(sin(t * 2.6)); p.z += 8 + b * 5; p.bend += (b - 0.5) * 0.045; p.ry += sin(t * 0.9) * 0.08; }, art: 2, strike: 'swoop', dies: 'feathers', cry: 'wings', pace: 0.56 },
-  giant: { idle: (t, p) => { const b = sin(t * 0.75); p.z += 1.5 + b * 1.5; p.bend += b * 0.018; }, art: 0, strike: 'slam', dies: 'topple', cry: 'growl', pace: 0.8 },
+  sea: { idle: (t, p) => { p.z += 4 + sin(t * 1.1) * 3; p.rx += sin(t * 1.1 + 1.2) * 0.06; p.rz += sin(t * 0.7) * 0.02; }, art: 6, strike: 'wave', dies: 'splash', cry: 'surf', pace: 0.7 },
+  plant: { idle: (t, p) => { p.rx += sin(t * 0.8) * 0.02; p.z += 1.5 + sin(t * 0.8); }, art: 6, strike: 'lash', dies: 'leaves', cry: 'creak', pace: 0.76 },
+  bird: { idle: (t, p) => { const b = Math.abs(sin(t * 2.6)); p.z += 8 + b * 5; p.ry += sin(t * 0.9) * 0.08; }, art: 2, strike: 'swoop', dies: 'feathers', cry: 'wings', pace: 0.56 },
+  giant: { idle: (t, p) => { const b = sin(t * 0.75); p.z += 1.5 + b * 1.5; }, art: 0, strike: 'slam', dies: 'topple', cry: 'growl', pace: 0.8 },
   swarm: { idle: (t, p) => { const j = sin(t * 9) * sin(t * 1.3) ** 8; p.rz += j * 0.03; p.z += 1 + Math.abs(j) * 2; }, art: 0, strike: 'leap', dies: 'shatter', cry: 'skitter', pace: 0.5 },
   cosmic: { idle: (t, p) => { p.z += 7 + sin(t * 0.55) * 5; p.ry += sin(t * 0.37) * 0.14; p.rx += cos(t * 0.43) * 0.07; p.rz += sin(t * 0.31) * 0.02; }, art: 7, strike: 'lash', dies: 'unravel', cry: 'void', pace: 0.8 },
   mage: { idle: (t, p) => { p.z += 3 + sin(t * 1.3) * 2; p.ry += sin(t * 0.7) * 0.045; }, art: 0, strike: 'volley', dies: 'shatter', cry: 'chant', pace: 0.66 },
-  beast: { idle: (t, p) => { const b = sin(t * 1.6); p.bend += b * 0.016; p.z += 1.6 + b * 1.2; p.rz += sin(t * 0.6) * 0.008; }, art: 0, strike: 'leap', dies: 'shatter', cry: 'growl', pace: 0.58 },
-  warrior: { idle: (t, p) => { p.bend += sin(t * 1.35) * 0.012; p.z += 1.2 + sin(t * 1.35) * 0.9; }, art: 0, strike: 'charge', dies: 'shatter', cry: 'steel', pace: 0.6 },
+  beast: { idle: (t, p) => { const b = sin(t * 1.6); p.z += 1.6 + b * 1.2; p.rz += sin(t * 0.6) * 0.008; }, art: 0, strike: 'leap', dies: 'shatter', cry: 'growl', pace: 0.58 },
+  warrior: { idle: (t, p) => { p.z += 1.2 + sin(t * 1.35) * 0.9; }, art: 0, strike: 'charge', dies: 'shatter', cry: 'steel', pace: 0.6 },
 };
 export const wayOf = kind => WAYS[kind] || WAYS.warrior;
 /** Kinds that hang in the air even without flying. */
