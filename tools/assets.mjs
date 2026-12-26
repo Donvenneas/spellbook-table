@@ -4,6 +4,8 @@
 //            node tools/assets.mjs surface <chrome.exe> <zip> <id> [size]   makes the game's two pictures from an ambientCG zip:
 //              <id>.webp the color with its shade in it, <id>-map.webp red and green the normal, blue the roughness; checks the seam;
 //              writes public/assets/surfaces and the register
+//            node tools/assets.mjs sounds <zip> <id> <name> …   takes those recordings out of a zip, unchanged, with the pack's licence;
+//              the game trims and levels them itself (public/js/recorded3.js)
 //            node tools/assets.mjs register       works the checksums out again
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -30,7 +32,7 @@ const save = r => { r.files.sort((a, b) => (a.file < b.file ? -1 : 1)); writeFil
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Runs a function in a throwaway Chrome. @param {string} exe @param {Function} f @param {any} arg */
-async function inChrome(exe, f, arg) {
+export async function inChrome(exe, f, arg) {
   if (!/^(google-)?chrom(e|ium)(\.exe)?$/i.test(basename(exe))) throw new Error('only Chrome or Chromium');
   const profile = mkdtempSync(join(tmpdir(), 'ct-asset-')), port = 9500 + (process.pid % 300), nap = t => new Promise(r => setTimeout(r, t));
   const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
@@ -75,6 +77,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (r.seam > 1.8) throw new Error(`${id} does not tile: the step at its edge is ${r.seam.toFixed(1)} times those inside`);
     const name = id.toLowerCase(), put = (f, d) => { mkdirSync(at('public/assets/surfaces'), { recursive: true }); const p = `public/assets/surfaces/${f}`; writeFileSync(at(p), Buffer.from(d, 'base64')); reg.files = reg.files.filter(x => x.file !== p); reg.files.push({ file: p, name: id, what: e.what, author: e.author, source: e.source, licence: e.licence, got: today(), light: +r.light.toFixed(3), sha256: sum(p) }); return readFileSync(at(p)).length; };
     const n = put(`${name}.webp`, r.color) + put(`${name}-map.webp`, r.map); save(reg); console.log(`${id}: ${(n / 1024).toFixed(0)} KB, light ${r.light.toFixed(2)}, seam ${r.seam.toFixed(2)}`);
+  } else if (cmd === 'sounds') {
+    const [zip, id, ...names] = a, e = list.find(x => x.id === id); if (!e) throw new Error(`${id} is not on the shortlist`); if (!names.length) throw new Error('which recordings?');
+    const z = readZip(zip), dir = 'public/assets/sounds', lic = [...z.keys()].find(k => /licen[cs]e[^/]*\.txt$/i.test(k)), words = lic ? z.get(lic)().toString('utf8') : '';
+    if (!/CC0|Creative Commons Zero/i.test(words)) throw new Error(`${id}: its own licence file does not say CC0`); mkdirSync(at(dir), { recursive: true }); let n = 0;
+    for (const name of names) {
+      const k = [...z.keys()].find(x => x.endsWith(`/${name}.ogg`)); if (!k || !/^[a-z0-9-]+$/.test(name)) throw new Error(`no ${name} in this zip`); const b = z.get(k)(); if (b.toString('latin1', 0, 4) !== 'OggS') throw new Error(`${name} is not an Ogg file`);
+      const p = `${dir}/${name}.ogg`; writeFileSync(at(p), b); n += b.length; reg.files = reg.files.filter(x => x.file !== p); reg.files.push({ file: p, name: id, what: name.replaceAll('-', ' '), author: e.author, source: e.source, licence: e.licence, got: today(), sha256: sum(p) });
+    }
+    writeFileSync(at(`${dir}/LICENSE-${id}.txt`), words.trim().replace(/[ \t\r]+$/gm, '') + '\n'); save(reg); console.log(`${names.length} recordings, ${(n / 1024).toFixed(0)} KB`);
   } else if (cmd === 'register') { for (const f of reg.files) f.sha256 = sum(f.file); save(reg); console.log(`${reg.files.length} files`); } else {
     for (const e of list) console.log(`${reg.files.some(f => f.name === e.id) ? 'here   ' : 'not yet'}  ${e.id.padEnd(12)} ${e.bytes ? `${(e.bytes / 1e6).toFixed(1)} MB` : 'by hand'.padEnd(6)}  ${e.licence}  ${e.what}`);
     console.log(`public/assets: ${(filesIn('public/assets').reduce((n, f) => n + readFileSync(at(f)).length, 0) / 1048576).toFixed(1)} of ${BUDGET / 1048576} MB`);

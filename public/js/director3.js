@@ -322,7 +322,7 @@ export class Director {
     const a = this.t.actors.get(o.iid); if (!a) return; const room = stage.room(), c = up ? MAGIC.G.c2 : [0.7, 0.25, 1.2], w = a.p.w;
     a.lift = up ? 12 : 5; this.fx.decal({ x: a.p.x, y: a.p.y, r: w * 1.1, kind: DECAL.ring, c, life: 0.6 });
     this.fx.many(Math.min(18, 7 + n * 2) * room, i => ({ x: a.p.x + (Math.random() - 0.5) * w, y: a.p.y + (Math.random() - 0.3) * w, z: up ? 8 : 60, vz: up ? 150 : -90, s: 5, c: lift(c, 2), shape: i % 3 ? SHAPE.streak : SHAPE.glint, stretch: 0.03, life: 0.6 }));
-    if (room > 0.5) this.sound(up ? 'tick' : 'removal', a.p.x, { vol: up ? 0.7 : 0.3 });
+    if (room > 0.5) this.sound('tick', a.p.x, up ? {} : { vol: 0.8, rate: 0.75 });
   }
   /** Mana leaves a land or a mana stone as it is tapped. */
   tapped({ o }) {

@@ -558,7 +558,8 @@ From version 1.108.0 (Round 12, `MANAFOLD-STUDY.md`).
 - Display also sets camera movement (Alt+wheel zooms, Alt+drag moves, Alt+0 goes back), effect strength, creature motion, reduced flashes, and single graphics settings such as shadows, glow and frame rate.
 - **Cards in your hands** (from version 1.113.0): right-click a card (or open the deck builder's inspector) and the picture is the solid card. Drag to turn it and see its foil or holographic finish, double-click to turn it over, use the wheel to come nearer, or use the arrow keys, Enter and Home. Without a graphics card, or with Card close-ups set to Flat, it stays a picture.
 - Creatures strike, break apart and arrive in 3D, spells glow in their colors, and dice (d4, d6, d8, d12 and d20) are thrown as solid dice that land on the number rolled.
-- Sound: Full (with generated table sounds and a quiet room tone), Simple (only the key cues) or Muted, a quick volume slider, a chime when a decision opens, and desktop notifications when the window is hidden (🔔, stays on this PC).
+- Recorded cards, chips and dice (from version 1.126.0): drawing, landing, shuffling, counters and dice use real recordings by Kenney (CC0). *Settings → Sound → Recorded cards, chips and dice* turns them off.
+- Sound: Full (with table sounds and a quiet room tone), Simple (only the key cues) or Muted, a quick volume slider, a chime when a decision opens, and desktop notifications when the window is hidden (🔔, stays on this PC).
 - Spells sparkle in their colors as they arrive, lands land in a ring of light, dice show for turn order and for cards that roll.
 
 **Progress:** Records (your games, wins, best streak, boards of your decks) and Finishes (each deck's rank from its mastery, and the holo finishes it has earned for its commander: Rime, Spectrum, Ember; earned by playing only).

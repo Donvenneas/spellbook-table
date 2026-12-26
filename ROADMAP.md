@@ -1998,6 +1998,8 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
 ### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 3777. Real cards, chips and dice in the sounds (5 items of FX-ROADMAP.md).
+  Done: version 1.126.0. Drawing, landing, turning, discarding and shuffling cards, counters and dice have recordings (Kenney's Casino Audio, CC0) over the sounds the game makes, in time with the picture and as loud as before. Settings → Sound has a switch to compare.
 - [x] 2712. An online game keeps its speed while the host's page is hidden.
   Done: version 1.125.1. With the page minimised or behind another tab, the browser slowed the game to a crawl for everyone. A background worker keeps the time now (`timers.js`), for friends' pages too.
 - [x] 3075. Real materials on the 3D table (sections A and C in FX-ROADMAP.md, 23 items).

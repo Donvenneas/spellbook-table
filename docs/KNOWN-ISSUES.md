@@ -1,6 +1,6 @@
 # Known issues
 
-Version 1.125.1. No Critical or High issue is known.
+Version 1.126.0. No Critical or High issue is known.
 
 ## Rules and cards
 

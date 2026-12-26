@@ -14,6 +14,9 @@ for (const f of reg.files) {
   need(/^https:\/\//.test(f.source) && /^\d{4}-\d\d-\d\d$/.test(f.got), `${f.file}: source or date`); need(sum(f.file) === f.sha256, `${f.file} is not the file that was registered`);
   need(!/sonniss|pixabay/i.test(f.source), `${f.file}: its source doesn't allow raw files to be passed on`);
 }
+const { files } = await import('../public/js/recorded3.js'), sounds = filesIn('public/assets/sounds').filter(f => f.endsWith('.ogg')).map(f => f.slice(21, -4));
+for (const f of files()) need(sounds.includes(f), `the game plays ${f}, which is not here`); for (const f of sounds) need(files().includes(f), `${f} is here but never played`);
+for (const id of new Set(reg.files.filter(f => f.file.startsWith('public/assets/sounds/')).map(f => f.name))) need(filesIn('public/assets/sounds').includes(`public/assets/sounds/LICENSE-${id}.txt`), `${id}: its licence text is missing`);
 const weight = filesIn('public/assets').reduce((n, f) => n + statSync(new URL(`../${f}`, import.meta.url)).size, 0); need(weight <= BUDGET, `public/assets weighs ${weight} bytes`);
 const list = JSON.parse(readFileSync(new URL('../design/assets/shortlist.json', import.meta.url), 'utf8')).files;
 for (const e of list) { need(ALLOWED.includes(e.licence) && /^https:\/\//.test(e.source) && e.author && e.what && e.items?.length, `shortlist ${e.id}: something is missing`); need(!e.url || (e.bytes > 0 && new URL(e.url).hostname === new URL(e.source).hostname), `shortlist ${e.id}: size or address`); }

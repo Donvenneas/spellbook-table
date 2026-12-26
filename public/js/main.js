@@ -2781,6 +2781,8 @@ for (const [id, key, fader] of /** @type {[string, string, 'master' | 'amb'][]} 
   $(id).addEventListener('input', e => { prefs[key] = +e.target.value; store('ct.prefs', prefs); Mixer.set(fader, prefs[key] / 100); });
 }
 Mixer.soft = !!prefs.sndSoft; $('sndSoft').checked = !!prefs.sndSoft; Sfx.weather = !!prefs.sndWeather; $('sndWeather').checked = !!prefs.sndWeather;
+Sfx.real = prefs.sndReal !== false; $('sndReal').checked = Sfx.real;
+$('sndReal').addEventListener('change', e => { prefs.sndReal = e.target.checked; store('ct.prefs', prefs); Sfx.setReal(prefs.sndReal); Sound.play('shuffle'); });
 $('sndSoft').addEventListener('change', e => { prefs.sndSoft = Mixer.soft = e.target.checked; store('ct.prefs', prefs); Sound.play('spellR'); });
 $('sndWeather').addEventListener('change', e => { prefs.sndWeather = e.target.checked; store('ct.prefs', prefs); Sfx.setWeather(prefs.sndWeather); });
 Music.where = () => { const g = $('startMenu').hidden ? game : null, b = document.getElementById('builderModal'); return { scene: sceneFor({ build: !!b && !b.hidden, menu: !g, g, me: setup?.human ?? -1 }), tension: tension(g) }; };

@@ -739,6 +739,16 @@ async function suite() {
     return 'a setting and a screen opened';
   });
 
+  await check('Recorded cards, chips and dice: every file can be read here, starts on time and is as loud as the made sound', async () => {
+    const { SOUNDS, render } = await import('./sound3.js'), { RECORDED, recorded, loudest, onset } = await import('./recorded3.js'), ctx = new OfflineAudioContext(2, 4410, 44100); let n = 0, most = 0;
+    for (const [name, R] of Object.entries(RECORDED)) for (let k = 0; k < R.takes.length; k++) {
+      const s = SOUNDS[name], made = render(name, 44100, k), x = await recorded(ctx, name, k, made, s.peak); expect(x !== made, `${name} ${k + 1}: the recording can't be read`);
+      let top = 0; for (const d of [x.l, x.r]) for (const v of d) top = Math.max(top, Math.abs(v)); const db = 20 * Math.log10(loudest(x) / loudest(made));
+      expect(top > 0.02 && top <= s.peak + 1e-6, `${name} ${k + 1}: peak ${top}`); expect(Math.abs(db) < 4, `${name} ${k + 1}: ${db.toFixed(1)} dB from the made one`); expect(onset(x) < 44100 * 0.03, `${name} ${k + 1}: heard ${Math.round(onset(x) / 44.1)} ms late`); n++; most = Math.max(most, Math.abs(db));
+    }
+    const box = D.getElementById('sndReal'); expect(box && box.checked, 'the switch is not on'); return `${n} takes, at most ${most.toFixed(1)} dB apart`;
+  });
+
   await check('3D table: switched on and off, each card drawn where it is clicked', async () => {
     const sel = /** @type {HTMLSelectElement} */ (D.getElementById('look_three')), before = sel.value, three = T.table3d;
     const pick = async v => { sel.value = v; sel.dispatchEvent(new W.Event('change', { bubbles: true })); await sleep(1200); };

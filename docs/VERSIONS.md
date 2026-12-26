@@ -5,6 +5,7 @@ Saved games, replays and settings of every earlier version open in the newest on
 
 | Version | Date | Rules | What changed |
 |---|---|---|---|
+| 1.126.0 | 2026-12-26 | 66 | Recorded cards, chips and dice |
 | 1.125.1 | 2026-12-25 | 66 | Online games keep their speed while a page is minimised or behind another tab |
 | 1.125.0 | 2026-12-25 | 66 | Twelve real materials on the 3D table, table tops and playmats to choose, credits in Help |
 | 1.124.0 | 2026-12-25 | 66 | Steadier 3D table: a limit on flashes, a graphics test, 3D styles, captions for sounds, larger numbers, graphics report |

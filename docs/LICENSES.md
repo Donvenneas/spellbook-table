@@ -20,8 +20,9 @@ materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.
 | Cinzel Decorative, Metamorphous, Marcellus SC, IM Fell English SC | SIL Open Font License 1.1 | `public/skins/fonts` |
 | Zone and phase icons by Lorc, Delapouite and others, [game-icons.net](https://game-icons.net/) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | `public/skins/icons` |
 | Textures, [ambientCG](https://ambientcg.com/) | CC0 | `public/skins/textures`, `public/assets/surfaces` |
+| Recordings of cards, chips and dice, Casino Audio by [Kenney](https://kenney.nl/) | CC0 | `public/assets/sounds` |
 | Card data, [Scryfall](https://scryfall.com/) | Scryfall's terms; card content is Wizards of the Coast's | `public/cards` |
-| Code, 3D models, effects, sounds, music, frames | made for this project | `public` |
+| Code, 3D models, effects, the other sounds, music, frames | made for this project | `public` |
 
 Each file, with its author, source, date and checksum: `public/assets/register.json` (shown in Help; checked by `tests/assets.mjs`).
 

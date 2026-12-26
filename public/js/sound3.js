@@ -1,9 +1,11 @@
-// The table's sounds (1.111.0), made here from simple physics rather than recordings: struck metal, glass and wood as
+// The table's sounds (1.111.0), made here from simple physics (recordings of real cards, chips and dice lie over eight of them,
+// recorded3.js): struck metal, glass and wood as
 // sets of ringing tones, plucked strings, paper and air as shaped noise, sub-bass for weight. Each sound is worked out
 // once in stereo (a few takes of each, so nothing repeats exactly), then played through a hall reverb and a limiter,
 // placed left or right where it happens on the table. render() is plain maths, so tests/three.mjs can check every one.
 
 import { Mixer, loudness } from './mixer3.js';
+import { RECORDED, recorded } from './recorded3.js';
 
 const TAU = Math.PI * 2;
 /** A small seeded random stream: the same take always sounds the same. */
@@ -92,7 +94,7 @@ export const SOUNDS = {
   // ---- cards
   whoosh: { sec: 0.42, peak: 0.24, wet: 0.12, takes: 4, make: t => { const f = t.rnd(700, 1000); t.add(t.air(0.4, k => f * (0.7 + 1.5 * bell(k)), k => bell(k, 0.45), 1.6), 0, 1, -0.25); t.add(t.air(0.38, k => f * 2.6 * (0.7 + bell(k)), k => bell(k, 0.5) * 0.4, 1.2), 0.02, 1, 0.3); } },
   whooshBig: { sec: 1.1, peak: 0.42, wet: 0.35, takes: 2, make: t => { t.add(t.air(1, k => 160 + 900 * bell(k, 0.7), k => bell(k, 0.7), 1.3), 0, 1, -0.3); t.add(t.air(1, k => 500 + 2600 * bell(k, 0.72), k => bell(k, 0.72) * 0.5, 1), 0.04, 1, 0.3); t.add(t.voice(note(38), 1, k => bell(k, 0.7) * 0.6, 0.5)); } },
-  draw: { sec: 0.26, peak: 0.27, wet: 0.08, takes: 5, make: t => { t.add(paper(t, 0.16, t.rnd(3600, 5000)), 0, 0.8, -0.15); t.add(t.air(0.05, () => 1500, k => fall(k, 6), 1.5), 0.13, 1.2, 0.15); } },
+  draw: { sec: 0.26, peak: 0.27, wet: 0.08, takes: 8, make: t => { t.add(paper(t, 0.16, t.rnd(3600, 5000)), 0, 0.8, -0.15); t.add(t.air(0.05, () => 1500, k => fall(k, 6), 1.5), 0.13, 1.2, 0.15); } },
   flip: { sec: 0.36, peak: 0.3, wet: 0.12, takes: 3, make: t => { t.add(paper(t, 0.12, 5200), 0, 0.7, -0.3); t.add(paper(t, 0.1, 3800), 0.13, 1, 0.3); t.add(t.strike(210, WOOD, 0.12), 0.22, 0.35); } },
   discard: { sec: 0.5, peak: 0.26, wet: 0.12, takes: 3, make: t => { t.add(paper(t, 0.32, 3000), 0, 0.8, 0.2); t.add(t.strike(t.rnd(150, 180), WOOD, 0.14), 0.3, 0.5); } },
   shuffle: { sec: 1.35, peak: 0.36, wet: 0.12, takes: 2, make: t => { for (let h = 0; h < 2; h++) for (let i = 0; i < 26; i++) t.add(t.air(0.03, () => t.rnd(1900, 4300), k => fall(k, 5), 1.4), h * 0.58 + i * 0.016 + t.rnd(0, 0.006), 0.4 + 0.6 * Math.sin(i / 26 * Math.PI), i % 2 ? 0.45 : -0.45); t.add(paper(t, 0.26, 3400), 0.46, 0.5); t.add(paper(t, 0.2, 2600), 1.02, 0.7); t.add(t.strike(170, WOOD, 0.15), 1.18, 0.7); } },
@@ -146,7 +148,7 @@ export const SOUNDS = {
   barrier: { sec: 1.4, peak: 0.4, wet: 0.5, takes: 2, make: t => { [57, 64, 69, 76].forEach((n, i) => t.add(t.strike(note(n), GLASS.map(([r, g, s]) => [r, g * 0.4, s * 2.4]), 1.3), i * 0.025, 1, i * 0.4 - 0.6)); t.add(t.voice(note(57), 1.2, k => bell(k, 0.15) * 0.22, 0.4)); t.add(t.boom(170, 80, 0.3), 0, 0.4); } },
   quake: { sec: 1.9, peak: 0.62, wet: 0.35, takes: 2, make: t => { t.add(t.boom(80, 28, 1.7, 0.3), 0, 1.2); t.add(t.air(1.7, k => 190 - 70 * k, k => bell(k, 0.2) * (0.65 + 0.35 * Math.sin(k * 60)), 0.8), 0, 1.6); t.grains(1.5, 60, () => t.air(0.04, () => t.rnd(220, 1500), k => fall(k, 5) * t.rnd(0.1, 0.5), 1.1), 0.8, 1.2); } },
   // ---- Round 14: small table sounds
-  tick: { sec: 0.12, peak: 0.16, wet: 0.08, takes: 3, make: t => { t.add(t.tick(t.rnd(1900, 2300), 0.06, 0.6)); t.add(t.strike(620, WOOD, 0.05), 0, 0.4); } },
+  tick: { sec: 0.16, peak: 0.16, wet: 0.08, takes: 5, make: t => { t.add(t.tick(t.rnd(1900, 2300), 0.06, 0.6)); t.add(t.strike(620, WOOD, 0.05), 0, 0.4); } },
   hover: { sec: 0.09, peak: 0.07, wet: 0.03, takes: 4, make: t => { t.add(paper(t, 0.07, t.rnd(4200, 5600)), 0, 0.8); } },
   phase: { sec: 0.4, peak: 0.13, wet: 0.3, takes: 2, make: t => { t.add(t.strike(note(74), GLASS.map(([r, g, s]) => [r, g * 0.5, s * 0.6]), 0.35), 0, 1); } },
   elimination: { sec: 2.9, peak: 0.7, wet: 0.55, make: t => { t.add(t.boom(150, 28, 2.1, 0.12), 0, 1.2); for (const [n, p] of [[38, -0.4], [41, 0.4], [44, 0], [50, 0.2]]) t.add(t.voice(note(n), 2.6, k => bell(k, 0.08) * 0.32, 0.9), 0, 1, p); t.grains(1.5, 40, () => t.strike(t.rnd(400, 2600), GLASS.map(([r, g, s]) => [r, g * t.rnd(0.04, 0.2), s]), 0.35), 0.8, 1.6); t.add(t.strike(note(45), BELL, 2.4), 0.25, 0.45); } },
@@ -247,6 +249,7 @@ export const Sfx = {
   /** how many were played, left out, and cut short for a greater one */ count: { played: 0, dropped: 0, stolen: 0 },
   /** set by Sound (ui.js): the switch, and whether only the key cues play */
   enabled: false, simple: false, pitch: 1, weather: false,
+  /** recordings over the made sounds (recorded3.js) */ real: true,
   /** captions (captions3.js): told of every sound, also with the sound off @type {((name: string, o: any) => void) | null} */ heard: null,
   /** @type {any} */ tone: null, /** @type {any} */ sky: null,
   get volume() { return Mixer.level.fx; },
@@ -272,6 +275,18 @@ export const Sfx = {
     const hand = this.hand; if (!hand) return Promise.resolve().then(here);
     return new Promise(done => { const id = ++this.asks; this.asked.set(id, s => done(s.failed ? here() : s)); hand.postMessage({ ...job, id }); });
   },
+  /** One take, ready to play: made, with its recording over it. @param {string} name @param {number} take @param {number} rate */
+  async take(name, take, rate) {
+    const real = this.real, s = await this.make({ name, take, rate }, () => render(name, rate, take));
+    const out = real && RECORDED[name] ? await recorded(/** @type {AudioContext} */ (this.ctx), name, take, s, SOUNDS[name].peak) : s;
+    return this.real === real ? out : this.take(name, take, rate);
+  },
+  /** Recordings on or off: the takes that have one are made again. @param {boolean} on */
+  setReal(on) {
+    if (this.real === on) return; this.real = on; if (!this.ctx) return;
+    for (const k of Object.keys(RECORDED)) for (let i = 0; i < (SOUNDS[k].takes || 1); i++) { const b = this.takes.get(k + i); if (b) { this.takes.delete(k + i); this.size -= b.length * 8; } }
+    this.warm();
+  },
   hold(s) { const ctx = /** @type {AudioContext} */ (this.ctx), b = ctx.createBuffer(2, s.l.length, s.rate); b.getChannelData(0).set(s.l); b.getChannelData(1).set(s.r); return b; },
   /** @param {string} key @param {any} s */
   keep(key, s) {
@@ -285,7 +300,7 @@ export const Sfx = {
     for (const [name, take] of jobs) {
       while (!this.enabled) await new Promise(r => setTimeout(r, 2000));
       if (this.takes.has(name + take)) continue; if (this.size > KEEP * 0.9) return;
-      this.keep(name + take, await this.make({ name, take, rate }, () => render(name, rate, take)));
+      this.keep(name + take, await this.take(name, take, rate));
       if (!this.hand) await new Promise(r => setTimeout(r, 60));
     }
   },
@@ -311,7 +326,7 @@ export const Sfx = {
     try {
       const ctx = this.start(), b = this.ready(name);
       if (b) this.sound(name, b, o, now);
-      else this.make({ name, take: 0, rate: ctx.sampleRate }, () => render(name, ctx.sampleRate, 0)).then(x => { this.keep(name + 0, x); const y = this.ready(name); if (y && this.enabled && performance.now() - now < 250) this.sound(name, y, o, now); }).catch(() => {});
+      else this.take(name, 0, ctx.sampleRate).then(x => { this.keep(name + 0, x); const y = this.ready(name); if (y && this.enabled && performance.now() - now < 250) this.sound(name, y, o, now); }).catch(() => {});
     } catch { /* audio unavailable */ }
   },
   sound(name, buffer, o, now) {

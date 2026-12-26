@@ -99,6 +99,25 @@ await test('music: notes are never late, scenes change on a bar, a long sleep is
   ok(seen.join(' ') === 'menu table win table', seen.join(' ')); Music.stop(); pass(20); ok(live <= before + 6, `${live - before} nodes left`); return seen.join(', ');
 });
 
+// ---------- recordings over the made sounds
+await test('recordings: starts when it is heard, as loud as the made sound, never above its peak, and quiet at the end', async () => {
+  const { RECORDED, blend, loudest, onset } = await import('../public/js/recorded3.js'), { render } = await import('../public/js/sound3.js'), rate = 44100;
+  // (a recording made up here: a third of a second of silence, then a sharp click and paper)
+  const click = (quiet, g) => { const l = new Float32Array(rate); for (let i = 0; i < rate / 5; i++) l[Math.floor(quiet * rate) + i] = g * (i < 40 ? 1 : 0.2) * Math.sin(i * 0.7) * Math.exp(-i / 2000); return { l, r: l.map(v => v * 0.8), rate }; };
+  for (const [name, R] of Object.entries(RECORDED)) {
+    const s = SOUNDS[name]; ok(s && R.takes.length === (s.takes || 1), `${name}: ${R.takes.length} recordings for ${s?.takes} takes`); const made = render(name, rate, 0);
+    for (const g of [0.02, 0.9]) { const x = blend(made, [{ pcm: click(0.3, g), at: 0, gain: 1, from: 0, len: 0 }], R.made, s.peak); let top = 0; for (const d of [x.l, x.r]) for (const v of d) { ok(Number.isFinite(v), name); top = Math.max(top, Math.abs(v)); }
+      ok(top <= s.peak + 1e-6 && x.l.length === made.l.length, `${name}: peak ${top}`); ok(Math.abs(20 * Math.log10(loudest(x) / loudest(made))) < 4, `${name}: ${(20 * Math.log10(loudest(x) / loudest(made))).toFixed(1)} dB from the made one`); ok(onset(x) / rate < 0.02, `${name}: heard ${onset(x) / rate} s late`); ok(Math.abs(x.l.at(-1)) < 0.01, `${name} ends with a click`); }
+  }
+});
+await test('recordings: without the file, or with recordings off, the made sound plays as before', async () => {
+  const { recorded } = await import('../public/js/recorded3.js'), { render } = await import('../public/js/sound3.js'), was = globalThis.fetch; let asked = 0; globalThis.fetch = /** @type {any} */ (async u => { if (/card-slide-1\.ogg$/.test(String(u))) asked++; return { ok: false }; });
+  try {
+    const made = render('draw', 8000, 0), c = /** @type {any} */ (new Ctx()); ok(await recorded(c, 'draw', 0, made, 0.27) === made, 'not the made one'); const n = asked; await recorded(c, 'draw', 0, made, 0.27); ok(asked === n && n <= 1, 'asked for a missing file again'); ok(await recorded(c, 'thunder', 0, made, 0.5) === made, 'thunder has no recording');
+    Sfx.start(); Sfx.setReal(false); const x = await Sfx.take('shuffle', 0, 8000), y = render('shuffle', 8000, 0); ok(x.l.every((v, i) => v === y.l[i]), 'off is not as before'); Sfx.setReal(true);
+  } finally { globalThis.fetch = was; }
+});
+
 // ---------- with the pictures
 await test('together: a bolt is heard as it lands, not as it leaves', async () => {
   const { Effects } = await import('../public/js/fx3.js'), { hurl } = await import('../public/js/spells3.js'), { lookOf } = await import('../public/js/cardlook3.js'), { card } = await import('./scenario.mjs');

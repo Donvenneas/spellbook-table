@@ -86,7 +86,8 @@ interface. Phase 3 (164): figures, music, ambience and big moments.
   Done: `tests/assets.mjs`, in CI.
 - [x] 3003. (C) Credits window in Help, built from the register, so credits can't fall behind.
   Done: Help → Credits and licences.
-- [ ] 3004. (A) Keep each pack's own licence text beside its files.
+- [x] 3004. (A) Keep each pack's own licence text beside its files.
+  Done: 1.126.0. `LICENSE-casino-audio.txt` beside the recordings; `tests/assets.mjs` fails without it. ambientCG's licence is on its site and in the register.
 - [x] 3005. (C) Allow only CC0, CC BY, OGA-BY and OFL; the test refuses NC, ND, SA and "unknown".
   Done: `ALLOWED` in `tools/assets.mjs`; the test refuses the rest.
 - [ ] 3006. (A) Check the Quaternius Ultimate Monsters licence at the author's own site, because the Sketchfab copy says both CC0 and CC BY.
@@ -98,7 +99,9 @@ interface. Phase 3 (164): figures, music, ambience and big moments.
 - [ ] 3011. (C) Tool that strips unused bones, clips and vertex data from models before they ship.
 - [ ] 3012. (C) Mesh compaction: 16-bit positions and packed normals, about half the size.
 - [ ] 3013. (C) Tool that trims, levels and converts recordings to Ogg Opus with an AAC copy for older browsers.
-- [ ] 3014. (C) Loudness step in the audio tool so every recording arrives at the same level.
+  Open: not needed for the Kenney files, which ship as they are; the game trims them. A browser that can't read Ogg plays the made sounds.
+- [x] 3014. (C) Loudness step in the audio tool so every recording arrives at the same level.
+  Done: 1.126.0. The game does it itself as it loads a recording (`recorded3.js`): as loud as the sound it lies over, within 2 dB for all 34 takes.
 - [x] 3015. (C) Size budget: assets may add at most 40 MB to the zip; the build prints the total by folder.
   Done: `tests/assets.mjs` prints the weight and fails over 40 MB.
 - [x] 3016. (C) Load assets when first needed, never at startup.
@@ -927,12 +930,17 @@ interface. Phase 3 (164): figures, music, ambience and big moments.
 
 ## P. Spell, card and object sounds (items 3777–3821, phase 1)
 
-- [ ] 3777. (M) Card slide recordings: eight variants from CC0 packs.
+- [x] 3777. (M) Card slide recordings: eight variants from CC0 packs.
+  Done: 1.126.0. Eight slides for drawing a card, five shoves and pulls for turning and discarding.
 - [ ] 3778. (M) Card place recordings: six variants by speed.
-- [ ] 3779. (M) Real riffle shuffle under the generated one.
+  Open: four landings since 1.126.0 (the pack has four); not chosen by speed yet.
+- [x] 3779. (M) Real riffle shuffle under the generated one.
+  Done: 1.126.0. Two parts of a real shuffle over the made one.
 - [ ] 3780. (M) Sleeved and bare card versions.
-- [ ] 3781. (M) Coins and beads for counters.
+- [x] 3781. (M) Coins and beads for counters.
+  Done: 1.126.0. Chips, for counters put on and taken off.
 - [ ] 3782. (M) Dice on wood, stone and felt.
+  Open: four recorded throws since 1.126.0, on one surface; Impact Sounds has wood, metal and stone.
 - [ ] 3783. (C) Sound of landing changes with the battlefield's ground.
 - [ ] 3784. (C) Four layers for every impact: click, body, crunch, tail.
 - [ ] 3785. (C) Fire: crackle layer whose density follows the damage.
