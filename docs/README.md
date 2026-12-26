@@ -10,6 +10,7 @@
 | see what each version added | [VERSIONS.md](VERSIONS.md) |
 | understand how it is built | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | change the code, test it and make a release | [DEVELOPER.md](DEVELOPER.md) |
+| add an effect, a battlefield or a kind of creature | [EFFECTS.md](EFFECTS.md) |
 | check licences and credits | [LICENSES.md](LICENSES.md) |
 
 Spellbook Table is unofficial. It is not made, approved or endorsed by Wizards of the Coast.

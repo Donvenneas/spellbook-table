@@ -80,35 +80,47 @@ interface. Phase 3 (164): figures, music, ambience and big moments.
 
 ## A. Asset pipeline and licences (items 3001–3030, phase 1)
 
-- [ ] 3001. (A) Asset register: one JSON file lists every outside file with its source page, author, licence, date and checksum.
-- [ ] 3002. (C) Licence test: CI fails when a file in public/assets is missing from the register.
-- [ ] 3003. (C) Credits window in Help, built from the register, so credits can't fall behind.
+- [x] 3001. (A) Asset register: one JSON file lists every outside file with its source page, author, licence, date and checksum.
+  Done: `public/assets/register.json`, with the fonts, icons and textures already in the game too.
+- [x] 3002. (C) Licence test: CI fails when a file in public/assets is missing from the register.
+  Done: `tests/assets.mjs`, in CI.
+- [x] 3003. (C) Credits window in Help, built from the register, so credits can't fall behind.
+  Done: Help → Credits and licences.
 - [ ] 3004. (A) Keep each pack's own licence text beside its files.
-- [ ] 3005. (C) Allow only CC0, CC BY, OGA-BY and OFL; the test refuses NC, ND, SA and "unknown".
+- [x] 3005. (C) Allow only CC0, CC BY, OGA-BY and OFL; the test refuses NC, ND, SA and "unknown".
+  Done: `ALLOWED` in `tools/assets.mjs`; the test refuses the rest.
 - [ ] 3006. (A) Check the Quaternius Ultimate Monsters licence at the author's own site, because the Sketchfab copy says both CC0 and CC BY.
 - [ ] 3007. (A) Ask the owner before each download, with the file's name, source and size.
 - [ ] 3008. (C) Tool that resizes and compresses pictures to WebP at 512, 1K and 2K.
-- [ ] 3009. (C) Tool that packs roughness, height and shade maps into one picture's channels.
+- [x] 3009. (C) Tool that packs roughness, height and shade maps into one picture's channels.
+  Done: `tools/assets.mjs surface`: normal and roughness share one picture, the shade goes into the color.
 - [ ] 3010. (C) glTF reader of our own (about 300 lines): meshes, bones, clips and materials.
 - [ ] 3011. (C) Tool that strips unused bones, clips and vertex data from models before they ship.
 - [ ] 3012. (C) Mesh compaction: 16-bit positions and packed normals, about half the size.
 - [ ] 3013. (C) Tool that trims, levels and converts recordings to Ogg Opus with an AAC copy for older browsers.
 - [ ] 3014. (C) Loudness step in the audio tool so every recording arrives at the same level.
-- [ ] 3015. (C) Size budget: assets may add at most 40 MB to the zip; the build prints the total by folder.
-- [ ] 3016. (C) Load assets when first needed, never at startup.
-- [ ] 3017. (C) Every asset has a made-in-code stand-in, so a missing file never leaves a hole.
+- [x] 3015. (C) Size budget: assets may add at most 40 MB to the zip; the build prints the total by folder.
+  Done: `tests/assets.mjs` prints the weight and fails over 40 MB.
+- [x] 3016. (C) Load assets when first needed, never at startup.
+  Done: 1.125.0. Surfaces load when first drawn.
+- [x] 3017. (C) Every asset has a made-in-code stand-in, so a missing file never leaves a hole.
+  Done: 1.125.0. For surfaces: the drawn one stands in, also on Low.
 - [ ] 3018. (C) Save loaded assets in the browser's store so they work offline.
 - [ ] 3019. (C) "High detail pack" as a separate optional zip, so the main zip stays small.
 - [ ] 3020. (C) Checksum check on load; a damaged file falls back to the stand-in.
 - [ ] 3021. (C) Gallery page showing every model, texture and sound with its credit.
 - [ ] 3022. (C) Color normalizing tool so textures from different sources share one brightness range.
 - [ ] 3023. (C) Scale guide: every model is imported at the table's own units.
-- [ ] 3024. (C) Check that imported textures tile without a visible seam.
+- [x] 3024. (C) Check that imported textures tile without a visible seam.
+  Done: `tools/assets.mjs surface` refuses a picture whose edge step is over 1.8 times the steps inside.
 - [ ] 3025. (C) Turntable screenshots of each model for quick review.
 - [ ] 3026. (C) Side-by-side page: old look against new look for each asset swap.
-- [ ] 3027. (A) Texture shortlist from ambientCG and Poly Haven (both CC0), chosen by surface needed and not by looks alone.
+- [x] 3027. (A) Texture shortlist from ambientCG and Poly Haven (both CC0), chosen by surface needed and not by looks alone.
+  Done: 12 surfaces in `design/assets/shortlist.json`, chosen from their previews. Nothing fits silk (3087) or bone (3086); brushed steel (3080) is already here (Metal009).
 - [ ] 3028. (A) Sound shortlist from Kenney and CC0 entries on OpenGameArt; Freesound needs an account, so the owner would download those.
-- [ ] 3029. (C) Leave Sonniss and Pixabay sounds out: their terms limit passing on raw files, and this zip holds raw files.
+  Open: Kenney's site and OpenGameArt turn automated readers away, so the owner downloads those. Two Kenney packs are on the shortlist; read the licence on their pages first.
+- [x] 3029. (C) Leave Sonniss and Pixabay sounds out: their terms limit passing on raw files, and this zip holds raw files.
+  Done: the test refuses both.
 - [ ] 3030. (C) Style sheet for outside art (palette, contrast, detail size) so nothing looks pasted in.
 
 ## B. Light and rendering (items 3031–3074, phase 1)
@@ -160,22 +172,35 @@ interface. Phase 3 (164): figures, music, ambience and big moments.
 
 ## C. Materials and surfaces (items 3075–3108, phase 1)
 
-- [ ] 3075. (A) Felt mat with a real fibre normal map (ambientCG Fabric).
-- [ ] 3076. (A) Worn leather edge with creases for the table rim.
-- [ ] 3077. (A) Oiled walnut as a table choice.
-- [ ] 3078. (A) Slate table with chalky scratches.
-- [ ] 3079. (A) Hammered copper trim for the fire battlefield.
+- [x] 3075. (A) Felt mat with a real fibre normal map (ambientCG Fabric).
+  Done: 1.125.0. Settings → Playmats → Green felt.
+- [x] 3076. (A) Worn leather edge with creases for the table rim.
+  Done: 1.125.0. The rim of the default skin; also a table top and a playmat.
+- [x] 3077. (A) Oiled walnut as a table choice.
+  Done: 1.125.0. Settings → Table top.
+- [x] 3078. (A) Slate table with chalky scratches.
+  Done: 1.125.0. Settings → Table top; also the ruins.
+- [x] 3079. (A) Hammered copper trim for the fire battlefield.
+  Done: 1.125.0. Rims in Ember caldera.
 - [ ] 3080. (A) Brushed steel trim for artifact decks.
-- [ ] 3081. (A) Aged bronze with green patina for the ruins.
-- [ ] 3082. (A) Cracked obsidian for the volcano's rim.
-- [ ] 3083. (A) Snow with sparkle grains.
-- [ ] 3084. (A) Wet sand with ripple lines.
-- [ ] 3085. (A) Mossy bark for forest props.
+- [x] 3081. (A) Aged bronze with green patina for the ruins.
+  Done: 1.125.0. Rims in Ancient ruins.
+- [x] 3082. (A) Cracked obsidian for the volcano's rim.
+  Done: 1.125.0. The ground and rocks of Ember caldera, and the ground of Nightmare hollow.
+- [x] 3083. (A) Snow with sparkle grains.
+  Done: 1.125.0. On the snow and rocks of Frozen reach. No sparkle grains yet.
+- [x] 3084. (A) Wet sand with ripple lines.
+  Done: 1.125.0. The ground of Sunken deep.
+- [x] 3085. (A) Mossy bark for forest props.
+  Done: 1.125.0. The forest's trunks.
 - [ ] 3086. (A) Bone and horn for the dark battlefield.
 - [ ] 3087. (A) Woven silk mat with an anisotropic sheen.
 - [ ] 3088. (A) Parchment for counters, notes and scrolls.
-- [ ] 3089. (A) Old gold leaf that has flaked at corners.
-- [ ] 3090. (C) Triplanar mapping so props need no unwrapped textures.
+  Open: there is a parchment playmat (1.125.0); counters, notes and scrolls are not made of it yet.
+- [x] 3089. (A) Old gold leaf that has flaked at corners.
+  Done: 1.125.0. Rims in Celestial court.
+- [x] 3090. (C) Triplanar mapping so props need no unwrapped textures.
+  Done: 1.125.0. `shaders3.js`, props of kind 6.
 - [ ] 3091. (C) Parallax depth on stone joints and planks.
 - [ ] 3092. (C) Detail textures that fade in when the camera is near.
 - [ ] 3093. (C) Large-scale variation to hide repeating tiles.
@@ -1077,46 +1102,71 @@ interface. Phase 3 (164): figures, music, ambience and big moments.
 ## U. Performance, comfort, tools and tests (items 3936–4000, phase 1)
 
 - [ ] 3936. (C) Measure on integrated graphics and set Auto's steps from real numbers.
-- [ ] 3937. (C) Short graphics test on first start, 3 seconds, with a clear result.
-- [ ] 3938. (C) Dynamic picture size: drop to 70% in heavy frames and return.
-- [ ] 3939. (C) GPU time queries to find the costly pass.
+  Open: needs a computer with integrated graphics. The first-start test (3937) picks a level there until then; its limits (12 and 22 ms) are a guess.
+- [x] 3937. (C) Short graphics test on first start, 3 seconds, with a clear result.
+  Done: 1.124.0. the first game on a graphics card is timed for three seconds; Settings shows the result and Auto starts there. **Check this device** tests again.
+- [x] 3938. (C) Dynamic picture size: drop to 70% in heavy frames and return.
+  Done: 1.124.0. Auto goes to 85% and 70% before it lowers the level, and grows back when it is calm.
+- [x] 3939. (C) GPU time queries to find the costly pass.
+  Done: 1.124.0. shadows, front, table and glow, where the browser tells (`GpuTimer`). On the test PC glow is the costly one: 2.4 of 4.0 ms.
 - [ ] 3940. (C) Draw all cards in one call from a texture array.
 - [ ] 3941. (C) Skip cards hidden behind windows.
 - [ ] 3942. (C) Skip idle work when nothing on the table changed.
 - [ ] 3943. (C) Level of detail: far props use a quarter of the points.
-- [ ] 3944. (C) Compile shaders in the background, so the first spell never stutters.
-- [ ] 3945. (C) Upload card pictures in small slices per frame.
+- [x] 3944. (C) Compile shaders in the background, so the first spell never stutters.
+  Done: already there (1.112.0, `prepare` in `gl3.js`).
+- [x] 3945. (C) Upload card pictures in small slices per frame.
+  Done: 1.124.0. pictures are read in the background and handed over for about 3 ms a frame; one picture is still handed over whole.
 - [ ] 3946. (C) Compressed textures on the graphics card where supported.
 - [ ] 3947. (C) Particle simulation on the graphics card for storms over 10,000.
 - [ ] 3948. (C) Render in a worker with an offscreen canvas where supported.
 - [ ] 3949. (C) Battery mode by the device's own power state.
-- [ ] 3950. (C) Pause drawing in a hidden tab, and catch up without a burst.
-- [ ] 3951. (C) Survive a lost graphics context without a reload.
-- [ ] 3952. (C) Test for lost context in the middle of a storm.
-- [ ] 3953. (C) Memory limit for pictures by the device's memory.
-- [ ] 3954. (C) Frame graph overlay for reports.
-- [ ] 3955. (C) "Copy graphics report" button with no personal details.
+- [x] 3950. (C) Pause drawing in a hidden tab, and catch up without a burst.
+  Done: already there (1.112.0, `frame()`): a hidden tab draws nothing and its time is not caught up.
+- [x] 3951. (C) Survive a lost graphics context without a reload.
+  Done: already there (1.112.0); measured now: drawing again 0.12 to 0.15 s after the card came back.
+- [x] 3952. (C) Test for lost context in the middle of a storm.
+  Done: 1.124.0. `tests/steady3d.mjs`.
+- [x] 3953. (C) Memory limit for pictures by the device's memory.
+  Done: 1.124.0. 260 pictures, 170 with 4 GB, 100 with 2 GB; a picture in use is never thrown out.
+- [x] 3954. (C) Frame graph overlay for reports.
+  Done: 1.124.0. Settings → 3D and graphics → More → Frame graph.
+- [x] 3955. (C) "Copy graphics report" button with no personal details.
+  Done: 1.124.0. Settings → 3D and graphics → More.
 - [ ] 3956. (C) WebGPU path as an experiment behind a setting.
-- [ ] 3957. (C) WebGL 2 stays the main path until WebGPU matches it in tests.
+- [x] 3957. (C) WebGL 2 stays the main path until WebGPU matches it in tests.
+  Done: so it is; there is no WebGPU path yet (3956).
 - [ ] 3958. (C) 3D on tablets, tested at 768 and 1024 pixels wide.
 - [ ] 3959. (C) 3D light version for strong phones, off by default.
 - [ ] 3960. (C) Three-hour soak test with memory readings.
-- [ ] 3961. (C) Flash limit: never more than three flashes a second, checked by a test.
-- [ ] 3962. (C) Flash test measures brightness changes over the whole screen.
-- [ ] 3963. (C) Wrath of God's flash capped at a comfortable level by default.
+- [x] 3961. (C) Flash limit: never more than three flashes a second, checked by a test.
+  Done: 1.124.0. counted by place, in real time (`FlashGuard`); tests in `three.mjs` and `steady3d.mjs`.
+- [x] 3962. (C) Flash test measures brightness changes over the whole screen.
+  Done: 1.124.0. `tests/steady3d.mjs` measures the picture itself. Before: 4 a second in a storm and a five-color wipe; now 3.
+- [x] 3963. (C) Wrath of God's flash capped at a comfortable level by default.
+  Done: 1.124.0. quickest rise of the whole screen from 0.34 to 0.13 in a tenth of a second.
 - [ ] 3964. (C) Reduced motion keeps meaning: fades in place of moves.
-- [ ] 3965. (C) Motion comfort: a still horizon option.
+- [x] 3965. (C) Motion comfort: a still horizon option.
+  Done: 1.124.0. Settings → Camera drift: Off (no drift, lean, zoom or shake).
 - [ ] 3966. (C) Particle density slider separate from quality.
+  Open: Particles (Many, Some, Few) is separate from the quality, but it is not a slider.
 - [ ] 3967. (C) Color-blind safe effects: each school has its own shape as well as color.
-- [ ] 3968. (C) Patterns on attack and block ribbons, not color alone.
+- [x] 3968. (C) Patterns on attack and block ribbons, not color alone.
+  Done: already there: attacks flow, blocks are a dashed double line, targets are dots.
 - [ ] 3969. (C) High-contrast 3D: outlines and plain ground.
-- [ ] 3970. (C) Larger damage numbers setting.
-- [ ] 3971. (C) Damage numbers stay longer setting.
-- [ ] 3972. (C) Captions for sounds that carry information.
-- [ ] 3973. (C) Captions say where the sound came from.
+- [x] 3970. (C) Larger damage numbers setting.
+  Done: 1.124.0. Settings → Damage numbers.
+- [x] 3971. (C) Damage numbers stay longer setting.
+  Done: 1.124.0. Settings → Numbers stay.
+- [x] 3972. (C) Captions for sounds that carry information.
+  Done: 1.124.0. 36 sounds in words (Settings → Comfort and access); they show with the sound off too.
+- [x] 3973. (C) Captions say where the sound came from.
+  Done: 1.124.0. near or far, left, middle or right.
 - [ ] 3974. (C) Vibration patterns on phones for the main cues.
-- [ ] 3975. (C) Calm preset: soft sounds, no shake, no flashes, slow motion.
-- [ ] 3976. (C) Spectacle preset: everything on.
+- [x] 3975. (C) Calm preset: soft sounds, no shake, no flashes, slow motion.
+  Done: 1.124.0. Settings → 3D style.
+- [x] 3976. (C) Spectacle preset: everything on.
+  Done: 1.124.0. Settings → 3D style.
 - [ ] 3977. (C) Classic preset: the look of 1.111.0.
 - [ ] 3978. (C) Per-effect switch list for people who dislike one thing.
 - [ ] 3979. (C) Text on cards never covered by an effect for over half a second.
@@ -1124,20 +1174,31 @@ interface. Phase 3 (164): figures, music, ambience and big moments.
 - [ ] 3981. (C) Effect workshop page: pick a card, play, change values, save.
 - [ ] 3982. (C) Effect recipes as data files with a checker.
 - [ ] 3983. (C) Card look overrides as data for cards the reader gets wrong.
-- [ ] 3984. (C) Give a school to the 67 snapshot spells that have none now.
-- [ ] 3985. (C) Report of the 500 most played cards and the effect each gets.
+- [x] 3984. (C) Give a school to the 67 snapshot spells that have none now.
+  Done: 1.124.0. five new pictures (bend, blink, glimpse, silence, rally) and better reading; none of the 3,500 is left without one.
+- [x] 3985. (C) Report of the 500 most played cards and the effect each gets.
+  Done: 1.124.0. `node tools/effects-report.mjs` writes `tests/effects-report.md`.
 - [ ] 3986. (C) Screenshot tests with a small allowed difference.
 - [ ] 3987. (C) Same seed gives the same picture, so screenshots can be compared.
-- [ ] 3988. (C) Benchmark history file, with a warning when a level gets 15% slower.
+- [x] 3988. (C) Benchmark history file, with a warning when a level gets 15% slower.
+  Done: 1.124.0. `--history tests/bench3d-history.json`.
 - [ ] 3989. (C) Benchmark for the start menu's scene.
-- [ ] 3990. (C) Benchmark with 200 and 400 permanents.
+- [x] 3990. (C) Benchmark with 200 and 400 permanents.
+  Done: 1.124.0. `--cards 200` and `400`: at High 4.0 and 5.4 ms a quiet frame on the test PC.
 - [ ] 3991. (C) Timing test: sound and picture of each cue start together.
-- [ ] 3992. (C) Fuzz test for the director: random cues in random order.
-- [ ] 3993. (C) Test that every effect ends and frees its lights.
-- [ ] 3994. (C) Test that no effect starts before its cause is in the log.
-- [ ] 3995. (C) Player report button that includes the last ten cues.
-- [ ] 3996. (C) Guide: how to add an effect, with a worked example.
-- [ ] 3997. (C) Guide: how to add a battlefield.
-- [ ] 3998. (C) Guide: how to add a creature kind.
+- [x] 3992. (C) Fuzz test for the director: random cues in random order.
+  Done: 1.124.0. `tests/stage.mjs`, 4,000 cues.
+- [x] 3993. (C) Test that every effect ends and frees its lights.
+  Done: 1.124.0. `tests/stage.mjs` (fuzz) and `tests/three.mjs`.
+- [x] 3994. (C) Test that no effect starts before its cause is in the log.
+  Done: 1.124.0. `tests/stage.mjs`, a whole game.
+- [x] 3995. (C) Player report button that includes the last ten cues.
+  Done: 1.124.0. Report a problem also holds the graphics report.
+- [x] 3996. (C) Guide: how to add an effect, with a worked example.
+  Done: 1.124.0. `docs/EFFECTS.md`.
+- [x] 3997. (C) Guide: how to add a battlefield.
+  Done: 1.124.0. `docs/EFFECTS.md`.
+- [x] 3998. (C) Guide: how to add a creature kind.
+  Done: 1.124.0. `docs/EFFECTS.md`.
 - [ ] 3999. (C) Page of all settings with a picture of each choice.
 - [ ] 4000. (C) Vote sheet for the owner: keep, change or drop each batch after seeing it.

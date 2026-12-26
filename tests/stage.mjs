@@ -156,6 +156,39 @@ await test('cues: storm copies are told as one event with their number', async (
   const c = out.filter(x => x[0] === 'copied'); ok(c.length === 1 && c[0][1].n === 4, `${c.length} told, ${c[0]?.[1].n} copies; ${logText(g).slice(-200)}`);
 });
 
+// ---------- section U of FX-ROADMAP.md: any cue in any order, nothing left behind, nothing before its cause
+await test('fuzz: 4,000 cues in any order, some with half their facts, break nothing and leave nothing', async () => {
+  let n = 7; const r = k => { n = (n * 1103515245 + 12345) % 2147483648; return Math.floor(n / 65536) % k; };
+  const own = ['Shivan Dragon', 'Grizzly Bears', 'Sol Ring', 'Serra Angel', 'Forest'], g = await scenario([{ battlefield: own, hand: ['Lightning Bolt', 'Counterspell', 'Wrath of God'] }, { battlefield: own }, { battlefield: own }]), t = new Bare(); t.bind(g); g.emit('update'); stage.faults = 0;
+  const warn = console.warn; let first = ''; console.warn = (...a) => { first ||= a.map(x => x?.stack || x).join(' '); };
+  try {
+    const all = g.players.flatMap(p => [...p.battlefield, ...p.hand]), zones = ['library', 'hand', 'battlefield', 'graveyard', 'exile', 'stack', 'command'], tell = CUES.filter(c => c !== 'update');
+    for (let i = 0; i < 4000; i++) {
+      const o = all[r(all.length)], p = g.players[r(3)], cue = tell[r(tell.length)], spell = all[5 + r(3)], item = { sid: 9500 + r(9), o: spell, p, controller: p.idx, targets: r(2) ? [tgtPlayer(r(3))] : r(2) ? [{ obj: o }] : [], status: ['stack', 'resolving', 'resolved', 'countered', 'fizzled'][r(5)], kind: 'spell', ability: !r(3) };
+      const d = cue === 'turn' || cue === 'eliminated' || cue === 'over' ? (cue === 'over' && !r(4) ? null : p) : cue === 'phase' ? ['main1', 'combat', 'main2', 'end'][r(4)] : { o, p, item, by: r(2) ? item : null, iid: o.iid, owner: o.owner, from: zones[r(7)], to: zones[r(7)], died: !r(3), d: r(40) - 20, n: 1 + r(9), foe: r(3), at: r(2) ? o : null, ability: !r(2), src: o, target: o, attackers: [o] };
+      if (d && typeof d === 'object' && cue !== 'turn' && cue !== 'eliminated' && cue !== 'over' && !r(6)) for (const k of ['by', 'at']) d[k] = null;
+      stage.tell(cue, d); if (!r(3)) { t.time += 1 / 60; t.fx.step(1 / 60); t.director.reel.step(1 / 60); t.loose = t.loose.slice(-60); }
+      ok(t.fx.parts.length <= t.fx.max && t.fx.lights.length <= 40 && t.fx.decals.length <= 60, 'more than the limits');
+    }
+  } finally { console.warn = warn; }
+  const calm = () => { const f = t.fx; return [f.parts, f.lights, f.decals, f.waves, f.rays, f.domes, f.bolts, f.movers, f.later, f.words.filter(w => w.kind !== 'tally')].map(l => l.length); };
+  for (let i = 0; i < 2400; i++) { t.time += 1 / 60; t.fx.step(1 / 60); t.director.reel.step(1 / 60); }
+  ok(!stage.faults, `${stage.faults} pictures failed: ${first.slice(0, 300)}`); ok(!calm().some(Boolean) && !t.director.reel.on, `left over after 40 s: ${calm()}`); ok(stage.recent.length === 10 && stage.recent.every(c => c.cue && typeof c.card === 'string'), 'the last ten cues are not kept');
+});
+// (a card's place is read just before it moves and a cast is told just before its log line, both in the same step of the
+// game: those two are looked at once that step is over, long before the next picture is drawn)
+await test('cause: every cue is in the log or the game before a picture of it can be drawn, over a whole game', async () => {
+  const bad = [], seen = {}; let log = 0;
+  await play(84, g => {
+    const s = new Stage(), last = n => g.logEntries.slice(-n).map(e => e.html).join(' '); s.bind(g); g.on('log', () => log++);
+    const need = (cue, f) => s.on(cue, d => { seen[cue] = (seen[cue] || 0) + 1; const look = () => { if (!f(d)) bad.push(`${cue} ${d?.o?.card?.name || d?.name || ''}`); }; if (cue === 'cast' || cue === 'moved') queueMicrotask(look); else look(); });
+    need('cast', d => last(8).includes(`data-iid="${d.o.iid}"`)); need('moved', d => !d.o || d.o.zone === d.to || d.o.zone !== d.from); need('destroyed', d => !g.players.some(p => p.battlefield.includes(d.o)));
+    need('attacked', d => d.o.attacking != null); need('blocked', d => d.o.blocking != null); need('tapped', d => d.o.tapped); need('entered', d => d.p.battlefield.includes(d.o));
+    need('eliminated', p => p.lost || p.life <= 0 || g.over); need('over', () => g.over); need('turn', p => g.active === p.idx); need('resolved', d => d.item.status !== 'stack'); need('countered', d => d.item.status === 'countered');
+  });
+  ok(!bad.length, `${bad.length} too early: ${[...new Set(bad)].slice(0, 5).join('; ')}`); ok(Object.keys(seen).length >= 9 && log > 40, `${log} log lines, only saw ${Object.keys(seen)}`); return Object.entries(seen).map(([k, v]) => `${k} ${v}`).join(', ');
+});
+
 // ---------- crowded moments: each is told, bounded, quick, and over soon after
 const names = (n, k) => Array.from({ length: k }, () => n);
 /** Plays f on a board with the table bound, then lets everything finish. @param {(g: any, t: Bare) => any} f */

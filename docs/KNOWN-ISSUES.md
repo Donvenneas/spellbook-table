@@ -1,6 +1,6 @@
 # Known issues
 
-Version 1.123.1. No Critical or High issue is known.
+Version 1.125.0. No Critical or High issue is known.
 
 ## Rules and cards
 
@@ -15,12 +15,16 @@ Version 1.123.1. No Critical or High issue is known.
 - Boards of more than about 5,000 tokens take seconds for each event.
 - The AI plays combos, combat and removal; it does not bluff or make deals in words.
 - With the flat table (3D off) the newer animations are not shown.
+- The limit on flashes was measured on five scenes (a storm of fifty spells, two board wipes, a fight, a combo), not on every effect. It is
+  not a medical promise: use Flashes: Reduced or Fewer animations if flashes can harm you.
 
 ## Online
 
 - The game runs in the host's browser: when the host closes it, the table waits. A friend can rejoin with the same link.
 - There are no accounts and no matchmaking server. Who has a seat's link has the seat.
 - `server.ps1` (start.bat) answers friends slower than the .exe: 35 ms instead of 5.
+- When the host's page is hidden (minimised, or behind another tab), the browser slows its timers to as little as one a minute, and the
+  game crawls or seems to stop until the page is shown again. `tests/online.mjs` often fails for the same reason: its host page is hidden.
 
 ## Never tried
 

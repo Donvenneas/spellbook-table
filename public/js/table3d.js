@@ -18,6 +18,9 @@ import { lookOf } from './cardlook3.js';
 import { idle, strikePose, marks, wayOf } from './creatures3.js';
 import { Director } from './director3.js';
 import { tempo } from './reel3.js';
+import { glare, Pace, SIZES, levelFor, middle, picturesFor, GpuTimer, Frames, drawGraph } from './steady3.js';
+import { store } from './util.js';
+import { surfacesFor, TABLES, MATS } from './surfaces3.js';
 
 /** @typedef {import('./ui.js').TableView} TableView */
 /** @typedef {{ x: number, y: number, z: number }} P3 */
@@ -41,10 +44,10 @@ const HALO = { pick: [0.12, 1.5, 0.6], chosen: [2, 0.25, 0.3], attack: [2.4, 0.3
  * ground), life (light over card pictures), waves (rings that bend the picture), props, air (floating particles), sharp (large card pictures).
  */
 export const GRAPHICS = {
-  ultra: { scale: 1, samples: 8, shadow: 3072, every: 1, amount: 1.3, bloom: 1, glass: 1, life: 1, waves: 1, props: 1, air: 1.4, sharp: 1 },
-  high: { scale: 1, samples: 4, shadow: 2048, every: 1, amount: 1, bloom: 1, glass: 1, life: 1, waves: 1, props: 1, air: 1, sharp: 1 },
-  medium: { scale: 0.85, samples: 4, shadow: 1536, every: 2, amount: 0.65, bloom: 1, glass: 0, life: 1, waves: 1, props: 1, air: 0.6, sharp: 1 },
-  low: { scale: 0.66, samples: 2, shadow: 1024, every: 3, amount: 0.35, bloom: 1, glass: 0, life: 0, waves: 0, props: 0, air: 0.25, sharp: 0 },
+  ultra: { scale: 1, samples: 8, shadow: 3072, every: 1, amount: 1.3, bloom: 1, glass: 1, life: 1, waves: 1, props: 1, air: 1.4, sharp: 1, real: 1 },
+  high: { scale: 1, samples: 4, shadow: 2048, every: 1, amount: 1, bloom: 1, glass: 1, life: 1, waves: 1, props: 1, air: 1, sharp: 1, real: 1 },
+  medium: { scale: 0.85, samples: 4, shadow: 1536, every: 2, amount: 0.65, bloom: 1, glass: 0, life: 1, waves: 1, props: 1, air: 0.6, sharp: 1, real: 1 },
+  low: { scale: 0.66, samples: 2, shadow: 1024, every: 3, amount: 0.35, bloom: 1, glass: 0, life: 0, waves: 0, props: 0, air: 0.25, sharp: 0, real: 0 },
 };
 /** the programs that hold a battlefield's own ground and far view */
 const PLACED = ['solid', 'room'];
@@ -86,7 +89,8 @@ export class Table3D {
     this.time = 0; this.last = 0; this.laid = 0; this.dirty = true; this.hoverId = 0; this.W = 0; this.H = 0; this.day = 0;
     /** @type {any[]} */ this.boards = [];
     /** @type {any} */ this.M = null; /** @type {any} */ this.inv = null;
-    this.slow = 0; this.fast = 0; this.frames = 0; /** @type {any} */ this.soon = 0; this.crawl = 0; this.tooSlow = false; /** how fast the pictures run, and a moment shown slowly */ this.pace = 'auto'; this.slowly = { k: 1, left: 0 }; /** the breathing of the place, whatever the pace */ this.calm = 0; this.asked = false; /** 1 down to 0 while a new game's camera comes down to the table */ this.opening = 0; this.first = true; this.css = '';
+    /** Auto's own measurements (steady3.js) */ this.auto = new Pace(); this.shown = new Frames(); /** @type {GpuTimer | null} */ this.timer = null; /** @type {{ s: number, ms: number[], gap: number[] } | null} */ this.trial = null; this.tested = ''; /** @type {HTMLCanvasElement | null} */ this.graph = null; this.sways = true;
+    this.frames = 0; /** @type {any} */ this.soon = 0; this.crawl = 0; this.tooSlow = false; /** how fast the pictures run, and a moment shown slowly */ this.pace = 'auto'; this.slowly = { k: 1, left: 0 }; /** the breathing of the place, whatever the pace */ this.calm = 0; this.asked = false; /** 1 down to 0 while a new game's camera comes down to the table */ this.opening = 0; this.first = true; this.css = '';
     this.user = { s: 1, x: 0, y: 0 }; /** @type {any} */ this.eyeOn = null; this.skips = 0; this.fade = 1;
     this.director = new Director(this);
     this.raf = 0;
@@ -104,19 +108,46 @@ export class Table3D {
     this.camMode = val('threeCam', ['subtle', 'cinematic', 'off']); this.camSense = { low: 0.5, normal: 1, high: 1.8 }[val('threeSense', ['normal', 'low', 'high'])] || 1;
     this.limit = +val('threeFps', ['0', '60', '30', '120']); this.lively = val('threeLife', ['full', 'calm', 'off']); this.pace = val('threePace', ['auto', '0.5', '1', '1.5', '2']);
     this.fx.flash = val('threeFlash', ['full', 'less']) === 'less' ? 0.3 : 1; this.power = { full: 1, calm: 0.6, light: 0.35 }[val('threePower', ['full', 'calm', 'light'])] || 1;
-    this.arenaPick = prefs.look_threeArena || 'auto';
-    if (this.level !== level) { this.slow = 0; this.fast = 0; }
+    this.arenaPick = prefs.look_threeArena || 'auto'; this.tablePick = val('threeTable', TABLES); this.matPick = val('threeMat', MATS);
+    this.sways = val('threeSway', ['on', 'off']) === 'on'; if (!this.sways) this.camMode = 'off';
+    this.fx.big = { normal: 1, large: 1.45, largest: 1.9 }[val('threeNums', ['normal', 'large', 'largest'])] || 1; this.fx.stay = { normal: 1, long: 1.8, longest: 2.8 }[val('threeStay', ['normal', 'long', 'longest'])] || 1;
+    this.graphs(val('threeGraph', ['off', 'on']) === 'on');
+    if (this.level !== level || this.quality !== was) this.auto.reset();
     this.tune(); this.place();
     this.check();
   }
   /** The level's values, with the single settings a person chose over them. */
   tune() {
     const o = { ...GRAPHICS[this.level] }; for (const [k, v] of Object.entries(OWN)) Object.assign(o, v[this.prefs['look_' + k]]);
-    this.opt = o; this.fx.amount = o.amount * (this.power || 1); this.fx.shakes = this.power || 1; this.propKey = '';
+    this.opt = o; this.fx.amount = o.amount * (this.power || 1); this.fx.shakes = this.sways ? this.power || 1 : 0; this.propKey = '';
     if (this.gl && this.W) this.size();
   }
   /** One of the four levels at once (the settings, the benchmark). @param {string} level */
-  preset(level) { this.quality = this.level = LEVELS.includes(level) ? level : 'high'; this.tune(); }
+  preset(level) { this.quality = this.level = LEVELS.includes(level) ? level : 'high'; this.auto.reset(); this.trial = null; this.tune(); }
+  /** The frame graph (Display), over the corner of the table. */
+  graphs(on) {
+    if (!on) { this.graph?.remove(); this.graph = null; return; }
+    if (this.graph) return; const c = this.graph = document.createElement('canvas'); c.width = 400; c.height = 170; c.className = 'graph3'; c.setAttribute('aria-hidden', 'true');
+    if (this.on) this.wrap().append(c);
+  }
+  /** The first game on a graphics card: three seconds at High are timed, and Auto starts there from then on. */
+  begin() {
+    const gl = this.gl, info = gl.getExtension('WEBGL_debug_renderer_info'), card = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), was = store('ct.gpu3');
+    if (this.quality !== 'auto') return;
+    if (was?.card === card && LEVELS.includes(was.level)) { this.tested = was.say || ''; if (!this.trialled) { this.trialled = true; this.level = was.level; this.tune(); } return; }
+    this.level = 'high'; this.tune(); this.trial = { s: 0, ms: [], gap: [] }; this.trialCard = card; this.trialled = true;
+  }
+  /** Display's "Check this device": the test again. */
+  again() { store('ct.gpu3', null); this.auto.reset(); if (this.on) this.begin(); }
+  /** @param {number} raw */
+  trying(raw) {
+    const q = this.trial; if (!q || this.quality !== 'auto') { this.trial = null; return; }
+    if (raw > 0.4) return; q.s += raw; q.gap.push(raw * 1000); if (this.timer?.last) q.ms.push(this.timer.last);
+    if (q.s < 3) return;
+    // (without the card's own time: a steady sixty a second is all a page can see)
+    const ms = q.ms.length > 8 ? middle(q.ms) : middle(q.gap) <= 18 ? 8 : middle(q.gap); this.trial = null; this.level = levelFor(ms);
+    this.tested = `tested: ${ms.toFixed(1)} ms for a picture at High`; store('ct.gpu3', { card: this.trialCard, level: this.level, say: this.tested }); this.tune();
+  }
   /** Which battlefield this game is played on (arenas3.js): it fades over when it changes. */
   place() {
     if (this.gl && !this.ready()) return; // (called again when they are)
@@ -154,7 +185,7 @@ export class Table3D {
   /** What to tell the person in Display. */
   status() {
     if (!this.on && this.gl && !this.broken && this.wanted()) return 'Getting ready: the graphics card is preparing the table.';
-    if (this.on) return `On (${this.level}${this.arena ? `, ${ARENAS[this.arena].label}` : ''}).`;
+    if (this.on) return `On (${this.level}${this.arena ? `, ${ARENAS[this.arena].label}` : ''}${this.quality !== 'auto' ? '' : this.trial ? ', testing your graphics card' : this.tested ? `, ${this.tested}` : ''}).`;
     if (this.broken) return `Off: ${this.broken}`;
     if (this.mode === 'off') return 'Off: the flat table is shown.';
     if (innerWidth <= 1150) return 'Off while the window is narrow.';
@@ -170,14 +201,15 @@ export class Table3D {
     this.place(); if (this.broken || !this.ready()) return;
     this.on = true; this.first = true; this.dirty = true;
     const wrap = this.wrap();
-    wrap.prepend(this.canvas); wrap.append(this.front);
+    wrap.prepend(this.canvas); wrap.append(this.front); if (this.graph) wrap.append(this.graph);
+    this.begin();
     document.body.classList.add('three');
     this.last = 0; cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(t => this.frame(t));
   }
   hide() {
     this.on = false; cancelAnimationFrame(this.raf);
     document.body.classList.remove('three');
-    this.canvas?.remove(); this.front?.remove();
+    this.canvas?.remove(); this.front?.remove(); this.graph?.remove();
     if (this.view) this.view.els.table.style.transform = '';
     this.css = '';
     document.querySelectorAll('.fly3').forEach(e => e.classList.remove('fly3'));
@@ -263,7 +295,7 @@ export class Table3D {
     gl.bindVertexArray(this.ribVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.ribBuf);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
     gl.bindVertexArray(null);
-    this.tex = textureStore(gl, 260, () => { this.dirty = true; });
+    this.tex = textureStore(gl, picturesFor(/** @type {any} */ (navigator).deviceMemory), () => { this.dirty = true; }, true); this.timer = new GpuTimer(gl);
     // (the picture that stands in when shadows are off: made here, as making one in the middle of a frame would redirect it)
     this.blank = shadowTarget(gl, 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.targets = null; this.shadow = null; this.backKey = ''; this.backTex = null;
@@ -330,7 +362,7 @@ export class Table3D {
     });
   }
   size() {
-    const gl = this.gl, q = this.opt, dpr = Math.min(2, devicePixelRatio || 1) * q.scale;
+    const gl = this.gl, q = this.opt, dpr = Math.min(2, devicePixelRatio || 1) * q.scale * SIZES[this.auto.size];
     const w = Math.max(16, Math.round(Math.min(this.W * dpr, 3000))), h = Math.max(16, Math.round(w * this.H / this.W));
     if (this.targets && this.targets.w === w && this.targets.h === h && this.targets.key === `${q.samples}|${q.shadow}`) return;
     if (this.targets) { this.targets.scene.free(); this.targets.bloom.forEach(b => b.free()); this.targets.glass.free(); this.shadow?.free(); }
@@ -496,18 +528,23 @@ export class Table3D {
     this.raf = requestAnimationFrame(t => this.frame(t));
     const view = this.view, table = view?.els.table, menu = document.getElementById('startMenu'), setup = document.getElementById('setup');
     if (!view || !table?.isConnected || document.hidden || (menu && !menu.hidden) || (setup && !setup.hidden)) { this.last = now; return; }
-    if (this.canvas.parentElement !== table.parentElement) { this.wrap().prepend(this.canvas); this.wrap().append(this.front); }
+    if (this.canvas.parentElement !== table.parentElement) { this.wrap().prepend(this.canvas); this.wrap().append(this.front); if (this.graph) this.wrap().append(this.graph); }
     const still = motionOff(), quiet = still || document.body.classList.contains('less-motion'); this.cam.quiet = quiet;
     // nothing going on: half the frames are plenty (and hardly any with Fewer animations)
-    const lively = this.fx.alive || this.moving || this.hoverId || this.dirty;
+    const lively = this.fx.alive || this.moving || this.hoverId || this.dirty || !!this.trial;
     const gap = Math.max(lively ? 0 : still ? 400 : 30, this.limit ? 1000 / this.limit - 2 : 0);
     if (now - this.last < gap) return;
     const raw = this.last ? (now - this.last) / 1000 : 0.016, dt = Math.min(0.05, raw);
     this.last = now; this.calm += dt;
     // (the pictures' own speed: the setting, the game's speed, and a slow moment; the game's clock is never touched)
-    const go = dt * tempo(this.pace, view.g.clock?.speed) * (this.slowly.left > 0 ? this.slowly.k : 1); this.slowly.left = Math.max(0, this.slowly.left - dt); this.time += go;
-    this.adapt(raw, lively);
-    try { this.advance(go, still, quiet); this.draw(); } catch (e) { this.broken = 'drawing it failed.'; console.warn('3D table:', e); this.hide(); }
+    const go = dt * tempo(this.pace, view.g.clock?.speed) * (this.slowly.left > 0 ? this.slowly.k : 1); this.slowly.left = Math.max(0, this.slowly.left - dt); this.time += go; this.fx.rate = go > 0 && dt > 0 ? go / dt : 1;
+    this.adapt(raw, lively); if (this.trial && !still) this.trying(raw);
+    try { const t0 = performance.now(); this.advance(go, still, quiet); this.draw(); this.shown.add(raw * 1000, performance.now() - t0); if (this.graph) this.plot(); } catch (e) { this.broken = 'drawing it failed.'; console.warn('3D table:', e); this.hide(); }
+  }
+  /** The frame graph's words and bars. */
+  plot() {
+    const x = this.graph?.getContext('2d'), s = this.shown.say(), g = this.timer, T = this.targets; if (!x || !T) return;
+    drawGraph(x, this.shown, [`${s.fps.toFixed(0)} a second, slow frames ${s.slow.toFixed(1)} ms, page ${s.work.toFixed(1)} ms`, `${this.level}, ${T.w}x${T.h}, ${this.fx.parts.length} particles, ${this.actors.size} cards`, g?.count ? `card ${g.total.toFixed(1)} ms: ${Object.entries(g.ms).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')}` : "the graphics card's time is not told here"]);
   }
   /** Everything on the table moves at k times its speed for so many real seconds. */
   slowMotion(k, seconds) { if (!motionOff()) this.slowly = { k, left: Math.min(2.5, seconds) }; }
@@ -517,19 +554,20 @@ export class Table3D {
     this.crawl = raw > 0.4 && raw < 6 ? this.crawl + 1 : 0;
     if (this.quality === 'auto' && this.crawl >= 4) { this.crawl = 0; if (this.level !== 'low') { this.level = 'low'; this.tune(); } else if (this.mode === 'auto') { this.tooSlow = true; this.check(); } return; }
     if (this.quality !== 'auto' || !lively || raw > 0.4 || (this.limit && this.limit < 60)) return;
-    if (raw > 0.027) { this.slow++; this.fast = 0; } else if (++this.fast > 200) { this.slow = 0; this.fast = 0; }
-    if (this.slow > 70 && this.level !== 'low') { this.level = LEVELS[LEVELS.indexOf(this.level) + 1]; this.slow = 0; this.tune(); }
+    if (this.trial) return;
+    const what = this.auto.frame(raw, this.timer?.total); if (what === 'size') { if (this.gl && this.W) this.size(); }
+    else if (what === 'level') { if (this.level === 'low') this.auto.size = SIZES.length - 1; else { this.level = LEVELS[LEVELS.indexOf(this.level) + 1]; this.tune(); } }
   }
   advance(dt, still, quiet) {
     const view = /** @type {TableView} */ (this.view), g = view.g, c = this.cam, body = document.body.dataset;
     // the camera: CSS perspective from just above the middle, the table hinged at its near edge
     const goal = (TILT[/** @type {keyof typeof TILT} */ (this.pref || body.camera || 'auto')] ?? TILT.auto) * Math.PI / 180;
     c.tilt = still || !this.settled ? goal : damp(c.tilt, goal, 5, dt); this.settled = true;
-    const sway = quiet ? 0 : 1;
+    const sway = quiet || !this.sways ? 0 : 1;
     c.px = damp(c.px, sway * this.mouse.x * 0.011, 3, dt); c.py = damp(c.py, sway * this.mouse.y * -0.009, 3, dt);
     c.push = damp(c.push || 0, 0, 1.1, dt);
     // a new game: the camera comes down to the table out of the far view (the page moves with it, so clicks stay true)
-    if (this.opening && this.W) { this.opening = quiet || this.camMode === 'off' ? 0 : Math.max(0, this.opening - dt / 1.5); this.moving = true; }
+    if (this.opening && this.W) { this.opening = !sway || this.camMode === 'off' ? 0 : Math.max(0, this.opening - dt / 1.5); this.moving = true; }
     const down = smooth(this.opening);
     // (a resized window: the camera fits it in this very frame)
     const box = this.wrap(); if (box.clientWidth !== this.W || box.clientHeight !== this.H) this.fit(box.clientWidth, box.clientHeight);
@@ -651,7 +689,9 @@ export class Table3D {
     const L = [{ x: 72, y: 24, z: 190, r: 660, c: H.a.map(v => v * 2.1 * fl(1)) }, { x: this.W - 72, y: 24, z: 190, r: 660, c: H.a.map(v => v * 2.1 * fl(4)) }];
     const b = this.boards.reduce((m, x) => (x.glow > (m?.glow || 0.02) ? x : m), null);
     if (b) L.push({ x: b.x + b.w / 2, y: b.y + b.h * 0.35, z: 150, r: 520, c: b.color.map(v => v * 0.8 * b.glow) });
-    for (const x of [...this.fx.lights].filter(l => l.t >= 0).sort((p, q) => q.t / q.life - p.t / p.life).slice(-(6 - L.length))) { const k = (1 - x.t / x.life) ** 1.6; L.push({ ...x, c: x.c.map(v => v * k) }); }
+    // (the strongest at this moment: one that drops out is a faint one, so the light never jumps)
+    const far = this.fx.lights.map(l => ({ l, k: this.fx.glow(l) })).filter(e => e.k > 0.004).sort((p, q) => glare(q.l) * q.k - glare(p.l) * p.k);
+    for (const { l, k } of far.slice(0, 6 - L.length)) L.push({ ...l, c: l.c.map(v => v * k) });
     const lp = new Array(24).fill(0), lc = new Array(18).fill(0);
     L.slice(0, 6).forEach((l, i) => { lp[i * 4] = l.x; lp[i * 4 + 1] = l.y; lp[i * 4 + 2] = l.z; lp[i * 4 + 3] = l.r; for (let j = 0; j < 3; j++) lc[i * 3 + j] = l.c[j]; });
     const x0 = -160, y0 = -170, q = this.shadow, m = this.mood;
@@ -702,12 +742,12 @@ export class Table3D {
   draw() {
     const gl = this.gl, P = this.pr;
     if (!this.W || !this.targets || !this.backTex || !this.boards.length || gl.isContextLost()) return;
-    const U = this.light();
+    this.tex.pump(); const U = this.light(), T = /** @type {GpuTimer} */ (this.timer); T.read(); T.start(!!this.graph || !!this.trial);
     gl.disable(gl.CULL_FACE); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
     // 1. the lamp's view, for the shadows (kept for a frame or two on lighter levels while nothing moves)
     this.bindTex(0, null); this.bindTex(4, null);
     if (this.shadow && (!this.shaded || this.moving || ++this.skips >= this.opt.every)) {
-      this.skips = 0; this.shaded = true; this.instN = 0;
+      T.pass('shadows'); this.skips = 0; this.shaded = true; this.instN = 0;
       this.shadow.bind(); gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 3);
       this.things(P.depth, true); const cards = Math.min(400, this.instN);
       P.depth.use().set(U); gl.bindBuffer(gl.ARRAY_BUFFER, this.instBuf); gl.bufferData(gl.ARRAY_BUFFER, this.inst, gl.DYNAMIC_DRAW, 0, Math.max(1, cards) * 24);
@@ -719,22 +759,27 @@ export class Table3D {
     this.bindTex(0, this.shadow?.tex || this.noShadow());
     // 2. what flies in front of the boards goes on the front layer
     const front = this.fx.busy || this.ribbonsOn() || [...this.actors.values()].some(a => a.front) || this.loose.length > 0;
-    if (front) { this.targets.scene.bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); this.mirrored = false; U.uRes = [this.targets.w, this.targets.h, 0]; this.drawFront(U); this.finish(true); this.mirrored = !!this.opt.glass && !!this.opt.bloom; if (this.mirrored) { const a = this.targets.bloom[1], b = this.targets.glass; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.fbo); gl.blitFramebuffer(0, 0, a.w, a.h, 0, 0, b.w, b.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); } this.pen.clearRect(0, 0, this.front.width, this.front.height); this.pen.drawImage(this.canvas, 0, 0); this.inked = true; }
+    if (front) { T.pass('front'); this.targets.scene.bind(); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); this.mirrored = false; U.uRes = [this.targets.w, this.targets.h, 0]; this.drawFront(U); T.pass('glow'); this.finish(true); this.mirrored = !!this.opt.glass && !!this.opt.bloom; if (this.mirrored) { const a = this.targets.bloom[1], b = this.targets.glass; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.fbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.fbo); gl.blitFramebuffer(0, 0, a.w, a.h, 0, 0, b.w, b.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); } this.pen.clearRect(0, 0, this.front.width, this.front.height); this.pen.drawImage(this.canvas, 0, 0); this.inked = true; }
     else if (this.inked || this.mirrored) { this.mirrored = false; this.pen.clearRect(0, 0, this.front.width, this.front.height); this.inked = false; }
     // 3. the table itself
-    gl.enable(gl.DEPTH_TEST); // (the finishing pass turns it off)
+    T.pass('table'); gl.enable(gl.DEPTH_TEST); // (the finishing pass turns it off)
     this.targets.scene.bind(); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     U.uRes = [this.targets.w, this.targets.h, this.mirrored ? 1 : 0]; if (this.mirrored) this.bindTex(4, this.targets.glass.tex);
-    this.drawBack(U); this.finish(false);
+    this.drawBack(U); T.pass('glow'); this.finish(false); T.end();
   }
   drawBack(U) {
     const gl = this.gl, P = this.pr, H = /** @type {any} */ (this.hall), W = this.W, h = this.H, S = P.solid.use().set(U);
     const pic = k => this.tex.get(`/skins/textures/${k}.jpg`, { repeat: true })?.tex || this.white();
-    this.bindTex(1, pic(H.top)); this.bindTex(2, pic(H.mat)); this.bindTex(3, this.white());
+    const R = this.opt.real ? surfacesFor(this.arena || (document.documentElement.dataset.skin ? 'skin' : ''), this.tablePick || '', this.matPick || '', (u, o) => this.tex.get(u, o)) : { ground: null, own: false, mat: null, trim: null, prop: null, on: null }, G = R.ground;
+    this.bindTex(1, G ? G.color : pic(H.top)); this.bindTex(2, R.mat ? R.mat.color : pic(H.mat));
+    [[5, G?.map], [6, R.mat?.map], [8, R.trim?.color], [9, R.trim?.map], [10, R.prop?.color], [11, R.prop?.map]].forEach(([u, t]) => this.bindTex(u, t || this.white())); this.bindTex(3, this.white());
+    const have = [G ? 1 : 0, R.mat ? 1 : 0, R.trim ? 1 : 0, 0], all = [G, R.mat, R.trim, R.prop];
     const day = this.view?.g.dayNight === 'night' ? 0.72 : 1;
+    // (a trim has no use for its usual light: there it says how much of a metal it is)
+    S.set({ uMapA: 5, uMapB: 6, uTexT: 8, uMapT: 9, uTexP: 10, uMapP: 11, uHave: have, uOwn: [R.own ? 1 : 0, this.arena ? 1 : 0], uWide: all.map(s => s?.wide || 1), uDeep: all.map(s => s?.bump || 0), uMean: all.map((s, i) => (i === 2 ? s?.metal ?? 1 : s?.mean || 1)), uTintB: R.mat ? R.mat.tint : [1, 1, 1], uTintT: R.trim ? R.trim.tint : [1, 1, 1] });
     S.set({ uTexA: 1, uTexB: 2, uArt: 3, uMetalCol: H.metal, uArtOn: 0, uLost: 0, uActive: 0 });
     const tw = W + 90, th = h + 84;
-    S.set({ uKind: 0, uM: move(W / 2, h / 2 + 4, -38), uDim: [tw, th, 56], uTint: H.tint.map(v => v * day), uRough: H.rough, uSeat: H.gem, uEmis: 0.5, uCenter: [W / 2, h / 2, Math.min(W, h) * 0.36, 0] }); this.mSlab.draw();
+    S.set({ uKind: 0, uM: move(W / 2, h / 2 + 4, -38), uDim: [tw, th, 56], uTint: (R.own && G ? G.tint : H.tint).map(v => v * day), uRough: H.rough, uSeat: H.gem, uEmis: 0.5, uCenter: [W / 2, h / 2, Math.min(W, h) * 0.36, 0] }); this.mSlab.draw();
     for (const b of this.boards) {
       const art = this.tex.get(b.art);
       this.bindTex(3, art?.tex || this.white());
@@ -742,11 +787,11 @@ export class Table3D {
       const face = this.tex.get(b.av.url), r = b.av.r; this.bindTex(3, face?.tex || this.white());
       S.set({ uKind: 2, uM: mul(move(b.av.x + Math.sin(this.time * 60) * 5 * (b.jolt || 0), b.av.y, TOP), mul(rotZ(Math.sin(this.time * 47) * 0.06 * (b.jolt || 0)), scale(r, r, r * 0.6))), uDim: [1, 1, 1], uArtOn: face ? 1 : 0, uArtRatio: face ? face.w / face.h : 1 }); this.mMedal.draw();
     }
-    for (const p of this.scenery().props) { S.set({ uKind: p.kind, uM: this.propMatrix(p), uDim: [1, 1, 1], uTint: p.tint, uMetalCol: p.top || H.metal, uMetal: p.kind === 5 ? (p.m === 'bowl' ? 0.9 : 0) : p.moss || 0, uRough: p.kind === 5 ? 0.35 : 0.85, uSeat: p.glow || [0, 0, 0], uEmis: p.emis || 0 }); this.meshes[p.m].draw(); }
+    for (const p of this.scenery().props) { S.set({ uHave: [have[0], have[1], have[2], R.prop && p.kind === 6 && (!R.on || R.on.includes(p.m)) ? 1 : 0], uKind: p.kind, uM: this.propMatrix(p), uDim: [1, 1, 1], uTint: p.tint, uMetalCol: p.top || H.metal, uMetal: p.kind === 5 ? (p.m === 'bowl' ? 0.9 : 0) : p.moss || 0, uRough: p.kind === 5 ? 0.35 : 0.85, uSeat: p.glow || [0, 0, 0], uEmis: p.emis || 0 }); this.meshes[p.m].draw(); }
     // light lying under the cards
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     P.decal.use().set(U); gl.bindVertexArray(this.empty);
-    for (const d of this.fx.decals) { if (d.t < 0) continue; P.decal.set({ uKind: d.kind, uT: d.t / d.life, uSeed: d.seed, uPower: d.power, uColor: d.c, uSize: [d.r, d.r], uInner: [1, 1], uM: mul(move(d.x, d.y, TOP + d.z), rotZ(d.rot)) }); gl.drawArrays(gl.TRIANGLES, 0, 6); }
+    for (const d of this.fx.decals) { if (d.t < 0) continue; P.decal.set({ uKind: d.kind, uT: d.t / d.life, uSeed: d.seed, uPower: this.fx.laidPower(d), uColor: d.c, uSize: [d.r, d.r], uInner: [1, 1], uM: mul(move(d.x, d.y, TOP + d.z), rotZ(d.rot)) }); gl.drawArrays(gl.TRIANGLES, 0, 6); }
     for (const a of this.actors.values()) {
       if (!a.halo || a.fly || a.front) continue;
       if (a.clip && (a.p.x < a.clip[0] || a.p.x > a.clip[2] || a.p.y < a.clip[1] || a.p.y > a.clip[3])) continue;
@@ -814,7 +859,7 @@ export class Table3D {
     if (this.fx.domes.length) { P.dome.use().set(U); for (const d of this.fx.domes) if (d.t >= 0) { const k = d.t / d.life, r = d.r * (0.7 + 0.3 * backOut(Math.min(1, k * 4))); P.dome.set({ uM: mul(move(d.x, d.y, TOP + d.z), scale(r, r, r * 0.62)), uKind: d.kind, uT: k, uColor: d.c }); this.mDome.draw(); } }
     gl.depthMask(true);
     if (heads.length) {
-      P.solid.use().set({ ...U, uKind: 5, uMetal: 0.2, uRough: 0.3, uDim: [1, 1, 1], uTexA: 1, uTexB: 2, uArt: 1 });
+      P.solid.use().set({ ...U, uKind: 5, uMetal: 0.2, uRough: 0.3, uDim: [1, 1, 1], uTexA: 1, uTexB: 2, uArt: 1, uMapA: 1, uMapB: 1, uTexT: 1, uMapT: 1, uTexP: 1, uMapP: 1 });
       for (const [path, color] of heads) {
         const e = path[path.length - 1], b = path[path.length - 3], d = [e.x - b.x, e.y - b.y, e.z - b.z], l = Math.hypot(...d) || 1, k = d.map(v => v / l), s = Math.abs(k[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1];
         let u = [s[1] * k[2] - s[2] * k[1], s[2] * k[0] - s[0] * k[2], s[0] * k[1] - s[1] * k[0]]; const ul = Math.hypot(...u) || 1; u = u.map(v => v / ul); const q = [k[1] * u[2] - k[2] * u[1], k[2] * u[0] - k[0] * u[2], k[0] * u[1] - k[1] * u[0]], r = 8;

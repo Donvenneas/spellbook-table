@@ -316,7 +316,7 @@ export class Director {
   number(p, text, c, size) {
     // (several numbers at one spot fan out beside each other)
     const n = this.fx.words.filter(w => w.kind === 'number' && w.t < 0.7 && Math.abs((w.at ?? w.x) - p.x) < 8 && Math.abs(w.y - p.y) < 60).length;
-    if (n < 7) this.fx.word({ at: p.x, x: p.x - n * size * 1.15, y: p.y, z: (p.z || 0) + 30, text, c, size, life: 1.35 });
+    if (n < 7) this.fx.word({ at: p.x, x: p.x - n * size * 1.15 * this.fx.big, y: p.y, z: (p.z || 0) + 30, text, c, size, life: 1.35 });
   }
   counters({ o, n }, up) {
     const a = this.t.actors.get(o.iid); if (!a) return; const room = stage.room(), c = up ? MAGIC.G.c2 : [0.7, 0.25, 1.2], w = a.p.w;

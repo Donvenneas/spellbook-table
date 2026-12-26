@@ -1998,6 +1998,10 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
 ### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 3075. Real materials on the 3D table (sections A and C in FX-ROADMAP.md, 23 items).
+  Done: version 1.125.0. Twelve photographed surfaces (CC0, from ambientCG) lie on the battlefields: black rock and copper in the caldera, snow, rippled sand, slate and green bronze in the ruins, mossy bark, gold rims, a leather rim for the default table. Settings has a table top of walnut, slate or leather, and playmats of felt, leather or parchment. Help lists everything made by others with its licence.
+- [x] 3936. Steadier and more comfortable 3D table (first batch of section U in FX-ROADMAP.md, 34 of 65 items).
+  Done: version 1.124.0. Never more than three flashes a second in any place, measured from the picture, and board wipes brighten the table softly. Auto makes the picture smaller before it lowers the quality, and tests your graphics card in the first game. New settings: 3D style (Calm, Standard, Spectacle), a still camera, larger and longer damage numbers, captions for sounds, a frame graph and a graphics report. Every instant and sorcery among the 3,500 has its own kind of effect.
 - [x] 3154. Card pictures are never bent.
   Done: version 1.123.1. The moving art on 3D cards is now light and small glints over an untouched picture, as Scryfall asks; resting creatures hover and tilt but stay flat.
 - [x] 2711. Phase 11: ready for release.
@@ -2048,7 +2052,7 @@ finding is fixed, so the What's new window never shows an empty round.
 ## Next: 1,000 graphics, sound and effect improvements (asked for 2026-12-25)
 
 The list is in `FX-ROADMAP.md`: items 3001 to 4000 in 21 sections, with the free sources and their licences. Item 3154 (card pictures are
-never bent) is done in 1.123.1; section U is next.
+never bent) is done in 1.123.1. The first 34 items of section U are done in 1.124.0; the rest of it is open there.
 
 ## Next: the polish round (asked for 2026-12-06: "audit and find at least 1000 improvements ... create a working roadmap")
 

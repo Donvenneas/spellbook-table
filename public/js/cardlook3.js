@@ -42,8 +42,25 @@ const SCHOOLS = [
   ['copy', /\bcop(?:y|ies)\b/],
   ['drain', /loses? (?:\d+|x|that much|half)[^.]{0,20}life/],
   ['sight', /\bscry\b|\bsurveil\b|look at the top/],
+  // (what the lines above don't know: asked last, so nothing they name changes)
+  ['counter', /\bexile (?:any number of )?target spells?\b/],
+  ['bend', /change the targets? of|choose new targets for/],
+  ['blink', /\bexile .{0,120}(?:return|returns) (?:it|them|that card|those cards)\b.{0,40}battlefield/],
+  ['reanimate', /return from your graveyard to the battlefield|return the chosen cards to the battlefield/],
+  ['regrow', /graveyard gains? flashback|cast spells from your graveyard/],
+  ['wipe', /sacrifices the rest|each creature gets? twice|airbend all|attacking creature, its owner puts/],
+  ['burn', /damage to each (?:player|of up to|opponent)/],
+  ['destroy', /\bdestroy x target\b/], ['exile', /\bexile that creature\b/],
+  ['bounce', /return (?:two|up to|any|x|those).{0,60}to their owners?'? ?s?'? hands?|into its owner's library/],
+  ['tutor', /search target (?:opponent|player)'s library/],
+  ['rally', /additional combat phase|\bgoads?\b|double (?:the power|strike)/],
+  ['ramp', /adds? an additional|additional lands?\b|untap all nonland|put (?:all|those|x|any number of) (?:land|permanent|creature)? ?cards?.{0,60}onto the battlefield/],
+  ['heal', /double target player's life/],
+  ['glimpse', /\b(?:exiles?|reveals?) (?:the top|cards from the top)|exiles? cards from the top/],
+  ['silence', /can't (?:cast|lose|be countered|block)|loses? all (?:other )?abilities/],
+  ['pump', /\bproliferate\b|\battach\b/],
 ];
-export const SCHOOL_NAMES = [...SCHOOLS.map(s => s[0]), 'arcane'];
+export const SCHOOL_NAMES = [...new Set(SCHOOLS.map(s => s[0])), 'arcane'];
 
 // Kinds of creature, most telling type first (a Zombie Dragon is a dragon). Each kind has its own movement (creatures3.js).
 /** @type {[string, string][]} */

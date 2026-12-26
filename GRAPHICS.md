@@ -127,6 +127,18 @@ Same computer, card count and picture sizes as before (RTX 4060 Ti, four boards,
 
 After 3,000 more busy frames: no memory growth, and no particles, marks, lights or cards left over. The start menu's scene isn't in these numbers; it draws at most 960 pixels wide, 30 times a second, and only while the menu shows.
 
+### Version 1.125.0
+
+Twelve photographed surfaces (`surfaces3.js`; color with its shade in one picture, bumps and roughness in another; 4.4 MB together, loaded when first drawn). Run by turns with 1.123.1, three times each: High is the same within the noise (3.3 ms quiet both, a board wipe 3.7 and 3.8); Low takes 2.9 ms in place of 2.6 in a board wipe.
+
+### Version 1.124.0
+
+Same computer and scenes, with the limit on flashes: Ultra 3.12, 3.67 and 3.98 ms; High 2.59, 2.79 and 3.25; Medium 2.14, 2.47 and 3.00; Low 2.11, 2.01 and 2.50.
+With 200 cards High takes 4.03, 4.02 and 5.03 ms, with 400 cards 5.41, 5.59 and 7.30. Later runs: `tests/bench3d-history.json`.
+
+Flashes, measured from the picture (`tests/steady3d.mjs`, worst second, before and now): storm of fifty spells 4 and 3, Wrath of God 3 and 2, wipe in five colors 4 and 3,
+ten blows 1 and 1, combo 1 and 1. The whole screen's quickest rise in brightness in Wrath of God: 0.34 and 0.13 in a tenth of a second.
+
 ## 12. Tests
 
 - All Node suites pass, golden games included, so rules, AI and replays are unchanged.

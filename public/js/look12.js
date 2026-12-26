@@ -10,8 +10,10 @@ export const LOOK = {
   loopPlay: ['instant', 'quick', 'cinematic', 'full', 'calm'], glow: ['on', 'off'], depth: ['on', 'off'], res: ['auto', '100', '75', '50'], bgGlass: ['off', 'dark', 'glass'],
   three: ['auto', 'on', 'off'], threeQ: ['auto', 'ultra', 'high', 'medium', 'low'],
   // (Round 14) the battlefield, the camera, how strong effects are, and single graphics settings over the level's own
-  threeArena: ['auto', 'random', 'hall', 'forest', 'volcano', 'ice', 'arcane', 'dark', 'celestial', 'sea', 'ruins'], threeCam: ['subtle', 'cinematic', 'off'], threeSense: ['normal', 'low', 'high'],
+  threeArena: ['auto', 'random', 'hall', 'forest', 'volcano', 'ice', 'arcane', 'dark', 'celestial', 'sea', 'ruins'], threeTable: ['', 'walnut', 'slate', 'leather'], threeMat: ['', 'felt', 'leather', 'parchment'], threeCam: ['subtle', 'cinematic', 'off'], threeSense: ['normal', 'low', 'high'],
   threePace: ['auto', '0.5', '1', '1.5', '2'], threeLife: ['full', 'calm', 'off'], threePower: ['full', 'calm', 'light'], threeFlash: ['full', 'less'], threeFps: ['0', '30', '60', '120'],
+  // (1.124.0) comfort: a still camera, larger numbers and longer ones; the frame graph
+  threeSway: ['on', 'off'], threeNums: ['normal', 'large', 'largest'], threeStay: ['normal', 'long', 'longest'], threeGraph: ['off', 'on'],
   threeShadow: ['', 'sharp', 'soft', 'off'], threeBloom: ['', 'strong', 'soft', 'off'], threeParts: ['', 'many', 'some', 'few'], threeGlass: ['', 'on', 'off'], threeAA: ['', 'x8', 'x4', 'x2', 'off'], threeTex: ['', 'sharp', 'small'],
 };
 /** (item 2141) presets set several at once; changing one of those by hand makes the preset "custom" */
@@ -21,6 +23,18 @@ export const PRESETS = {
   battery: { label: 'Battery saver', perf: true, glow: 'off', depth: 'off', closeup: 'flat', res: '50', entrance: 'off' },
 };
 export const PRESET_KEYS = ['perf', 'glow', 'depth', 'closeup', 'res', 'entrance'];
+
+/** (items 3975 and 3976) how lively the 3D table is, in one press; soft: loud moments softened. Keys not named go back to their first choice. */
+export const STYLES = {
+  calm: { label: 'Calm', soft: true, set: { threeFlash: 'less', threePower: 'light', threeCam: 'off', threeSway: 'off', threeLife: 'calm', threePace: '0.5', threeParts: 'few' } },
+  standard: { label: 'Standard', soft: false, set: {} },
+  spectacle: { label: 'Spectacle', soft: false, set: { threeCam: 'cinematic', threeParts: 'many', threeBloom: 'strong', threeGlass: 'on', threeShadow: 'sharp' } },
+};
+export const STYLE_KEYS = ['threeFlash', 'threePower', 'threeCam', 'threeSway', 'threeLife', 'threePace', 'threeParts', 'threeBloom', 'threeGlass', 'threeShadow'];
+/** Which style the settings match ('' when none). */
+export const styleOf = prefs => Object.keys(STYLES).find(k => !!prefs.sndSoft === STYLES[k].soft && STYLE_KEYS.every(x => look(prefs, x) === (STYLES[k].set[x] ?? LOOK[x][0]))) || '';
+/** Puts a style into prefs (the caller saves). */
+export function applyStyle(prefs, key) { const s = STYLES[key]; if (!s) return; for (const x of STYLE_KEYS) prefs['look_' + x] = s.set[x] ?? LOOK[x][0]; prefs.sndSoft = s.soft; }
 
 /** A saved value, or the default when it isn't one of the choices. */
 export const look = (prefs, k) => (LOOK[k].includes(prefs['look_' + k]) ? prefs['look_' + k] : LOOK[k][0]);

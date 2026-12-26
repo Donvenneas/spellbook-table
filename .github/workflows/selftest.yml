@@ -35,6 +35,8 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Type check (ratchet)
         run: node tests/typecheck.mjs
+      - name: Files from outside (register, licences, checksums, size budget)
+        run: node tests/assets.mjs
       - name: Golden card readings (effects parser over 3,500 saved cards)
         run: node tests/cards.mjs
       - name: Golden games (rules 4 and 5 outcomes unchanged)

@@ -14,7 +14,10 @@ import { gather, hurl, sweep, doom, unmake, unfold, grave, pulse } from '../publ
 import { WAYS, MARKS, idle, strikePose, strikeTrail, strikeLands, summon, fall, marks, CONTACT } from '../public/js/creatures3.js';
 import { FS } from '../public/js/menu3.js';
 import { ARENAS, ARENA_CHOICES, arenaFor, propsFor, GROUND, VISTA, forArena } from '../public/js/arenas3.js';
-import { LOOK } from '../public/js/look12.js';
+import { LOOK, STYLES, STYLE_KEYS, styleOf, applyStyle } from '../public/js/look12.js';
+import { FlashGuard, Pace, SIZES, levelFor, picturesFor, Frames, GpuTimer, graphicsReport, glare } from '../public/js/steady3.js';
+import { SURFACES, PLACED_ON, TABLES, MATS, surfacesFor } from '../public/js/surfaces3.js';
+import { CAPTIONS, UNSAID, Captions, placeOf } from '../public/js/captions3.js';
 import { Hold, FACE } from '../public/js/inspect3.js';
 
 const filter = process.argv[2]?.toLowerCase();
@@ -125,6 +128,60 @@ test('battlefields: each has its ground, its view and things around it, and the 
 test('settings: Display offers exactly the choices each 3D setting knows', () => {
   const page = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   for (const [k, list] of Object.entries(LOOK).filter(([k]) => k.startsWith('three'))) { const m = page.match(new RegExp(`id="look_${k}"[^>]*>(.*?)</select>`)); ok(m, `no select for ${k}`); const got = [...m[1].matchAll(/value="([^"]*)"/g)].map(x => x[1]); ok(got.length === list.length && got.every(v => list.includes(v)), `${k}: ${got} and ${list}`); }
+});
+// ---------- steady: flashes, a lighter picture in time, reports (steady3.js, 1.124.0)
+test('flashes: never more than two sudden lights a second in one place, however fast the pictures run', () => {
+  for (const rate of [0.5, 1, 2]) {
+    const f = new Effects(); f.rate = rate; const p = { x: 500, y: 400, z: 10 }, on = [];
+    for (let i = 0; i < 600; i++) { if (i % 5 === 0) { f.clash(p, [1, 0.4, 0.2], 1); f.magic(p, 'W', 120, 1); f.light({ ...p, r: 900, c: [9, 9, 9], t: -0.2 }); } const was = new Set(f.lights.filter(l => l.asked)); f.step(rate / 60); for (const l of f.lights) if (l.asked && !was.has(l) && l.r >= 200 && l.rise < 0.25 && l.t < 0.1) on.push(f.real); }
+    for (const t of on) { const n = new Set(on.filter(x => x >= t && x < t + 1).map(x => Math.round(x * 20))).size; ok(n <= 3, `${n} in a second at speed ${rate}`); }
+    ok(f.guard.softened > 50, 'nothing was softened');
+  }
+  const g = new FlashGuard(); ok(g.ask(1, { x: 0, y: 0, r: 100 }) && g.ask(1.02, { x: 5, y: 0, r: 100 }) && g.ask(1.4, { x: 0, y: 0, r: 100 }) && !g.ask(1.6, { x: 0, y: 0, r: 100 }), 'the third in a second is let through'); ok(g.ask(1.6, { x: 900, y: 0, r: 100 }), 'another place has its own count'); ok(g.ask(2.6, { x: 0, y: 0, r: 100 }), 'never lets go');
+});
+test('flashes: a light over the whole table swells and has a limit; Reduced is dimmer still', () => {
+  const top = flash => { const f = new Effects(); f.flash = flash; f.light({ x: 800, y: 450, z: 190, r: 1500, c: [7, 6, 3.5], life: 1.2 }); let first = -1, most = 0; for (let i = 0; i < 80; i++) { const l = f.lights[0]; if (!l) break; const v = glare(l) * f.glow(l); if (first < 0) first = v; most = Math.max(most, v); f.step(1 / 60); } return { first, most }; };
+  const a = top(1), b = top(0.3); ok(a.first < 0.05, `jumps to ${a.first}`); ok(a.most > 1.5 && a.most <= 3.2, `${a.most} at the most`); ok(b.most < a.most, 'Reduced is not dimmer');
+});
+test('steady: late frames make the picture smaller first, then lower the level, and calm ones let it grow without swinging', () => {
+  const p = new Pace(), run = (s, n, gpu = 0) => { const out = []; for (let i = 0; i < n; i++) { const w = p.frame(s, gpu); if (w) out.push(w); } return out; };
+  ok(!run(1 / 60, 5000).length && p.size === 0, 'changes while all is well');
+  ok(run(0.04, 130).join() === 'size,size,level' && p.size === 0, 'wrong order'); p.reset(); run(0.04, 60); ok(SIZES[p.size] === 0.7, 'not at 70%');
+  ok(!run(1 / 60, 3000, 14).length, 'grows though the card is busy'); ok(run(1 / 60, 3000, 3).join() === 'size,size' && p.size === 0, 'does not grow back');
+  let n = 0; p.reset(); for (let k = 0; k < 40; k++) n += run(0.04, 30).length + run(1 / 60, 1200, 3).length; ok(n < 40, `changed ${n} times in 14 minutes of swinging`);
+  ok(levelFor(4) === 'high' && levelFor(18) === 'medium' && levelFor(60) === 'low', 'start level'); ok(picturesFor(undefined) === 260 && picturesFor(8) === 260 && picturesFor(4) < 260 && picturesFor(2) < picturesFor(4), 'pictures by memory');
+});
+test('steady: the graphics card\'s timer adds up each picture and survives a break', () => {
+  let ready = false, broken = false, now = 0; const gl = /** @type {any} */ ({ QUERY_RESULT_AVAILABLE: 1, QUERY_RESULT: 2, getExtension: () => ({ TIME_ELAPSED_EXT: 9, GPU_DISJOINT_EXT: 8 }), createQuery: () => ({}), deleteQuery() {}, beginQuery() { now++; }, endQuery() {}, getParameter: () => broken, getQueryParameter: (q, w) => (w === 1 ? ready : 2e6) });
+  const t = new GpuTimer(gl); for (let i = 0; i < 5; i++) { t.read(); t.start(true); t.pass('shadows'); t.pass('table'); t.pass('glow'); t.end(); } ok(!t.count && t.waiting.length === 15, 'answered too soon');
+  ready = true; t.read(); t.start(true); ok(t.count === 4 && Math.abs(t.total - 6) < 1e-6 && Math.abs(t.ms.table - 2) < 1e-6, `${t.count} ${t.total}`); t.pass('table'); t.end(); broken = true; t.read(); ok(!t.waiting.length, 'keeps broken answers');
+  const none = new GpuTimer(/** @type {any} */ ({ getExtension: () => null })); none.start(true); none.pass('x'); none.end(); none.read(); ok(!none.count, 'needs the timer');
+  const f = new Frames(10); for (let i = 0; i < 25; i++) f.add(i < 24 ? 16 : 50, 2); ok(f.list('gap').at(-1) === 50 && f.n === 10 && Math.round(f.say().fps) === 63, 'frames');
+});
+test('steady: the graphics report holds settings and speed, and nothing personal', () => {
+  const say = graphicsReport({ gl: null, status: () => 'On (high).', shown: new Frames(), timer: null, auto: new Pace(), actors: new Map(), fx: new Effects(), lost: 0, targets: null }, { version: '1.2.3', agent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari', look: { look_threeQ: 'high', look_threeArena: '<b>x</b>', name: 'Someone', look_view: 'grid', apiName: 'x' } });
+  ok(/1\.2\.3/.test(say) && /Chrome 140 on Windows/.test(say) && /threeQ high/.test(say), say); ok(!/Someone|<b>|grid|NT 10/.test(say), say);
+});
+test('captions: every sound is either put in words or known to say nothing; repeats count up, places are told', () => {
+  const all = Object.keys(SOUNDS), none = all.filter(k => !CAPTIONS[k] && !UNSAID.includes(k)), extra = [...Object.keys(CAPTIONS), ...UNSAID].filter(k => !SOUNDS[k]); ok(!none.length && !extra.length, `no words: ${none}; no sound: ${extra}`);
+  ok(placeOf({ pan: -0.6, far: 0.5 }) === 'far left' && placeOf({ pan: 0.6, far: 0 }) === 'near right' && placeOf({ pan: 0 }) === 'middle' && placeOf({}) === '', 'places');
+  const c = new Captions(); for (let i = 0; i < 5; i++) c.hear('death', { pan: -0.5, far: 0.6 }, i * 0.1); c.hear('hover', {}, 0.5); ok(c.lines.length === 1 && c.lines[0].n === 5 && /×5/.test(c.html()) && /far left/.test(c.html()), c.html());
+  for (const n of ['counter', 'heal', 'combo', 'win']) c.hear(n, {}, 1); ok(c.lines.length === 3, 'too many lines'); ok(c.clear(9) && !c.lines.length, 'they stay for ever');
+});
+test('styles: Calm, Standard and Spectacle set known choices, and a change by hand leaves them', () => {
+  for (const [k, s] of Object.entries(STYLES)) { for (const [x, v] of Object.entries(s.set)) ok(STYLE_KEYS.includes(x) && LOOK[x].includes(v), `${k}: ${x} ${v}`); const p = { look_threeQ: 'low' }; applyStyle(p, k); ok(styleOf(p) === k && p.look_threeQ === 'low', k); p.look_threeCam = p.look_threeCam === 'off' ? 'subtle' : 'off'; ok(styleOf(p) !== k, `${k} still shown`); }
+  ok(styleOf({}) === 'standard', 'a new player has another style');
+});
+test('surfaces: every one is here and on the register, lies somewhere, and the drawn one stands in while it is missing', () => {
+  const reg = new Set(JSON.parse(readFileSync(new URL('../public/assets/register.json', import.meta.url), 'utf8')).files.map(f => f.file)), used = new Set([...TABLES, ...MATS]);
+  for (const [k, P] of Object.entries(PLACED_ON)) { ok(k === '' || ARENAS[k], `no place ${k}`); for (const x of [P.ground, P.trim, P.prop]) if (x) { ok(SURFACES[x], `no surface ${x}`); used.add(x); } if (P.on) ok(P.on.every(m => propsFor(k, 1500, [1, 1, 1]).props.some(p => p.m === m && p.kind === 6)), `${k}: nothing to put it on`); }
+  for (const [k, s] of Object.entries(SURFACES)) { ok(reg.has(`public/assets/surfaces/${s.file}.webp`) && reg.has(`public/assets/surfaces/${s.file}-map.webp`), `${k} is not here`); ok(used.has(k), `${k} is never used`); ok(s.mean > 0 && s.wide > 50 && s.tint.length === 3, k); }
+  ok([...TABLES, ...MATS].every(k => !k || SURFACES[k]) && TABLES.join() === LOOK.threeTable.join() && MATS.join() === LOOK.threeMat.join(), 'Settings offers others');
+  const none = surfacesFor('volcano', 'walnut', 'felt', () => null); ok(!none.ground && !none.own && !none.mat && !none.trim && !none.prop, 'half a surface'); const half = surfacesFor('volcano', '', '', u => (/-map/.test(u) ? null : { tex: 1 })); ok(!half.ground, 'a color without its map');
+  const all = surfacesFor('volcano', 'walnut', '', u => ({ tex: u })); ok(all.own && /wood066/.test(all.ground.color) && !all.mat && /metal047b/.test(all.trim.map), 'wrong surface'); ok(!surfacesFor('skin', '', '', u => ({ tex: u })).trim, 'another skin lost its metal');
+});
+test('numbers: larger and longer when asked, titles as they were', () => {
+  const f = new Effects(); f.big = 1.9; f.stay = 2.8; f.word({ text: '5', size: 40, life: 1.35 }); f.word({ text: 'x', kind: 'title', size: 78, life: 1.7 }); ok(f.words[0].size === 76 && f.words[0].life > 3.7 && f.words[1].size === 78 && f.words[1].life === 1.7, JSON.stringify(f.words));
 });
 test('effects: fewer particles when the quality is lower', () => {
   const n = k => { const f = new Effects(); f.amount = k; f.magic({ x: 0, y: 0, z: 0 }, 'R', 80, 1); for (let i = 0; i < 12; i++) f.step(1 / 60); return f.parts.length; };

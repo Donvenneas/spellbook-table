@@ -21,7 +21,7 @@ export const KEEP = {
 /** Everything else saved, and why it is not backed up (tests/progress.mjs fails when a new key is in neither list) */
 export const SKIP = {
   caches: ['ct.otags2', 'ct.precons', 'ct.preconList', 'ct.rulings', 'ct.cedh', 'ct.sets', 'ct.i18nCards2', 'ct.cardsStaleBefore', 'ct.metaTrend', 'ct.spellbook', 'ct.bulk', 'ct.prints', 'ct.cards.meta', 'ct.vanguard', 'ct.planar.archenemy', 'ct.planar.planechase'],
-  'this PC or this visit only': ['ct.autosave', 'ct.reloadResume', 'ct.joined', 'ct.tables', 'ct.builderDraft', 'ct.puzzleDraft', 'ct.handView', 'ct.friendSkin', 'ct.wizSeen', 'ct.wizTour', 'ct.tour14deck', 'ct.tour14tables', 'ct.libCount', 'ct.repaired', 'ct.autoBackup', 'ct.errors', 'ct.running'],
+  'this PC or this visit only': ['ct.autosave', 'ct.reloadResume', 'ct.joined', 'ct.tables', 'ct.builderDraft', 'ct.puzzleDraft', 'ct.handView', 'ct.friendSkin', 'ct.wizSeen', 'ct.wizTour', 'ct.tour14deck', 'ct.tour14tables', 'ct.libCount', 'ct.repaired', 'ct.autoBackup', 'ct.errors', 'ct.running', 'ct.gpu3'],
 };
 const hash = (/** @type {string} */ s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h.toString(16); };
 

@@ -3,6 +3,7 @@
 // game, and Math.random is used on purpose (never the game's own dice), so replays are unaffected.
 
 import { huesOf } from './cardlook3.js';
+import { FlashGuard, glare } from './steady3.js';
 
 const TAU = Math.PI * 2;
 export const rnd = (a, b) => a + Math.random() * (b - a);
@@ -21,7 +22,7 @@ export function linear(c) {
   const f = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   return [f(n >> 16), f((n >> 8) & 255), f(n & 255)];
 }
-const WHITE = [1, 1, 1];
+const WHITE = [1, 1, 1], smooth = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
 export const lift = (c, k) => /** @type {[number, number, number]} */ (c.map(v => v * k));
 
 // How each color of magic looks: its light, a second color, and what flies about
@@ -41,6 +42,8 @@ export class Effects {
   /** @param {{ max?: number }} [o] */
   constructor(o = {}) {
     this.max = o.max || 5000;
+    /** real seconds, however fast the pictures run: the limit on flashes counts these */ this.real = 0; this.rate = 1; this.guard = new FlashGuard();
+    /** the size of the numbers and how long they stay (Display) */ this.big = 1; this.stay = 1;
     /** how many particles an effect makes: 1 for all of them, less on slower devices */
     this.amount = 1;
     /** @type {any[]} */ this.parts = [];
@@ -77,25 +80,52 @@ export class Effects {
   /** n particles, fewer on lower quality and while the air is already full */
   many(n, f) { const m = Math.max(1, Math.round(n * this.amount * Math.max(0.2, 1 - this.parts.length / this.max))); for (let i = 0; i < m; i++) this.part(f(i, m)); }
   /** @param {any} d */
-  decal(d) { this.decals.push({ x: 0, y: 0, z: 0.6, r: 100, kind: 0, c: [1, 1, 1], power: 1, rot: 0, seed: Math.random(), life: 1, t: 0, ...d }); if (this.decals.length > 60) this.decals.shift(); }
+  decal(d) {
+    const q = { x: 0, y: 0, z: 0.6, r: 100, kind: 0, c: [1, 1, 1], power: 1, rot: 0, seed: Math.random(), life: 1, t: 0, rise: 0, asked: false, ...d };
+    if (q.t >= 0) this.laid(q);
+    this.decals.push(q); if (this.decals.length > 60) this.decals.shift();
+  }
+  /** Light lying over much of the table counts as a flash too: it swells, is never dazzling, and is fainter past three a second. */
+  laid(q) {
+    q.asked = true; const g = glare(q) * q.power; if (q.r < 85 || Math.max(...q.c) * q.power < 0.5) return;
+    if (g > 0.55) q.power *= 0.55 / g;
+    if (g > 0.25) { q.rise = 0.35; if (this.flash < 1) q.power *= 0.5; }
+    if (!this.guard.ask(this.real, q)) { q.power *= 0.3; q.rise = Math.min(0.45, q.life * 0.4); }
+  }
+  /** @param {any} q */
+  laidPower(q) { return q.power * (q.rise ? smooth(q.t / q.rise) : 1); }
   /** @param {any} l */
-  light(l) { const q = { x: 0, y: 0, z: 60, r: 400, c: [1, 1, 1], life: 0.6, t: 0, ...l }; if (this.flash < 1) { q.c = q.c.map(v => v * this.flash); q.life = Math.max(q.life, 0.9); } this.lights.push(q); if (this.lights.length > 40) this.lights.shift(); }
+  light(l) {
+    const q = { x: 0, y: 0, z: 60, r: 400, c: [1, 1, 1], life: 0.6, t: 0, rise: 0, asked: false, ...l };
+    if (this.flash < 1) { q.c = q.c.map(v => v * this.flash); q.life = Math.max(q.life, 0.9); }
+    if (q.t >= 0) this.lit(q);
+    this.lights.push(q); if (this.lights.length > 40) this.lights.shift();
+  }
+  /** A light goes off: a wide one swells instead of jumping and is never dazzling, and more than three a second in one place become soft glows. */
+  lit(q) {
+    q.asked = true; const g = glare(q); if (q.r < 200 || Math.max(...q.c) < 1) return;
+    if (g > 3.2) q.c = q.c.map(v => v * 3.2 / g);
+    if (g > 0.5) q.rise = Math.max(q.rise, 0.05 + 0.03 * Math.min(4, g));
+    if (!this.guard.ask(this.real, { x: q.x, y: q.y, r: q.r * 0.4 })) { q.c = q.c.map(v => v * 0.35); q.life = Math.max(q.life, 1); q.rise = q.life * 0.45; }
+  }
+  /** How bright a light is now, 0 to 1. */
+  glow(q) { return q.t < 0 ? 0 : (1 - q.t / q.life) ** 1.6 * (q.rise ? smooth(q.t / q.rise) : 1); }
   /** a ring that bends the picture as it spreads. @param {any} w */
   wave(w) { if (this.waves.length < 6) this.waves.push({ x: 0, y: 0, z: 10, r: 260, k: 1, life: 0.6, t: 0, ...w }); }
   /** a band of light along a path of points. @param {any} r */
   ray(r) { this.rays.push({ path: [], w: 10, kind: RAY.beam, c: [1, 1, 1], life: 0.5, grow: 0, power: 1, t: 0, ...r }); if (this.rays.length > 60) this.rays.shift(); }
   /** a dome of light over something. @param {any} d */
-  dome(d) { this.domes.push({ x: 0, y: 0, z: 0, r: 60, c: [1, 1, 1], kind: 0, life: 1.2, t: 0, ...d }); if (this.domes.length > 24) this.domes.shift(); }
+  dome(d) { const q = { x: 0, y: 0, z: 0, r: 60, c: [1, 1, 1], kind: 0, life: 1.2, t: 0, ...d }; if (q.r >= 85 && !this.guard.ask(this.real, q)) q.c = q.c.map(v => v * 0.4); this.domes.push(q); if (this.domes.length > 24) this.domes.shift(); }
   /** something flying from a to b: step(p, k, dt) each frame draws it, hit(b) when it is there.
    * @param {{ a: P3, b: P3, h?: number, side?: number, life?: number, ease?: number, t?: number, step: (p: P3, k: number, dt: number) => void, hit?: (p: P3) => void }} m */
   mover(m) { if (this.movers.length < 80) this.movers.push({ h: 60, side: 0, life: 0.4, ease: 1.6, t: 0, ...m }); else m.hit?.(m.b); }
   /** @param {any} w */
-  word(w) { this.words.push({ x: 0, y: 0, z: 40, size: 40, c: [1, 1, 1], life: 1.4, t: 0, rise: 90, kind: 'number', ...w }); }
+  word(w) { this.words.push({ x: 0, y: 0, z: 40, size: 40, c: [1, 1, 1], life: 1.4, t: 0, rise: 90, kind: 'number', ...w }); const q = this.words[this.words.length - 1]; if (q.kind !== 'title') q.size *= this.big; if (q.kind === 'number') q.life *= this.stay; }
   jolt(k) { this.shake = Math.min(14, Math.max(this.shake, k * this.shakes)); }
 
   /** @param {number} dt seconds */
   step(dt) {
-    this.now += dt;
+    this.now += dt; this.real += dt / (this.rate || 1);
     if (this.later.length) { const due = this.later.filter(x => x.at <= this.now); if (due.length) { this.later = this.later.filter(x => x.at > this.now); for (const x of due) x.f(); } }
     this.shake *= Math.exp(-dt * 6.5); if (this.shake < 0.05) this.shake = 0;
     if (this.movers.length) {
@@ -120,6 +150,8 @@ export class Effects {
     }
     this.parts.length = n;
     for (const k of ['decals', 'lights', 'words', 'shards', 'bolts', 'rays', 'domes', 'waves']) this[k] = this[k].filter(x => (x.t += dt) < x.life);
+    for (const l of this.lights) if (!l.asked && l.t >= 0) this.lit(l);
+    for (const d of this.decals) if (!d.asked && d.t >= 0) this.laid(d);
   }
 
   /** Sixteen numbers a particle, for the instance buffer; returns how many were written. @param {Float32Array} out */

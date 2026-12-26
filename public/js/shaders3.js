@@ -143,14 +143,20 @@ export const SHADERS = {
       float e=1./512.; vec3 w=vec3(.3,.6,.1); float h=dot(texture(t,uv).rgb,w);
       return normalize(n+vec3(h-dot(texture(t,uv+vec2(e*2.,0.)).rgb,w),h-dot(texture(t,uv+vec2(0.,e*2.)).rgb,w),0.)*k);
     }
+    // photographed surfaces (surfaces3.js). uHave: ground, mat, trim, prop are there; uWide: their size; uDeep: their bumps; uMean: their usual light
+    uniform sampler2D uMapA,uMapB,uTexT,uMapT,uTexP,uMapP; uniform vec4 uHave,uWide,uDeep,uMean; uniform vec3 uTintB,uTintT; uniform vec2 uOwn;
+    vec3 bump(vec3 q,vec3 n,float k,inout float rough){ rough=mix(rough,clamp(q.b,.1,1.),.6); return normalize(n+vec3(q.r*2.-1.,1.-q.g*2.,0.)*k); }
+    void ground(vec2 w,inout vec3 base,inout vec3 n,inout float rough){ if(uHave.x<.5) return; float k=smoothstep(.22,.6,rough); vec2 g=w/uWide.x; vec3 t=texture(uTexA,g).rgb;
+      base*=mix(vec3(1.),min(t/uMean.x,vec3(3.)),.8*k); n=bump(texture(uMapA,g).rgb,n,uDeep.x*k,rough); }
     vec3 brushed(vec2 p,vec3 n){ float s=noise(vec2(p.x*.05,p.y*1.7))-.5; return normalize(n+vec3(s*.05,s*.12,0.)); }
     void main(){
       vec3 n=normalize(vN),c,emi=vec3(0.); vec2 p=vQ.xy*uDim.xy; float sh=shadowAt(vP+n*2.);
       if(uKind==0){ // the table top: wood, stone or marble with a metal rim and an inlaid ring
         float d=-box(p,uDim.xy*.5,uDim.x*.02); vec2 uv=p/430.;
-        vec3 base=texture(uTexA,uv).rgb*uTint; float rough=uRough,metal=0.;
-        base*=.75+.5*fbm(p*.006); n=grain(uTexA,uv,n,2.2);
-        if(uArena>0) place(vP.xy,uTime,base,n,rough,metal,emi);
+        vec3 base=vec3(0.); float rough=uRough,metal=0.;
+        if(uOwn.x>.5){ uv=p/uWide.x; base=texture(uTexA,uv).rgb*uTint*(.8+.4*fbm(p*.006)); n=bump(texture(uMapA,uv).rgb,n,uDeep.x,rough); }
+        else { if(uHave.x<.5){ base=texture(uTexA,uv).rgb*uTint; base*=.75+.5*fbm(p*.006); n=grain(uTexA,uv,n,2.2); }
+          if(uArena>0){ place(vP.xy,uTime,base,n,rough,metal,emi); ground(vP.xy,base,n,rough); } }
         vec2 r=(vP.xy-uCenter.xy)/uCenter.z; float R=length(r), an=atan(r.y,r.x);
         float ring=smoothstep(.012,.006,abs(R-1.))+smoothstep(.009,.004,abs(R-.86))+smoothstep(.007,.003,abs(R-.52));
         float tick=smoothstep(.35,.2,abs(fract(an*24./6.2832)-.5))*step(.9,R)*step(R,.96);
@@ -161,16 +167,20 @@ export const SHADERS = {
         if(m>.01){
           vec2 e=uDim.xy*.5-abs(p), sg=sign(p), dir=e.x<e.y?vec2(sg.x,0.):vec2(0.,sg.y);
           float bev=smoothstep(12.,0.,d)-smoothstep(12.,25.,d)*rim;
-          base=mix(base,uMetalCol*mix(1.,.6,rim),m); metal=m*.95; rough=mix(rough,mix(.3,.46,rim),m);
-          n=normalize(mix(n,brushed(p,vec3(0,0,1)),m)+vec3(dir*bev*.8*rim,0.));
+          vec3 mc=uMetalCol*mix(1.,.6,rim), mn=brushed(p,vec3(0,0,1)); float mr=mix(.3,.46,rim), mm=.95;
+          if(uHave.z>.5){ vec2 g=vP.xy/uWide.z; float r=mr; vec3 b=bump(texture(uMapT,g).rgb,vec3(0,0,1),uDeep.z,r); mc=mix(mc,texture(uTexT,g).rgb*uTintT,rim); mn=normalize(mix(mn,b,rim)); mr=mix(mr,r,rim); mm=mix(mm,uMean.z,rim); }
+          base=mix(base,mc,m); metal=m*mm; rough=mix(rough,mr,m);
+          n=normalize(mix(n,mn,m)+vec3(dir*bev*.8*rim,0.));
         }
         base*=1.-.55*smoothstep(28.,24.,d)*smoothstep(20.,25.,d);
         c=shade(base,metal,rough,n,vP,sh)+mirror(n,rough);
         emi+=uSeat*inl*(.25+.2*sin(uTime*.9+R*6.-an))*uEmis;
       } else if(uKind==1){ // a playmat: a raised metal frame around leather stamped with the commander's art
         float d=-box(p,uDim.xy*.5,14.); vec2 uv=p/260.;
-        vec3 base=texture(uTexB,uv).rgb*uTint; float rough=.72,metal=0.; n=grain(uTexB,uv,n,1.6);
-        vec3 deep=vec3(0.); if(uArena>0){ vec3 q=base; place(vP.xy,uTime,q,n,rough,metal,deep); float quiet=smoothstep(4.,60.,d); base=mix(q*mix(.7,.27,quiet),base,.14); metal*=.5; rough=max(rough,.3); deep*=mix(.75,.3,quiet); n=normalize(mix(n,vec3(0.,0.,1.),.35)); }
+        vec3 base=texture(uTexB,uv).rgb*uTint; float rough=.72,metal=0.; vec3 deep=vec3(0.);
+        if(uHave.y>.5){ uv=p/uWide.y; base=texture(uTexB,uv).rgb*uTintB; n=bump(texture(uMapB,uv).rgb,n,uDeep.y,rough); rough=max(rough,.45); }
+        else n=grain(uTexB,uv,n,1.6);
+        if(uArena>0&&uHave.y<.5){ vec3 q=base; place(vP.xy,uTime,q,n,rough,metal,deep); ground(vP.xy,q,n,rough); float quiet=smoothstep(4.,60.,d); base=mix(q*mix(.7,.27,quiet),base,.14); metal*=.5; rough=max(rough,.3); deep*=mix(.75,.3,quiet); n=normalize(mix(n,vec3(0.,0.,1.),.35)); }
         if(uArtOn>.5){ // the art covers the mat, faded towards the edges so the cards and words stand out
           vec2 q=p/uDim.xy; float ra=uDim.x/uDim.y/uArtRatio; q=ra>1.?vec2(q.x,q.y/ra):vec2(q.x*ra,q.y); q.y=q.y-.04;
           vec3 art=texture(uArt,clamp(q+.5,0.,1.)).rgb; float v=smoothstep(0.,.35,d/uDim.y);
@@ -181,9 +191,11 @@ export const SHADERS = {
         float fr=smoothstep(9.,8.,d);
         float corner=smoothstep(1.,-1.,box(abs(p)-uDim.xy*.5+vec2(13.),vec2(17.),5.));
         float me=clamp(uArena>0?fr:max(fr,corner),0.,1.);
-        base=mix(base,uMetalCol,me); metal=me; rough=mix(rough,.28,me);
+        vec3 mc=uMetalCol, mn=brushed(p,vec3(0,0,1)); float mr=.28, mm=1.;
+        if(uHave.z>.5&&uOwn.y>.5){ vec2 g=vP.xy/uWide.z; mc=texture(uTexT,g).rgb*uTintT; mn=bump(texture(uMapT,g).rgb,vec3(0,0,1),uDeep.z,mr); mm=uMean.z; }
+        base=mix(base,mc,me); metal=me*mm; rough=mix(rough,mr,me);
         float bev=smoothstep(4.5,0.,d)-smoothstep(4.5,9.,d)*fr;
-        n=normalize(mix(n,brushed(p,vec3(0,0,1)),me)+vec3(dir*bev*1.1*me,0.));
+        n=normalize(mix(n,mn,me)+vec3(dir*bev*1.1*me,0.));
         base*=1.-.6*smoothstep(15.,9.,d)*(1.-me);
         vec3 grey=vec3(dot(base,vec3(.3,.59,.11))); base=mix(base,grey*.35,uLost);
         c=shade(base,metal,rough,n,vP,sh)+mirror(n,rough)*.8+deep*(1.-me)*(1.-uLost);
@@ -207,8 +219,12 @@ export const SHADERS = {
         c=shade(uTint*.35,.0,.08,n,vP,sh); vec3 rr=refract(-v,n,.72); c+=env(rr,.12)*uTint*.8;
         emi=uTint*(f*.7+.25+.25*sin(uTime*1.3+vP.x))*uEmis;
       } else if(uKind==6){ // stone, bark and coral: rough, darker in its hollows, with moss, frost or gold on its upper side
-        vec3 q=vP*.045; float f=fbm(q.xy+q.z*1.7+uTime*0.), g=fbm(q.yx*2.7+q.z*3.1); vec3 base=uTint*(.45+1.1*f)*(.8+.4*g); n=normalize(n+vec3(f-.5,g-.5,0.)*.7);
-        base=mix(base,uMetalCol,smoothstep(.35,.8,n.z+g*.5-.25)*uMetal); c=shade(base,0.,uRough,n,vP,sh); emi=uSeat*uEmis*smoothstep(.06,.0,abs(f-.5))*(.6+.4*sin(uTime*.9+vP.x)); }
+        vec3 q=vP*.045; float f=fbm(q.xy+q.z*1.7+uTime*0.), g=fbm(q.yx*2.7+q.z*3.1); vec3 base=uTint*(.45+1.1*f)*(.8+.4*g); float ro=uRough;
+        if(uHave.w>.5){ // the same surface seen from three sides, so nothing needs unwrapping
+          vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z; vec3 u=vP/uWide.w; vec3 t=texture(uTexP,u.yz).rgb*w.x+texture(uTexP,u.xz).rgb*w.y+texture(uTexP,u.xy).rgb*w.z, m=texture(uMapP,u.yz).rgb*w.x+texture(uMapP,u.xz).rgb*w.y+texture(uMapP,u.xy).rgb*w.z;
+          base=uTint*(.75+.5*f)*min(t/uMean.w,vec3(3.)); ro=mix(ro,m.b,.6); n=normalize(n+vec3((m.r*2.-1.)*(1.-w.x),(m.r*2.-1.)*w.x,m.g*2.-1.)*uDeep.w*.6); }
+        else n=normalize(n+vec3(f-.5,g-.5,0.)*.7);
+        base=mix(base,uMetalCol,smoothstep(.35,.8,n.z+g*.5-.25)*uMetal); c=shade(base,0.,ro,n,vP,sh); emi=uSeat*uEmis*smoothstep(.06,.0,abs(f-.5))*(.6+.4*sin(uTime*.9+vP.x)); }
       else { c=shade(uTint,uMetal,uRough,n,vP,sh); emi=uSeat*uEmis; }
       o=vec4(c+emi,1.);
     }`],

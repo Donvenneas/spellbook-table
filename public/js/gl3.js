@@ -239,14 +239,16 @@ export function mesh(gl, g) {
 /**
  * Pictures by address, loaded once, the least recently used dropped when there are too many. get() answers at once:
  * the texture, or null while it loads (or if it can't be loaded).
+ * paced: pictures wait, already read, until pump() (once a frame) hands them to the graphics card a few at a time.
  * @param {WebGL2RenderingContext} gl
  */
-export function textureStore(gl, max = 260, onLoad = () => {}) {
+export function textureStore(gl, max = 260, onLoad = () => {}, paced = false) {
   /** @type {Map<string, { tex: WebGLTexture | null, state: 'loading' | 'ready' | 'bad', used: number, w: number, h: number, retry: number }>} */
   const all = new Map();
   const an = gl.getExtension('EXT_texture_filter_anisotropic');
   const aniso = an ? Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 0;
-  let clock = 0;
+  let clock = 0, mark = 0;
+  /** @type {(() => void)[]} */ let queue = [];
   /** @param {TexImageSource} src */
   const upload = (src, { repeat = false, srgb = true, premultiply = false } = {}) => {
     const tex = gl.createTexture();
@@ -265,7 +267,8 @@ export function textureStore(gl, max = 260, onLoad = () => {}) {
   };
   const trim = () => {
     if (all.size <= max) return;
-    for (const [k, e] of [...all].filter(([, x]) => x.state !== 'loading').sort((a, b) => a[1].used - b[1].used).slice(0, all.size - max)) { gl.deleteTexture(e.tex); all.delete(k); }
+    // (never one the last frame used: a board with more pictures than fit would load them again and again)
+    for (const [k, e] of [...all].filter(([, x]) => x.state !== 'loading' && x.used <= mark).sort((a, b) => a[1].used - b[1].used).slice(0, all.size - max)) { gl.deleteTexture(e.tex); all.delete(k); }
   };
   return {
     upload,
@@ -282,16 +285,23 @@ export function textureStore(gl, max = 260, onLoad = () => {}) {
         if (/^https?:/.test(url) && !url.startsWith(location.origin)) img.crossOrigin = 'anonymous';
         img.decoding = 'async';
         const bad = () => { made.state = 'bad'; made.retry = performance.now() + 20000; };
-        img.onload = () => {
+        const give = () => {
           if (gl.isContextLost()) return;
           try { made.tex = upload(img, opts); made.w = img.naturalWidth; made.h = img.naturalHeight; made.state = 'ready'; trim(); onLoad(); } catch { bad(); }
         };
+        img.onload = () => { if (paced) img.decode().then(() => queue.push(give), bad); else give(); };
         img.onerror = bad;
         img.src = url;
       }
       e.used = ++clock;
       return e.state === 'ready' ? e : null;
     },
+    /** Hands waiting pictures over: at least one, and more while it is quick. @param {number} [ms] */
+    pump(ms = 3) {
+      const t = performance.now(); if (queue.length) do /** @type {() => void} */ (queue.shift())(); while (queue.length && performance.now() - t < ms);
+      mark = clock;
+    },
+    get waiting() { return queue.length; },
     get size() { return all.size; },
   };
 }

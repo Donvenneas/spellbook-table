@@ -48,6 +48,12 @@ function renderHelp(focus = null) {
 // (Round 12, item 2303) topic: open on the section whose title has these words (the (?) buttons beside new panels)
 export async function openHelp(topic = '') {
   try { help ||= await (await fetch('data/help.json', { cache: 'no-store' })).json(); } catch { return; }
+  // (the credits come from the register of outside files, so they can't fall behind)
+  if (!help.credits) try {
+    const files = (await (await fetch('assets/register.json', { cache: 'no-store' })).json()).files, by = new Map(); help.credits = true;
+    for (const f of files) { const k = `${f.author}|${f.licence}`, e = by.get(k) || { names: new Set(), source: new URL(f.source).origin, author: f.author, licence: f.licence }; e.names.add(f.name); by.set(k, e); }
+    help.sections.push({ title: 'Credits and licences', parent: '', text: `Made by others, and free to use. Everything else, the sounds and 3D shapes too, was made for this game.\n\n| Made by | What | Licence |\n|---|---|---|\n${[...by.values()].map(e => `| [${e.author}](${e.source}) | ${[...e.names].join(', ')} | ${e.licence} |`).join('\n')}` });
+  } catch { /* the rest of Help still opens */ }
   $('helpModal').hidden = false;
   const want = String(topic || '').toLowerCase();
   const at = want ? help.sections.findIndex(x => x.title.toLowerCase() === want) : -1;

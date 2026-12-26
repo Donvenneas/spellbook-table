@@ -53,7 +53,10 @@ import { openDeckPicker, fixToFit } from './deckpick.js';
 import { boards, board, numberOne, playerLevel, eventNow, countdown as countdownTo0, FINISHES, earnedFinishes, deckRank, finishFor } from './records12.js';
 import { commanderPack, commanderPool, makePack as cmdPack, aiKeep, fitScore, popularity, roleOf, deckPanel, finishList, rng as draftRng, PACKS, KEEP, SYNERGY_RANGE, THEME_NAMES } from './cmddraft.js';
 import { MenuScene } from './menu3.js';
-import { LOOK, look, applyLook, presetOf, applyPreset, PRESETS, PRESET_KEYS, measureFps, watchFrames, installTilt } from './look12.js';
+import { LOOK, look, applyLook, presetOf, applyPreset, PRESETS, PRESET_KEYS, STYLES as STYLES3, styleOf, applyStyle, measureFps, watchFrames, installTilt } from './look12.js';
+import { graphicsReport } from './steady3.js';
+import { showCaptions } from './captions3.js';
+import { stage } from './stage3.js';
 import { showDice, firstBanner } from './dice12.js';
 // One choice for how well the AI seats play (setup screen; the numbers are in aiskill.js). 'auto' goes by the seat's bracket.
 import { LEVELS, levelOf, levelSetup, cleanSkill, giveSkill } from './aiskill.js';
@@ -1707,6 +1710,8 @@ function syncLook() {
   const pr = prefs.lookAuto ? 'auto' : presetOf(prefs);
   $('lookPreset').querySelectorAll('[data-preset]').forEach(b => b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.preset === pr)));
   $('threeSay').textContent = table3d.status();
+  const st = styleOf(prefs); $('threeStyle').querySelectorAll('[data-style]').forEach(b => b.setAttribute('aria-pressed', String(/** @type {HTMLElement} */ (b).dataset.style === st)));
+  /** @type {HTMLInputElement} */ ($('dispCaptions')).checked = !!prefs.captions;
   $('lookPresetSay').textContent = pr === 'custom' ? 'Custom: you changed a setting below. Pick a preset to start from it again.' : pr === 'auto' ? `Auto: ${PRESETS[prefs.lookAutoPick || 'balanced']?.label || ''}, from the device check.` : '';
 }
 $('displayModal').addEventListener('change', e => {
@@ -1733,7 +1738,22 @@ $('lookPreset').addEventListener('click', async e => {
   applyPreset(prefs, k);
   store('ct.prefs', prefs); applyDisplay(true); syncLook(); view?.render();
 });
-$('btnDeviceCheck').addEventListener('click', async () => { $('deviceSay').textContent = 'Measuring…'; const r = await measureFps(); $('deviceSay').textContent = r.say; });
+$('btnDeviceCheck').addEventListener('click', async () => {
+  $('deviceSay').textContent = 'Measuring…'; table3d.again(); const r = await measureFps(table3d.on ? 3500 : 1500);
+  $('deviceSay').textContent = r.say; $('threeSay').textContent = table3d.status();
+});
+$('threeStyle').addEventListener('click', e => {
+  const b = /** @type {HTMLElement | null} */ (e.target instanceof Element ? e.target.closest('[data-style]') : null); if (!b || !STYLES3[b.dataset.style || '']) return;
+  applyStyle(prefs, b.dataset.style || ''); Mixer.soft = !!prefs.sndSoft; /** @type {HTMLInputElement} */ ($('sndSoft')).checked = !!prefs.sndSoft;
+  store('ct.prefs', prefs); applyDisplay(true); syncLook();
+});
+$('dispCaptions').addEventListener('change', e => { prefs.captions = /** @type {HTMLInputElement} */ (e.target).checked; store('ct.prefs', prefs); showCaptions(Sfx, prefs.captions); });
+showCaptions(Sfx, !!prefs.captions);
+const appVersion = async () => { try { return (await (await fetch('/api/update')).json()).version || ''; } catch { return ''; } };
+$('btnGfxReport').addEventListener('click', async () => {
+  const text = scrub(graphicsReport(table3d, { version: await appVersion(), agent: navigator.userAgent, look: prefs }));
+  try { await navigator.clipboard.writeText(text); $('gfxSay').textContent = 'Copied. Paste it where you want to share it; nothing was sent.'; } catch { download('spellbook-table-graphics.txt', text); $('gfxSay').textContent = 'Saved to your Downloads folder.'; }
+});
 $('btnDisplay').addEventListener('click', () => { syncLook(); $('displayModal').classList.toggle('see-table', !!game && !game.over && $('setup').hidden); });
 installTilt();
 watchFrames();
@@ -5142,8 +5162,7 @@ async function saveReport() {
   const note = await askUser('What went wrong? (optional: a sentence helps, and it goes in the report)', { title: 'Report a problem', input: true, confirm: 'Save the report' });
   if (note === null) return;
   if (note === null) return;
-  let version = '';
-  try { version = (await (await fetch('/api/update')).json()).version; } catch { /* no server */ }
+  const version = await appVersion();
   const replay = setup && game ? replayData() : null;
   // (player names become seat numbers; deck lists stay, they're needed to replay the game)
   if (replay) replay.seats = replay.seats.map((s, i) => ({ ...s, name: `Player ${i + 1}` }));
@@ -5156,6 +5175,8 @@ async function saveReport() {
     turn: game ? `turn ${game.turn}, step ${game.steps}` : 'no game',
     errors: errorList(),
     pc: { cores: navigator.hardwareConcurrency || 0, memoryGB: /** @type {any} */ (navigator).deviceMemory || 0, heapMB: Math.round((/** @type {any} */ (performance).memory?.usedJSHeapSize || 0) / 1e6), table3d: prefs.table3d ?? 'auto', effects: prefs.fx3 ?? 'auto', online: navigator.onLine },
+    // (the 3D table: what it runs on, and the last ten things it showed)
+    graphics: scrub(graphicsReport(table3d, { version, agent: navigator.userAgent, look: prefs })).split('\n'), cues: stage.recent.map(c => ({ ...c, at: c.at - Math.round(performance.now()) })),
     log: game ? game.logEntries.slice(-400).map(e => scrub(plain(e.html))) : [],
     replay: replay ? JSON.parse(scrub(JSON.stringify(replay))) : null,
   };

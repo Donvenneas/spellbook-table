@@ -247,6 +247,7 @@ export const Sfx = {
   /** how many were played, left out, and cut short for a greater one */ count: { played: 0, dropped: 0, stolen: 0 },
   /** set by Sound (ui.js): the switch, and whether only the key cues play */
   enabled: false, simple: false, pitch: 1, weather: false,
+  /** captions (captions3.js): told of every sound, also with the sound off @type {((name: string, o: any) => void) | null} */ heard: null,
   /** @type {any} */ tone: null, /** @type {any} */ sky: null,
   get volume() { return Mixer.level.fx; },
   start() {
@@ -300,6 +301,7 @@ export const Sfx = {
    * @param {string} name @param {{ pan?: number, vol?: number, rate?: number, far?: number, amb?: boolean }} [o]
    */
   play(name, o = {}) {
+    if (!o.amb) this.heard?.(name, o);
     const s = SOUNDS[name], amb = !!o.amb;
     if (!s || !this.enabled || Mixer.level.master <= 0 || Mixer.level[amb ? 'amb' : 'fx'] <= 0 || (this.simple && !s.key)) return;
     const now = performance.now();

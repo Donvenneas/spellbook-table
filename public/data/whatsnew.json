@@ -1,7 +1,19 @@
 {
- "version": "1.123.1",
+ "version": "1.125.0",
  "round": "Round 15: the 11-phase program",
  "items": [
+  {
+   "n": 3075,
+   "section": "",
+   "title": "Real materials on the 3D table (sections A and C in FX-ROADMAP.md, 23 items).",
+   "done": "version 1.125.0."
+  },
+  {
+   "n": 3936,
+   "section": "",
+   "title": "Steadier and more comfortable 3D table (first batch of section U in FX-ROADMAP.md, 34 of 65 items).",
+   "done": "version 1.124.0."
+  },
   {
    "n": 3154,
    "section": "",

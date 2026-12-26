@@ -171,6 +171,13 @@ export function unfold(fx, look, o, room = 1) {
   else if (s === 'copy') { glow(); fx.after(0.18, () => { fx.dome({ ...at(o.from, o.from.z - 40), r: 100, c: [0.5, 1, 1.9], kind: 1, life: 0.8 }); glow(); }); }
   else if (s === 'discard' && o.hand && o.graveyard) { cards(fx, o.hand, o.graveyard, 2, c, room); glow(); }
   else if (s === 'steal') { for (let i = 0; i < 4; i++) fx.ray({ path: arc(at(o.from), home, 90 + i * 20, 22).map((p, j) => ({ ...p, x: p.x + Math.sin(j * 0.6 + i * 1.6) * 18 })), kind: RAY.stream, w: 9, c: lift(c, 1.5), life: 1.1, grow: 0.4 }); glow(); }
+  else if (s === 'bend') { // the light flies out, turns on itself and goes another way
+    const side = Math.random() < 0.5 ? -1 : 1, path = Array.from({ length: 26 }, (_, i) => { const k = i / 25, a = k * Math.PI * 1.5; return { x: o.from.x + side * (Math.sin(a) * 150 + k * 90), y: o.from.y - 70 + Math.cos(a) * 80 + k * 90, z: Math.max(30, o.from.z - 60 * k) }; });
+    fx.ray({ path, kind: RAY.stream, w: 11, c: lift(c, 1.7), life: 1.2, grow: 0.55 }); fx.decal({ x: o.from.x, y: o.from.y, r: 84, kind: DECAL.target, c: lift(c, 1.3), life: 1.2 }); }
+  else if (s === 'blink') for (const p of spots(3)) { fx.dome({ ...p, r: 58, c: lift(c, 1), kind: 1, life: 0.8 }); fx.after(0.55, () => { fx.magic(p, h, 40, 0.35 * room); fx.decal({ x: p.x, y: p.y, r: 64, kind: DECAL.circle, c: lift(c, 1.5), life: 0.9 }); }); }
+  else if (s === 'glimpse' && o.library) { cards(fx, o.library, o.from, 4, c, room); fx.decal({ x: o.library.x, y: o.library.y, r: 80, kind: DECAL.sun, c: lift(c, 1.2), life: 1.3 }); }
+  else if (s === 'silence') { fx.dome({ ...at(o.mid, 0), r: Math.min(box.w, box.h * 1.7) * 0.5, c: lift(c, 0.8), kind: 1, life: 1.8 }); fx.decal({ x: o.mid.x, y: o.mid.y, r: 150, kind: DECAL.ward, c: lift(c, 1), life: 2 }); }
+  else if (s === 'rally') for (const p of spots(4)) { fx.ray({ path: [p, at(p, 70), at(p, 150)], kind: RAY.beam, w: 13, c: lift(c, 1.6), life: 0.9 }); fx.decal({ x: p.x, y: p.y, r: 62, kind: DECAL.claw, c: lift(c, 1.4), life: 1.3 }); fx.sparks(p, M.c2, 9 * room, 240); }
   else glow();
 }
 /** A grave opens. @param {Effects} fx @param {P3} p @param {Hue} h */

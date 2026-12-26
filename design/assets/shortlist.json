@@ -1,0 +1,19 @@
+{
+ "about": "Files the game could use, with the licence read on the author's page on 2026-12-25 (Kenney's: in search results only). Nothing is fetched before the owner says yes.",
+ "files": [
+  {"id":"Fabric084","what":"soft felt for the playmats","items":[3075],"author":"ambientCG","source":"https://ambientcg.com/view?id=Fabric084","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Fabric084_1K-JPG.zip","bytes":9333044},
+  {"id":"Leather014","what":"worn, scratched leather for the rim","items":[3076],"author":"ambientCG","source":"https://ambientcg.com/view?id=Leather014","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Leather014_1K-JPG.zip","bytes":7561208},
+  {"id":"Wood066","what":"oiled walnut table","items":[3077],"author":"ambientCG","source":"https://ambientcg.com/view?id=Wood066","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Wood066_1K-JPG.zip","bytes":6056967},
+  {"id":"Rock020","what":"grey slate table","items":[3078],"author":"ambientCG","source":"https://ambientcg.com/view?id=Rock020","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Rock020_1K-JPG.zip","bytes":8554571},
+  {"id":"Metal047B","what":"dark hammered copper for the fire battlefield","items":[3079],"author":"ambientCG","source":"https://ambientcg.com/view?id=Metal047B","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Metal047B_1K-JPG.zip","bytes":6665645},
+  {"id":"Metal058C","what":"bronze with green patina for the ruins","items":[3081],"author":"ambientCG","source":"https://ambientcg.com/view?id=Metal058C","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Metal058C_1K-JPG.zip","bytes":6827662},
+  {"id":"Rock035","what":"black cracked rock for the volcano and the dark battlefield","items":[3082],"author":"ambientCG","source":"https://ambientcg.com/view?id=Rock035","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Rock035_1K-JPG.zip","bytes":9547643},
+  {"id":"Snow010A","what":"snow","items":[3083],"author":"ambientCG","source":"https://ambientcg.com/view?id=Snow010A","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Snow010A_1K-JPG.zip","bytes":6581401},
+  {"id":"Ground097","what":"sand with ripple lines","items":[3084],"author":"ambientCG","source":"https://ambientcg.com/view?id=Ground097","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Ground097_1K-JPG.zip","bytes":5326580},
+  {"id":"Bark013","what":"mossy bark","items":[3085],"author":"ambientCG","source":"https://ambientcg.com/view?id=Bark013","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Bark013_1K-JPG.zip","bytes":9635454},
+  {"id":"Paper006","what":"parchment","items":[3088],"author":"ambientCG","source":"https://ambientcg.com/view?id=Paper006","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Paper006_1K-JPG.zip","bytes":4754836},
+  {"id":"Metal048C","what":"worn gold leaf","items":[3089],"author":"ambientCG","source":"https://ambientcg.com/view?id=Metal048C","licence":"CC0 1.0","url":"https://ambientcg.com/get?file=Metal048C_1K-JPG.zip","bytes":4470410},
+  {"id":"casino-audio","what":"cards sliding, landing and shuffled, dice, chips","items":[3777,3778,3779,3781,3782],"author":"Kenney","source":"https://kenney.nl/assets/casino-audio","licence":"CC0 1.0","by_hand":"the site turns automated readers away: the owner downloads it and checks the licence on the page"},
+  {"id":"impact-sounds","what":"knocks on wood, metal, stone, glass","items":[3782],"author":"Kenney","source":"https://kenney.nl/assets/impact-sounds","licence":"CC0 1.0","by_hand":"the site turns automated readers away: the owner downloads it and checks the licence on the page"}
+ ]
+}

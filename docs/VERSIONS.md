@@ -5,6 +5,8 @@ Saved games, replays and settings of every earlier version open in the newest on
 
 | Version | Date | Rules | What changed |
 |---|---|---|---|
+| 1.125.0 | 2026-12-25 | 66 | Twelve real materials on the 3D table, table tops and playmats to choose, credits in Help |
+| 1.124.0 | 2026-12-25 | 66 | Steadier 3D table: a limit on flashes, a graphics test, 3D styles, captions for sounds, larger numbers, graphics report |
 | 1.123.1 | 2026-12-25 | 66 | Card pictures are never bent: light plays over the art instead |
 | 1.123.0 | 2026-12-25 | 66 | Automatic backups, restore on an empty browser, record of problems, build check, release test, these guides |
 | 1.122.0 | 2026-12-25 | 66 | Old rules defects repaired, huge boards up to seven times faster, hostile-request tests |

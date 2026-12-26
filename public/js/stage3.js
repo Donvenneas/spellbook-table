@@ -17,12 +17,15 @@ export class Stage {
     /** items seen on the stack that haven't finished. @type {Map<any, { sid: any, item: any }>} */ this.known = new Map();
     /** @type {Map<number, any>} */ this.marks = new Map();
     this.phase = ''; this.stale = true; this.heat = 0; this.at = 0; this.told = 0; this.faults = 0;
+    /** @type {{ cue: string, card: string, at: number }[]} */ this.recent = [];
   }
   /** @param {string} cue @param {(d: any) => void} f */
   on(cue, f) { (this.ears[cue] ||= []).push(f); return this; }
   /** @param {string} cue @param {any} [d] */
   tell(cue, d) {
     this.told++;
+    // (the last ten, for a problem report: the cue, its card and when)
+    if (cue !== 'update') { this.recent.push({ cue, card: String(d?.o?.card?.name || d?.item?.o?.card?.name || ''), at: Math.round(this.now()) }); if (this.recent.length > 10) this.recent.shift(); }
     for (const f of this.ears[cue] || []) try { f(d); } catch (e) { if (!this.faults++) console.warn(`3D table, showing "${cue}":`, e); }
   }
   now() { return typeof performance === 'undefined' ? Date.now() : performance.now(); }
