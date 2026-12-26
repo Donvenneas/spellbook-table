@@ -64,6 +64,7 @@ const levelNow = (/** @type {any} */ k) => LEVELS[levelOf(k) || ''] || null;
 import { topCommanders, ddbDecks, edhtop16Name, offlineSince, compareWithMeta, trendHistory } from './cedhdata.js';
 import { Rules } from './rules.js';
 import { esc, plainOf, sleep, store, symbolize, makeRng, whenText, dayText, numText, installImageFallback, reactionAllowed, imgUrl } from './util.js';
+import { after, every } from './timers.js';
 import { prefs, firstRun } from './prefs.js';
 import { SEAT_COLORS, deckText, runOnCores, gameFromSummary } from './cores.js';
 import { showImages, showStorage, openHelp } from './windows.js';
@@ -747,7 +748,7 @@ function newGame(opts = {}) {
   const g = game;
   let timer = null;
   const push = () => { timer = null; if (game === g && room.code) { const ai14 = setup.seats.map((x, k) => k).filter(k => !setup.humans.includes(k) && !setup.remote.includes(k) && !(setup.joins || []).some(j => j.seat === k) && !g.players[k].lost); for (const i of room.seats) if (i !== -2) room.state(i, { ...snapshot(g, i), ver14: hostVer14, ai14 }); } };
-  g.on('update', () => { if (room.code && !timer) timer = setTimeout(push, clock.ff ? 1500 : 350); });
+  g.on('update', () => { if (room.code && !timer) timer = after(clock.ff ? 1500 : 350, push); });
   pushView = push;
   if (!live) {
     // No friends' seats: keep a spectators-only room open, otherwise close it
@@ -773,7 +774,7 @@ let pushView = () => {};
 // Streamer view (item 142): every 2 seconds the whole table, every hand included, is kept for the delay and only then
 // sent to the streamer link, so it can be shown on a stream without giving the hands away to the players
 let streamQ = [];
-setInterval(() => {
+every(2000, () => {
   if (!room.code || !room.seats.includes(-2) || !game) { streamQ = []; return; }
   const now = Date.now(), delay = (prefs.streamDelay || 60) * 1000;
   streamQ.push({ t: now, g: game, s: JSON.stringify(snapshot(game, -2)) });
@@ -782,7 +783,7 @@ setInterval(() => {
   // (a new game starts the delay again)
   streamQ = streamQ.filter(x => x.g === game);
   if (send && send.g === game) room.state(-2, send.s);
-}, 2000);
+});
 async function openRoom(seatList = [...setup.remote, -1, -2]) {
   // (Round 12, item 2115) with spectators off, the room has no watching or streamer links
   if (prefs.noSpectators) seatList = seatList.filter(x => x >= 0);
@@ -1133,7 +1134,7 @@ function drawHistory16() {
   if (box.dataset.v !== html) { box.dataset.v = html; box.innerHTML = html; }
 }
 // Show who has joined, and who has left (the AI plays a disconnected seat until the friend reopens their link)
-setInterval(async () => {
+every(1500, async () => {
   // (also shown when you play a seat yourself, for offering deals)
   $('chatBox').hidden = !(room.code || (game && setup?.human >= 0));
   if (!room.code) return;
@@ -1186,7 +1187,7 @@ setInterval(async () => {
     el.textContent = s.seen < 0 ? 'Waiting for them to join…' : s.seen < 10 ? `Connected${s.name ? ` as ${s.name}` : ''}` : `Left ${s.seen}s ago. They can rejoin with the same link`;
     el.classList.toggle('ok', s.seen >= 0 && s.seen < 10);
   }
-}, 1500);
+});
 
 // Redraw when the window changes size (combat arrows follow the cards)
 addEventListener('resize', () => view?.schedule());

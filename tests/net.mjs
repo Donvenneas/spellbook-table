@@ -49,6 +49,20 @@ await test('Tabletop: seats are whole-number indexes; a token carries no picture
   eq(t.players[1].zones.battlefield.at(-1).img, '', 'no picture');
 });
 
+// (1.125.1) timers.js on a page that is hidden: the page's own timers are as good as stopped, a worker keeps the time
+await test('Timers: a hidden page keeps its speed, each job runs once, a cancelled one never', async () => {
+  const G = /** @type {any} */ (globalThis), was = [G.window, G.document, G.Worker, G.setTimeout], real = G.setTimeout; let turn = () => {}, asked = 0;
+  G.window = G; G.document = { hidden: false, addEventListener: (k, f) => { if (k === 'visibilitychange') turn = f; } };
+  G.Worker = class { postMessage([id, ms]) { asked++; real(() => this.onmessage({ data: id }), ms); } };
+  try {
+    const T = await import('../public/js/timers.js?hidden'), ran = []; G.setTimeout = (f, ms) => real(f, G.document.hidden ? 60000 : ms);
+    // (waiting when the page is hidden: the page's own timer is late, the worker's is not)
+    G.setTimeout = (f, ms) => real(f, ms + 60000); T.after(20, () => ran.push('before')); eq(asked, 0, 'no worker while the page is shown'); G.document.hidden = true; turn();
+    const t0 = Date.now(), stop = T.every(10, () => ran.push('tick')); T.after(15, () => ran.push('no'))(); for (let i = 0; i < 20; i++) await T.sleep(5); stop(); const n = ran.length; await T.sleep(40);
+    eq(Date.now() - t0 < 2000, true, 'took ' + (Date.now() - t0) + ' ms'); eq(ran.filter(x => x === 'before').length, 1, 'the waiting job'); eq(ran.includes('no'), false, 'the cancelled job ran'); eq(ran.filter(x => x === 'tick').length > 4, true, 'ticks'); eq(ran.length, n, 'ran on after it was stopped');
+  } finally { [G.window, G.document, G.Worker, G.setTimeout] = was; if (!was[0]) delete G.window; if (!was[1]) delete G.document; }
+});
+
 for (const [name, e] of results) console.log(`${e ? 'FAIL' : 'ok  '}  ${name}${e ? `\n        ${e.message}` : ''}`);
 const bad = results.filter(r => r[1]).length;
 console.log(`Online seats: ${results.length} tests, ${results.length - bad} passed, ${bad} failed.`);

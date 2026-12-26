@@ -3,10 +3,9 @@
 // goes first and why. Only shows what the engine already rolled (game.turnRoll12), so it never changes the game.
 // Thrown as real solids while the 3D table is on (dice3.js), else drawn with CSS (a twenty-sided shape from a clip path);
 // "Fewer animations" skips the tumbling.
-import { esc } from './util.js';
+import { esc, sleep } from './util.js';
 import { canThrow, throwDice } from './dice3.js';
 
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /**
  * @param {{ seat: number, roll: number }[][]} rounds

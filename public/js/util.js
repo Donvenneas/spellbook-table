@@ -1,4 +1,5 @@
-export const sleep = ms => new Promise(r => setTimeout(r, ms));
+import { sleep } from './timers.js';
+export { sleep };
 
 // Seeded random numbers (mulberry32): the same seed and decks replay the exact same game
 export function makeRng(seed) {
@@ -32,7 +33,7 @@ export function hashText(str) {
 // A moment for the page (or Node's event loop) between pieces of a long computation; nothing in a game depends on it
 /** @type {any} */
 const G = globalThis;
-export const yieldTick = () => new Promise(r => (typeof window === 'undefined' && typeof G.setImmediate === 'function' ? G.setImmediate(r) : setTimeout(r, 0)));
+export const yieldTick = () => new Promise(r => (typeof window === 'undefined' && typeof G.setImmediate === 'function' ? G.setImmediate(r) : void sleep(0).then(r)));
 
 export function shuffle(a, rand = Math.random) {
   for (let i = a.length - 1; i > 0; i--) {

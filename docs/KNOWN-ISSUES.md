@@ -1,6 +1,6 @@
 # Known issues
 
-Version 1.125.0. No Critical or High issue is known.
+Version 1.125.1. No Critical or High issue is known.
 
 ## Rules and cards
 
@@ -23,8 +23,8 @@ Version 1.125.0. No Critical or High issue is known.
 - The game runs in the host's browser: when the host closes it, the table waits. A friend can rejoin with the same link.
 - There are no accounts and no matchmaking server. Who has a seat's link has the seat.
 - `server.ps1` (start.bat) answers friends slower than the .exe: 35 ms instead of 5.
-- When the host's page is hidden (minimised, or behind another tab), the browser slows its timers to as little as one a minute, and the
-  game crawls or seems to stop until the page is shown again. `tests/online.mjs` often fails for the same reason: its host page is hidden.
+- A hidden host page (minimised, or behind another tab) keeps the game going, but a browser that puts unused tabs to sleep to save memory or
+  battery can still stop it. Keep the host's page out of that setting.
 
 ## Never tried
 

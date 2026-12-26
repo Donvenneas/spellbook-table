@@ -372,6 +372,8 @@ export class Table3D {
     const scene = sceneTarget(gl, w, h, samples);
     if (!scene.ok) throw new Error('no render target');
     this.targets = { w, h, key: `${q.samples}|${q.shadow}`, scene, bloom, glass: target(gl, bloom[1].w, bloom[1].h) }; this.shadow = q.shadow ? shadowTarget(gl, q.shadow) : null; this.shaded = false;
+    // (a new depth picture must not stay where the next draw looks for a color: Firefox refuses that draw)
+    gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
   // ---------- reading the page
@@ -859,6 +861,7 @@ export class Table3D {
     if (this.fx.domes.length) { P.dome.use().set(U); for (const d of this.fx.domes) if (d.t >= 0) { const k = d.t / d.life, r = d.r * (0.7 + 0.3 * backOut(Math.min(1, k * 4))); P.dome.set({ uM: mul(move(d.x, d.y, TOP + d.z), scale(r, r, r * 0.62)), uKind: d.kind, uT: k, uColor: d.c }); this.mDome.draw(); } }
     gl.depthMask(true);
     if (heads.length) {
+      this.bindTex(1, this.white()); this.bindTex(2, this.white());
       P.solid.use().set({ ...U, uKind: 5, uMetal: 0.2, uRough: 0.3, uDim: [1, 1, 1], uTexA: 1, uTexB: 2, uArt: 1, uMapA: 1, uMapB: 1, uTexT: 1, uMapT: 1, uTexP: 1, uMapP: 1 });
       for (const [path, color] of heads) {
         const e = path[path.length - 1], b = path[path.length - 3], d = [e.x - b.x, e.y - b.y, e.z - b.z], l = Math.hypot(...d) || 1, k = d.map(v => v / l), s = Math.abs(k[2]) > 0.95 ? [1, 0, 0] : [0, 0, 1];

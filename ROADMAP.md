@@ -1998,6 +1998,8 @@ Studied by playing: its lobby and table setup (bracket and level, budget ceiling
   Done: `tests/three.mjs`, `tests/stage.mjs`, the interface test tries every level and battlefield.
 
 ### Round 15: the 11-phase program (asked for 2026-12-24; central log `PROGRAM-LOG.md`, one report per phase in `program/`)
+- [x] 2712. An online game keeps its speed while the host's page is hidden.
+  Done: version 1.125.1. With the page minimised or behind another tab, the browser slowed the game to a crawl for everyone. A background worker keeps the time now (`timers.js`), for friends' pages too.
 - [x] 3075. Real materials on the 3D table (sections A and C in FX-ROADMAP.md, 23 items).
   Done: version 1.125.0. Twelve photographed surfaces (CC0, from ambientCG) lie on the battlefields: black rock and copper in the caldera, snow, rippled sand, slate and green bronze in the ruins, mossy bark, gold rims, a leather rim for the default table. Settings has a table top of walnut, slate or leather, and playmats of felt, leather or parchment. Help lists everything made by others with its licence.
 - [x] 3936. Steadier and more comfortable 3D table (first batch of section U in FX-ROADMAP.md, 34 of 65 items).

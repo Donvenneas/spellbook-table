@@ -2,7 +2,7 @@ import { roleChip } from './kingdomsPlay.js';
 // Online seats: friends on your network play a seat from their own browser.
 // The game itself runs here, in the host's window. For each friend's seat this module posts their view
 // of the table and any question waiting for them to the local server, and polls for their answer.
-import { unproxy, esc, plainOf } from './util.js';
+import { unproxy, esc, plainOf, sleep } from './util.js';
 
 const post = (url, body) => fetch(url, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
 const HISTORY = 200;
@@ -102,7 +102,7 @@ export class Room {
     let t = await (await post(this.base + '/api/room/tunnel', '')).json();
     for (let i = 0; i < 400 && t.status !== 'on' && t.status !== 'error'; i++) {
       onStatus?.(t.status);
-      await new Promise(r => setTimeout(r, 1000));
+      await sleep(1000);
       t = await (await fetch(this.base + '/api/room/tunnel')).json();
     }
     if (t.status !== 'on') throw new Error(t.error || 'The tunnel did not start');
@@ -278,7 +278,7 @@ export class RemoteUI {
     const t0 = Date.now();
     let ans = null;
     while (!this.cancelled && !this.wantConcede && (!this.offline || this.drop === 'wait') && Date.now() - t0 < limit * 1000) {
-      await new Promise(r => setTimeout(r, this.poll ?? 350));
+      await sleep(this.poll ?? 350);
       const a = await this.room.answer(this.seat);
       // (only the answer to the question that is waiting counts: an old or repeated answer has another id)
       if (a && a.id === id) { ans = a; break; }
@@ -319,7 +319,7 @@ export class RemoteUI {
     const t0 = Date.now();
     let ans = null;
     while (!this.cancelled && !this.offline && Date.now() - t0 < 180000) {
-      await new Promise(r => setTimeout(r, 400));
+      await sleep(400);
       const a = await this.room.answer(this.seat);
       if (a && a.id === id) { ans = a; break; }
     }
@@ -348,7 +348,7 @@ export async function askDraftPick(room, seat, pack, picks, label, timeout = 90)
   const t0 = Date.now();
   let ans = null;
   while (Date.now() - t0 < timeout * 1000) {
-    await new Promise(r => setTimeout(r, 400));
+    await sleep(400);
     const a = await room.answer(seat);
     if (a && a.id === id) { ans = a; break; }
   }

@@ -2,6 +2,7 @@
 // It polls the host for this seat's view of the table and any question waiting for this player,
 // draws the table with the same look as the host, and sends answers back.
 import { esc, onlyBold, symbolize, store, installImageFallback, outShort, reactionAllowed } from './util.js';
+import { after } from './timers.js';
 import { startI18n } from './i18n.js';
 import { startModals, askUser } from './dialogs.js';
 import { renderTabletop } from './manual.js';
@@ -520,7 +521,8 @@ function dropChips14() {
   }
 }
 // ---------- polling the host
-let pollTimer = 0, polling = false;
+/** @type {(() => void) | null} */ let pollTimer = null;
+let polling = false;
 async function poll() {
   polling = true;
   const got = await link.poll();
@@ -545,10 +547,10 @@ async function poll() {
     lostAt14 = link.lostAt;
     if (Date.now() - lostAt14 > 2500) reconn14(true);
   }
-  pollTimer = setTimeout(poll, link.wait);
+  pollTimer = after(link.wait, poll);
 }
 // Coming back to the page, or back online, asks at once
-const pollNow = () => { if (document.hidden || polling) return; link.fails = 0; clearTimeout(pollTimer); poll(); };
+const pollNow = () => { if (document.hidden || polling) return; link.fails = 0; pollTimer?.(); poll(); };
 document.addEventListener('visibilitychange', pollNow);
 addEventListener('online', pollNow);
 poll();

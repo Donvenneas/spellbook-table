@@ -9,7 +9,7 @@ import { parseCost } from './basics.js';
 import { loopColors } from './mana.js';
 import { enchantOk61 } from './zones.js';
 import { needsTarget, needsTargetIn, costText } from './effects.js';
-import { esc, makeRng, plainOf, symbolize } from './util.js';
+import { esc, makeRng, plainOf, sleep, symbolize } from './util.js';
 import { readHand, handReadHtml, handFanHtml } from './handread.js';
 import { DEALS } from './opening12.js';
 import { targetFits, legalTargets, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
@@ -910,7 +910,7 @@ export class HumanAgent extends Agent {
           prog.progress(done);
           g.emit('update');
           // (a moment for the page between repetitions, so the table stays responsive and Pause/Stop can be clicked)
-          await new Promise(r => setTimeout(r, 0));
+          await sleep(0);
         },
       });
     } finally {
