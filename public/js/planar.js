@@ -11,7 +11,8 @@
 // The cards are picked when the table starts and saved in the game's setup, and the decks are shuffled with the game's
 // seed, so replays stay exact.
 import { sf, normalize } from './scryfall.js';
-import { analyzeCard, parseEffects, cleanText } from './effects.js';
+import { analyzeCard, parseEffects as parseEffects0, cleanText } from './effects.js';
+import { effect as effect67, unit67 } from './cards67.js';
 import { shuffle, esc, store } from './util.js';
 
 const SIZE = { archenemy: 20, planechase: 10 };
@@ -36,7 +37,15 @@ export async function planarCards(kind, onStatus = () => {}) {
 
 // ---------- reading a scheme or plane
 const textOf = card => cleanText(card.text || '', card.name);
-function partsOf(card) {
+/** (rules 67) a plane's lines the second reader understands @param {string[]} lines @param {any} card */
+export function planeFx67(lines, card) {
+  /** @type {{ w67: any[], st67: any[], left: string[] }} */ const out = { w67: [], st67: [], left: [] };
+  for (const l of lines) { const r = unit67([l], card.fx?.type || {}); if (r?.watch) out.w67.push(...r.watch); else if (r?.statics) out.st67.push(...r.statics); else out.left.push(l); }
+  return out;
+}
+/** what is played of a scheme or plane: { motion, arrive, chaos, upkeep, read, unread } @param {any} card @param {number} [rules] */
+export function partsOf(card, rules = 0) {
+  const parseEffects = (/** @type {string} */ t) => (rules >= 67 ? effect67(t) || [] : parseEffects0(t));
   const out = { motion: [], arrive: [], chaos: [], upkeep: [], read: [], unread: [] };
   for (const line of textOf(card).split('\n').map(s => s.trim()).filter(Boolean)) {
     let m;
@@ -69,7 +78,9 @@ export function setupPlanar(g, planar) {
     card.fx = analyzeCard(card);
     const o = g.mk(card, owner);
     o.zone = 'planar';
-    o.planar = partsOf(card);
+    o.planar = partsOf(card, g.rules);
+    // (rules 67) a plane's other abilities, by the second reader (play67.js: active while everybody is on it)
+    if (g.rules >= 67) { const more = planeFx67(o.planar.unread, card); if (more.w67.length || more.st67.length) { o.fx = { ...card.fx, w67: more.w67, st67: more.st67 }; o.planar.unread = more.left; } }
     return o;
   });
   shuffle(deck, g.rand);
@@ -121,4 +132,10 @@ export async function planarMain(g, p) {
     await g.beat(0.6);
     if (P.plane.planar.chaos.length) await g.stackAbility(p, P.plane, P.plane.planar.chaos, `chaos (${P.plane.card.name})`, 'trigger');
   } else g.log(`${g.pn(p)} rolls the planar die: a blank`, { kind: 'minor', p: p.idx });
+}
+/** (rules 74) planeswalk or set off chaos, when a card says so @param {any} g @param {any} p @param {'walk' | 'chaos'} what */
+export async function planar74(g, p, what) {
+  const P = g.planar; if (P?.kind !== 'planechase' || !P.plane) { g.log(what === 'walk' ? 'There is no planar deck to planeswalk with' : 'There is no plane for chaos to ensue on', { kind: 'minor', rule: '901.3' }); return false; }
+  if (what === 'walk') { const old = P.plane; P.deck.push(old); P.plane = P.deck.shift() || old; g.log(`${g.pn(p)} planeswalks to ${g.cn(P.plane)}`, { rule: '901.8', kind: 'combo', p: p.idx }); if (P.plane?.planar.arrive.length) await g.stackAbility(p, P.plane, P.plane.planar.arrive, `planeswalking to ${P.plane.card.name}`, 'trigger'); return true; }
+  g.log(`Chaos ensues on ${g.cn(P.plane)}`, { rule: '901.9b', kind: 'combo', p: p.idx }); if (P.plane.planar.chaos.length) await g.stackAbility(p, P.plane, P.plane.planar.chaos, `chaos (${P.plane.card.name})`, 'trigger'); return true;
 }

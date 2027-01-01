@@ -1,7 +1,103 @@
 {
- "version": "1.126.0",
+ "version": "1.141.0",
  "round": "Round 15: the 11-phase program",
  "items": [
+  {
+   "n": 2724,
+   "section": "",
+   "title": "Counters as dice and other objects: every counter on a permanent, on a card in exile and on a player is seen as a thing of its own, on the flat and the 3D table.",
+   "done": "not yet in a release."
+  },
+  {
+   "n": 2728,
+   "section": "",
+   "title": "Fifteenth batch of the card audit: about 290 cards with words of their own, damage dealt to something else instead, landwalk of other kinds.",
+   "done": "version 1.141.0 (rules 81)."
+  },
+  {
+   "n": 2727,
+   "section": "",
+   "title": "Fourteenth batch of the card audit: about 240 cards with words of their own, the Genju, permanents returned to hand, choices as a permanent enters.",
+   "done": "version 1.140.0 (rules 80)."
+  },
+  {
+   "n": 2726,
+   "section": "",
+   "title": "Thirteenth batch of the card audit: about 250 cards with words of their own, the Zendikon Auras, exploit triggers, damage from spells changed.",
+   "done": "version 1.139.0 (rules 79)."
+  },
+  {
+   "n": 2725,
+   "section": "",
+   "title": "Twelfth batch of the card audit: about 350 cards with words of their own, loyalty abilities given to planeswalkers, crew bans, combat phases skipped.",
+   "done": "version 1.138.0 (rules 78)."
+  },
+  {
+   "n": 2723,
+   "section": "",
+   "title": "Eleventh batch of the card audit: about 420 cards with words of their own, earthbend and amass as printed, keyword counters as a cost.",
+   "done": "version 1.137.0 (rules 77)."
+  },
+  {
+   "n": 2722,
+   "section": "",
+   "title": "Tenth batch of the card audit: about 140 cards with words of their own, short names of legends, evolve, unearth and embalm given to other cards.",
+   "done": "version 1.136.0 (rules 76)."
+  },
+  {
+   "n": 2721,
+   "section": "",
+   "title": "Ninth batch of the card audit: Auras that enchant a player, keywords given to the spells you cast, and about 135 popular cards with words of their own.",
+   "done": "version 1.135.0 (rules 75)."
+  },
+  {
+   "n": 2720,
+   "section": "",
+   "title": "Eighth batch of the card audit: the other faces of double-faced cards get every newer reading, ninjutsu for people, sneak, costs with X objects, and about 350 cards with words of their own.",
+   "done": "version 1.134.0 (rules 74)."
+  },
+  {
+   "n": 2719,
+   "section": "",
+   "title": "Seventh batch of the card audit: turns played for another player, ward with any price, keywords given to cards in hand or graveyard, and about 195 cards with words of their own.",
+   "done": "version 1.133.0 (rules 73)."
+  },
+  {
+   "n": 2718,
+   "section": "",
+   "title": "Sixth batch of the card audit: instant-speed loyalty and equip abilities, die-roll tables, lasting emblems, and about 185 popular cards with words of their own.",
+   "done": "version 1.132.0 (rules 72)."
+  },
+  {
+   "n": 2717,
+   "section": "",
+   "title": "Fifth batch of the card audit: level up, haunt, and about 130 popular cards with words of their own.",
+   "done": "version 1.131.0 (rules 71)."
+  },
+  {
+   "n": 2716,
+   "section": "",
+   "title": "Fourth batch of the card audit: spells as targets, abilities any player may use, the Licids, and 276 more legal cards read in full.",
+   "done": "version 1.130.0 (rules 70)."
+  },
+  {
+   "n": 2715,
+   "section": "",
+   "title": "Third batch of the card audit: 405 more legal cards read in full, and older mistakes repaired.",
+   "done": "version 1.129.0 (rules 69)."
+  },
+  {
+   "n": 2714,
+   "section": "",
+   "title": "Second batch of the card audit: 1,291 more legal cards read in full, and shared mistakes found in cards that counted as working.",
+   "done": "version 1.128.0 (rules 68)."
+  },
+  {
+   "n": 2713,
+   "section": "",
+   "title": "Audit of every card in the database, the list of what works, and repairs in groups and card by card.",
+   "done": "version 1.127.0 (rules 67)."
+  },
   {
    "n": 3777,
    "section": "",

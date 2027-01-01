@@ -1698,7 +1698,7 @@ startSettings();
 $('btnDisplayClose').addEventListener('click', () => { $('displayModal').hidden = true; });
 // (Round 12, items 2136 to 2170) Table and motion: each select and switch is saved and shown at once; the window lets
 // the table show through while a game is on (item 2144)
-const LOOK_SELECTS = ['view', 'camera', 'motion', 'closeup', 'cardText', 'entrance', 'loopPlay', 'res', 'bgGlass', ...Object.keys(LOOK).filter(k => k.startsWith('three'))];
+const LOOK_SELECTS = ['view', 'camera', 'motion', 'closeup', 'cardText', 'counters', 'entrance', 'loopPlay', 'res', 'bgGlass', ...Object.keys(LOOK).filter(k => k.startsWith('three'))];
 function syncLook() {
   for (const k of LOOK_SELECTS) /** @type {HTMLSelectElement} */ ($('look_' + k)).value = look(prefs, k);
   /** @type {HTMLInputElement} */ ($('look_glow')).checked = look(prefs, 'glow') === 'on';
@@ -4746,7 +4746,7 @@ Rules.load().then(() => {
 });
 
 installPreview(iid => game?.objects.get(iid));
-if (UITEST) /** @type {any} */ (window).ctTest = { startPuzzle, humanUI, prefs, applyDisplay: () => applyDisplay(), game: () => game, view: () => view, clock: () => clock, setup: () => setup, room: () => room, table3d, inspect3, replay: () => replayData(), loadReplay: (/** @type {any} */ d) => loadReplayData(d) };
+if (UITEST) /** @type {any} */ (window).ctTest = { counters: () => import('./counterkit.js'), startPuzzle, humanUI, prefs, applyDisplay: () => applyDisplay(), game: () => game, view: () => view, clock: () => clock, setup: () => setup, room: () => room, table3d, inspect3, replay: () => replayData(), loadReplay: (/** @type {any} */ d) => loadReplayData(d) };
 // (1.55.0) a card picture that fails to load is replaced by the card's face in words (the card is found by the data-iid
 // of the element holding the picture, or by the card the preview is showing)
 installImageFallback((host, img) => {

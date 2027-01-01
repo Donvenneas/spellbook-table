@@ -1,4 +1,5 @@
 import { roleChip } from './kingdomsPlay.js';
+import { countersOf, playerCounters } from './counterkit.js';
 // Online seats: friends on your network play a seat from their own browser.
 // The game itself runs here, in the host's window. For each friend's seat this module posts their view
 // of the table and any question waiting for them to the local server, and polls for their answer.
@@ -373,6 +374,8 @@ export function snapshot(g, seat) {
   const card = (o, extra = {}) => ({
     iid: o.iid, name: o.card.name, img: unproxy(o.card.imgNormal || o.card.imgSmall || ''), art: unproxy(o.card.art || ''), text: o.card.fullText || o.card.text || '',
     type: o.card.typeLine, cost: o.card.manaCost || '', ...extra,
+    // (item 2724) every kind of counter on it: counters are public, whatever the card is
+    ...(['battlefield', 'command'].includes(o.zone) && countersOf(o).length ? { ctrs: countersOf(o) } : {}),
   });
   const perm = o => card(o, {
     tapped: o.tapped, attacking: o.attacking != null, blocking: o.blocking != null, sick: o.sick && o.fx.type.creature, token: o.token,
@@ -389,7 +392,8 @@ export function snapshot(g, seat) {
     seat, turn: g.turn, round: g.round, phase: g.phase, active: g.active, over: g.over, winner: g.winner?.idx ?? null, winners: (g.winners || []).map(w => w.idx), archenemy: g.archenemy,
     players: g.players.map(p => ({
       idx: p.idx, name: p.name, color: p.color, deckName: p.deckName, life: p.life, lost: p.lost, lossReason: p.lossReason,
-      place: p.place ?? null, poison: p.poison || 0,
+      place: p.place ?? null, poison: p.poison || 0, ctrs: playerCounters(p),
+      exileCtrs: p.exile.map(o => ({ name: exName(o, p), ctrs: countersOf(o) })).filter(x => x.ctrs.length).slice(0, 12),
       // (conceded, or about to: a concession takes effect at the seat's next decision)
       conceded: !!p.conceded || p.agent.ui?.wantConcede === true || p.agent.ui?.wantConcede === p.idx,
       // a friend's seat whose page has stopped checking in (the table's disconnect rule is playing for them)

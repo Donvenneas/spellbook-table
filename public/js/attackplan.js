@@ -4,10 +4,13 @@
 // planeswalkers and battles that can be attacked. The finished plan is one recorded answer ({ d: { attack } } in the
 // human seat's record), so replays and undo play it back exactly.
 // The first half is plain logic (no page needed; tests/attacks.mjs checks it), the second half draws the planner.
+import { must67 } from './play67.js';
 import { Agent } from './ai.js';
 import * as C50 from './cards50.js';
 import * as K from './kingdomsPlay.js';
 import { esc, makeRng } from './util.js';
+import { ban75, tax75 } from './play75.js';
+import { ban76 } from './play76.js';
 
 /** Why a creature can't attack right now ('' when it can). Mirrors Game.canAttack, with a reason for the planner. */
 export function whyCantAttack(g, o) {
@@ -37,6 +40,7 @@ export function targetRefusal(g, p, o, t) {
   if (g.rules >= 25 && o.fx.attackOnce25 && o.attackedPlayers25?.turn === g.turn && o.attackedPlayers25.list.includes(q.idx)) return 'already attacked that player this turn';
   if (g.has(o, 'flying') && q.battlefield.some(s => s.fx.noFlyAttack)) return "creatures with flying can't attack that player";
   if (g.rules >= 26 && q.battlefield.some(s => s.fx.noAttackNamed26 && o.card.name.toLowerCase() === s.fx.noAttackNamed26)) return "can't attack that player";
+  if ((g.rules >= 75 && ban75(g, o, q.idx, t.obj)) || (g.rules >= 76 && ban76(g, o, q.idx))) return "can't attack that player";
   if (C50.attackBan50(g, o, q.idx)) return "can't attack that player (a vow counter)";
   return '';
 }
@@ -48,7 +52,7 @@ export function attackOptions(g, p) {
   const unavailable = creatures.filter(o => !g.canAttack(o)).map(o => ({ o, why: whyCantAttack(g, o) || "can't attack" }));
   const targets = [];
   for (const q of g.opponents(p)) {
-    const tax = q.battlefield.reduce((s, o) => s + (o.fx.attackTax || 0) + (o.fx.attackTaxDyn ? g.countControlled(q, o.fx.attackTaxDyn) : 0) + C50.attackTax50(g, o), 0);
+    const tax = q.battlefield.reduce((s, o) => s + (o.fx.attackTax || 0) + (o.fx.attackTaxDyn ? g.countControlled(q, o.fx.attackTaxDyn) : 0) + C50.attackTax50(g, o), 0) + (g.rules >= 75 ? tax75(g, q) : 0);
     const caps = q.battlefield.filter(o => o.fx.attackMeCap && (!o.fx.attackMeCap.tapped || o.tapped)).map(o => o.fx.attackMeCap.n);
     const notes = [];
     if (tax) notes.push(`costs {${tax}} per attacker`);
@@ -66,7 +70,7 @@ export function attackOptions(g, p) {
   // (rules notes for the whole table: Silent Arbiter and friends)
   const tableNotes = [];
   if (g.alive().some(q => q.battlefield.some(o => o.fx.attackCap))) tableNotes.push('Only one creature can attack each combat (the strongest one you choose goes).');
-  const forced = eligible.filter(o => (o.goaded && o.goaded.until >= g.turn) || o.fx.mustAttack || (o.fx.condBuff?.mustAttack && g.condBuff(o)) || (g.rules >= 27 && o.mustAttack27 === g.turn));
+  const forced = eligible.filter(o => (o.goaded && o.goaded.until >= g.turn) || o.fx.mustAttack || (o.fx.condBuff?.mustAttack && g.condBuff(o)) || (g.rules >= 27 && o.mustAttack27 === g.turn) || (g.rules >= 67 && must67(g, o)));
   return { eligible, unavailable, targets, tableNotes, forced };
 }
 

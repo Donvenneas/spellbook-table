@@ -5,6 +5,10 @@ What the game does not handle yet, why, and the work each one needs. Kept in ste
 mechanics still play: the reader reports the lines it can't read ("not read" in the card preview and in
 `tests/card-coverage.md`), and the engine never grants an effect it didn't read.
 
+(2026-12-31, rules 81: damage dealt to something else instead, other landwalks, the Genju, permanents returned to hand, the Zendikon Auras, exploit triggers, loyalty abilities given to planeswalkers, earthbend as printed, evolve and unearth given to other cards, Auras that enchant a player, keywords given to your spells, search bans, sneak, ninjutsu for people, costs with X objects, turns played for another player, ward with any price, keywords given to cards in hand or graveyard, die-roll tables, loyalty and equip at instant speed, devour of a kind, emblems, Cases, craft, evidence, waterbend abilities, second kickers, spells as targets, abilities any player may use, Licids, level up and haunt work now. Still missing are turns played for another player (Emrakul, the Promised End), abilities any player may activate, doubled triggers of
+other permanents, and choosing attackers for others. rules 67: squad and surge work now, and so do battalion, celebration and formidable where the strict reader knows the sentence. For the state of
+one card, `node tools/card-audit.mjs "Card Name"` prints it; the groups of what is missing are in `CARD-AUDIT.md`.)
+
 ## Missing: no trace in the reader or the engine (status 5)
 
 | Mechanic | Rule | Why it is missing | Work needed | Batch |
@@ -12,7 +16,6 @@ mechanics still play: the reader reports the lines it can't read ("not read" in 
 | Level Up, Squad, Haunt, Epic, Offering, Surge, Collect Evidence, Chroma, Kinship, Augment and Host, Sneak | 702.87, 702.157, 702.55, 702.50, 702.48, 702.117, 701.59, 702.?, 702.?, 702.149, 702.190 | no card among the 3,500 most-played Commander cards; nothing reads or handles them (checked in batch 5) | each its own reading and engine rule (ROADMAP item 717) | 6+ |
 | Fateseal, Detain, Behold, Time Travel, Villainous Choice | 701.29, 701.35, 701.4, 701.56, 701.55 | keyword actions with few or no snapshot cards | each a reader pattern and an effect; villainous choice is the opponent's choice | 15 |
 | Ability words with no reading | 207.2c | celebration, descend, battalion, spell mastery, formidable, adamant, eerie, craft (a keyword: 702.167) have no condition reading by those words | a condition in `effects.js` `parseCond` for each, or the card's line stays "not read" | 17 |
-| Controlling another player's turn (Mindslaver, Sorin Markov's −7, Emrakul's cast trigger) | 722 | a player making every choice for another during a turn needs the controlling player's agent to answer for the controlled one, in that player's interest; no card among the 3,500 most played | an agent that answers for another seat, recorded like other answers | Forge study F9 |
 | Subgames (Shahrazad) | 725 | a game inside the game with the libraries as decks; no card among the 3,500 most played | a second Game built from the libraries, its result fed back | Forge study F9 |
 | Text-changing effects | 612 | layer 3 (Magical Hack, Sleight of Mind, Artificial Evolution); no card among the 3,500 most played. Layer 7d (switching power and toughness) is done from rules 52 | text replaced in the reading while the effect lasts | Forge study F5 |
 | Dependency between continuous effects | 613.8 | only the land-type case is ordered (Blood Moon before Urborg, rules 40); no general dependency check | the rest of the rule 613 layer system | 13 |

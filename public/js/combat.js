@@ -1,12 +1,20 @@
 // Combat (rules 506–511): attacks, blocks, combat keywords, ninjutsu and combat damage.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
+import * as P71 from './play71.js';
+import * as P72 from './play72.js';
+import * as P74 from './play74.js';
+import * as P75 from './play75.js';
+import * as P76 from './play76.js';
+import * as P67 from './play67.js';
+import * as P68 from './play68.js';
 import * as K from './kingdomsPlay.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
 import { myriad65 } from './cards65.js';
 import { parseCost } from './basics.js';
 import { esc } from './util.js';
+import { skipComb78 } from './play78.js';
 
 /** @param {import('./engine.js').Game} g */
 export async function combat(g, p) {
@@ -25,6 +33,7 @@ export async function combat(g, p) {
   await g.stopFor('combat', p);
   if (g.over || p.lost) return;
   // Kingdoms: the Knight in Shining Armor made this player skip their next combat
+  if (g.rules >= 78 && skipComb78(g, p)) return;
   if (p.skipCombat) { p.skipCombat = false; g.log(`${g.pn(p)} skips this combat`, { kind: 'minor', rule: 'Kingdoms' }); return; }
   let decl = (await p.agent.declareAttackers(g, p)).filter(d => g.canAttack(d.o) && d.target !== p.idx && !g.players[d.target].lost && (!g.kingdoms || !K.teammates(p, g.players[d.target])) && !(g.teams && g.players[d.target].team === p.team));
   // (Phase 2D-7, rules 25) Port Razer, Bloodthirster: "can't attack a player it has already attacked this turn"
@@ -44,7 +53,7 @@ export async function combat(g, p) {
     if (!d) decl.push({ o, target: (others.length ? others : g.opponents(p)).sort((a, b) => a.life - b.life)[0].idx });
   }
   // "Attacks each combat if able" (Toski, Juggernaut)
-  for (const o of p.battlefield) if ((o.fx.mustAttack || (o.fx.condBuff?.mustAttack && g.condBuff(o)) || (g.rules >= 27 && o.mustAttack27 === g.turn)) && g.canAttack(o) && !decl.some(x => x.o === o) && g.opponents(p).length) {
+  for (const o of p.battlefield) if ((o.fx.mustAttack || (o.fx.condBuff?.mustAttack && g.condBuff(o)) || (g.rules >= 27 && o.mustAttack27 === g.turn) || (g.rules >= 67 && P67.must67(g, o))) && g.canAttack(o) && !decl.some(x => x.o === o) && g.opponents(p).length) {
     decl.push({ o, target: p.agent.weakestOpponent(g, p).idx });
   }
   // Kingdoms, the Straw Man: every creature able to attack them does (until their next turn)
@@ -57,7 +66,7 @@ export async function combat(g, p) {
   }
   // Propaganda-style taxes: each attacker costs mana, and any that can't be paid for stay home
   for (const t of new Set(decl.map(d => d.target))) {
-    const tax = g.players[t].battlefield.reduce((s, o) => s + (o.fx.attackTax || 0) + (o.fx.attackTaxDyn ? g.countControlled(g.players[t], o.fx.attackTaxDyn) : 0) + C50.attackTax50(g, o), 0);
+    const tax = g.players[t].battlefield.reduce((s, o) => s + (o.fx.attackTax || 0) + (o.fx.attackTaxDyn ? g.countControlled(g.players[t], o.fx.attackTaxDyn) : 0) + C50.attackTax50(g, o), 0) + (g.rules >= 68 ? P68.tax68(g.players[t]) : 0) + (g.rules >= 75 ? P75.tax75(g, g.players[t]) : 0);
     if (!tax) continue;
     const mine = decl.filter(d => d.target === t).sort((a, b) => g.power(b.o) - g.power(a.o));
     let paid = 0;
@@ -90,7 +99,12 @@ export async function combat(g, p) {
     decl = decl.filter(d => !g.players[d.target]?.battlefield.some(s => s.fx.noAttackNamed26 && d.o.card.name.toLowerCase() === s.fx.noAttackNamed26));
     // (rules 50) a vow counter: it can't attack that player (Promise of Loyalty)
     if (g.rules >= 50) decl = decl.filter(d => !C50.attackBan50(g, d.o, d.target));
+    if (g.rules >= 71) decl = P71.alone71(g, decl.filter(d => !P71.ban71(g, d.o, d.target) && !P71.land71(g, d.o)));
   }
+  if (g.rules >= 75) decl = decl.filter(d => !P75.ban75(g, d.o, d.target, d.obj) && !(g.rules >= 76 && P76.ban76(g, d.o, d.target)));
+  if (g.rules >= 72) decl = P72.attacks72(g, decl, p);
+  if (g.rules >= 67) decl = P67.alone67(g, decl);
+  if (g.rules >= 68) for (const d of decl) if (d.o.mustAt68?.turn === g.turn && g.players[d.o.mustAt68.p] && !g.players[d.o.mustAt68.p].lost) { d.target = d.o.mustAt68.p; d.obj = null; }
   if (!decl.length) { g.combatStep12 = null; await g.beat(0.3); return; }
   for (const d of decl) {
     Object.assign(d.o, { attacking: d.target, attackingObj: d.obj || null, blockedBy: [], blocked: false });
@@ -128,6 +142,7 @@ export async function combat(g, p) {
   const attackers = () => p.battlefield.filter(o => o.attacking != null);
 
   g.combatStep12 = 'blockers';
+  g.step67 = 'atk';
   for (const q of g.order(p.idx)) {
     if (q === p || q.lost) continue;
     let mine = attackers().filter(a => a.attacking === q.idx);
@@ -169,7 +184,10 @@ export async function combat(g, p) {
     }
     if (q.tells && !g.sim && q.battlefield.some(o => o.fx.type.creature && !o.tapped)) q.tells.faced++;
     // (rules 36) "can't be blocked by more than one creature" (Outland Colossus, Alpha Authority)
+    // (rules 67) "must be blocked if able", "can block an additional creature each combat"
+    if (g.rules >= 67) { P67.lure67(g, q, mine); await P67.moreBlocks67(g, q, mine); }
     if (g.rules >= 36) blockLimit36(g, mine);
+    if (g.rules >= 68) P68.blocks68(g, mine);
     for (const a of mine) {
       if (g.has(a, 'menace') && a.blockedBy.length === 1) { a.blockedBy[0].blocking = null; a.blockedBy = []; }
       a.blocked = a.blockedBy.length > 0;
@@ -187,6 +205,9 @@ export async function combat(g, p) {
     const swap = p.agent.ninjutsu?.(g, p, attackers().filter(a => !a.blocked));
     if (swap) await g.ninjutsu(p, swap.ninja, swap.out);
   }
+  // (rules 74) sneak, and ninjutsu for a person
+  if (g.rules >= 74) { await P74.sneak74(g, p, attackers); if (g.over) return; }
+  g.step67 = 'blk';
   // The table shows a battle preview of every attacker, its blockers and the expected result
   g.emit('battle', { p, attackers: attackers() });
   await g.beat(1.6);
@@ -206,6 +227,9 @@ export async function combat(g, p) {
   // (Phase 2E-4, rules 26) "At end of combat, exile this token" (Delina, Wild Mage's copies)
   if (g.rules >= 26) for (const o of (g.endCombat26 || []).splice(0)) if (o.zone === 'battlefield') { g.log(`${g.cn(o)} is exiled at end of combat`, { kind: 'minor' }); g.move(o, 'exile'); }
   g.combatStep12 = 'end';
+  g.step67 = 'end';
+  // (rules 67) "at end of combat"
+  if (g.rules >= 67 && (g.later67?.length || g.rules >= 68)) { g.fire('endCombat67', { p: p.idx }); if (g.queue.length) { await g.sba(); if (g.over) return; } }
   // Decayed (702.147): sacrificed at end of combat after it attacked
   for (const o of attackers()) if (g.has(o, 'decayed')) g.sacrifice(p, o, ' (decayed)');
   for (const q of g.players) for (const o of q.battlefield) Object.assign(o, { attacking: null, blocking: null, blockedBy: [], blocked: false });
@@ -347,6 +371,7 @@ export function blockKeywords(g, q, attackers) {
   for (const a of attackers) {
     // (rules 35, 702.68a) frenzy: +N/+0 when it isn't blocked
     if (!a.blocked && g.rules >= 35 && a.fx.kwN?.frenzy) { a.tempP += a.fx.kwN.frenzy; g.log(`${g.cn(a)} isn't blocked: +${a.fx.kwN.frenzy}/+0 (frenzy)`, { kind: 'minor', rule: '702.68a' }); }
+    if (!a.blocked && g.rules >= 67) g.fire('unblocked67', { o: a, p: a.controller });
     if (!a.blocked) continue;
     const bu = a.fx.kwN?.bushido;
     if (bu) { a.tempP += bu; a.tempT += bu; }
@@ -368,10 +393,11 @@ export function blockKeywords(g, q, attackers) {
 /** @param {import('./engine.js').Game} g */
 export async function ninjutsu(g, p, ninja, out) {
   // (rules 50, 702.49d) commander ninjutsu: from the hand or the command zone
-  const cost = ninja.fx.ninjutsu || (g.rules >= 50 ? ninja.fx.cmdNinjutsu50 : null);
-  const plan = cost && g.planPayment(p, parseCost(cost), 0);
+  const c72 = g.rules >= 72 ? P72.ninja72(g, p, ninja) : null, cost = c72 || ninja.fx.ninjutsu || (g.rules >= 50 ? ninja.fx.cmdNinjutsu50 : null);
+  const plan = cost && g.planPayment(p, c72 || parseCost(cost), 0);
   if (!plan || !(ninja.zone === 'hand' || (ninja.zone === 'command' && !ninja.fx.ninjutsu)) || out.zone !== 'battlefield' || out.blocked) return false;
   g.commitPayment(p, plan);
+  if (g.rules >= 72) g.fire('ninja72', { o: ninja, p: p.idx });
   const target = out.attacking, obj66 = g.rules >= 66 ? out.attackingObj || null : null;
   g.move(out, 'hand');
   g.move(ninja, 'battlefield', { tapped: true });
@@ -419,7 +445,7 @@ export async function combatDamage(g, p, first, hadFirst) {
       const tr = g.has(a, 'trample'), dt = g.has(a, 'deathtouch');
       if (dmg > 0) {
         const def = n => (a.attackingObj?.zone === 'battlefield' ? { src: a, obj: a.attackingObj, n, attacked: true } : { src: a, player: a.attacking, n });
-        if (!a.blocked) { if (!lost66) evs.push(def(dmg)); }
+        if (!a.blocked || (g.rules >= 67 && P67.any67(g, a, 'trampleAll') && await P67.through67(g, p, a))) { if (!lost66) evs.push(def(dmg)); }
         else if (!blockers.length) { if (tr && !lost66) evs.push(def(dmg)); }
         else if (g.rules >= 36 && banded36(g, blockers)) {
           // (rules 36, 702.22j) blocked by a creature with banding: the defending player divides the damage among the

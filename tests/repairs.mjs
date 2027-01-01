@@ -229,11 +229,12 @@ await test('Court of Vantress copies the chosen artifact, not itself', async () 
   const g = await scenario([{ battlefield: ['Court of Vantress', 'Sol Ring'] }, {}]);
   g.monarch = 0;
   const c = find(g, 0, 'Court of Vantress');
-  await resolveEffects(g, 0, c, c.fx.upkeep);
+  // (from rules 68 the second reader reads this line: its trigger is fired, not its effects run by hand)
+  g.active = 0; g.fire('upkeep', { p: 0 }); await settle(g);
   eq(P(g, 0).battlefield.filter(x => x.token).map(x => x.card.name), ['Sol Ring'], 'a Sol Ring token');
 });
 await test('Yenna copies an enchantment you control (not itself); an opponent\'s enchantment is not a legal target', async () => {
-  const g = await scenario([{ battlefield: ['Yenna, Redtooth Regent', 'Glorious Anthem'] }, { battlefield: ['Rest in Peace'] }]);
+  const g = await scenario([{ battlefield: ['Yenna, Redtooth Regent', 'Glorious Anthem'] }, { battlefield: ['Rest in Peace'] }], { rules: 71 });   // (rules 72 reads her whole text: tests/single72.mjs)
   const y = find(g, 0, 'Yenna, Redtooth Regent');
   const ab = y.fx.abilities[0];
   const e = ab.effects.find(x => x.k === 'copyToken' && x.since === 26);
@@ -276,7 +277,7 @@ const delinaGame = async (pred, rules) => {
   throw new Error('no seed gave that roll');
 };
 await test('Delina: on 1-14 a tapped, attacking, non-legendary token copy; Delina stays; the token is exiled at end of combat', async () => {
-  const { g, d, rolls } = await delinaGame(r => r[0] <= 14);
+  const { g, d, rolls } = await delinaGame(r => r[0] <= 14, 68);   // (from rules 69 the creature is a target of the trigger: tests/single69.mjs)
   const toks = P(g, 0).battlefield.filter(o => o.token);
   eq([d.zone, toks.length, toks[0]?.tapped, toks[0]?.attacking, rolls.length], ['battlefield', 1, true, 1, 1], 'one attacking copy');
   ok((g.endCombat26 || []).includes(toks[0]), 'marked for end of combat');
@@ -284,7 +285,7 @@ await test('Delina: on 1-14 a tapped, attacking, non-legendary token copy; Delin
   eq(P(g, 0).battlefield.filter(o => o.token).length, 0, 'gone after combat');
 });
 await test('Delina: on 15-20 one token and a reroll; the copies are of the same creature', async () => {
-  const { g, rolls } = await delinaGame(r => r[0] >= 15);
+  const { g, rolls } = await delinaGame(r => r[0] >= 15, 68);
   const toks = P(g, 0).battlefield.filter(o => o.token);
   ok(rolls.length >= 2, `rolled again: ${rolls}`);
   eq(toks.length, rolls.length, 'a token per roll');

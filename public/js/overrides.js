@@ -15,6 +15,7 @@ import { registerEffect } from './registry.js';
 import { analyzeCard } from './effects.js';
 import { refine65 } from './cards65.js';
 import { refine66 } from './cards66.js';
+import { refine67 } from './cards67.js';
 import { wipeWhere57, wipeWorth57 } from './cards51.js';
 import { pactPayable59 } from './mana.js';
 
@@ -333,7 +334,27 @@ export function overrideFor(card, rules) {
   return list?.find(o => rules >= o.since && !(o.until && rules >= o.until)) || null;
 }
 
-const READ = new WeakMap();
+const READ = new WeakMap(), FACES74 = /** @type {Map<number, WeakMap<any, any>>} */ (new Map());
+/** a copy with every property, hidden ones too, and some of them changed @param {any} card @param {[string, any][]} own */
+function clone74(card, own) {
+  const v = Object.create(Object.getPrototypeOf(card)), m = new Map(own);
+  for (const k of Reflect.ownKeys(card)) if (!m.has(/** @type {string} */ (k))) Object.defineProperty(v, k, /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(card, k)));
+  for (const [k, b] of m) Object.defineProperty(v, k, { value: b, enumerable: false, configurable: true, writable: true });
+  return v;
+}
+/** (rules 74) the card whose other faces (back, adventure, second half, the first half of a split card) have their corrected
+ * readings too; before, only the front as a whole had
+ * @param {any} card a card withOverride has seen @param {number} rules */
+export function withFaces74(card, rules) {
+  let seen = FACES74.get(rules); if (!seen) FACES74.set(rules, seen = new WeakMap());
+  let v = seen.get(card); if (v) return v;
+  const better = (/** @type {any} */ c) => withOverride(c.v51 || c.v26 || c, rules);
+  const read = /** @type {[string, any][]} */ (['backCard', 'altFace', 'prepareFace'].filter(k => card[k]?.fx).map(k => [k, better(card[k])]).filter(([k, b]) => b !== card[k]));
+  const half = card.frontHalf, half1 = half && better(half);
+  v = read.length || (half && (half1 !== half)) ? clone74(card, half ? [...read, ['frontHalf', half1]] : read) : card;
+  if (v !== card && half) v.frontHalf = clone74(half1, [['altFace', v.altFace], ['wholeCard', v]]);
+  seen.set(card, v); return v;
+}
 /** The card with its overridden reading (cached per card and entry), or the card itself
  * @param {any} card @param {number} rules */
 export function withOverride(card, rules) {
@@ -346,8 +367,29 @@ export function withOverride(card, rules) {
   // (rules 66) and those of cards66.js
   let r66 = REFINED66.get(r);
   if (!r66) REFINED66.set(r, r66 = refine66(r));
-  return r66;
+  if (rules < 67) return r66;
+  // (rules 67) and the lines the second reader reads (cards67.js)
+  let r67 = REFINED67.get(r66);
+  if (rules < 68) { if (!r67) REFINED67.set(r66, r67 = refine67(r66, c => refine66(refine65(c)))); return r67; }
+  // (rules 68) and the words reader68.js adds, read together with it
+  if (rules >= 81) { let r81 = REFINED81.get(r66); if (!r81) REFINED81.set(r66, r81 = refine67(r66, c => refine66(refine65(c)), 81)); return r81; }
+  if (rules >= 80) { let r80 = REFINED80.get(r66); if (!r80) REFINED80.set(r66, r80 = refine67(r66, c => refine66(refine65(c)), 80)); return r80; }
+  if (rules >= 79) { let r79 = REFINED79.get(r66); if (!r79) REFINED79.set(r66, r79 = refine67(r66, c => refine66(refine65(c)), 79)); return r79; }
+  if (rules >= 78) { let r78 = REFINED78.get(r66); if (!r78) REFINED78.set(r66, r78 = refine67(r66, c => refine66(refine65(c)), 78)); return r78; }
+  if (rules >= 77) { let r77 = REFINED77.get(r66); if (!r77) REFINED77.set(r66, r77 = refine67(r66, c => refine66(refine65(c)), 77)); return r77; }
+  if (rules >= 76) { let r76 = REFINED76.get(r66); if (!r76) REFINED76.set(r66, r76 = refine67(r66, c => refine66(refine65(c)), 76)); return r76; }
+  if (rules >= 75) { let r75 = REFINED75.get(r66); if (!r75) REFINED75.set(r66, r75 = refine67(r66, c => refine66(refine65(c)), 75)); return r75; }
+  if (rules >= 74) { let r74 = REFINED74.get(r66); if (!r74) REFINED74.set(r66, r74 = refine67(r66, c => refine66(refine65(c)), 74)); return r74; }
+  if (rules >= 73) { let r73 = REFINED73.get(r66); if (!r73) REFINED73.set(r66, r73 = refine67(r66, c => refine66(refine65(c)), 73)); return r73; }
+  if (rules >= 72) { let r72 = REFINED72.get(r66); if (!r72) REFINED72.set(r66, r72 = refine67(r66, c => refine66(refine65(c)), 72)); return r72; }
+  if (rules >= 71) { let r71 = REFINED71.get(r66); if (!r71) REFINED71.set(r66, r71 = refine67(r66, c => refine66(refine65(c)), 71)); return r71; }
+  if (rules >= 70) { let r70 = REFINED70.get(r66); if (!r70) REFINED70.set(r66, r70 = refine67(r66, c => refine66(refine65(c)), 70)); return r70; }
+  if (rules >= 69) { let r69 = REFINED69.get(r66); if (!r69) REFINED69.set(r66, r69 = refine67(r66, c => refine66(refine65(c)), 69)); return r69; }
+  let r68 = REFINED68.get(r66);
+  if (!r68) REFINED68.set(r66, r68 = refine67(r66, c => refine66(refine65(c)), 68));
+  return r68;
 }
+const REFINED67 = new WeakMap(), REFINED68 = new WeakMap(), REFINED69 = new WeakMap(), REFINED70 = new WeakMap(), REFINED71 = new WeakMap(), REFINED72 = new WeakMap(), REFINED73 = new WeakMap(), REFINED74 = new WeakMap(), REFINED75 = new WeakMap(), REFINED76 = new WeakMap(), REFINED77 = new WeakMap(), REFINED78 = new WeakMap(), REFINED79 = new WeakMap(), REFINED80 = new WeakMap(), REFINED81 = new WeakMap();
 const REFINED = new WeakMap(), REFINED66 = new WeakMap();
 /** @param {any} card @param {number} rules */
 function withOverride0(card, rules) {

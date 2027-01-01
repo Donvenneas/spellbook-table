@@ -126,6 +126,22 @@ export const SHADERS = {
         float an=atan((vUv.y-.5)*1.4,vUv.x-.5), run=pow(.5+.5*sin(an*2.-uTime*1.5+uPhase),7.); c+=uEdge*(smoothstep(-uDim.x*.045,-uDim.x*.012,rim))*(.12+run*1.15)*uDim2; }
       o=vec4(c*uAlpha,uAlpha);
     }`],
+  // ---- counters: dice (uKind 1) and pressed tokens (uKind 0) lying on a card (counters3.js)
+  token: [`${MESH_IN}uniform mat4 uM,uVP; uniform vec3 uDim; out vec3 vP,vN; out vec2 vUv; out float vPart;
+    void main(){ vec4 p=uM*vec4(aP*uDim,1.); vP=p.xyz; vN=mat3(uM)*aN; vUv=aUv; vPart=aE.x; gl_Position=uVP*p; }`,
+  `${NOISE}${LIGHT}
+    in vec3 vP,vN; in vec2 vUv; in float vPart; out vec4 o; uniform sampler2D uSign; uniform vec3 uTint,uRim,uInk; uniform vec4 uClip; uniform int uKind; uniform float uDim2,uSelf;
+    void main(){
+      if(vP.x<uClip.x||vP.y<uClip.y||vP.x>uClip.z||vP.y>uClip.w) discard;
+      vec3 n=normalize(vN), base, c; float s=texture(uSign,vUv).r, sh=shadowAt(vP+n*1.5), hx=dFdx(s), hy=dFdy(s);
+      if(uKind==1){ // a die: polished, with its corners worn light and its numbers sunk in
+        float edge=smoothstep(.13,.0,vPart); s*=1.-edge; base=mix(uTint*(.8+.35*fbm(vP.xy*.09+vP.z*.13)),uInk,s); base=mix(base,uTint*1.5+.05,edge*.55);
+        n=normalize(n+vec3(-hx,hy,0.)*.5); c=shade(base,0.,mix(.2,.55,s),n,vP,sh);
+      } else { // a token: a metal rim round enamel
+        float f=step(.5,vPart); s*=f; base=mix(uRim,mix(uTint,uInk,s),f); n=normalize(n+vec3(-hx,hy,0.)*.7*f); c=shade(base,.75*(1.-f),mix(.34,mix(.2,.5,s),f),n,vP,sh);
+      }
+      c=mix(c,base*(.92+.14*sh),uSelf); o=vec4(c*uDim2,1.);
+    }`],
   // ---- the same shapes seen from the light
   depth: [`${MESH_IN}layout(location=4) in mat4 iM; layout(location=8) in vec4 iD; layout(location=9) in vec4 iB; uniform vec3 uKeyDir; uniform vec4 uShadowBox; uniform vec2 uShadowZ; out vec2 vUv; flat out float vCut;
     void main(){ vec3 b=aP*iD.xyz; b.z+=iD.y*(iD.w*(aP.y*aP.y*2.-.17)+iB.x*aP.x*aP.y); vCut=iB.y; vec3 p=(iM*vec4(b,1.)).xyz; vec2 q=(p.xy-uKeyDir.xy/uKeyDir.z*p.z-uShadowBox.xy)*uShadowBox.zw; vUv=aUv; gl_Position=vec4(q*2.-1.,(1.-(p.z-uShadowZ.x)*uShadowZ.y)*2.-1.,1.); }`,

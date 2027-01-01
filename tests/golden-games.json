@@ -1486,5 +1486,725 @@
   "lines": 326,
   "errors": 0,
   "log": "50431f549e8bf6a5"
+ },
+ "rules 67 · seed 50000": {
+  "winner": "P4",
+  "round": 13,
+  "steps": 366,
+  "lines": 406,
+  "errors": 0,
+  "log": "d747f2a8904c0609"
+ },
+ "rules 67 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 180,
+  "lines": 171,
+  "errors": 0,
+  "log": "0c2cee4015db1a50"
+ },
+ "rules 67 · seed 50002": {
+  "winner": "P3",
+  "round": 15,
+  "steps": 547,
+  "lines": 758,
+  "errors": 0,
+  "log": "d014c65e9e57ac22"
+ },
+ "rules 67 · seed 50003": {
+  "winner": "P4",
+  "round": 11,
+  "steps": 415,
+  "lines": 547,
+  "errors": 0,
+  "log": "c6d6f93935f1fc12"
+ },
+ "rules 67 · seed 50004": {
+  "winner": "P4",
+  "round": 17,
+  "steps": 841,
+  "lines": 1126,
+  "errors": 0,
+  "log": "e70a192845ec27f9"
+ },
+ "rules 67 · seed 50005": {
+  "winner": "P3",
+  "round": 9,
+  "steps": 286,
+  "lines": 333,
+  "errors": 0,
+  "log": "583ee2b3642ca9e3"
+ },
+ "rules 68 · seed 50000": {
+  "winner": "P4",
+  "round": 13,
+  "steps": 366,
+  "lines": 406,
+  "errors": 0,
+  "log": "d747f2a8904c0609"
+ },
+ "rules 68 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 180,
+  "lines": 171,
+  "errors": 0,
+  "log": "0c2cee4015db1a50"
+ },
+ "rules 68 · seed 50002": {
+  "winner": "P3",
+  "round": 15,
+  "steps": 547,
+  "lines": 758,
+  "errors": 0,
+  "log": "d014c65e9e57ac22"
+ },
+ "rules 68 · seed 50003": {
+  "winner": "P4",
+  "round": 11,
+  "steps": 415,
+  "lines": 547,
+  "errors": 0,
+  "log": "c6d6f93935f1fc12"
+ },
+ "rules 68 · seed 50004": {
+  "winner": "P4",
+  "round": 17,
+  "steps": 841,
+  "lines": 1126,
+  "errors": 0,
+  "log": "e70a192845ec27f9"
+ },
+ "rules 68 · seed 50005": {
+  "winner": "P3",
+  "round": 9,
+  "steps": 286,
+  "lines": 333,
+  "errors": 0,
+  "log": "583ee2b3642ca9e3"
+ },
+ "rules 69 · seed 50000": {
+  "winner": "P3",
+  "round": 11,
+  "steps": 358,
+  "lines": 407,
+  "errors": 0,
+  "log": "c95363dd3f51da6e"
+ },
+ "rules 69 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 180,
+  "lines": 171,
+  "errors": 0,
+  "log": "0c2cee4015db1a50"
+ },
+ "rules 69 · seed 50002": {
+  "winner": "P3",
+  "round": 15,
+  "steps": 539,
+  "lines": 710,
+  "errors": 0,
+  "log": "4d483977516fc4b1"
+ },
+ "rules 69 · seed 50003": {
+  "winner": "P4",
+  "round": 12,
+  "steps": 491,
+  "lines": 677,
+  "errors": 0,
+  "log": "d6ecc2acdd940f36"
+ },
+ "rules 69 · seed 50004": {
+  "winner": "P2",
+  "round": 14,
+  "steps": 545,
+  "lines": 716,
+  "errors": 0,
+  "log": "9c0b4fd906bfe12b"
+ },
+ "rules 69 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 306,
+  "lines": 349,
+  "errors": 0,
+  "log": "c5775f0276e49c7c"
+ },
+ "rules 70 · seed 50000": {
+  "winner": "P3",
+  "round": 11,
+  "steps": 358,
+  "lines": 407,
+  "errors": 0,
+  "log": "c95363dd3f51da6e"
+ },
+ "rules 70 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 180,
+  "lines": 171,
+  "errors": 0,
+  "log": "0c2cee4015db1a50"
+ },
+ "rules 70 · seed 50002": {
+  "winner": "P3",
+  "round": 15,
+  "steps": 539,
+  "lines": 710,
+  "errors": 0,
+  "log": "4d483977516fc4b1"
+ },
+ "rules 70 · seed 50003": {
+  "winner": "P4",
+  "round": 12,
+  "steps": 491,
+  "lines": 677,
+  "errors": 0,
+  "log": "d6ecc2acdd940f36"
+ },
+ "rules 70 · seed 50004": {
+  "winner": "P2",
+  "round": 14,
+  "steps": 545,
+  "lines": 716,
+  "errors": 0,
+  "log": "9c0b4fd906bfe12b"
+ },
+ "rules 70 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 306,
+  "lines": 349,
+  "errors": 0,
+  "log": "c5775f0276e49c7c"
+ },
+ "rules 71 · seed 50000": {
+  "winner": "P3",
+  "round": 9,
+  "steps": 316,
+  "lines": 361,
+  "errors": 0,
+  "log": "1892cfa00c4baabc"
+ },
+ "rules 71 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "b6ce2028c3196256"
+ },
+ "rules 71 · seed 50002": {
+  "winner": "P1",
+  "round": 23,
+  "steps": 857,
+  "lines": 1215,
+  "errors": 0,
+  "log": "3fe0ec11b1953f7b"
+ },
+ "rules 71 · seed 50003": {
+  "winner": "P4",
+  "round": 12,
+  "steps": 442,
+  "lines": 584,
+  "errors": 0,
+  "log": "99e3ee79deb2c48d"
+ },
+ "rules 71 · seed 50004": {
+  "winner": "P3",
+  "round": 13,
+  "steps": 541,
+  "lines": 747,
+  "errors": 0,
+  "log": "2307eafcd79c7635"
+ },
+ "rules 71 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
+ },
+ "rules 72 · seed 50000": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 620,
+  "lines": 758,
+  "errors": 0,
+  "log": "a5a129df6962236b"
+ },
+ "rules 72 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "b6ce2028c3196256"
+ },
+ "rules 72 · seed 50002": {
+  "winner": "P1",
+  "round": 11,
+  "steps": 340,
+  "lines": 391,
+  "errors": 0,
+  "log": "3407e1fecf72c1bc"
+ },
+ "rules 72 · seed 50003": {
+  "winner": "P4",
+  "round": 14,
+  "steps": 509,
+  "lines": 681,
+  "errors": 0,
+  "log": "f4287cb29271845c"
+ },
+ "rules 72 · seed 50004": {
+  "winner": "P2",
+  "round": 7,
+  "steps": 249,
+  "lines": 293,
+  "errors": 0,
+  "log": "4224abea38a91688"
+ },
+ "rules 72 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
+ },
+ "rules 73 · seed 50000": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 620,
+  "lines": 758,
+  "errors": 0,
+  "log": "a5a129df6962236b"
+ },
+ "rules 73 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "b6ce2028c3196256"
+ },
+ "rules 73 · seed 50002": {
+  "winner": "P1",
+  "round": 11,
+  "steps": 340,
+  "lines": 391,
+  "errors": 0,
+  "log": "3407e1fecf72c1bc"
+ },
+ "rules 73 · seed 50003": {
+  "winner": "P4",
+  "round": 14,
+  "steps": 509,
+  "lines": 681,
+  "errors": 0,
+  "log": "f4287cb29271845c"
+ },
+ "rules 73 · seed 50004": {
+  "winner": "P2",
+  "round": 7,
+  "steps": 249,
+  "lines": 293,
+  "errors": 0,
+  "log": "4224abea38a91688"
+ },
+ "rules 73 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
+ },
+ "rules 74 · seed 50000": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 620,
+  "lines": 758,
+  "errors": 0,
+  "log": "a5a129df6962236b"
+ },
+ "rules 74 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "b6ce2028c3196256"
+ },
+ "rules 74 · seed 50002": {
+  "winner": "P1",
+  "round": 11,
+  "steps": 340,
+  "lines": 391,
+  "errors": 0,
+  "log": "3407e1fecf72c1bc"
+ },
+ "rules 74 · seed 50003": {
+  "winner": "P4",
+  "round": 14,
+  "steps": 509,
+  "lines": 681,
+  "errors": 0,
+  "log": "f4287cb29271845c"
+ },
+ "rules 74 · seed 50004": {
+  "winner": "P2",
+  "round": 7,
+  "steps": 249,
+  "lines": 293,
+  "errors": 0,
+  "log": "4224abea38a91688"
+ },
+ "rules 74 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
+ },
+ "rules 75 · seed 50000": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 620,
+  "lines": 758,
+  "errors": 0,
+  "log": "a5a129df6962236b"
+ },
+ "rules 75 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "2fbf68a6baf24cf1"
+ },
+ "rules 75 · seed 50002": {
+  "winner": "P1",
+  "round": 11,
+  "steps": 340,
+  "lines": 391,
+  "errors": 0,
+  "log": "3407e1fecf72c1bc"
+ },
+ "rules 75 · seed 50003": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 506,
+  "lines": 579,
+  "errors": 0,
+  "log": "dfc5854fd36a4ac9"
+ },
+ "rules 75 · seed 50004": {
+  "winner": "P2",
+  "round": 7,
+  "steps": 249,
+  "lines": 293,
+  "errors": 0,
+  "log": "4224abea38a91688"
+ },
+ "rules 75 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
+ },
+ "rules 76 · seed 50000": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 620,
+  "lines": 758,
+  "errors": 0,
+  "log": "a5a129df6962236b"
+ },
+ "rules 76 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "2fbf68a6baf24cf1"
+ },
+ "rules 76 · seed 50002": {
+  "winner": "P1",
+  "round": 11,
+  "steps": 340,
+  "lines": 391,
+  "errors": 0,
+  "log": "3407e1fecf72c1bc"
+ },
+ "rules 76 · seed 50003": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 506,
+  "lines": 579,
+  "errors": 0,
+  "log": "dfc5854fd36a4ac9"
+ },
+ "rules 76 · seed 50004": {
+  "winner": "P2",
+  "round": 7,
+  "steps": 249,
+  "lines": 293,
+  "errors": 0,
+  "log": "4224abea38a91688"
+ },
+ "rules 76 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
+ },
+ "rules 77 · seed 50000": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 620,
+  "lines": 758,
+  "errors": 0,
+  "log": "a5a129df6962236b"
+ },
+ "rules 77 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "2fbf68a6baf24cf1"
+ },
+ "rules 77 · seed 50002": {
+  "winner": "P1",
+  "round": 11,
+  "steps": 340,
+  "lines": 391,
+  "errors": 0,
+  "log": "3407e1fecf72c1bc"
+ },
+ "rules 77 · seed 50003": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 506,
+  "lines": 579,
+  "errors": 0,
+  "log": "dfc5854fd36a4ac9"
+ },
+ "rules 77 · seed 50004": {
+  "winner": "P2",
+  "round": 7,
+  "steps": 249,
+  "lines": 293,
+  "errors": 0,
+  "log": "4224abea38a91688"
+ },
+ "rules 77 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
+ },
+ "rules 78 · seed 50000": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 620,
+  "lines": 758,
+  "errors": 0,
+  "log": "a5a129df6962236b"
+ },
+ "rules 78 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "2fbf68a6baf24cf1"
+ },
+ "rules 78 · seed 50002": {
+  "winner": "P1",
+  "round": 11,
+  "steps": 340,
+  "lines": 391,
+  "errors": 0,
+  "log": "3407e1fecf72c1bc"
+ },
+ "rules 78 · seed 50003": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 506,
+  "lines": 579,
+  "errors": 0,
+  "log": "dfc5854fd36a4ac9"
+ },
+ "rules 78 · seed 50004": {
+  "winner": "P2",
+  "round": 7,
+  "steps": 249,
+  "lines": 293,
+  "errors": 0,
+  "log": "4224abea38a91688"
+ },
+ "rules 78 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
+ },
+ "rules 79 · seed 50000": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 620,
+  "lines": 758,
+  "errors": 0,
+  "log": "a5a129df6962236b"
+ },
+ "rules 79 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "2fbf68a6baf24cf1"
+ },
+ "rules 79 · seed 50002": {
+  "winner": "P1",
+  "round": 11,
+  "steps": 340,
+  "lines": 391,
+  "errors": 0,
+  "log": "3407e1fecf72c1bc"
+ },
+ "rules 79 · seed 50003": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 506,
+  "lines": 579,
+  "errors": 0,
+  "log": "dfc5854fd36a4ac9"
+ },
+ "rules 79 · seed 50004": {
+  "winner": "P2",
+  "round": 7,
+  "steps": 249,
+  "lines": 293,
+  "errors": 0,
+  "log": "4224abea38a91688"
+ },
+ "rules 79 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
+ },
+ "rules 80 · seed 50000": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 620,
+  "lines": 758,
+  "errors": 0,
+  "log": "a5a129df6962236b"
+ },
+ "rules 80 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "2fbf68a6baf24cf1"
+ },
+ "rules 80 · seed 50002": {
+  "winner": "P1",
+  "round": 11,
+  "steps": 340,
+  "lines": 391,
+  "errors": 0,
+  "log": "3407e1fecf72c1bc"
+ },
+ "rules 80 · seed 50003": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 506,
+  "lines": 579,
+  "errors": 0,
+  "log": "dfc5854fd36a4ac9"
+ },
+ "rules 80 · seed 50004": {
+  "winner": "P2",
+  "round": 7,
+  "steps": 249,
+  "lines": 293,
+  "errors": 0,
+  "log": "4224abea38a91688"
+ },
+ "rules 80 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
+ },
+ "rules 81 · seed 50000": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 620,
+  "lines": 758,
+  "errors": 0,
+  "log": "a5a129df6962236b"
+ },
+ "rules 81 · seed 50001": {
+  "winner": "P1",
+  "round": 7,
+  "steps": 181,
+  "lines": 180,
+  "errors": 0,
+  "log": "2fbf68a6baf24cf1"
+ },
+ "rules 81 · seed 50002": {
+  "winner": "P1",
+  "round": 11,
+  "steps": 340,
+  "lines": 391,
+  "errors": 0,
+  "log": "3407e1fecf72c1bc"
+ },
+ "rules 81 · seed 50003": {
+  "winner": "P3",
+  "round": 20,
+  "steps": 506,
+  "lines": 579,
+  "errors": 0,
+  "log": "dfc5854fd36a4ac9"
+ },
+ "rules 81 · seed 50004": {
+  "winner": "P2",
+  "round": 7,
+  "steps": 249,
+  "lines": 293,
+  "errors": 0,
+  "log": "4224abea38a91688"
+ },
+ "rules 81 · seed 50005": {
+  "winner": "P3",
+  "round": 10,
+  "steps": 341,
+  "lines": 438,
+  "errors": 0,
+  "log": "b7e0f566bd468a85"
  }
 }

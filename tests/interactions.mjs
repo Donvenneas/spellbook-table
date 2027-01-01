@@ -794,10 +794,11 @@ await test('Skipped sentences are reported (Plaza of Heroes, Mob Rule) and read 
   const { droppedSentences, ignoredText } = await import('../public/js/effects.js');
   const g = await scenario([{ battlefield: ['Plaza of Heroes', 'Tainted Wood', 'Watery Grave', 'Morbid Opportunist', 'Terminate', 'Insurrection', 'Mob Rule'] }, {}]);
   const d = n => droppedSentences(find(g, 0, n).card);
-  eq(d('Plaza of Heroes'), ['Spend this mana only to cast a legendary spell.'], 'Plaza of Heroes');
-  ok(/^partly read: /.test(ignoredText(find(g, 0, 'Plaza of Heroes').card) || ''), 'Plaza of Heroes counts as partly read');
+  // (Plaza of Heroes is read in full from rules 68, mana68.js; the first reader alone still skips its restriction)
+  eq(d('Plaza of Heroes'), [], 'Plaza of Heroes');
   eq(d('Tainted Wood'), [], 'Tainted Wood (its condition is read: fx.mana.cond16)');
-  ok(d('Mob Rule').includes('They gain haste until end of turn.'), 'Mob Rule haste');
+  // (rules 67: the second reader reads Mob Rule in full)
+  eq(d('Mob Rule'), [], 'Mob Rule');
   for (const n of ['Watery Grave', 'Morbid Opportunist', 'Terminate', 'Insurrection']) eq(d(n), [], n);
 });
 
@@ -1712,9 +1713,9 @@ await test('Named counters are lost when a permanent leaves the battlefield (400
 await test('Mjölnir, Storm Hammer: the creature it taps gets a stun counter (on an opponent, picked by the AI)', async () => {
   const g = await scenario([{ battlefield: ['Mjölnir, Storm Hammer', 'Grizzly Bears'] }, { battlefield: ['Craterhoof Behemoth'] }]);
   const m = find(g, 0, 'Mjölnir, Storm Hammer'), h = find(g, 1, 'Craterhoof Behemoth');
-  const w = (m.fx.watch || []).find(x => x.effects.some(e => e.k === 'kindCounter28')) || { effects: (m.fx.attachedAttack || []) };
-  ok(w.effects.some(e => e.k === 'kindCounter28'), 'the attack trigger has the stun counter');
-  await resolveEffects(g, 0, m, w.effects); await settle(g);
+  m.attachedTo = find(g, 0, 'Grizzly Bears'); m.attachedTo.attacking = 1;
+  g.fire('allyAttacks', { o: m.attachedTo, p: 0 }); await settle(g);
+  eq(P(g, 1).life, 39, 'one tapped creature: 1 damage');
   eq([h.tapped, h.named?.stun], [true, 1], 'Craterhoof tapped with a stun counter'); noErrors(g);
 });
 await test('Unstoppable Slasher: returns tapped with two stun counters, and stays dead the second time', async () => {

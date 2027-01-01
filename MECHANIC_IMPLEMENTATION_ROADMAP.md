@@ -60,3 +60,53 @@ Update (Phase 7, rules 65, 2026-12-25): the most useful next work is no longer a
 order: `tests/known-defects.json` (48 cards with the reason), the loyalty abilities that do nothing (17 cards, listed by
 `node tests/coverage.mjs` as "a loyalty ability does nothing"), then a fresh random sample of cards counted "full". Dredge is
 offered to the AI only (a person's draw can't wait for an answer yet).
+
+Update (fifteenth batch, rules 81, 2026-12-31): ranks 28,550 to 31,590 were gone through once. Next: ranks 31,590 and up, and what was skipped on the way (see the updates below, and: cards from outside the game,
+snow lands that change, mana that changes for a turn, attack taxes as you declare, rampage, cumulative upkeep on tokens, sets by name). New words go in `reader81.js`.
+
+Update (fourteenth batch, rules 80, 2026-12-29): ranks 24,400 to 28,550 were gone through once. Next: ranks 28,550 and up, and what was skipped on the way (see the updates below, and: "must choose a
+Flagbearer", banding, snow and Desert landwalk, cost parts with X counters, turn-wide mana changes, name stickers). New words go in `reader80.js`.
+
+Update (thirteenth batch, rules 79, 2026-12-29): ranks 20,600 to 24,400 were gone through once. Next: ranks 24,400 and up, and what was skipped on the way (see the updates below, and: redirected damage,
+stickers, dilemmas, federation, cards from outside the game, abilities any player may activate). New words go in `reader79.js`. `fire67` passes on events whose name ends in 75 to 79: widen it for rules 80.
+
+Update (twelfth batch, rules 78, 2026-12-29): ranks 16,500 to 20,600 were gone through once. Next: ranks 20,600 and up, and what was skipped on the way (see the update below, and: copies until your next turn,
+text changes, land types changed for good, rulebreaker decks, epic, recover, left and right piles for blockers). New words go in `reader78.js`.
+
+Update (eleventh batch, rules 77, 2026-12-29): ranks 11,000 to 16,500 were gone through once. Next: ranks 16,500 and up, and what was skipped on the way (kicker {X}, waterbend {X}, meld, votes that count
+extra, left and right attack directions, copies as they enter, text changes, costs that sacrifice any number). New words go in `reader77.js`.
+
+Update (tenth batch, rules 76, 2026-12-29): the shared words left are few; most of the remaining cards need an entry of their own. Next by use: ranks 11,600 and up in `audit/cards/card-audit.csv`, and the
+mechanics named below. New words go in `reader76.js`.
+
+Update (ninth batch, rules 75, 2026-12-28): next by use: kicker {X}, meld (the engine has it for Brisela: `melded50`), waterbend {X}, choosing left or right (Teyo, Pramikon, Mystic Barrier), the Backgrounds,
+permanents that enter as copies with changes, changed words in a text, votes with extra votes, the digital mechanics (spellbooks, conjure, perpetual, intensity). New words go in `reader75.js`.
+
+Update (eighth batch, rules 74, 2026-12-28): next by use: kicker {X}, meld, abilities quoted on commander creatures (the Backgrounds), mana costs paid with counters (Wall of Roots), changes of words in a
+text, cards that enter as copies with changes, searches forbidden (Stranglehold, Leonin Arbiter), "an opponent chooses one", the Chain of … cards, an exiled card that gives a land mana
+(`gifts74` in play74.js is ready, no reading uses it yet), flagbearers, epic. New words go in `reader74.js`.
+
+Update (seventh batch, rules 73, 2026-12-28): next by use: copying triggered abilities (Firebender Ascension, Gogo, Aboleth Spawn), kicker {X} and channel with {X}, cards of a kind
+everywhere (Encroaching Mycosynth, Biotransference, Conspiracy), meld, more than meets the eye with living metal, cipher, companions that are partly read, abilities quoted on commander
+creatures (the Backgrounds), an exiled card that gives a land mana until it is cast (Shattered Seraph and four more), X sacrificed or discarded as a cost. New words go in `reader73.js`.
+
+Update (sixth batch, rules 72, 2026-12-28): next by use: turns played for another player (Emrakul, Mindslaver), copying triggered abilities (Firebender Ascension, Gogo, Aboleth Spawn),
+the first tokens each turn as copies (Mirrormind Crown, Moonlit Meditation, Jinnie Fay), kicker {X}, cards of a kind everywhere (Encroaching Mycosynth, Biotransference), meld, warp and
+foretell given to cards in hand, X sacrificed or discarded as a cost. New words go in `reader72.js`.
+
+Update (fifth batch, rules 71, 2026-12-27): next by use: turns played for another player (Mindslaver, Emrakul), loyalty and equip abilities at instant speed, additional triggers
+(Wulfgar, Felix), dice with advantage, votes with one more vote, suspend X, devour of a kind, text changes, epic. New words go in `reader71.js`.
+
+Update (fourth batch, rules 70, 2026-12-27): next by use: "you may cast spells from among them" with a limit on the total mana value, choices of two players or two piles, "that would be created … instead"
+tokens, abilities borrowed from another card (Conspicuous Snoop), turns played for another player (Mindslaver), a chosen card type for protection (Pippin). New words go in `reader70.js`.
+
+Update (third batch, rules 69, 2026-12-27): next by use: spells as targets ("gain control of target spell", "target spell or permanent"), abilities any player may
+activate, the twelve Licids, cards in the command zone with abilities, waterbend {X}, turns played for another player. New words go in `reader69.js`.
+
+Update (second batch, rules 68, 2026-12-27): most of what is left are wordings that one to five cards share, so go by play rank in `CARD-AUDIT.md`. New words go
+in `reader68.js` and `play68.js`. After each batch read a random sample of new readings against the printed text: it found every shared mistake of this batch.
+
+Update (audit of every card, rules 67, 2026-12-27): start from `CARD-AUDIT.md` ("The 300 most played cards that do not fully work"). Groups still
+open, by use: triggers that double other triggers, casting from exile with other mana or a discount, land types and abilities given to permanents
+as mana sources, storm, cascade or affinity given to other spells, two kickers, votes and secret choices, level up, contraptions and stickers, digital-only words. Add wording to
+`reader67.js` first, a new action to `play67.js` second, and an entry in `single67.js` only for words no other card has.

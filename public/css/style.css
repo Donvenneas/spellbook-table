@@ -486,9 +486,10 @@ body.follow .board:not(.active) .stats, body.follow .board:not(.active) .mana { 
 .card.stacked { margin-left: calc(var(--cw) * -.72); }
 .card.tapped.stacked { margin-left: calc(var(--cw) * -.72 + (var(--ch) - var(--cw)) / 2); }
 .badges { position: absolute; inset: auto 2px 2px 2px; display: flex; justify-content: flex-end; gap: 2px; pointer-events: none; }
-.card.tapped .badges { transform: rotate(-90deg); transform-origin: bottom right; inset: auto 2px 2px auto; }
+/* (its lower right corner as you see it, inside the card) */
+.card.tapped .badges { transform: rotate(-90deg); transform-origin: bottom right; inset: auto 2px calc(100% - 2px) auto; }
 .bdg { font-size: 10px; font-weight: 800; line-height: 1; padding: 2px 4px; border-radius: 4px; background: rgba(12,13,17,.88); border: 1px solid #444; color: #fff; }
-.bdg.pt.up { color: var(--good); } .bdg.pt.down { color: var(--bad); }
+.bdg.pt.up { color: var(--t3-good); } .bdg.pt.down { color: var(--t3-bad); }
 .bdg.dmg { background: var(--bad); border-color: var(--bad); }
 .bdg.ctr { background: #1f6f4a; border-color: var(--good); }
 .bdg.loy { background: #2c2f8a; border-color: #8a8fff; }
@@ -3069,3 +3070,18 @@ body.ui-scaled .find-card { max-height: calc(70vh / var(--ui)); }
 .auto-backups, .error-list { max-height: 220px; overflow: auto; padding-left: 1.1em; }
 .auto-backups li { margin: 6px 0; }
 .error-list li { margin: 6px 0; overflow-wrap: anywhere; }
+/* (item 2724) counters as dice and other objects (counterkit.js): --x, --y and --s are card widths from the card's middle.
+   On the 3D table the scene draws them as solids (counters3.js); these stay as what the pointer and screen readers find. */
+.ctks { position: absolute; inset: 0; pointer-events: none; }
+.ctk { position: absolute; left: calc(50% + var(--x) * var(--cw)); top: calc(50% + var(--y) * var(--cw)); width: calc(var(--s) * var(--cw)); translate: -50% -50%; line-height: 0; pointer-events: auto; filter: drop-shadow(0 calc(var(--cw) * .02) calc(var(--cw) * .02) var(--t3-inset)); }
+.ctk svg { width: 100%; height: auto; overflow: visible; }
+.card.tapped .ctk { rotate: -90deg; }
+.ctk-more { display: grid; place-items: center; aspect-ratio: 1; line-height: 1; font-weight: 900; font-size: calc(var(--cw) * .15); color: var(--t3-text); background: var(--t3-overlay); border: 1px solid var(--t3-line-2); border-radius: 22%; }
+.ctk-new { animation: ctkLand .38s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes ctkLand { from { transform: translateY(-60%) rotate(-50deg) scale(1.5); opacity: 0; } }
+.cmdchips .polchip { align-self: flex-start; }
+.ctk-i { display: inline-block; width: 1.5em; line-height: 0; vertical-align: middle; } .ctk-i svg { width: 100%; height: auto; }
+.ctk-list { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; } .ctk-list li { display: flex; gap: 8px; align-items: center; font-size: 12.5px; line-height: 1.3; } .ctk-list .ctk-i { width: 28px; flex: none; }
+.ctk-guide { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; } .ctk-guide li { display: flex; gap: 8px; align-items: center; } .ctk-guide .ctk-i { width: 34px; flex: none; }
+.mt-ctr:has(svg) { width: 26px; padding: 0; background: none; line-height: 0; }
+body.three .table .ctk { opacity: 0; animation: none; filter: none; }

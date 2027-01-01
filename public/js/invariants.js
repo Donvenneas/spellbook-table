@@ -1,3 +1,4 @@
+import { flash67 } from './play67.js';
 // Rules checks: things that must always be true between steps of a game. Card interactions that go
 // wrong usually break one of these (a card in two zones, a creature that should have died, an aura
 // attached to nothing). The self-test and the batch "Rules check" call this during games and report
@@ -10,6 +11,9 @@ export function checkInvariants(g, afterSba = false) {
   const out = [];
   const bad = (kind, text) => out.push({ kind, text });
   const seen = new Map();
+  // (every toughness read at once: the board's attachments are gathered one time, not once for each creature)
+  const tough = new Map();
+  if (afterSba) g.withEvalCache(() => { for (const p of g.players) if (!p.lost) for (const o of p.battlefield) if (o.fx.type.creature) tough.set(o, g.toughness(o)); });
   for (const p of g.players) {
     for (const z of ZONES) for (const o of p[z]) {
       if (o.zone !== z) bad('zone', `${o.card.name} is in ${p.name}'s ${z} but marked as ${o.zone}`);
@@ -22,7 +26,7 @@ export function checkInvariants(g, afterSba = false) {
     for (const o of p.battlefield) {
       if (o.controller !== p.idx) bad('control', `${o.card.name} is on ${p.name}'s battlefield but controlled by ${g.players[o.controller]?.name}`);
       if (afterSba && o.fx.type.creature && !p.lost) {
-        const t = g.toughness(o);
+        const t = tough.get(o);
         if (t <= 0 && !o.animPT) bad('toughness', `${o.card.name} has toughness ${t} and is still on the battlefield`);
         else if (o.damage >= t && t > 0 && !g.has(o, 'indestructible')) bad('damage', `${o.card.name} has ${o.damage} damage on toughness ${t} and survived`);
       }
@@ -36,14 +40,16 @@ export function checkInvariants(g, afterSba = false) {
       if ((o.counters | 0) !== o.counters) bad('counters', `${o.card.name} has ${o.counters} +1/+1 counters`);
     }
     if (afterSba && !p.lost && p.life <= 0 && !g.cantLose?.(p)) bad('life', `${p.name} is at ${p.life} life and hasn't lost`);
-    if (afterSba && !p.lost && p.poison >= 10) bad('poison', `${p.name} has ${p.poison} poison counters and hasn't lost`);
+    if (afterSba && !p.lost && p.poison >= 10 && !g.cantLose?.(p)) bad('poison', `${p.name} has ${p.poison} poison counters and hasn't lost`);
     // (a commander exiled for a while, by Flickerwisp and friends, may stay there until it returns)
     for (const o of [...p.graveyard, ...p.exile, ...p.hand, ...p.library]) if (o.isCommander && !p.lost && !(g.delayed || []).includes(o) && !o.mayPlay && !o.cmdChoicePending && !o.cmdStay && !o.cmdLeft) bad('commander', `${p.name}'s commander ${o.card.name} is in their ${o.zone}`);
     if (!Number.isFinite(p.life)) bad('life', `${p.name}'s life is ${p.life}`);
   }
   // Layers (613): continuous effects mustn't depend on the order permanents happen to sit on the battlefield.
   // Each creature's power, toughness and keywords are worked out again with every battlefield reversed.
-  if (afterSba) for (const x of layerOrderIssues(g)) bad('layers', x);
+  // (tests/cardplay.mjs asks for this one once a turn, layersOnce67: it reads the whole board twice)
+  if (afterSba) for (const x of (g.layersOnce67 === g.turn ? [] : layerOrderIssues(g))) bad('layers', x);
+  if (afterSba && g.layersOnce67 != null) g.layersOnce67 = g.turn;
   // Legend rule: two legendary permanents with the same name under one player (not with Mirror Box or Mirror Gallery: noLegendRule)
   if (afterSba) for (const p of g.players) {
     const names = new Map();
@@ -90,7 +96,7 @@ export function watchGame(g) {
   // Timing (307.1, 305.2): spells without flash and lands only in their player's own main phase with an empty
   // stack, and no more lands than the player's land drops. (Casts with a given mode come from effects — cascade,
   // rebound, madness, a defeated Siege — which may happen at any time, so only the players' own casts are checked.)
-  const instantish = (p, o) => o.fx.type.instant || o.fx.kw.has('flash') || g.has(o, 'flash') || !!o.fx.castWhen || !!p.flashNow
+  const instantish = (p, o) => o.fx.type.instant || (g.rules >= 67 && flash67(g, p, o)) || o.fx.kw.has('flash') || g.has(o, 'flash') || !!o.fx.castWhen || !!p.flashNow
     || p.battlefield.some(x => x.fx.flashGrant === 'any' || (x.fx.flashGrant === 'noncreature' && !o.fx.type.creature));
   const sorceryTime = p => g.active === p.idx && (g.phase === 'main1' || g.phase === 'main2') && !g.stack.length;
   const cast = g.cast.bind(g), playLand = g.playLand.bind(g);
@@ -124,7 +130,8 @@ export function watchGame(g) {
     let r;
     try { r = await cast(p, o, choice); } finally { if (plain) paying = outer; }
     if (r && check) bad('timing', `${p.name} cast ${name} (no flash) outside their main phase or with a spell on the stack`);
-    if (r && plain && mine && mine.spent < need && !o.castFrom?.startsWith?.('x')) bad('mana', `${p.name} cast ${name} paying ${mine.spent} mana for a cost of ${need}`);
+    // (rules 68: {1} less for each permanent sacrificed or card exiled as it was cast, Rottenmouth Viper)
+    if (r && plain && mine && mine.spent < need - (o.less68 || 0) && !o.castFrom?.startsWith?.('x')) bad('mana', `${p.name} cast ${name} paying ${mine.spent} mana for a cost of ${need}`);
     return r;
   };
   g.playLand = async (p, o) => {

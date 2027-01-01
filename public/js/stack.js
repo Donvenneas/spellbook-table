@@ -26,7 +26,8 @@
 // than SAME_RESPONSE times is taken to pass; more than MAX_RESPONSES responses to a single object is an engine fault,
 // reported once (the object then resolves); every YIELD_EVERY responses the page gets a moment. Loops of triggers
 // stay with loops.js (Phase 2B).
-import { yieldTick } from './util.js';
+import * as P71 from './play71.js';
+import { yieldTick, yieldDue } from './util.js';
 import { needsTargetIn } from './effects.js';
 import { targetLegal, legalTargets, counterFits } from './resolve.js';
 import * as K from './kingdomsPlay.js';
@@ -60,7 +61,7 @@ const responseKey = (q, r) => `${q.idx}|${r.kind}|${r.card?.iid ?? r.o?.iid ?? r
 
 /** The priority loop for one object on the stack (rules 15). @param {import('./engine.js').Game} g */
 export async function priority15(g, item) {
-  if (!item.ability && item.o.fx.splitSecond) { g.log(`${g.cn(item.o)} has split second: no responses`, { kind: 'minor', rule: '702.61a' }); return; }
+  if (!item.ability && (item.o.fx.splitSecond || (g.rules >= 71 && P71.split71(g, item)))) { g.log(`${g.cn(item.o)} has split second: no responses`, { kind: 'minor', rule: '702.61a' }); return; }
   const prev = g.prio;
   const P = g.prio = { sid: item.sid, holder: item.p.lost ? nextAlive(g, item.p.idx) : item.p.idx, passes: 0, actions: 0 };
   const same = new Map();
@@ -95,7 +96,7 @@ export async function priority15(g, item) {
         P.passes = 0;
         // (the response has resolved by now: the active player gets priority, 117.3b)
         P.holder = g.players[g.active]?.lost ? nextAlive(g, g.active) : g.active;
-        if (P.actions % YIELD_EVERY === 0) await yieldTick();
+        if (P.actions % YIELD_EVERY === 0 || yieldDue()) await yieldTick();
         if (P.actions >= MAX_RESPONSES) {
           g.log(`${MAX_RESPONSES} responses to ${g.cn(item.o)}: the engine's safety limit; it resolves now`, { kind: 'minor' });
           (g.stackGaps ||= []).push({ turn: g.turn, sid: item.sid, name: item.name, why: 'response safety limit' });

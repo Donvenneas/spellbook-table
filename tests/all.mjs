@@ -37,9 +37,11 @@ const run = cmd => new Promise(done => {
   });
 });
 
-const queue = work.slice();
+// (the stress and loops suites measure time, so they run by themselves at the end: beside the others they timed a busy computer)
+const alone = work.filter(w => /\/(?:stress|loops)\.mjs$/.test(w[0])), queue = work.filter(w => !alone.includes(w));
 const t0 = Date.now();
 await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) await run(queue.shift()); }));
+for (const w of alone) await run(w);
 const bad = results.filter(r => !r.ok);
 if (json) writeFileSync(json, JSON.stringify(results.sort((a, b) => a.suite < b.suite ? -1 : 1), null, 1));
 console.log(`\n${results.length - bad.length} of ${results.length} runs passed (${suites.filter(s => s.includes(filter)).length} suites) in ${Math.round((Date.now() - t0) / 1000)} s`);

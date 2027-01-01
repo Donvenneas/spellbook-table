@@ -14,6 +14,11 @@ What every addition must do:
 Sudden lights and large light on the table pass a limit (`FlashGuard`, `steady3.js`): no place on the screen gets more than three flashes a
 second. You needn't do anything for it, but an effect that depends on a fourth flash won't show it.
 
+## A kind of counter
+
+One line in `LIST` in `public/js/counterkit.js`: `kind|body color sign`, a mix no other kind has. A new body is an outline in a box of 24 by 24 that can be
+seen whole from its middle; a new sign is a drawing in the same box. Both tables use them at once. `node tests/counters.mjs` checks it.
+
 ## An effect for a kind of spell
 
 The worked example is `bend`, for spells that change another spell's target (Deflecting Swat, Bolt Bend).

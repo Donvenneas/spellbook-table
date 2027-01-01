@@ -4,6 +4,8 @@
 // so no animation can hold up a turn, a trigger or a player's priority.
 
 /** Everything that can be told, for tests and for the documentation. */
+/** counters that are neither +1/+1, -1/-1 nor loyalty (counterkit.js shows them) @param {any} o */
+const others = o => { let n = (o.timeCounters || 0) + (o.age || 0) + (o.fx?.saga ? o.lore || 0 : 0); for (const k in o.named) n += Number(o.named[k]) || 0; return n; };
 export const CUES = ['cast', 'copied', 'activated', 'triggered', 'resolved', 'countered', 'fizzled', 'moved', 'drawn', 'entered', 'left', 'destroyed', 'attacked', 'blocked', 'damaged', 'healed', 'hurt', 'counterAdded', 'counterRemoved', 'tapped', 'phase', 'turn', 'eliminated', 'battle', 'combo', 'over', 'update'];
 
 /** The rules under which the game's log says a spell or ability was copied (the copy itself has no card of its own to see). */
@@ -88,7 +90,7 @@ export class Stage {
     const seen = new Set();
     for (const p of g.players) for (const o of p.battlefield) {
       seen.add(o.iid);
-      const m = this.marks.get(o.iid), n = (o.counters || 0) + (o.loyalty || 0), foe = o.attacking == null ? null : o.attacking, block = o.blocking != null;
+      const m = this.marks.get(o.iid), n = (o.counters || 0) + (o.loyalty || 0) + others(o), foe = o.attacking == null ? null : o.attacking, block = o.blocking != null;
       if (!m) { this.marks.set(o.iid, { n, tapped: !!o.tapped, foe, block }); if (!first) this.tell('entered', { o, p, by: this.current() }); if (!first && foe != null) this.tell('attacked', { o, p, foe, at: o.attackingObj || null }); continue; }
       if (n !== m.n) { if (!first) this.tell(n > m.n ? 'counterAdded' : 'counterRemoved', { o, n: Math.abs(n - m.n) }); m.n = n; }
       if (!!o.tapped !== m.tapped) { m.tapped = !!o.tapped; if (!first && m.tapped) this.tell('tapped', { o, p }); }

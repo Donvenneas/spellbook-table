@@ -6,6 +6,7 @@
 // The host's page keeps the table; friends online send their moves one at a time (numbered and
 // acknowledged in the state) and see everything public plus their own hand and role.
 import { esc } from './util.js';
+import { counterSvg } from './counterkit.js';
 import { dealRoles, roleById, ROLES, ROLE_TYPES, roleArt, roleTips, KINGDOMS_RULES, tableText } from './kingdoms.js';
 
 const ZONES = ['hand', 'battlefield', 'graveyard', 'exile', 'library', 'command'];
@@ -265,7 +266,7 @@ export function renderTabletop(root, v, { canAct, act, viewers = null, onView = 
     return `<span class="mt-role t-${r.type}" title="${esc(`${r.name}: ${r.text}`)}">${p.role.up ? '' : '🔒 '}${esc(r.name)} · ${ROLE_TYPES[r.type]}</span>`;
   };
   const cardHtml = (c, owner, zone) => `<div class="mt-card ${c.tapped ? 'tapped' : ''} ${c.token ? 'token' : ''} ${c.faceDown ? 'facedown' : ''}" data-id="${c.id}" data-owner="${owner}" data-zone="${zone}" title="${esc(c.name)}${c.type ? ` · ${esc(c.type)}` : ''}">
-    ${c.faceDown && !c.img ? '<span class="back mt-back"></span>' : c.img ? `<img decoding="async" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy">` : `<span class="mt-name">${esc(c.name)}</span>`}${c.counters ? `<b class="mt-ctr">${c.counters > 0 ? '+' : ''}${esc(String(c.counters))}</b>` : ''}${c.faceDown && c.img ? '<b class="mt-fd">face down</b>' : ''}</div>`;
+    ${c.faceDown && !c.img ? '<span class="back mt-back"></span>' : c.img ? `<img decoding="async" src="${esc(c.img)}" alt="${esc(c.name)}" loading="lazy">` : `<span class="mt-name">${esc(c.name)}</span>`}${c.counters ? `<b class="mt-ctr" title="${c.counters > 0 ? '+' : ''}${esc(String(c.counters))}">${counterSvg(c.counters > 0 ? '+1/+1' : '-1/-1', Math.abs(Number(c.counters)) || 1)}</b>` : ''}${c.faceDown && c.img ? '<b class="mt-fd">face down</b>' : ''}</div>`;
   const pile = (list, owner, zone) => (Array.isArray(list) ? list.map(c => cardHtml(c, owner, zone)).join('') : '<span class="back"></span>'.repeat(Math.min(list, 10)) + (list > 10 ? ` <small>${list}</small>` : ''));
   const can = i => canAct(i);
   const btn = (act, p, label, extra = '') => `<button class="btn small" data-act="${act}" data-p="${p}" ${extra}>${label}</button>`;

@@ -3,6 +3,90 @@
 Which tests cover which mechanic, and what the suites showed. Results here were run, not assumed; the date and version
 are on each run. Nothing is marked complete without a passing test that names it.
 
+## Latest run (rules 81, version 1.141.0, 2026-12-31)
+
+All 59 Node suites pass (golden: rules 4 to 80 unchanged; 6 rules 81 games recorded). New: single81 124 of 124. cardplay 36,218 plays of the whole database, both
+faces of two-faced cards, with 0 failures (2,256 never got to act). Fuzz: 143 games from seeds 91000 to 99507, 0 errors; game 95000 was stopped by hand (an endless stalemate with 280 permanents, as slow in 1.140.0). Chrome and Firefox: uitest 32 of 33 (one needs a friend's page), selftest 19 of 19.
+
+## Run before it (rules 80, version 1.140.0, 2026-12-29)
+
+All 58 Node suites pass (golden: rules 4 to 79 unchanged; 6 rules 80 games recorded). New: single80 79 of 79. cardplay 36,218 plays of the whole database, both
+faces of two-faced cards, with 0 failures (2,234 never got to act). Fuzz: 128 games from seeds 81000 to 88000, 0 errors. Chrome and Firefox: uitest 32 of 33 (one needs a friend's page), selftest 19 of 19.
+
+## Run before it (rules 79, version 1.139.0, 2026-12-29)
+
+All 57 Node suites pass (golden: rules 4 to 78 unchanged; 6 rules 79 games recorded). New: single79 83 of 83. cardplay 36,218 plays of the whole database, both
+faces of two-faced cards, with 0 failures (2,217 never got to act). Fuzz: 128 games from seeds 71000 to 78000, 0 errors. Chrome and Firefox: uitest 32 of 33 (one needs a friend's page) after the repair of Find anything, selftest 19 of 19.
+
+## Run before it (rules 78, version 1.138.0, 2026-12-29)
+
+All 56 Node suites pass (golden: rules 4 to 77 unchanged; 6 rules 78 games recorded). New: single78 107 of 107. cardplay 36,218 plays of the whole database, both
+faces of two-faced cards, with 0 failures (2,210 never got to act). Fuzz: 128 games from seeds 61000 to 68000, 0 errors. Chrome and Firefox: uitest 32 of 33 (one needs a friend's page), selftest 19 of 19; one Chrome check timed out while 14 other test processes ran and passed twice when run again.
+
+## Run before it (rules 77, version 1.137.0, 2026-12-29)
+
+All 55 Node suites pass (golden: rules 4 to 76 unchanged; 6 rules 77 games recorded). New: single77 97 of 97. cardplay 36,218 plays of the whole database, both
+faces of two-faced cards, with 0 failures (2,185 never got to act). 128 random games clean. Chrome and Firefox: both page runs pass.
+
+## Run before it (rules 76, version 1.136.0, 2026-12-29)
+
+All 53 Node suites pass (golden: rules 4 to 75 unchanged; 6 rules 76 games recorded). New: single76 32 of 32. cardplay 36,218 plays of the whole database, both
+faces of two-faced cards, with 0 failures (2,171 never got to act). Fuzz: 128 games (seeds 31000 to 38015), 0 simulator errors, 0 broken rules after one repair (an Aura's new size was looked at too late for a dying creature). Self-test and interface pages pass in Chrome and Firefox; the check that opens Help from the finder now waits longer, because Help loads its text while four browsers share the server.
+
+## Run before it (rules 75, version 1.135.0, 2026-12-28)
+
+All 52 Node suites pass (golden: rules 4 to 74 unchanged; 6 rules 75 games recorded). New: single75 71 of 71. cardplay 36,218 plays of the whole database, both
+faces of two-faced cards, with 0 failures (2,158 never got to act). Fuzz: 128 games (seeds 21000 to 29015), 0 simulator errors, 0 broken rules. Self-test and interface pages pass in Chrome and Firefox (one interface check timed out in Chrome while four browsers ran at once, and passed alone).
+
+## Run before it (rules 74, version 1.134.0, 2026-12-28)
+
+All 51 Node suites pass (golden: rules 4 to 73 unchanged; 6 rules 74 games recorded). New: single74 108 of 108. cardplay 35,423 cards of the whole database
+played with 0 failures (2,094 never got to act), and 1,590 plays of the 797 cards with two faces, each face in turn, 0 failures. Fuzz: 128 games planned, 123 finished with 0 simulator errors and 0 broken rules; the five from seed 14010 were stopped by hand, because one of them doubles Scute Swarms past 2,600 (docs/KNOWN-ISSUES.md). Self-test and interface pages pass in Chrome and Firefox.
+
+## Run before it (rules 73, version 1.133.0, 2026-12-28)
+
+All 50 Node suites pass (golden: rules 4 to 72 unchanged; 6 rules 73 games recorded). New: single73 94 of 94. cardplay 35,423 cards of the whole database
+played with 0 failures (1,989 never got to act). Fuzz: 256 games, one
+broken rule found (a planeswalker that is a creature stayed at 0 loyalty), fixed, and the game replayed without it. Self-test 19 of 19 and interface test 31 passed, 0 failed, 1 not run, in Chrome and Firefox. A
+turn played for another player was tried by hand in the real page: cards played from the other seat, the view given back, and Undo replaying it to the same log.
+
+## Run before it (rules 72, version 1.132.0, 2026-12-28)
+
+All 49 Node suites pass (golden: rules 4 to 71 unchanged; 6 rules 72 games recorded). New: single72 112 of 112. cardplay 35,423 cards of the whole database
+played with 0 failures (1,917 never got to act). Fuzz 224 more games: 0 errors, after one repair (Equipment on an artifact that had stopped being a creature).
+Self-test 19 of 19 and interface test 31 passed, 0 failed, 1 not run, in Chrome and Firefox.
+
+## Run before it (rules 71, version 1.131.0, 2026-12-27)
+
+All 48 Node suites pass (golden: rules 4 to 70 unchanged; 6 rules 71 games recorded). New: single71 55 of 55. cardplay 35,423 cards of the whole database
+played with 0 failures (1,897 never got to act). Fuzz 112 more games: 0 errors; one broken rule reported was the checker's own mistake (Platinum Angel and poison,
+fixed). Self-test 19 of 19 and interface test 31 passed, 0 failed, 1 not run, in Chrome and Firefox.
+
+## Run before it (rules 70, version 1.130.0, 2026-12-27)
+
+All 47 Node suites pass (golden: rules 4 to 69 unchanged; 6 rules 70 games recorded). New: single70 46 of 46. cardplay 35,423 cards of the whole database
+played with 0 failures (1,886 never got to act). Fuzz 96 more games, 0 errors and 0 broken rules. Self-test 19 of 19 in Chrome and Firefox; interface test 31
+passed, 0 failed, 1 not run in Firefox and in Chrome (Chrome failed "Find anything" once while three other jobs ran, and passed when run alone).
+
+## Run before it (rules 69, version 1.129.0, 2026-12-27)
+
+All 46 Node suites pass (golden: rules 4 to 68 unchanged; 6 rules 69 games recorded). New: single69 52 of 52. cardplay 35,423 cards of the whole database
+played with 0 failures (1,833 never got to act). Fuzz 96 more games, 0 errors and 0 broken rules. Self-test 19 of 19 and interface test 31
+passed, 0 failed, 1 not run, in Chrome and Firefox (the self-test first failed its look-ahead check; cause in CHANGELOG_MECHANICS.md).
+
+## Run before it (rules 68, version 1.128.0, 2026-12-27)
+
+All 45 Node suites pass (golden: rules 4 to 67 unchanged; 6 rules 68 games recorded). New: reader68 27 of 27, single68 52 of 52. cardplay 35,423
+cards of the whole database played with 0 failures (1,754 never got to act). Fuzz 84 more games, 0 errors and 0 broken rules, after one payment
+report was traced to the checker (it did not count the discount of Rottenmouth Viper). Self-test 19 of 19 and interface test 31 passed, 0 failed,
+1 not run, in Chrome and Firefox. The stress suite now runs alone at the end of `tests/all.mjs`, because it measures time.
+
+## Run before it (rules 67, version 1.127.0, 2026-12-27)
+
+All 43 Node suites pass (golden: rules 4 to 66 unchanged). New: reader67 51 of 51, single67 73 cards with 0 problems, cardplay
+35,423 cards of the whole database played with 0 failures (1,405 never got to act: their trigger or target did not come up). Fuzz
+80 more games with 0 errors. Self-test 19 of 19 and interface test 31 passed, 0 failed, 1 not run, in Chrome and Firefox.
+
 ## Suite results
 
 | Suite | Baseline 1.69.0 (rules 27), 2026-11-24 | After batch 1 (rules 28), 2026-11-24 | After batch 2 (rules 29, 1.70.0), 2026-11-24 | After batch 3 (rules 30, 1.71.0), 2026-11-25 | After batch 4 (rules 31, 1.72.0), 2026-11-25 | After batch 5 (rules 32, 1.73.0), 2026-11-25 | After batch 6 (rules 33, 1.74.0), 2026-11-25 | After batch 7 (rules 34, 1.75.0), 2026-11-25 | After batch 8 (rules 35, 1.76.0), 2026-11-25 | After batch 9 (rules 36, 1.77.0), 2026-11-25 | After batch 10 (rules 37, 1.78.0), 2026-11-25 | After batch 11 (rules 38, 1.79.0), 2026-11-25 | After batch 12 (rules 39, 1.80.0), 2026-11-25 | After batch 13 (rules 40, 1.81.0), 2026-11-25 | After batch 14 (rules 41, 1.82.0), 2026-11-25 | After batch 15 (rules 42, 1.83.0), 2026-11-26 | After batch 16 (rules 43, 1.84.0), 2026-11-26 | After batch 17 (rules 44, 1.85.0), 2026-11-26 | After batch 18 (rules 45, 1.86.0), 2026-11-26 | After batch 20 (rules 46, 1.87.0), 2026-11-26 | After batch 21 (rules 47, 1.88.0), 2026-11-26 | After batch 19 (rules 48, 1.89.0), 2026-11-26 |

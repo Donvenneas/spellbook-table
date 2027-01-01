@@ -99,6 +99,8 @@ jobs:
         run: node tests/momir.mjs
       - name: 3D table (camera, spells, creatures, battlefields, sounds, dice)
         run: node tests/three.mjs
+      - name: Counters as dice and other objects
+        run: node tests/counters.mjs
       - name: 3D table events (games are the same with and without them)
         run: node tests/stage.mjs
       - name: Audio
@@ -113,6 +115,42 @@ jobs:
         run: node tests/progress.mjs
       - name: Stress (huge boards, long stacks, token floods)
         run: node tests/stress.mjs
+      - name: Second reader (rules 67, one real card for each kind of trigger, action, condition and cost)
+        run: node tests/reader67.mjs
+      - name: Single cards (rules 67, the entries of single67.js)
+        run: node tests/single67.mjs
+      - name: Second reader, more words (rules 68)
+        run: node tests/reader68.mjs
+      - name: Single cards played (rules 68, the entries of single68.js)
+        run: node tests/single68.mjs
+      - name: Words and single cards played (rules 69)
+        run: node tests/single69.mjs
+      - name: Words and single cards played (rules 70)
+        run: node tests/single70.mjs
+      - name: Words and single cards played (rules 71)
+        run: node tests/single71.mjs
+      - name: Words and single cards played (rules 72)
+        run: node tests/single72.mjs
+      - name: Words and single cards played (rules 73)
+        run: node tests/single73.mjs
+      - name: Words and single cards played (rules 74)
+        run: node tests/single74.mjs
+      - name: Words and single cards played (rules 75)
+        run: node tests/single75.mjs
+      - name: Words and single cards played (rules 76)
+        run: node tests/single76.mjs
+      - name: Words and single cards played (rules 77)
+        run: node tests/single77.mjs
+      - name: Words and single cards played (rules 78)
+        run: node tests/single78.mjs
+      - name: Words and single cards played (rules 79)
+        run: node tests/single79.mjs
+      - name: Words and single cards played (rules 80)
+        run: node tests/single80.mjs
+      - name: Words and single cards played (rules 81)
+        run: node tests/single81.mjs
+      - name: Card play (every card of the snapshot the second reader reads, in a small game)
+        run: node tests/cardplay.mjs
 
   selftest:
     # (item 177) server.py and the self-test on Linux and macOS (the game's Mac and Linux path)

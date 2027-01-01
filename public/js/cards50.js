@@ -504,16 +504,25 @@ export function value50(g, p, src, e) {
 
 // ---------- Auras that enchant a player (303.4d)
 /** @param {Game} g @param {any} o */
-export const enchantsPlayer50 = (g, o) => on50(g) && !!o.fx.s50?.enchantPlayer;
+export const enchantsPlayer50 = (g, o) => on50(g) && (!!o.fx.s50?.enchantPlayer || (g.rules >= 75 && !!who75(o)));
+/** (rules 75) "Enchant player" or "Enchant opponent" as printed: before, only four such Auras could be cast at all @param {any} o @returns {'player' | 'opponent' | null} */
+export const who75 = o => (o.fx.type.aura ? /** @type {any} */ (/^enchant (player|opponent)\b/im.exec(o.card.fullText || o.card.text || '')?.[1].toLowerCase()) || null : null);
+/** is it meant for an enemy? @param {any} o */
+const foe75 = o => o.fx.s50?.enchantPlayer === 'opp' || who75(o) === 'opponent' || /\bcurse\b/i.test(o.card.typeLine || '') || /enchanted player (?:can't|loses|mills|sacrifices|discards)|damage to enchanted player/i.test(o.card.text || '');
 /** @param {Game} g @param {any} o */
-export const onPlayer50 = (g, o) => on50(g) && o.attachedPlayer50 != null && !g.players[o.attachedPlayer50]?.lost;
+export const onPlayer50 = (g, o) => { const a = o.attachedPlayer50 ?? (g.rules >= 75 ? o.enchantsPlayer : null); return on50(g) && a != null && !g.players[a]?.lost; };
+/** (rules 75) such an Aura that arrives without being cast: an enemy for a Curse, its controller otherwise @param {Game} g @param {any} o */
+export function arrives75(g, o) {
+  if (!enchantsPlayer50(g, o) || o.attachedPlayer50 != null) return; const p = g.players[o.controller], q = foe75(o) ? [...g.opponents(p)].filter(x => !x.lost).sort((a, b) => b.life - a.life || a.idx - b.idx)[0] : p;
+  if (q) { o.attachedPlayer50 = q.idx; o.enchantsPlayer = q.idx; }
+}
 // The player it enchants: an opponent for a Curse (the one with most life), its caster otherwise (a person picks)
 /** @param {Game} g @param {any} p @param {any} o */
 export async function attachPlayer50(g, p, o) {
-  const opp = o.fx.s50.enchantPlayer === 'opp';
-  const pool = opp ? g.opponents(p) : g.alive();
+  const opp = g.rules >= 75 ? foe75(o) : o.fx.s50.enchantPlayer === 'opp';
+  const pool = g.rules >= 75 && who75(o) === 'player' && p.agent.human ? g.alive() : opp ? g.opponents(p) : g.alive();
   const q = await askPlayer(g, p, pool, `${g.cn(o)}: the player it enchants`, x => opp ? x.life + x.battlefield.length : (x === p ? 100 : 0));
-  if (q) { o.attachedPlayer50 = q.idx; g.log(`${g.cn(o)} enchants ${g.pn(q)}`, { kind: 'minor', rule: '303.4d' }); }
+  if (q) { o.attachedPlayer50 = q.idx; if (g.rules >= 75) { o.enchantsPlayer = q.idx; g._st67 = null; } g.log(`${g.cn(o)} enchants ${g.pn(q)}`, { kind: 'minor', rule: '303.4d' }); }
 }
 // What the AI thinks such an Aura is worth
 /** @param {Game} g @param {any} p @param {any} o */

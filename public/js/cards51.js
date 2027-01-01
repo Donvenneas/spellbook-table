@@ -922,13 +922,19 @@ function value59(g, p, src, e) {
     default: return undefined;
   }
 }
+/** (rules 67) the second reader's look at a Role's text (cards67.js puts it here) @type {{ f: (card: any) => any }} */
+export const roleRead = { f: c => c };
 /** (rules 59) A Role token of this kind attached to the creature host, through the token replacement effects (Doubling
  * Season: two, the older put into the graveyard by 303.7a; Chatterfang: Squirrels as well) @param {Game} g */
-async function makeRole59(g, p, src, host, role) {
-  const TEXT = { wicked: 'Enchant creature\nEnchanted creature gets +1/+1.\nWhen this Aura is put into a graveyard from the battlefield, each opponent loses 1 life.' };
+export async function makeRole59(g, p, src, host, role) {
+  const TEXT = { wicked: 'Enchant creature\nEnchanted creature gets +1/+1.\nWhen this Aura is put into a graveyard from the battlefield, each opponent loses 1 life.',
+    // (rules 67: the other Roles of Wilds of Eldraine, 111.10)
+    ...(g.rules >= 67 ? { cursed: 'Enchant creature\nEnchanted creature has base power and toughness 1/1.', monster: 'Enchant creature\nEnchanted creature gets +1/+1 and has trample.', royal: 'Enchant creature\nEnchanted creature gets +1/+1 and has ward {1}.',
+      sorcerer: 'Enchant creature\nEnchanted creature gets +1/+1 and has "Whenever this creature attacks, scry 1."', virtuous: 'Enchant creature\nEnchanted creature gets +1/+1 for each enchantment you control.',
+      'young hero': 'Enchant creature\nEnchanted creature has "Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it."' } : {}) };
   const text = /** @type {Record<string, string>} */ (TEXT)[role];
   if (!text) return;
-  const name = role[0].toUpperCase() + role.slice(1);
+  const name = role.replace(/\b[a-z]/g, (/** @type {string} */ c) => c.toUpperCase());
   const ev = await R.replaceAsync(g, { type: 'tokens', p, groups: [{ kind: 'role', n: 1 }] }, R.tokenDefs(g, { p }), R.tokenScore, p, R.tokenText);
   for (const x of ev.groups) {
     const n = Math.min(Math.max(0, x.n), 40);
@@ -937,7 +943,7 @@ async function makeRole59(g, p, src, host, role) {
         if (host.zone !== 'battlefield') break;
         const card = { name, frontName: name, typeLine: 'Token Enchantment — Aura Role', manaCost: '', cmc: 0, text, fullText: text, keywords: [], produced: [], art: src.card.art, isToken: true, colorIdentity: [], colors: [] };
         /** @type {any} */ (card).fx = tokenFx(card);
-        const o = g.mk(card, p, { token: true });
+        const o = g.mk(g.rules >= 67 ? roleRead.f(card) : card, p, { token: true });
         o.zone = 'battlefield'; o.ts = ++g.tsN; o.attachedTo = host;
         p.battlefield.push(o);
         g.entered(o);
@@ -1173,6 +1179,7 @@ export function attachPT60(g, o) {
  * @param {any} q the player who copies @param {any} o the spell copied */
 export function magecraftCopy60(g, q, o) {
   if (!on60(g) || !q || q.lost || !o?.fx || !(o.fx.type.instant || o.fx.type.sorcery)) return;
+  if (g.rules >= 68) g.fire('copied68', { o, p: q.idx });
   for (const s of q.battlefield) {
     if (s === o) continue;
     for (const oc of [...(s.fx.onCast27 || []), s.fx.onCast]) {

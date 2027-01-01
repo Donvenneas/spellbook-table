@@ -746,7 +746,7 @@ export function parseCostText(s) {
     else if ((m = part.match(new RegExp(`^discard ${COSTN} ?([\\w ]*?)cards?(?: at random)?$`)))) c.discard = { n: num(m[1]) === 'X' ? 1 : num(m[1]), types: typeWords(m[2]) };
     else if (/^(sacrifice|exile) ~$/.test(part)) { if (part.startsWith('sac')) c.sacSelf = true; else c.exileSelf = true; }
     else if ((m = part.match(new RegExp(`^sacrifice (another |${COSTN} (?:other |untapped )?)([\\w -]+?)s?$`)))) c.sac = { n: m[1].trim() === 'another' ? 1 : num(m[2] || 'a'), what: m[3].replace(/ you control$/, '').trim(), other: /another|other/.test(m[1]) };
-    else if ((m = part.match(new RegExp(`^exile ${COSTN} (?:other )?([\\w ]*?)cards? from your graveyard$`)))) c.exileGy = num(m[1]) === 'X' ? 1 : num(m[1]);
+    else if ((m = part.match(new RegExp(`^exile ${COSTN} (?:other )?([\\w ]*?)cards? from your graveyard$`)))) { c.exileGy = num(m[1]) === 'X' ? 1 : num(m[1]); const what = typeWords(m[2]); if (what.length) c.exileGyT67 = what; }
     else if ((m = part.match(new RegExp(`^tap ${COSTN} (?:other )?untapped ([\\w -]+?)s? you control$`)))) c.tapOthers = { n: num(m[1]) === 'X' ? 1 : num(m[1]), what: m[2].trim() };
     else if ((m = part.match(new RegExp(`^remove ${COSTN} ([+\\-\\d/]+ |\\w+ )?counters? from ~$`)))) {
       // (+1/+1 counters, or a named kind the engine keeps apart: quest, charge, time… in o.named)
@@ -3616,11 +3616,11 @@ export function droppedSentences(card) {
   if (dropCache.has(card)) return dropCache.get(card);
   // (Phase 10: each token copy has a card object of its own; the same printed card was read again for every one, half the
   // time of a landfall with thousands of Scute Swarms)
-  const same0 = JSON.stringify([card.name, card.frontName, card.typeLine, card.manaCost, card.text, card.fix51, card.fx.unread, !!card.fx.mana, card.power, card.toughness, card.colors, card.keywords]);
+  const same0 = JSON.stringify([card.name, card.frontName, card.typeLine, card.manaCost, card.text, card.fix51, card.fx.unread, ...(card.fx.read67 ? [card.fx.read67] : []), !!card.fx.mana, card.power, card.toughness, card.colors, card.keywords]);
   const was = dropByText.get(same0);
   if (was) { dropCache.set(card, was); return was; }
   const out = [];
-  const lines = card.text.replace(/\([^)]*\)/g, '').split('\n');
+  const lines = card.text.replace(/\([^)]*\)/g, '').split('\n').filter(l => !card.fx.read67?.includes(cleanText(l, card.frontName || card.name).trim()) && !(card.noShort26 && card.fx.read67?.includes(cleanText(l, card.frontName || card.name, true).trim())));
   const unread = new Set(card.fx.unread || []);
   // (rules 51: a corrected reading is compared with the corrected reading of the shortened text)
   const whole = fxPrint(analyzeCard({ ...card, fix51: card.fix51, text: lines.join('\n') }));
@@ -3665,6 +3665,8 @@ export function coverage(deck) {
 
 export function describeFx(fx) {
   const out = [];
+  // (rules 67) the lines the second reader read, in the card's own words
+  if (fx.read67) out.push(...fx.read67);
   // (rules 50) what cards50.js read
   if (fx.c50) out.push(...fx.c50);
   // (rules 51) what cards51.js corrected

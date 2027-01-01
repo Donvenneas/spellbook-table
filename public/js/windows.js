@@ -1,6 +1,7 @@
 // Help, What's new, Storage and card images windows (split out of main.js, Round 5 item 176)
 import { esc, store, storeSize, storeWhere, storeIsBig, whenText, dayText, numText } from './util.js';
 import { prefs } from './prefs.js';
+import { KINDS, counterSvg } from './counterkit.js';
 import { askUser, notice } from './dialogs.js';
 import { loadDeck } from './decks.js';
 import { listDecks, commandersOf } from './library.js';
@@ -28,7 +29,15 @@ function mdToHtml(md) {
   flush();
   return out.join('');
 }
+function counterGuide(kinds) {
+  const one = (k, n, say = k) => `<li><span class="ctk-i">${counterSvg(k, n)}</span> ${esc(say)}</li>`;
+  return `<p>Counters lie on the card as dice and other objects. A number at the foot of an object says how many there are; point at it for what the counter does. Settings, Table and cards, <b>Counters</b> brings back the small badges.</p>
+    <h4>Dice</h4><ul class="ctk-guide">${one('+1/+1', 4, '+1/+1: a green die up to 6')}${one('+1/+1', 13, 'twenty sides up to 20')}${one('+1/+1', 47, 'two dice up to 99')}${one('+1/+1', 250, 'a slab above that')}${one('-1/-1', 2, '-1/-1: black dice')}${one('loyalty', 5, 'loyalty: a blue die')}</ul>
+    <h4>Every other kind</h4><ul class="ctk-guide">${kinds.slice(3).map(k => one(k, 1)).join('')}</ul>
+    <p class="muted">Other +X/+Y counters are slabs with their numbers. A kind made up by a new card gets an object with its first letters.</p>`;
+}
 function renderHelp(focus = null) {
+  if (!help) return;
   const q = $('helpSearch').value.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const hits = help.sections.map((s, i) => ({ s, i, score: words.length ? words.reduce((a, w) => a + (s.title.toLowerCase().includes(w) ? 5 : 0) + (s.text.toLowerCase().split(w).length - 1), 0) : 1 }))
@@ -38,23 +47,30 @@ function renderHelp(focus = null) {
   const show = focus ?? hits[0]?.i;
   if (show == null) { $('helpBody').innerHTML = ''; return; }
   const s = help.sections[show];
-  let html = mdToHtml(s.text);
+  let html = s.html || mdToHtml(s.text);
   // (search words are highlighted in the text, not inside tags)
-  if (words.length) html = html.split(/(<[^>]*>)/).map(p => (p.startsWith('<') ? p : words.reduce((t, w) => t.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'), '<mark>$1</mark>'), p))).join('');
+  if (words.length && !s.html) html = html.split(/(<[^>]*>)/).map(p => (p.startsWith('<') ? p : words.reduce((t, w) => t.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'), '<mark>$1</mark>'), p))).join('');
   $('helpBody').innerHTML = `<h3>${s.parent ? `<span class="muted">${esc(s.parent)} › </span>` : ''}${esc(s.title)}</h3>${html}`;
   $('helpToc').querySelectorAll('.help-link').forEach(b => b.classList.toggle('active', +(/** @type {HTMLElement} */ (b)).dataset.h === show));
   $('helpBody').scrollTop = 0;
 }
 // (Round 12, item 2303) topic: open on the section whose title has these words (the (?) buttons beside new panels)
 export async function openHelp(topic = '') {
-  try { help ||= await (await fetch('data/help.json', { cache: 'no-store' })).json(); } catch { return; }
+  // (the window opens at once: its text can wait behind card pictures for seconds, and a click that does nothing looks broken)
+  $('helpModal').hidden = false;
+  if (!help) {
+    $('helpToc').innerHTML = ''; $('helpBody').innerHTML = '<p class="muted" role="status">Loading the manual…</p>';
+    try { help = await (await fetch('data/help.json', { cache: 'no-store' })).json(); } catch { $('helpBody').innerHTML = '<p role="alert">The manual could not be loaded. Close this window and open Help again, or read README.md in the game folder.</p>'; return; }
+  }
   // (the credits come from the register of outside files, so they can't fall behind)
   if (!help.credits) try {
     const files = (await (await fetch('assets/register.json', { cache: 'no-store' })).json()).files, by = new Map(); help.credits = true;
     for (const f of files) { const k = `${f.author}|${f.licence}`, e = by.get(k) || { names: new Set(), source: new URL(f.source).origin, author: f.author, licence: f.licence }; e.names.add(f.name); by.set(k, e); }
     help.sections.push({ title: 'Credits and licences', parent: '', text: `Made by others, and free to use. Everything else, the 3D shapes, the music and the other sounds too, was made for this game.\n\n| Made by | What | Licence |\n|---|---|---|\n${[...by.values()].map(e => `| [${e.author}](${e.source}) | ${[...e.names].join(', ')} | ${e.licence} |`).join('\n')}` });
   } catch { /* the rest of Help still opens */ }
-  $('helpModal').hidden = false;
+  // (item 2724) every counter and the object that stands for it, from the list the tables use
+  if (!help.counters) { help.counters = true; const kinds = [...KINDS.keys()]; help.sections.push({ title: 'Counters and their objects', parent: '', text: `Each kind of counter has an object of its own. ${kinds.join(', ')}`, html: counterGuide(kinds) }); }
+  if ($('helpModal').hidden) return;   // (closed while it was loading)
   const want = String(topic || '').toLowerCase();
   const at = want ? help.sections.findIndex(x => x.title.toLowerCase() === want) : -1;
   const near = want && at < 0 ? help.sections.findIndex(x => x.title.toLowerCase().includes(want)) : at;

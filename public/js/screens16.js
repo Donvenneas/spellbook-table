@@ -75,15 +75,17 @@ export function startSettings() {
 export function startFinder(from) {
   const box = $('findModal'), input = $('findInput'), list = $('findList');
   let entries = [], shown = [], at = 0, turn = 0;
+  /** the screens, settings and topics being collected: until they are here no row is shown, or Enter would open a card instead of Help @type {Promise<void> | null} */ let loading = null;
   const draw = () => {
     let kind = '';
     list.innerHTML = shown.map((e, i) => `${e.kind === kind ? '' : `<div class="find-kind" role="presentation">${esc(kind = e.kind)}</div>`}<div class="find-row" role="option" id="find-${i}" data-i="${i}" aria-selected="${i === at}"><b>${esc(e.name)}</b><span class="muted">${esc(e.note || '')}</span></div>`).join('')
-      || `<p class="muted find-none">${plain(input.value) ? 'Nothing found. Cards need the card database (Updates).' : 'Type the name of a screen, setting, deck, card or help topic.'}</p>`;
+      || `<p class="muted find-none">${loading ? 'Looking…' : plain(input.value) ? 'Nothing found. Cards need the card database (Updates).' : 'Type the name of a screen, setting, deck, card or help topic.'}</p>`;
     input.setAttribute('aria-activedescendant', shown.length ? `find-${at}` : '');
     list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   };
   const look = async () => {
     const q = input.value, mine = ++turn;
+    if (loading) { draw(); return; }
     shown = plain(q) ? rank(entries, q) : entries.filter(e => e.kind === 'Screen').slice(0, 8); at = 0; draw();
     if (plain(q).length < 2) return;
     const cards = await from.cards(q).catch(() => []);
@@ -96,12 +98,12 @@ export function startFinder(from) {
   input.addEventListener('keydown', e => {
     e.stopPropagation();
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (shown.length) at = (at + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length; draw(); }
-    else if (e.key === 'Enter') { e.preventDefault(); go(at); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (loading) loading.then(() => { if (!box.hidden) go(0); }); else go(at); }
     else if (e.key === 'Escape') { e.preventDefault(); box.hidden = true; }
   });
   list.addEventListener('click', e => { const r = e.target.closest?.('.find-row'); if (r) go(+r.dataset.i); });
   $('btnFindClose').addEventListener('click', () => { box.hidden = true; });
-  const open = async () => { input.value = ''; entries = []; shown = []; at = 0; box.hidden = false; draw(); setTimeout(() => input.focus(), 0); entries = await from.entries(); if (!box.hidden) look(); };
+  const open = async () => { input.value = ''; entries = []; shown = []; at = 0; box.hidden = false; draw(); setTimeout(() => input.focus(), 0); loading = Promise.resolve(from.entries()).catch(() => []).then((/** @type {any[]} */ l) => { entries = l; loading = null; if (!box.hidden) look(); }); draw(); await loading; };
   document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); e.stopPropagation(); if (box.hidden) open(); else box.hidden = true; } }, true);
   return open;
 }

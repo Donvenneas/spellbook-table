@@ -3,6 +3,7 @@
 // draws the table with the same look as the host, and sends answers back.
 import { esc, onlyBold, symbolize, store, installImageFallback, outShort, reactionAllowed } from './util.js';
 import { after } from './timers.js';
+import { countersHtml, counterSvg, sayCounter, counterIcon } from './counterkit.js';
 import { startI18n } from './i18n.js';
 import { startModals, askUser } from './dialogs.js';
 import { renderTabletop } from './manual.js';
@@ -98,16 +99,14 @@ function cardHtml(c, extra = '') {
   let badges = '';
   if (c.damage) badges += `<span class="bdg dmg">-${c.damage}</span>`;
   if (c.pt) badges += `<span class="bdg pt">${c.pt}</span>`;
-  if (c.counters) badges += `<span class="bdg ctr">+${c.counters}</span>`;
-  if (c.loyalty != null) badges += `<span class="bdg loy">${c.loyalty}</span>`;
   const face = c.faceDown ? `<div class="tkn fd"><b>Face down${c.peek ? `<br><small>${esc(c.peek)}</small>` : ''}</b></div>` : c.img ? `<img decoding="async" src="${esc(c.img)}" alt="${esc(c.name)}" draggable="false">` : `<div class="tkn" style="background-image:url('${esc(c.art)}')"><b>${esc(c.name)}</b></div>`;
-  return `<div class="${cls}${c.img ? '' : ' noimg'}" data-iid="${c.iid}">${face}<div class="badges">${badges}</div></div>`;
+  return `<div class="${cls}${c.img ? '' : ' noimg'}" data-iid="${c.iid}">${face}${c.ctrs ? `<div class="ctks">${countersHtml(c.ctrs)}</div>` : ''}<div class="badges">${badges}</div></div>`;
 }
 // A public zone's cards as a tooltip (a face-down card is listed without its name)
 const zoneTitle = (zone, names) => (names?.length ? `${zone}: ${names.map(n => n ?? 'a face-down card').join(', ')}` : zone);
 function rowHtml(cards, stack) {
   let prev = null;
-  return cards.map(c => { const h = cardHtml(c, stack && prev === c.name ? 'stacked' : ''); prev = c.name; return h; }).join('');
+  return cards.map(c => { const h = cardHtml(c, stack && prev === c.name && !c.ctrs ? 'stacked' : ''); prev = c.ctrs ? null : c.name; return h; }).join('');
 }
 
 // (Round 12, items 2106 and 2113) the table and every seat's deck as the table sees it (never the cards), and whether
@@ -216,7 +215,8 @@ function render() {
       + (p.conceded && !p.lost ? '<span class="polchip">🏳 Conceding</span>' : '')
       + (p.offline && !p.lost ? '<span class="polchip" title="This player\'s page has stopped checking in">⚠ Disconnected</span>' : '')
       + (p.lost ? `<span class="polchip out" title="${esc(p.lossReason || '')}">${esc(outShort(p.lossReason))}</span>` : '')
-      + (p.poison ? `<span class="polchip poison">☠ Poison ${p.poison}</span>` : '')
+      + (p.ctrs || []).map(c => `<span class="polchip ${c.kind === 'poison' ? 'poison' : ''}" title="${esc(sayCounter(c))}">${counterIcon(c.kind)} ${esc(c.kind[0].toUpperCase() + c.kind.slice(1))} ${c.n}</span>`).join('')
+      + (p.exileCtrs || []).slice(0, 5).map(x => `<span class="polchip" title="In exile: ${esc(x.ctrs.map(c => sayCounter(c)).join('; '))}">${x.ctrs.slice(0, 3).map(c => `<span class="ctk-i">${counterSvg(c.kind, c.n)}</span>`).join('')} ${esc((x.name || 'Face-down card').split(',')[0])}</span>`).join('')
       + (p.roleChip || '') + (snap.archenemy === p.idx && !p.lost ? '<span class="polchip arch">🎯 Archenemy</span>' : '')
       + p.cmdDamage.map(c => `<span class="cmdchip ${c.n >= (snap.cmdLimit || 21) - 6 ? 'hot' : ''}" style="--cc:var(--bad)">⚔ ${esc(c.name.split(',')[0])} ${c.n}/${snap.cmdLimit || 21}</span>`).join('');
     const html = `<div class="board ${snap.active === p.idx && !snap.over ? 'active' : ''} ${p.idx === seat ? 'you' : ''} ${p.waiting ? 'thinking' : ''}" data-player="${p.idx}" style="--pc:${p.color};--cw:${cw};--art:url('${esc(p.art)}')">

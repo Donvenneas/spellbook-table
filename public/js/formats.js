@@ -137,7 +137,9 @@ export function checkDeck(deck, key) {
     const pw = (c, d) => t(c).includes(`partner with ${d.name.toLowerCase()}`);
     const bg = (c, d) => has(c, /^choose a background\b/m) && /\bbackground\b/i.test(d.typeLine);
     const doc = (c, d) => has(c, /^doctor's companion\b/m) && /\btime lord doctor\b/i.test(d.typeLine);
-    const ok = (has(a, /^partner\b(?! with)/m) && has(b, /^partner\b(?! with)/m)) || (pw(a, b) && pw(b, a))
+    // ("Partner—Survivors": only with a commander that has the same words, 702.124)
+    const kin = c => t(c).match(/^partner\s*—\s*([^\n(]+)/m)?.[1].trim();
+    const ok = (kin(a) && kin(a) === kin(b)) || (has(a, /^partner\b(?! with|\s*—)/m) && has(b, /^partner\b(?! with|\s*—)/m)) || (pw(a, b) && pw(b, a))
       || (has(a, /^friends forever\b/m) && has(b, /^friends forever\b/m)) || bg(a, b) || bg(b, a) || doc(a, b) || doc(b, a);
     if (!ok) out.push(`${a.name} and ${b.name} can't be commanders together (no partner, background or companion pairing).`);
   } else if (f.commander && !f.signature && deck.commanders.length > 2) out.push(`${deck.commanders.length} commanders: a deck can have at most two.`);

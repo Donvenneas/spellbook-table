@@ -2,6 +2,7 @@
 // the important ones (main phase plays, attacks, blocks, responses, mulligans, truces) wait for
 // your clicks, and routine choices (what to discard, trigger targets, tutors) use the AI's pick.
 import { Agent } from './ai.js';
+import { others70, reactive70, spells70 } from './play70.js';
 import { defaultPick } from './net.js';
 import { DUNGEONS } from './dungeons.js';
 import { canMomir, momirMaxX, momirActivate, MOMIR_TEXT } from './momir.js';
@@ -14,10 +15,12 @@ import { readHand, handReadHtml, handFanHtml } from './handread.js';
 import { DEALS } from './opening12.js';
 import { targetFits, legalTargets, tutorFits, modeLegal58, modeCount58 } from './resolve.js';
 import { canAnnounce, announceLabel, announceHuman } from './kingdomsPlay.js';
+import { loyal73 } from './play73.js';
 import { attackPlanner, declToRecord, recordToDecl } from './attackplan.js';
 import { blockPlanner, blocksToRecord, recordToBlocks } from './blockplan.js';
 import { aiBands36, validBand36 } from './combat.js';
 import { runLoopBlock, loopPanel, previewLoop, LoopProgress, actionText, clampReps } from './looprun.js';
+import { noCrew78 } from './play78.js';
 
 // The page says it is waiting for the person: a class on the body (the stylesheet lights their board) and the tab's title
 const PAGE_TITLE = typeof document !== 'undefined' ? document.title : '';
@@ -399,6 +402,19 @@ export class HumanAgent extends Agent {
     this.coach = false;
   }
 
+  // (rules 73, 722) this person plays another seat's turn (Emrakul, Mindslaver): the same bar, with that seat's hand shown.
+  // Null when it can't be shown: a friend's page only ever gets its own hand, so there the AI plays the turn
+  asSeat73(g, q) {
+    const bar = this.ui instanceof SeatUI ? this.ui.ui : this.ui; if (!(typeof HumanUI !== 'undefined' && bar instanceof HumanUI) && !bar?.seat73) return null;
+    const a = Object.create(this), home = bar.seat, back = bar.view?.humanIdx; a.coach = false; a.acts = []; a.stops = {}; a.full = false;
+    a.ui = Object.create(bar, { ask: { value: async (/** @type {string} */ text, /** @type {any} */ opts) => {
+      bar.seat = q.idx; if (bar.view && bar.view.humanIdx !== q.idx) { bar.view.humanIdx = q.idx; bar.view.render(); }
+      try { return await bar.ask(`<b>${esc(q.name)} (you control this turn):</b> ${text}`, opts); } finally { bar.seat = home; if (bar.view && back != null) bar.view.humanIdx = back; }
+    } }, pending: { get: () => bar.pending, set: v => { bar.pending = v; } }, learnAuto: { get: () => bar.learnAuto, set: v => { bar.learnAuto = v; } } });
+    a.endSeat73 = () => { if (bar.view && back != null) { bar.view.humanIdx = back; bar.view.render(); } };
+    return a;
+  }
+
   // Coach (item 168): what a plain AI of the same style would do here, and why. It runs on a random stream of its
   // own, so asking never changes the game (or a replay of it).
   coachNote(g, p, phase, canLand) {
@@ -734,8 +750,30 @@ export class HumanAgent extends Agent {
       const it = /^s\d+$/.test(String(r.button)) ? spells[+String(r.button).slice(1)] : null;
       return it ? { spell: it } : super.chooseTarget(g, p, e, src);
     }
+    // (rules 70) the second reader's "target spell": the spells on the stack by name; "or permanent" is asked next
+    if (g.rules >= 70 && e.k === 'aim67' && e.a.sp) {
+      const spells = spells70(g, p, e, src);
+      if (spells.length) {
+        const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: choose a target spell`, { buttons: [...spells.map((/** @type {any} */ it, /** @type {number} */ i) => ({ label: `${it.o.card.name} (${it.p.name})`, value: `s${i}` })), ...(e.a.f ? [{ label: 'A permanent instead', value: 'perm' }] : []), ...(e.a.up ? [{ label: 'No target', value: 'none' }] : []), { label: 'Cancel', value: 'cancel' }] });
+        if (r.button === 'none') return { none: true };
+        const it = /^s\d+$/.test(String(r.button)) ? spells[+String(r.button).slice(1)] : null; if (it) return { spell: it };
+        if (r.button !== 'perm') return 'cancel';
+      } else if (!e.a.f) return e.a.up ? { none: true } : null;
+    }
     const { objs = [], players = [] } = this.candidates(g, p, e, src);
     if (!objs.length && !players.length) return null;
+    // (rules 67) a second-reader target: the ability's own words; cards outside the battlefield are offered by name
+    if (e.k === 'aim67') {
+      const n67 = e.upTo ? [{ label: 'No target', value: 'none' }] : [], far = objs.some(o => o.zone !== 'battlefield');
+      const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: choose a target (${esc(e.text)})`, {
+        ...(far ? {} : { objs }), players, buttons: [...(far ? objs.map(o => ({ label: `${o.card.name}${o.owner !== p.idx ? ` (${g.players[o.owner].name})` : ''}`, value: `o${o.iid}`, iid: o.iid })) : []), ...n67, { label: 'Let the AI pick', value: 'ai' }, { label: 'Cancel', value: 'cancel' }],
+      });
+      if (r.button === 'cancel') return 'cancel';
+      if (r.button === 'none') return { none: true };
+      if (r.button === 'ai') return super.chooseTarget(g, p, e, src);
+      const c = r.obj || objs.find(o => `o${o.iid}` === r.button);
+      return c ? { obj: c } : r.player != null ? { player: r.player } : super.chooseTarget(g, p, e, src);
+    }
     // (item 389, rules 24) "up to one target": choosing none is allowed
     const none = g.rules >= 24 && e.upTo ? [{ label: 'No target', value: 'none' }] : [];
     const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: choose a target (${esc(e.k === 'damage' ? `${e.n} damage` : e.k)})`, {
@@ -787,7 +825,8 @@ export class HumanAgent extends Agent {
       return `Mode ${i + 1}: ${x.map(e => (e.k === 'c51' ? 'card effect' : e.k)).join(' + ')}`;
     };
     for (let k = 0; k < n; k++) {
-      const left = same ? legal : legal.filter(x => !chosen.includes(x));
+      const left68 = m.paws68 ? n - chosen.reduce((s, x) => s + m.paws68[m.modes.indexOf(x)], 0) : 0;
+      const left = m.paws68 ? legal.filter((/** @type {any[]} */ x) => m.paws68[m.modes.indexOf(x)] <= left68) : same ? legal : legal.filter(x => !chosen.includes(x));
       if (!left.length) break;
       const r = await this.ui.ask(`<b>${esc(o.card.name)}</b>: choose a mode (${k + 1} of ${min < n ? `up to ${n}` : n})${k >= min ? ' or stop here' : ''}`, {
         buttons: [...left.map(x => ({ label: label(x), value: x })), ...(k >= min ? [{ label: 'Done', value: 'done' }] : []), { label: 'Cancel', value: 'cancel' }],
@@ -939,15 +978,15 @@ export class HumanAgent extends Agent {
       const elsewhere = [...p.exile.filter(o => o.mayPlay?.p === p.idx && o.mayPlay.until >= g.turn), ...(top && g.topPlayable(p, top) ? [top] : []), ...p.graveyard.filter(o => g.gyLandOk(p, o))];
       const lands = p.landsPlayed < g.landDrops(p) ?[...p.hand, ...elsewhere].filter(o => o.fx.type.land) : [];
       // Counterspells and copy effects need something on the stack, so they're offered in response windows instead
-      const reactiveOnly = o => o.fx.spell.length && o.fx.spell.every(e => ['counter', 'counterAbility', 'copySpell'].includes(e.k));
+      const reactiveOnly = o => o.fx.spell.length && o.fx.spell.every(e => ['counter', 'counterAbility', 'copySpell'].includes(e.k)) || (g.rules >= 70 && !g.stack.length && reactive70(o));
       const spells = [...p.hand, ...p.command, ...elsewhere, ...p.graveyard].filter(o => !o.fx.type.land && g.canCast(p, o) && !reactiveOnly(o));
-      const pws = p.battlefield.filter(o => o.fx.type.planeswalker && !o.usedPW && o.fx.pw.some(ab => o.loyalty + ab.cost >= 0));
+      const pws = p.battlefield.filter(o => o.fx.type.planeswalker && !o.usedPW && o.fx.pw.some(ab => o.loyalty + ab.cost + (g.rules >= 73 ? loyal73(g, p) : 0) >= 0));
       const equips = p.battlefield.filter(o => o.fx.equip && g.planPayment(p, g.equipCost(p, o), 0));
-      const usable = (o, ab) => g.canActivate(p, o, ab);
+      const usable = (o, ab) => g.canActivate(p, o, ab), more70 = others70(g, p);
       // (you may use an ability as often as you can pay for it; {T} abilities stop once it's tapped)
       // (rules 54, Vanguard: the avatar's abilities, from the command zone)
       const avatar = g.vg54 && p.vanguard54 ? [p.vanguard54] : [];
-      const abilities = [...p.battlefield, ...avatar].filter(o => g.abilitiesOf(o).some(ab => usable(o, ab)));
+      const abilities = [...p.battlefield, ...avatar, ...more70].filter(o => g.abilitiesOf(o).some(ab => usable(o, ab)));
       const outlets = [...p.battlefield, ...avatar].filter(o => o.fx.sacOutlet && !(o.fx.sacOutlet.tap && o.tapped));
       const cyclers = p.hand.filter(o => g.canCycle(p, o));
       const graveAbs = p.graveyard.filter(o => g.graveAbility(p, o) && !spells.includes(o));
@@ -1078,13 +1117,13 @@ export class HumanAgent extends Agent {
         for (;;) {
           const power = crew.reduce((s, c) => s + g.power(c), 0);
           if (power >= o.fx.crew) break;
-          const c = await this.ui.ask(`<b>Crew ${esc(o.card.name)}</b> (crew ${o.fx.crew}): tap creatures with total power ${o.fx.crew} or more (${power} so far)`, { objs: p.battlefield.filter(x => x !== o && x.fx.type.creature && !x.tapped && !crew.includes(x)), buttons: [{ label: 'Cancel', value: 'cancel' }] });
+          const c = await this.ui.ask(`<b>Crew ${esc(o.card.name)}</b> (crew ${o.fx.crew}): tap creatures with total power ${o.fx.crew} or more (${power} so far)`, { objs: p.battlefield.filter(x => x !== o && x.fx.type.creature && !x.tapped && !(g.rules >= 78 && noCrew78(g, x)) && !crew.includes(x)), buttons: [{ label: 'Cancel', value: 'cancel' }] });
           if (!c.obj) break;
           crew.push(c.obj);
         }
         if (crew.reduce((s, c) => s + g.power(c), 0) >= o.fx.crew) await g.crew(p, o, crew);
       } else if (o.fx.type.planeswalker) {
-        const opts = o.fx.pw.filter(ab => o.loyalty + ab.cost >= 0);
+        const opts = o.fx.pw.filter(ab => o.loyalty + ab.cost + (g.rules >= 73 ? loyal73(g, p) : 0) >= 0);
         const c = await this.ui.ask(`<b>${esc(o.card.name)}</b>: choose a loyalty ability`, { buttons: [...opts.map(ab => ({ label: `${ab.cost > 0 ? '+' : ''}${ab.cost}: ${ab.text.slice(0, 50)}`, value: ab })), { label: 'Cancel', value: 'cancel' }] });
         if (c.button && c.button !== 'cancel') await g.activatePW(p, o, c.button);
       } else if (o.fx.equip && equips.includes(o)) {
@@ -1523,6 +1562,16 @@ export class HumanAgent extends Agent {
       crew.push(x.obj);
     }
     return g.saddle35(p, o, crew);
+  }
+  // (rules 67) "you may …" and a choice from a short list (play67.js)
+  async confirm67Async(g, p, src, what) {
+    const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: ${esc(what)}?`, { buttons: [{ label: 'Yes', value: 'yes', primary: true }, { label: 'No', value: 'no' }] });
+    return r.button === 'yes';
+  }
+  async pick67Async(g, p, src, what, list) {
+    const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: ${esc(what)}`, { buttons: list.map((/** @type {string} */ x, /** @type {number} */ i) => ({ label: x, value: `i${i}`, primary: i === 0 })) });
+    const i = Number(String(r.button).slice(1));
+    return i >= 0 && i < list.length ? i : 0;
   }
   async confirmPayAsync(g, p, src, cost, what) {
     const r = await this.ui.ask(`<b>${esc(src.card.name)}</b>: pay ${esc(cost)} to ${esc(what)}?`, { buttons: [{ label: `Pay ${cost}`, value: 'pay', primary: true }, { label: "Don't pay", value: 'no' }] });

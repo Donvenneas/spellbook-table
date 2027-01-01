@@ -1,13 +1,21 @@
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
 import * as C65 from './cards65.js';
+import * as P67 from './play67.js';
+import * as P68 from './play68.js';
+import * as P75 from './play75.js';
+import * as P76 from './play76.js';
+import * as P77 from './play77.js';
+import * as P72 from './play72.js';
+import * as P74 from './play74.js';
+import { legendOk69 } from './play69.js';
 // Triggered abilities (603) and state-based actions (704), losing and winning.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
 import { parseCost, COLORS, Abort, lkiIs, wayMatch } from './basics.js';
 import { analyzeCard, needsTarget, needsTargetIn, condText } from './effects.js';
 import { combosIn, comboState, comboBlocked, cardKey, RESULT_TEXT } from './combos.js';
-import { shuffle, esc, makeRng, yieldTick } from './util.js';
+import { shuffle, esc, makeRng, yieldTick, yieldDue } from './util.js';
 import { loopWatch, loopEnded, backstop, preferredFirst } from './loops.js';
 import { stamp, targetOk56, legalPick57, stillLegal58 } from './stack.js';
 import { refreshLayers40 } from './layers.js';
@@ -33,7 +41,7 @@ export function trigger(g, o, kind) {
 export function etbSuppressed(g, q) { return !!q && g.opponents(q).some(x => x.battlefield.some(s => s.fx.noEtbOpp)); }
 // Torpor Orb, Hushbringer (rules 6): a creature entering (noEtbCreature) or dying (noDieCreature) triggers nothing
 /** @param {import('./engine.js').Game} g @param {any} o @param {string} flag */
-export function creatureTriggersStopped(g, o, flag) { return g.rules >= 6 && !!o?.fx.type.creature && g.alive().some(q => q.battlefield.some(s => s.fx[flag])); }
+export function creatureTriggersStopped(g, o, flag) { return (g.rules >= 75 && flag === 'noEtbCreature' && P75.noEtb75(g, o)) || g.rules >= 6 && !!o?.fx.type.creature && g.alive().some(q => q.battlefield.some(s => s.fx[flag])); }
 /** @param {import('./engine.js').Game} g */
 export async function flushTriggers(g) {
   g._flushDepth = (g._flushDepth || 0) + 1;
@@ -113,7 +121,7 @@ async function flushTriggers15(g) {
       if (g.over) break;
       if (!g.stack.includes(it)) continue;
       if (g.trigCount.turn !== g.turn) g.trigCount = { turn: g.turn, n: 0 };
-      if (++resolvedTriggers % YIELD_EVERY === 0) await yieldTick();
+      if (++resolvedTriggers % YIELD_EVERY === 0 || yieldDue()) await yieldTick();
       if (g.over) break;
       const r = await loopWatch(g, it.t);
       if (r === 'stop') { drop(); return; }
@@ -121,6 +129,7 @@ async function flushTriggers15(g) {
       if (++g.trigCount.n > (g.trigCount.limit || LOOP_BACKSTOP) && (await backstop(g, LOOP_BACKSTOP)) === 'stop') { drop(); return; }
       it.pending = false;
       await g.resolveAbility(it);
+      if (it.t.saga && g.rules >= 72) P72.chapter72(g, it.t);
       if (it.t.saga) it.t.o.chapterPending = false;
     }
     if (g.over) drop();
@@ -163,7 +172,7 @@ async function flushTriggers0(g) {
     if (p.lost) continue;
     // A loop the pilots can't stop on their own (two blinkers, a trigger feeding itself) ends here
     if (g.trigCount.turn !== g.turn) g.trigCount = { turn: g.turn, n: 0 };
-    if (++resolvedTriggers % YIELD_EVERY === 0) await yieldTick();
+    if (++resolvedTriggers % YIELD_EVERY === 0 || yieldDue()) await yieldTick();
     if (g.over) return;
     // (rules 10) The loop watcher (loops.js) sees every trigger first: a loop that ends by itself goes on, a mandatory
     // one that can't end is a draw, an optional one is its controller's choice. The backstop is the last resort,
@@ -261,7 +270,7 @@ export function extraTriggers(g, t) {
     else if (d.kind === 'equipped') { if (s.attachedTo && o === s.attachedTo) n++; }
     else if (d.kind === 'self') { if ((o === s || o.attachedTo === s) && g.attachments(s).some(a => a.fx.type.equipment)) n++; }
   }
-  return Math.min(n, 3);
+  return Math.min(n + (g.rules >= 68 ? P68.twice68(g, t) : 0), 3);
 }
 // Generic triggers (effects.js WATCHERS): every permanent watching for this event queues its ability.
 // info: { p: the player it happened to, o: the object involved, n: amount }
@@ -270,6 +279,7 @@ export function fire(g, ev, info = {}) {
   if (g.over) return;
   if (g.trigCount.turn !== g.turn) g.trigCount = { turn: g.turn, n: 0 };
   if (ev === 'enter' && creatureTriggersStopped(g, info.o, 'noEtbCreature')) return;
+  if (g.rules >= 67) P67.fire67(g, ev, info);
   // (item 205, rules 17: in an event where several permanents leave together, the watchers that were there before it)
   const board = ev === 'leaveBf' ? g.batch?.board : null;
   const pairs = board ? board.filter(b => b.s !== info.o && !g.players[b.q].lost).map(b => [g.players[b.q], b.s, b.fx.watch]) : null;
@@ -487,6 +497,7 @@ export function watchMatches(g, w, s, q, info) {
 export function evalCond(g, p, src, c, ctx = {}) {
   const bf = p.battlefield;
   switch (c.c) {
+    case 'c67': return P67.cond(g, p, src, c, { ctx, trig: ctx.trig, x: ctx.x });
     case 'kicked': return !!(src?.kicked || ctx.kicked);
     // (rules 35; before, an unread condition: met at rules 16 and earlier, not met after)
     case 'renowned35': return g.rules >= 35 ? !!src?.renowned35 : g.rules < 17;
@@ -683,7 +694,7 @@ export async function modesNow59(g, p, src, effects, activated = false) {
     if (asked === null && activated) return null;
     const got = asked || p.agent.chooseModes(g, p, src, m);
     if (e.once65) C65.modesUsed65(g, src, e, got);
-    out.push(...got);
+    out.push(...(g.rules >= 75 ? P75.apart75(g, p, got) : got));
   }
   return out;
 }
@@ -725,6 +736,8 @@ async function putAbility0(g, p, src, effects, label, kind = 'ability', trig = n
       targets[i] = { none: true, dropped57: true };
     }
   }
+  // (rules 67, 603.3d) a second-reader ability whose required target can't be chosen is removed
+  if (g.rules >= 67 && !pre && effects.some((e, i) => e?.k === 'aim67' && !e.upTo && (!targets[i] || targets[i].none))) { g.log(`${g.cn(src)}: no legal target, so the ability is removed`, { kind: 'minor', rule: '603.3d' }); return null; }
   if (!g.payWard(p, targets, src)) return null;
   for (const t of targets) if (t?.obj) g.fire('targeted', { o: t.obj, p: p.idx });
   g.noteCrime(p, targets);
@@ -742,6 +755,14 @@ async function putAbility0(g, p, src, effects, label, kind = 'ability', trig = n
 // Priority for an ability on the stack, then it resolves (or not: countered, or every target gone, 608.2b)
 /** @param {import('./engine.js').Game} g */
 export async function resolveAbility(g, item) {
+  if (g.rules < 67) return resolveAbility0(g, item);
+  // (rules 67) the trigger's event is known while its targets are checked again ("target creature that player controls")
+  const prev = g.trig59;
+  g.trig59 = item.trig;
+  try { return await resolveAbility0(g, item); } finally { g.trig59 = prev; }
+}
+/** @param {import('./engine.js').Game} g */
+async function resolveAbility0(g, item) {
   const { o: src, p, x, targets, effects, trig } = item;
   await g.priority(item);
   const at = g.stack.indexOf(item);
@@ -815,7 +836,8 @@ function sbaOnce(g) {
       if (q.conceded) { lose(q, 'conceded', '104.3a'); again = true; continue; }
       // Platinum Angel, Angel's Grace: this player can't lose right now
       if (g.cantLose(q)) continue;
-      if (q.life <= 0) { lose(q, 'life total reached 0', '704.5a'); again = true; continue; }
+      if (g.rules >= 77 && (q.life <= 0 || q.drewFromEmpty || q.poison >= (g.format.poison || 10) || (g.format.cmdDamage && Object.values(q.cmdDamage).some(n => Number(n) >= g.format.cmdDamage))) && P77.save77(g, q)) { again = true; continue; }
+      if (q.life <= 0 && !(g.rules >= 67 && q.battlefield.some(o => P67.any67(g, o, 'zeroOk')))) { lose(q, 'life total reached 0', '704.5a'); again = true; continue; }
       if (q.drewFromEmpty && q.battlefield.some(o => o.fx.labMan)) {
         // Laboratory Maniac, Jace: drawing from an empty library wins instead
         q.drewFromEmpty = false;
@@ -845,6 +867,8 @@ function sbaOnce(g) {
             before(); g.move(o, 'graveyard');
             g.log(`${g.cn(o)} dies`, { rule: dt ? '704.5h' : '704.5g', kind: 'death' }); again = true;
           }
+          // (rules 73) a planeswalker that is a creature too (Astral Dragon's copies, Gideon) still needs loyalty
+          if (g.rules >= 73 && o.zone === 'battlefield' && o.fx.type.planeswalker && o.loyalty <= 0) { g.move(o, 'graveyard'); g.log(`${g.cn(o)} has no loyalty left`, { rule: '704.5i', kind: 'death' }); again = true; }
         } else if (o.fx.type.planeswalker && o.loyalty <= 0) {
           g.move(o, 'graveyard'); g.log(`${g.cn(o)} has no loyalty left`, { rule: '704.5i', kind: 'death' }); again = true;
         }
@@ -887,7 +911,7 @@ function sbaOnce(g) {
       }
       const legends = {};
       // (Sakashima, Mirror Gallery: the legend rule doesn't apply)
-      if (!q.battlefield.some(s => s.fx.noLegendRule)) for (const o of q.battlefield) if (o.fx.type.legendary) (legends[o.card.name] ||= []).push(o);
+      if (!q.battlefield.some(s => s.fx.noLegendRule)) for (const o of q.battlefield) if (o.fx.type.legendary && !(g.rules >= 69 && legendOk69(g, o))) (legends[o.card.name] ||= []).push(o);
       for (const group of Object.values(legends)) if (group.length > 1) {
         // (rules 66, 704.5j) its controller chooses the one to keep: a person was asked (legendAsk66), the AI keeps the one worth
         // more (counters and what is attached count), the newest of equals
@@ -941,6 +965,11 @@ export async function sba(g) {
     refreshLayers40(g);
     g.refreshUB43();
     if (await g.commanderChoices()) changed = true;
+    if (g.rules >= 67) P67.states67(g);
+    // (rules 72) what ended just now (Karn's artifact is no longer a creature): one more pass, so its Equipment comes off (704.5n)
+    if (g.rules >= 72 && P72.stray72(g)) changed = true;
+    // (rules 76) a size an Aura gave just now (Eye of Nidhogg on a creature with -2/-2): one more pass, so it dies at once
+    if (g.rules >= 76 && P76.again76(g)) changed = true;
     if (g.queue.length) { await g.flushTriggers(); changed = true; }
     if (!changed) break;
   }
@@ -964,7 +993,7 @@ export async function commanderChoices(g) {
   return any;
 }
 /** @param {import('./engine.js').Game} g */
-export function cantLose(g, q) { return q.cantLoseTurn === g.turn || q.battlefield.some(s => s.fx.cantLose) || C50.everybody50(g); }
+export function cantLose(g, q) { return (g.rules >= 75 && P75.noLose75(g, q)) || (g.rules >= 74 && P74.noLose74(g, q)) || (g.rules >= 72 && P72.angel72(g, q)) || q.cantLoseTurn === g.turn || q.battlefield.some(s => s.fx.cantLose) || C50.everybody50(g); }
 /** @param {import('./engine.js').Game} g */
 // (Phase 2J, rules 18) Several players losing in one state-based check leave at the same time: they share a place, and
 // the game is checked for its end once, after all of them have left. Nobody left is a draw (104.4a). Kingdoms and team
@@ -994,10 +1023,13 @@ export function concede(g, q) {
 export function lose(g, q, reason, rule) {
   if (q.lost || (!q.conceded && g.cantLose(q))) return;
   if (g.kingdoms && !q.conceded && K.preventLoss(g, q)) return;
+  if (g.rules >= 72 && !q.conceded && rule !== '104.2b' && P72.throne72(g, q)) return;
+  if (g.rules >= 77 && !q.conceded && rule !== '104.2b' && P77.save77(g, q)) return;
   q.lost = true;
   q.lossReason = reason;
   q.place = g._loseBatch?.place ?? g.alive().length + 1;
   g.log(`${g.pn(q)} is eliminated — ${esc(reason)}`, { rule, kind: 'loss' });
+  if (g.rules >= 68) g.fire('lostGame68', { p: q.idx });
   g.log(`All of ${g.pn(q)}'s permanents leave the game`, { rule: '800.4a', kind: 'minor' });
   // (all of them leave at once: an aura of theirs on a creature of theirs leaves the game with it,
   // rather than being put into a graveyard as "no longer attached")

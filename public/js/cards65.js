@@ -7,6 +7,7 @@
 // New effect kinds are registered here (registry.js) and end in 65; the statics are fields ending in 65 that the engine
 // asks for (engine.js, resolve.js, mana.js). refine65 always works on a copy: a card's shared reading is never changed.
 
+import { cloned68 } from './play68.js';
 import { registerEffect } from './registry.js';
 import { each64 } from './effects.js';
 import { wipeWhere57, wipeWorth57 } from './cards51.js';
@@ -369,6 +370,8 @@ export const CARDS65 = {
 };
 
 /** Does a game at rules 65 read this card differently? The corrected copy, or the card itself @param {any} card */
+/** (rules 67) does this card have an entry of its own here? @param {string} name */
+export const has65 = name => Object.prototype.hasOwnProperty.call(CARDS65, name);
 export function refine65(card) {
   const own = CARDS65[String(card?.frontName || card?.name || '').toLowerCase()];
   const t = card?.text ? clean(card) : '';
@@ -498,6 +501,7 @@ export function except65(o, r) {
   o.card = c;
   if (r.counter) { if (type.creature) o.counters += r.counter; if (type.planeswalker) o.loyalty = +(c.loyalty || 0) + r.counter; }
   if (r.kw) o.permKw = new Set([...(o.permKw || []), ...r.kw]);
+  if (r.subs68 || r.give68 || r.vehicle68) cloned68(o.game, o, r);
 }
 /** What a clone copies (707.9): the permanents its words allow. A person chooses one, or none ("you may"); the AI takes the
  * most valuable @param {any} g @param {any} p @param {any} o @param {(x: any) => boolean} wanted */

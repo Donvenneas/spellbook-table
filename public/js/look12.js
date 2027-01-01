@@ -7,6 +7,8 @@
 export const LOOK = {
   view: ['grid', 'focus'], camera: ['auto', 'tilted', 'flat'], motion: ['full', 'calm', 'still'],
   closeup: ['depth', 'tilt', 'flat'], cardText: ['off', 'table', 'all'], entrance: ['full', 'quick', 'off'],
+  // (item 2724) counters as dice and other objects on the card, or as the small badges of before
+  counters: ['objects', 'badges'],
   loopPlay: ['instant', 'quick', 'cinematic', 'full', 'calm'], glow: ['on', 'off'], depth: ['on', 'off'], res: ['auto', '100', '75', '50'], bgGlass: ['off', 'dark', 'glass'],
   three: ['auto', 'on', 'off'], threeQ: ['auto', 'ultra', 'high', 'medium', 'low'],
   // (Round 14) the battlefield, the camera, how strong effects are, and single graphics settings over the level's own
@@ -65,6 +67,7 @@ export function applyLook(prefs, body = document.body) {
   d.motion = look(prefs, 'motion');
   d.closeup = prefs.perfMode ? 'flat' : look(prefs, 'closeup');
   d.cardtext = look(prefs, 'cardText');
+  d.counters = look(prefs, 'counters');
   d.entrance = look(prefs, 'entrance');
   d.res = look(prefs, 'res');
   d.glass = look(prefs, 'bgGlass');

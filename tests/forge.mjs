@@ -215,7 +215,9 @@ await test('F14 registry worth: the AI values a registered kind by its aiWorth (
 });
 await test('F31 keep out: a misread card scores lower in drafts; a fine card does not', async () => {
   const { keepOutOfAi } = await import('../public/js/aihints.js');
-  ok(keepOutOfAi({ name: 'Arena of Glory' }), 'Arena of Glory kept out (misread)');
+  // (whichever cards the last coverage report found misread: the list changes with every repair)
+  const { KEEP_OUT } = await import('../public/js/aikeepout.js'), first = [...KEEP_OUT][0];
+  ok(KEEP_OUT.size > 0 && keepOutOfAi({ name: first }), first + ' kept out (misread)');
   ok(!keepOutOfAi({ name: 'Sol Ring' }), 'Sol Ring not');
 });
 

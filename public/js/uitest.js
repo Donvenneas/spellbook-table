@@ -722,21 +722,26 @@ async function suite() {
   });
   await check('Find anything: Ctrl+K opens it, a setting and a screen are found by name and opened with Enter', async () => {
     const box = D.getElementById('findModal'), input = /** @type {HTMLInputElement} */ (D.getElementById('findInput'));
-    const seek = async v => {
+    // (Help reads its text from a file first, so the window is waited for, not a fixed time)
+    let slow = 0;
+    const seek = async (v, id) => {
       D.body.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
       await waitFor(() => !box.hidden, 'the finder');
       input.value = v; input.dispatchEvent(new W.Event('input', { bubbles: true }));
-      await waitFor(() => D.querySelector('.find-row'), `a result for "${v}"`, 6000);
+      await waitFor(() => D.querySelector('.find-row b')?.textContent?.toLowerCase().includes(v), `a result for "${v}"`, 6000);
       const first = D.querySelector('.find-row b')?.textContent || '';
       input.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-      await sleep(150);
+      const from = performance.now();
+      await waitFor(() => !D.getElementById(id).hidden, `the window of "${v}"`, 25000);   // (Help fetches its text: seconds when four browsers share the server)
+      slow = Math.max(slow, performance.now() - from);
       return first;
     };
-    expect(/Music volume/.test(await seek('music volume')) && !D.getElementById('displayModal').hidden, 'the setting did not open');
+    expect(/Music volume/.test(await seek('music volume', 'displayModal')), 'the setting did not open');
     D.getElementById('btnDisplayClose').click();
-    expect(/Help/.test(await seek('help')) && !D.getElementById('helpModal').hidden, 'Help did not open');
+    expect(/Help/.test(await seek('help', 'helpModal')), 'Help did not open');
+    await waitFor(() => D.querySelectorAll('#helpToc .help-link').length > 5, 'the text of Help', 60000);   // (the window opens before its text is here)
     D.getElementById('btnHelpClose').click();
-    return 'a setting and a screen opened';
+    return `a setting and a screen opened, the slower in ${(slow / 1000).toFixed(1)} s`;
   });
 
   await check('Recorded cards, chips and dice: every file can be read here, starts on time and is as loud as the made sound', async () => {
@@ -793,6 +798,25 @@ async function suite() {
     } finally { await pick(before); await sizeFrame(1366, 768); }
   });
 
+  await check('2724. Counters: dice and tokens lie on the card, over its picture, on both tables', async () => {
+    const { countersOf, markKeyword } = await T.counters();
+    await puzzle([{ name: 'You', commander: KENRITH, life: 40, battlefield: ['Grizzly Bears', 'Forest', 'Forest'], hand: [] }, { name: 'AI', commander: KENRITH, life: 40, battlefield: [], hand: [] }], 'Counters');
+    const me = T.game().players[0], bear = await waitFor(() => me.battlefield.find(o => o.card.name === 'Grizzly Bears'), 'the bear'), land = me.battlefield.find(o => o.card.name === 'Forest'), was = T.prefs.look_three, bad = T.prefs.look_counters;
+    const same = (a, b, what) => expect(a === b, `${what}: ${a} instead of ${b}`);
+    const el = o => T.view().cards.get(o.iid), kinds = o => [...el(o).querySelectorAll('.ctk')].map(e => e.dataset.ctr).join();
+    try {
+      bear.counters = 3; bear.named = { stun: 2 }; bear.permKw = new Set(['flying', 'haste']); markKeyword(bear, 'flying'); land.named = { ice: 10 };
+      T.prefs.look_counters = 'objects'; T.prefs.look_three = 'off'; T.applyDisplay(); T.view().render();
+      same(kinds(bear), '+1/+1,stun,flying', 'the objects on the bear'); same(kinds(land), 'ice', 'the object on the land'); same(countersOf(bear).length, 3, 'haste it merely has is no counter');
+      expect(/5\/5/.test(el(bear).querySelector('.badges').textContent) && el(bear).querySelector('.bdg.pt').getBoundingClientRect().width > 4, 'power and toughness can be seen');
+      expect(!el(land).classList.contains('stacked') && /3 \+1\/\+1 counters.*2 stun counters/.test(el(bear).getAttribute('aria-label')), 'a screen reader hears them');
+      const c = el(bear).getBoundingClientRect(); for (const t of el(bear).querySelectorAll('.ctk')) { const r = t.getBoundingClientRect(); expect(r.width > 8 && r.left >= c.left - 3 && r.right <= c.right + 3 && r.top >= c.top && r.bottom <= c.top + c.height * 0.72, `the ${t.dataset.ctr} token lies over the picture`); }
+      T.prefs.look_counters = 'badges'; T.applyDisplay(); T.view().render(); expect(!kinds(bear) && el(bear).querySelector('.bdg.ctr'), 'the small badges can be chosen');
+      T.prefs.look_counters = 'objects'; T.prefs.look_three = 'on'; T.applyDisplay(); T.view().render();
+      const three = T.table3d; if (!three.on && /Getting ready/.test(three.status())) await waitFor(() => three.on || !/Getting ready/.test(three.status()), 'the 3D table to be ready', 20000);
+      if (three.on) { const a = await waitFor(() => three.actors.get(bear.iid)?.ctrs && three.actors.get(bear.iid), 'the solid counters'); let n = 0; three.ctr.pieces(a, () => { n++; }); expect(n >= 5, `a die, two stun tokens with a number and a flying token: ${n} pieces`); expect(!three.broken, three.broken); }
+    } finally { for (const [k, v] of [['look_three', was], ['look_counters', bad]]) if (v === undefined) delete T.prefs[k]; else T.prefs[k] = v; T.applyDisplay(); }
+  });
   await check('24. Online seats stay in step with the host', async () => {
     throw new Skip('Not run here: it needs a room with a friend\'s page; tests/net.mjs and tests/multiplayer.mjs check the views and answers');
   });

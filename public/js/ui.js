@@ -16,7 +16,18 @@ import { handKind, suggestedOrder, prioStates } from './tableview12.js';
 import { Sfx, SOUNDS } from './sound3.js';
 import { table3d } from './table3d.js';
 import { inspect3 } from './inspect3.js';
+import { open68 } from './play68.js';
+import { countersOf, playerCounters, countersHtml, counterRow, counterSvg, sayCounter, counterIcon } from './counterkit.js';
 
+/** A card's counters in words, each with its object (card details, hover preview). @param {any} o @param {string} [cls] */
+const counterList = (o, cls = '') => { const l = countersOf(o); return l.length ? `<div class="${cls}"><h4>Counters on it</h4><ul class="ctk-list">${l.map(counterRow).join('')}</ul></div>` : ''; };
+/** Cards in exile with counters on them (suspended ones, Dauthi Voidwalker's): the pile hides them, so they get a line. @param {any} p */
+function exileChips(p) {
+  const l = p.exile.map((/** @type {any} */ o) => ({ o, c: countersOf(o) })).filter((/** @type {any} */ x) => x.c.length);
+  return l.slice(0, 5).map((/** @type {any} */ { o, c }) => { const dark = o.faceDown || o.foretold != null || o.hiddenExile, name = dark ? 'Face-down card' : o.card.name;
+    return `<span class="polchip" ${dark ? '' : `data-iid="${o.iid}"`} title="In exile: ${esc(name)}, ${esc(c.map((/** @type {any} */ x) => sayCounter(x)).join('; '))}">${c.slice(0, 3).map((/** @type {any} */ x) => `<span class="ctk-i">${counterSvg(x.kind, x.n)}</span>`).join('')} ${esc(name.split(',')[0])}</span>`; }).join('')
+    + (l.length > 5 ? `<span class="polchip" title="Open the exile pile to see them">+${l.length - 5} more in exile with counters</span>` : '');
+}
 const HIDPI = window.devicePixelRatio > 1.4;
 const ICON = {
   hand: '<svg viewBox="0 0 16 16"><rect x="2" y="3" width="7" height="10" rx="1" fill="none" stroke="currentColor"/><rect x="7" y="2" width="7" height="10" rx="1" fill="currentColor" opacity=".5"/></svg>',
@@ -32,6 +43,8 @@ export class TableView {
     this.cards = new Map();
     this.boards = [];
     this.revealHands = false;
+    /** @type {Set<number>} (rules 68) seats whose top library card everybody may see ("play with the top card … revealed") */
+    this.tops68 = new Set();
     /** @type {number} the seat played on this PC (set by main.js), -1 for none */
     this.humanIdx = -1;
     this.zoneShown = '';
@@ -318,7 +331,10 @@ export class TableView {
       }
       const b = document.createElement('div');
       b.className = 'badges';
-      el.append(b);
+      // (item 2724) dice and tokens for its counters lie over its picture
+      const cs = document.createElement('div');
+      cs.className = 'ctks';
+      el.append(cs, b);
       // (Round 12, item 2156) a thin band of the card's color identity (shown when Display asks for it)
       const ci = (o.card.colorIdentity || []).filter(c => 'WUBRG'.includes(c));
       const band = document.createElement('i');
@@ -350,34 +366,39 @@ export class TableView {
       if (o.damage) badges += `<span class="bdg dmg">-${o.damage}</span>`;
       badges += `<span class="bdg pt ${cls}">${p}/${t}</span>`;
     }
-    if (onBf && o.counters) badges += o.counters > 0 ? `<span class="bdg ctr" title="+1/+1 counters">+${o.counters}</span>` : `<span class="bdg ctr neg" title="-1/-1 counters">${o.counters}</span>`;
-    if (onBf && o.fx.type.planeswalker) badges += `<span class="bdg loy">${o.loyalty}</span>`;
-    if (onBf && o.fx.type.battle && o.defense != null) badges += `<span class="bdg loy" title="Defense counters${o.protector != null ? ` (protected by ${esc(g.players[o.protector]?.name || '')})` : ''}">⛨${o.defense}</span>`;
+    // (item 2724) counters are dice and other objects on the card; Display can bring the small badges back
+    const plain = document.body.dataset.counters === 'badges', ctrs = countersOf(o);
+    if (plain && onBf && o.counters) badges += o.counters > 0 ? `<span class="bdg ctr" title="+1/+1 counters">+${o.counters}</span>` : `<span class="bdg ctr neg" title="-1/-1 counters">${o.counters}</span>`;
+    if (plain && onBf && o.fx.type.planeswalker) badges += `<span class="bdg loy">${o.loyalty}</span>`;
+    if (plain && onBf && o.fx.type.battle && o.defense != null) badges += `<span class="bdg loy" title="Defense counters${o.protector != null ? ` (protected by ${esc(g.players[o.protector]?.name || '')})` : ''}">⛨${o.defense}</span>`;
     if (onBf && o.attachedTo) badges += `<span class="bdg att" title="Attached to ${esc(o.attachedTo.card.name)}">⛓</span>`;
     if (onBf) {
       // States from keywords: shields, goad, time/age counters, crewed vehicles, end-of-turn returns
       if (o.regen > 0) badges += `<span class="bdg st" title="Regeneration shield${o.regen > 1 ? ` ×${o.regen}` : ''}">🛡</span>`;
       if (o.goaded && o.goaded.until >= g.turn) badges += `<span class="bdg st" title="Goaded by ${esc(g.players[o.goaded.by]?.name || '')}: must attack someone else">🎯</span>`;
-      if (o.timeCounters > 0) badges += `<span class="bdg st" title="${o.fx.kwN?.fading ? 'Fade' : 'Time'} counters">⏳${o.timeCounters}</span>`;
-      if (o.age > 0) badges += `<span class="bdg st" title="Age counters (cumulative upkeep)">⌛${o.age}</span>`;
+      if (plain && o.timeCounters > 0) badges += `<span class="bdg st" title="${o.fx.kwN?.fading ? 'Fade' : 'Time'} counters">⏳${o.timeCounters}</span>`;
+      if (plain && o.age > 0) badges += `<span class="bdg st" title="Age counters (cumulative upkeep)">⌛${o.age}</span>`;
       if (o.crewed) badges += '<span class="bdg st" title="Crewed: a creature until end of turn">⚙</span>';
       if (o.dashed || o.blitzed || o.unearthed) badges += `<span class="bdg st" title="${o.dashed ? 'Dashed: returns to hand' : o.blitzed ? 'Blitzed: sacrificed' : 'Unearthed: exiled'} at end of turn">⌛</span>`;
       if (o.monstrous) badges += '<span class="bdg st" title="Monstrous">👹</span>';
       if (o.chosenType) badges += `<span class="bdg st" title="Chosen creature type">${esc(o.chosenType)}</span>`;
       // (mechanics audit: counters with their own rules, then any other named kind in one badge)
-      const nm = o.named || {};
+      const nm = plain ? o.named || {} : {};
       if (nm.stun > 0) badges += `<span class="bdg st" title="Stun counters: a stun counter is removed instead of untapping">💫${nm.stun}</span>`;
       if (nm.shield > 0) badges += `<span class="bdg st" title="Shield counters: one is removed instead of damage or destruction">🔰${nm.shield}</span>`;
       if (nm.finality > 0) badges += '<span class="bdg st" title="Finality counter: exiled instead of going to the graveyard">✖</span>';
       if (nm.hone > 0) badges += `<span class="bdg st" title="Hone counters: +1/+0 each to the equipped creature">🗡${nm.hone}</span>`;
       const other = Object.entries(nm).filter(([k, v]) => v > 0 && !['stun', 'shield', 'finality', 'hone'].includes(k));
       if (other.length) badges += `<span class="bdg st" title="Counters: ${esc(other.map(([k, v]) => `${v} ${k}`).join(', '))}">◆${other.reduce((s, [, v]) => s + v, 0)}</span>`;
-      if (o.permKw?.size) badges += `<span class="bdg st" title="Keyword counters: ${esc([...o.permKw].join(', '))}">✦${o.permKw.size}</span>`;
+      if (plain && o.permKw?.size) badges += `<span class="bdg st" title="Keyword counters: ${esc([...o.permKw].join(', '))}">✦${o.permKw.size}</span>`;
       if (g.dormant?.(o)) badges += '<span class="bdg st" title="Not a creature until devotion is high enough">💤</span>';
       if (o.animPT?.turn === g.turn && !o.card.power) badges += '<span class="bdg st" title="Animated until end of turn">⚡</span>';
     }
-    const bEl = el.lastChild;
+    // (item 2724: by name. The color band comes after it, so the badges were written into the band, which is hidden)
+    const bEl = /** @type {HTMLElement} */ (el.querySelector(':scope > .badges'));
     if (bEl.dataset.v !== badges) { bEl.innerHTML = badges; bEl.dataset.v = badges; }
+    const cEl = /** @type {HTMLElement} */ (el.querySelector(':scope > .ctks')), ck = plain ? '' : ctrs.map(c => `${c.kind}:${c.n}`).join('|');
+    if ((cEl.dataset.v || '') !== ck) this.layCounters(cEl, plain ? [] : ctrs, ck);
     // For screen readers: the card's name and what can be seen of its state. A face-down card keeps its secret
     // unless this screen may look at it. (A card the person can choose is a button with its own label: human.js)
     if (el.getAttribute('role') !== 'button') {
@@ -386,19 +407,25 @@ export class TableView {
       if (onBf) {
         if (o.isCommander) bits.push('commander');
         if (o.fx.type.creature && !g.dormant?.(o)) bits.push(`${g.power(o)}/${g.toughness(o)}`);
-        if (o.fx.type.planeswalker) bits.push(`loyalty ${o.loyalty}`);
         if (o.tapped) bits.push('tapped');
         if (o.attacking != null) bits.push('attacking');
         if (o.blocking != null) bits.push('blocking');
         if (o.sick && o.fx.type.creature) bits.push('summoning sick');
         if (o.damage) bits.push(`${o.damage} damage`);
-        if (o.counters) bits.push(`${o.counters > 0 ? '+' : ''}${o.counters} counters`);
         if (o.attachedTo) bits.push(`attached to ${o.attachedTo.card.name}`);
       }
+      for (const c of ctrs) bits.push(c.kind === 'loyalty' ? `loyalty ${c.n}` : sayCounter(c, false));
       const say = bits.join(', ');
       if (el.getAttribute('aria-label') !== say) { el.setAttribute('role', 'img'); el.setAttribute('aria-label', say); }
     }
     return el;
+  }
+
+  /** Lays a card's counters down; one that is new or has changed lands with a small hop. @param {HTMLElement} el @param {import('./counterkit.js').Ctr[]} list @param {string} key */
+  layCounters(el, list, key) {
+    const was = new Map((el.dataset.v || '').split('|').filter(Boolean).map(x => /** @type {[string, string]} */ ([x.slice(0, x.lastIndexOf(':')), x])));
+    const first = el.dataset.v == null; el.innerHTML = countersHtml(list); el.dataset.v = key;
+    if (!first && !motionOff() && !this.g.clock.ff) for (const t of el.querySelectorAll('[data-ctr]')) { const k = /** @type {HTMLElement} */ (t).dataset.ctr || '', c = list.find(x => x.kind === k); if (c && was.get(k) !== `${k}:${c.n}`) t.classList.add('ctk-new'); }
   }
 
   sync(container, objs, opts = {}) {
@@ -408,10 +435,11 @@ export class TableView {
     for (const o of objs) {
       const el = this.cardEl(o);
       const key = opts.stackBy ? opts.stackBy(o) : null;
-      const same = opts.stack ? prevName === o.card.name : !!key && key === prevKey;
+      const own = opts.stack && countersOf(o).length > 0; // (a land with counters lies free, so they can be seen)
+      const same = opts.stack ? prevName === o.card.name && !own : !!key && key === prevKey;
       el.classList.toggle('stacked', same);
       if (opts.stackBy) { if (same) runLen++; else { endRun(); runStart = el; runLen = 1; } if (!same) delete el.dataset.count; }
-      prevName = o.card.name;
+      prevName = own ? null : o.card.name;
       prevKey = key;
       if (container.children[i] !== el) {
         // A card moving between zones (hand → battlefield, creature row → another player) glides there
@@ -508,10 +536,12 @@ export class TableView {
           return `<span class="polchip" style="--cc:${other.color}" title="Neither attacks the other until the end of round ${d.until}">🤝 ${{ gangUp: 'Allied', noCounter: 'Pact', tribute: 'Tribute' }[d.kind] || 'Truce'} with ${esc(other.name)} · ${left <= 0 ? 'ends this round' : `${left} more round${left === 1 ? '' : 's'}`}</span>`;
         }).join('')
         + (g.monarch === p.idx && !p.lost ? '<span class="polchip monarch" title="The monarch draws a card at their end step. Deal combat damage to them to take the crown.">👑 Monarch</span>' : '')
-        + (p.rad > 0 ? `<span class="polchip" title="Rad counters: at the start of this player's first main phase they mill that many and lose 1 life per nonland card">☢ Rad ${p.rad}</span>` : '')
-        + (p.experience > 0 ? `<span class="polchip" title="Experience counters">✨ Experience ${p.experience}</span>` : '')
-        + (p.energy > 0 ? `<span class="polchip" title="Energy counters">⚡ Energy ${p.energy}</span>` : '')
-        + (p.poison > 0 ? `<span class="polchip poison" title="Ten poison counters and this player loses">☠ Poison ${p.poison}/10</span>` : '')
+        + (p.rad > 0 ? `<span class="polchip" title="Rad counters: at the start of this player's first main phase they mill that many and lose 1 life per nonland card">${counterIcon('rad')} Rad ${p.rad}</span>` : '')
+        + (p.experience > 0 ? `<span class="polchip" title="Experience counters">${counterIcon('experience')} Experience ${p.experience}</span>` : '')
+        + (p.energy > 0 ? `<span class="polchip" title="Energy counters">${counterIcon('energy')} Energy ${p.energy}</span>` : '')
+        + (p.poison > 0 ? `<span class="polchip poison" title="Ten poison counters and this player loses">${counterIcon('poison')} Poison ${p.poison}/10</span>` : '')
+        + playerCounters(p).filter(c => c.kind === 'ticket').map(c => `<span class="polchip" title="Ticket counters">${counterIcon('ticket')} Tickets ${c.n}</span>`).join('')
+        + exileChips(p)
         + (p.pacts || []).map(x => `<span class="polchip pact" title="${esc(x.name)}: pay ${esc(x.cost)} at the next upkeep or lose the game">⚖ Owes ${esc(x.cost)}</span>`).join('')
         + (p.battlefield.length >= 10 && p.battlefield.some(o => o.fx.ascend) ? '<span class="polchip" title="Ten or more permanents with ascend: the city\'s blessing">🏙 Blessing</span>' : '')
         + (p.battlefield.some(o => o.fx.noCastMyTurn) && g.active === p.idx ? '<span class="polchip" title="Opponents can\'t cast spells during this player\'s turn">🔇 No spells</span>' : '')
@@ -540,7 +570,7 @@ export class TableView {
 
       const bf = p.battlefield;
       // (identical tokens sit together, so they can be drawn as one overlapped pile with a count: item 121)
-      const tokenKey = o => (o.token && !o.counters && !o.attachedTo && o.attacking == null && o.blocking == null && !o.damage ? `${o.card.name}|${o.tapped ? 1 : 0}|${g.power(o)}/${g.toughness(o)}` : null);
+      const tokenKey = o => (o.token && !countersOf(o).length && !o.attachedTo && o.attacking == null && o.blocking == null && !o.damage ? `${o.card.name}|${o.tapped ? 1 : 0}|${g.power(o)}/${g.toughness(o)}` : null);
       const creatures = bf.filter(o => o.fx.type.creature).map((o, i) => ({ o, i, k: tokenKey(o) }))
         .sort((a, c) => (a.k && c.k ? a.k.localeCompare(c.k) : 0) || (a.k ? 1 : 0) - (c.k ? 1 : 0) || a.i - c.i).map(x => x.o);
       const lands = bf.filter(o => o.fx.type.land && !o.fx.type.creature).sort((a, c) => a.card.name.localeCompare(c.card.name) || a.tapped - c.tapped);
@@ -559,7 +589,8 @@ export class TableView {
       if (hn && hn.dataset.hand !== String(p.hand.length)) { hn.dataset.hand = String(p.hand.length); hn.title = `${p.life} life · ${p.hand.length} card${p.hand.length === 1 ? '' : 's'} in hand`; }
 
       // Your own hand is always face up
-      const reveal = this.revealHands || p.idx === this.humanIdx;
+      const reveal = this.revealHands || p.idx === this.humanIdx || (g.rules >= 68 && open68(g, p, 'hand'));
+      if (g.rules >= 68) this.tops68[open68(g, p, 'library') ? 'add' : 'delete'](p.idx);
       b.el.classList.toggle('you', p.idx === this.humanIdx);
       // A person (you or a friend online) is deciding something for this seat
       b.el.classList.toggle('thinking', !!p.agent.ui?.waiting && !p.agent.ui?.offline);
@@ -833,7 +864,7 @@ export class TableView {
     let list = [...p[zone]].reverse();
     if (zone === 'library') {
       const top = p.library[p.library.length - 1];
-      const mayLook = top && (p.battlefield.some(o => o.fx.seeTop) && (this.humanIdx === p.idx || this.revealHands));
+      const mayLook = top && (p.battlefield.some(o => o.fx.seeTop) && (this.humanIdx === p.idx || this.revealHands)) || (top && this.tops68.has(p.idx));
       list = mayLook ? [top] : [];
       grid.innerHTML = `<p class="muted">${p.library.length} card${p.library.length === 1 ? '' : 's'} left, face down.${mayLook ? ' The top card:' : ''}</p>`;
       if (!mayLook) { this.els.zoneModal.hidden = false; return; }
@@ -856,7 +887,9 @@ export class TableView {
         el.dataset.iid = o.iid;
         el.setAttribute('role', 'img');
         el.setAttribute('aria-label', o.card.name);
-        el.innerHTML = o.card.imgNormal ? `<img src="${o.card.imgNormal}" alt="" loading="lazy" decoding="async">` : `<div class="tkn"><b>${esc(o.card.name)}</b></div>`;
+        const ctrs = countersOf(o);
+        el.innerHTML = (o.card.imgNormal ? `<img src="${o.card.imgNormal}" alt="" loading="lazy" decoding="async">` : `<div class="tkn"><b>${esc(o.card.name)}</b></div>`) + (ctrs.length ? `<div class="ctks">${countersHtml(ctrs)}</div>` : '');
+        if (ctrs.length) el.setAttribute('aria-label', [o.card.name, ...ctrs.map(c => sayCounter(c, false))].join(', '));
         grid.append(el);
       }
       if (!list.length) grid.innerHTML = '<div class="empty-state"><b>Empty</b><span>No cards in this zone.</span></div>';
@@ -976,6 +1009,7 @@ export function installDetails(getObject, getView) {
       <div class="cd-cols">${c.imgNormal ? `<img decoding="async" src="${esc(c.imgNormal)}" alt="${esc(c.name)}">` : ''}
       <div class="cd-text"><h3>${esc(c.name)}</h3><div class="muted">${esc(c.typeLine || '')} ${c.manaCost ? symbolize(c.manaCost) : ''}</div>
       ${c.set ? `<div class="muted cd-set">${esc(c.setName || String(c.set).toUpperCase())}${c.rarity ? ` · ${esc(c.rarity)}` : ''}${c.cn ? ` · #${esc(c.cn)}` : ''}${c.artist ? ` · art by ${esc(c.artist)}` : ''}</div>` : ''}
+      ${counterList(o)}
       <h4>Oracle text</h4>${lines.map(l => `<p>${Rules.glossify(symbolize(l).replace(/\(([^)]*)\)/g, '<span class="rem">($1)</span>'))}</p>`).join('') || '<p class="muted">(no text)</p>'}
       <h4>How the simulator reads it</h4>${reads.length ? `<ul>${reads.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : '<p class="muted">Nothing beyond its type, power and toughness.</p>'}
       ${o.fx.ov52 ? `<p class="muted">Corrected reading (card override): ${esc(o.fx.ov52)}</p>` : ''}
@@ -1170,6 +1204,7 @@ function previewHtml(o) {
       <h3><span>${esc(c.name)}</span><span>${symbolize(c.manaCost || '')}</span></h3>
       <div class="ptype">${esc(c.typeLine)}${pt ? ` · ${esc(pt)}` : ''}</div>
       <div class="oracle">${Rules.glossify(symbolize(c.fullText || c.text || ''))}</div>
+      ${counterList(o, 'sec')}
       ${fx.length ? `<div class="sec"><h4>Simulator understands</h4><div class="fxl">${fx.map(esc).join('<br>')}</div></div>` : ''}
       ${(() => { const miss = [...(o.fx.unread || []), ...droppedSentences(c)]; return miss.length ? `<div class="sec warn"><h4>⚠ Not simulated</h4><div class="fxl">${miss.map(esc).join('<br>')}</div></div>` : ''; })()}
       ${o.chosenType ? `<div class="sec"><h4>Chosen type</h4><div class="fxl">${esc(o.chosenType)}</div></div>` : ''}

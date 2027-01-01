@@ -372,7 +372,7 @@ export async function lookAheadRespond(agent, g, q, item, isCounter) {
   }
   // (rules 60, AI-8) countering a mana rock or a ritual must win by much more: one rollout swings 10-35 points, and
   // the usual margin let free counterspells go on Chrome Mox and Thought Vessel (ai-evaluator, seeds 90068, 90164)
-  const need = g.rules >= 60 && !usual && manaOnly60(item.o) ? MANA_MARGIN60 : LOOKAHEAD.margin;
+  const need = g.rules >= 60 && !usual && manaOnly60(item.o) ? Math.max(MANA_MARGIN60, LOOKAHEAD.margin) : LOOKAHEAD.margin;
   if (res[1] < res[0] + need) return usual;
   laStats.changed++;
   if (usual) {

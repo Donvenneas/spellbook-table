@@ -492,12 +492,12 @@ await test("Granted trigger: Hunter's Insight draws as many cards as the creatur
   const h = P(g, 0).hand.length;
   await resolveEffects(g, 0, o, o.fx.spell, [tgtObj(c)]);
   eq(P(g, 0).hand.length - h, 0, 'nothing drawn on resolution');
-  g.fire('selfCombat', { o: c, p: 0 }); await settle(g);
+  g.damageObj(find(g, 1, 'Grizzly Bears'), 1, c, true); await settle(g);
   eq(P(g, 0).hand.length - h, 0, 'damage to a creature: nothing');
-  g.fire('selfCombat', { o: c, p: 0, target: 1, n: 5 }); await settle(g);
+  g.damagePlayer(P(g, 1), 5, c, true); await settle(g);
   eq(P(g, 0).hand.length - h, 5, 'damage to a player: five cards');
   g.turn++;
-  g.fire('selfCombat', { o: c, p: 0, target: 1, n: 5 }); await settle(g);
+  g.damagePlayer(P(g, 1), 5, c, true); await settle(g);
   eq(P(g, 0).hand.length - h, 5, 'next turn: the ability is gone');
 });
 await test("Untap restriction: Junk Winder's tapped permanent doesn't untap during its controller's next untap step", async () => {
@@ -557,7 +557,9 @@ await test('Valakut Exploration: the exiled card may be played for as long as it
   const g = await scenario([{ battlefield: ['Valakut Exploration'], library: ['Lightning Bolt', 'Forest'], filler: 0 }, {}]);
   mana(g, 0);
   const v = find(g, 0, 'Valakut Exploration');
-  await resolveEffects(g, 0, v, v.fx.landfall);
+  // (rules 67: read by the second reader, so a land entering sets it off instead of fx.landfall being run)
+  if (v.fx.landfall?.length) await resolveEffects(g, 0, v, v.fx.landfall);
+  else { const f = P(g, 0).library.find(o => o.card.name === 'Forest'); P(g, 0).library.sort((a, b) => +(a === f ? 0 : 1) - +(b === f ? 0 : 1)); g.move(f, 'battlefield', { under: 0 }); await settle(g); }
   const c = P(g, 0).exile[0];
   g.turn += 4;
   ok(c && c.mayPlay?.until === Infinity, 'permission kept');

@@ -2,6 +2,7 @@
 // to rest on the number the engine already rolled. Four, six, eight, twelve and twenty sides are real solids; other dice
 // keep the flat drawing (dice12.js). Only shows a roll, never makes one.
 import { mul, move, scale, rotX, rotY, icosahedron, program, hardware3d, clamp, smooth } from './gl3.js';
+import { PIPS } from './counterkit.js';
 
 /** @typedef {[number, number, number]} V3 */
 const sub = (a, b) => /** @type {V3} */ ([a[0] - b[0], a[1] - b[1], a[2] - b[2]]);
@@ -96,16 +97,20 @@ function makeKit() {
   canvas.className = 'dice3'; canvas.setAttribute('aria-hidden', 'true');
   return (kit = { canvas, gl, prog: program(gl, VS, FS, 'dice'), dice: new Map() });
 }
-/** A die's mesh and its sheet of numbers. */
-function dieOf(K, sides) {
-  if (K.dice.has(sides)) return K.dice.get(sides);
-  const faces = /** @type {NonNullable<ReturnType<typeof dieFaces>>} */ (dieFaces(sides)), gl = K.gl, data = [], N = 5, cell = 204;
+/**
+ * A die's triangles (place, facing, place on the sheet, how near the edge: nine numbers a corner) and its sheet of numbers,
+ * white on black; pips: a six-sided die with dots (counters3.js).
+ * @param {any[]} faces @param {number} sides
+ */
+export function dieSheet(faces, sides, pips = false) {
+  const data = [], N = 5, cell = 204;
   const pic = document.createElement('canvas'); pic.width = pic.height = N * cell;
   const x = /** @type {CanvasRenderingContext2D} */ (pic.getContext('2d'));
   x.fillStyle = '#000'; x.fillRect(0, 0, pic.width, pic.height); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
   faces.forEach((f, i) => {
     const cx = (i % N + 0.5) * cell, cy = (Math.floor(i / N) + 0.5) * cell, txt = String(f.value), big = f.size * (sides === 6 || sides === 12 ? 1 : 0.92);
-    x.font = `700 ${Math.round(cell * 0.5 * (txt.length > 1 ? 0.8 : 1))}px Cinzel, Georgia, serif`; x.fillText(txt, cx, cy + cell * 0.03);
+    if (pips) for (const [a, b] of PIPS[f.value]) { x.beginPath(); x.arc(cx + a * cell * 0.115, cy + b * cell * 0.115, cell * 0.047, 0, 7); x.fill(); }
+    else x.font = `700 ${Math.round(cell * 0.5 * (txt.length > 1 ? 0.8 : 1))}px Cinzel, Georgia, serif`; if (!pips) x.fillText(txt, cx, cy + cell * 0.03);
     // (6 and 9 are told apart by a line under them)
     if ((txt === '6' || txt === '9') && sides > 8) x.fillRect(cx - cell * 0.13, cy + cell * 0.24, cell * 0.26, cell * 0.035);
     const uv = p => { const q = sub(p, f.c), k = 0.5 / (big * 2.1); return [(cx + clamp(dot(q, f.r) * k, -0.5, 0.5) * cell * 0.98) / pic.width, (cy - clamp(dot(q, f.u) * k, -0.5, 0.5) * cell * 0.98) / pic.height]; };
@@ -117,6 +122,12 @@ function dieOf(K, sides) {
       for (const [k0, k1] of [[0, 0.5], [0.5, 1]]) { put(p, k0); put(p, k1); put(q, k1); if (k0) { put(p, k0); put(q, k1); put(q, k0); } }
     });
   });
+  return { data, pic };
+}
+/** A die's mesh and its sheet of numbers. */
+function dieOf(K, sides) {
+  if (K.dice.has(sides)) return K.dice.get(sides);
+  const faces = /** @type {NonNullable<ReturnType<typeof dieFaces>>} */ (dieFaces(sides)), gl = K.gl, { data, pic } = dieSheet(faces, sides);
   const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pic); gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);

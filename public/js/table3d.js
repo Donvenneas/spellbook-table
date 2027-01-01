@@ -21,6 +21,7 @@ import { tempo } from './reel3.js';
 import { glare, Pace, SIZES, levelFor, middle, picturesFor, GpuTimer, Frames, drawGraph } from './steady3.js';
 import { store } from './util.js';
 import { surfacesFor, TABLES, MATS } from './surfaces3.js';
+import { Counters3 } from './counters3.js';
 
 /** @typedef {import('./ui.js').TableView} TableView */
 /** @typedef {{ x: number, y: number, z: number }} P3 */
@@ -67,6 +68,7 @@ class Actor {
     /** @type {any} */ this.p = { ...this.t };
     /** @type {any} */ this.fly = null; /** @type {any} */ this.strike = null;
     this.seen = 0; this.flash = [0, 0, 0]; this.bend = 0; this.twist = 0; this.born = -1; this.halo = null; this.dim = 1; this.gray = 0; this.foil = 0; this.clip = null; this.hover = 0; this.front = false;
+    /** @type {any} its counters (counters3.js) */ this.ctrs = null; /** @type {string | undefined} */ this.ctrKey = undefined;
     this.look = lookOf(o?.card); this.edge = null; this.cheer = 0; this.rear = 0; this.flinch = 0; this.hitAt = 0; /** @type {any} */ this.knock = null; /** @type {Set<string>} */ this.kw = new Set(); /** @type {string | null} */ this.idle = null; this.flying = false; this.flyAt = -1;
     this.attacking = false; this.blocking = false; this.chosen = false; this.countered = false;
     /** @type {HTMLElement | null} */ this.el = null; this.order = 0; this.lift = 0; this.vx = 0; this.vy = 0; this.phase = (iid * 0.618 % 1) * 6.283;
@@ -285,6 +287,7 @@ export class Table3D {
     this.meshes = { candle: this.mCandle, crystal: this.mCrystal, cone: this.mCone, tomb: mesh(gl, boxGeo()), rock: mesh(gl, rockGeo()),
       pillar: mesh(gl, latheGeo([[1.35, 0], [1.35, 0.06], [1.05, 0.09], [0.95, 0.12], [0.84, 0.86], [1, 0.89], [1.3, 0.93], [1.3, 1], [0, 1]], 14)), trunk: mesh(gl, latheGeo([[1.5, 0], [1.05, 0.08], [0.86, 0.3], [0.8, 0.65], [0.62, 1], [0, 1.02]], 9)),
       shroom: mesh(gl, latheGeo([[0.36, 0], [0.26, 0.25], [0.24, 0.6], [1, 0.52], [0.93, 0.72], [0.6, 0.93], [0, 1]], 16)), bowl: mesh(gl, latheGeo([[0.7, 0], [0.6, 0.08], [0.2, 0.16], [0.2, 0.6], [0.75, 0.74], [1, 1], [0.88, 1], [0.6, 0.8], [0, 0.78]], 18)) };
+    this.ctr = new Counters3(this);
     this.instBuf = gl.createBuffer(); this.inst = new Float32Array(24 * 400);
     this.empty = gl.createVertexArray();
     // particles: one buffer, sixteen numbers each
@@ -444,6 +447,7 @@ export class Table3D {
       else if (a.slot !== slot) { if (snap) a.p = { ...t }; else this.director.launch(a, slot); }
       else if (flipped && !snap) this.director.turned(a);
       if (a.fly) a.fly.slot = slot;
+      this.ctr?.lay(a, snap);
       a.slot = slot;
     };
     for (const [iid, el] of view.cards) {
@@ -598,7 +602,7 @@ export class Table3D {
     for (const b of this.boards) { b.glow = damp(b.glow, g.over ? (g.winner === b.p || g.winners?.includes(b.p) ? 1.25 : 0) : g.active === b.p.idx && g.turn > 0 ? 1 : 0, 3.5, dt); b.lost = damp(b.lost, b.p.lost ? 1 : 0, 1.2, dt); b.jolt = damp(b.jolt || 0, b.shock || 0, b.shock ? 30 : 6, dt); b.shock = 0; }
     this.mood.a = damp(this.mood.a, 0, 0.55, dt); this.fade = damp(this.fade, 1, 1.6, dt);
     this.moving = false;
-    for (const a of this.actors.values()) this.pose(a, dt, still);
+    for (const a of this.actors.values()) { this.pose(a, dt, still); if (a.ctrs && this.ctr?.step(a, dt)) this.moving = true; }
     this.loose = this.loose.filter(x => {
       if (x.kind === 'held') { x.t += dt; this.pose(x.a, dt, still); return x.t < x.life; }
       if (x.kind === 'shard') { x.t += dt; if (x.mode === 2) x.a.p.z += dt * 16; if (x.t < 0) this.pose(x.a, dt, still); return x.t < x.life; }
@@ -756,6 +760,7 @@ export class Table3D {
       this.mCard.drawMany(this.instBuf, cards);
       /** @type {Record<string, any[]>} */ const by = {}; for (const p of this.scenery().props) (by[p.m] ||= []).push(p);
       for (const [k, list] of Object.entries(by)) { this.instN = 0; for (const p of list) this.cast(this.propMatrix(p), 1, 1, 1); gl.bindBuffer(gl.ARRAY_BUFFER, this.instBuf); gl.bufferData(gl.ARRAY_BUFFER, this.inst, gl.DYNAMIC_DRAW, 0, list.length * 24); this.meshes[k].drawMany(this.instBuf, list.length); }
+      for (const [solid, list] of this.ctr.shadows(this.actors.values())) { this.instN = 0; for (const q of list) this.cast(q.m, q.dim[0], q.dim[1], q.dim[2]); const n = Math.min(400, this.instN); gl.bindBuffer(gl.ARRAY_BUFFER, this.instBuf); gl.bufferData(gl.ARRAY_BUFFER, this.inst, gl.DYNAMIC_DRAW, 0, n * 24); solid.drawMany(this.instBuf, n); }
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
     this.bindTex(0, this.shadow?.tex || this.noShadow());
@@ -802,6 +807,7 @@ export class Table3D {
     }
     gl.depthMask(true); gl.disable(gl.BLEND);
     P.card.use().set(U); this.things(P.card, false);
+    P.token.use().set(U); this.ctr.draw(P.token, [...this.actors.values()].filter(a => a.ctrs && !a.front));
     // the hall, wherever nothing nearer was drawn
     const far = this.toScreen(W / 2, -38, 0).y / h; P.room.use().set({ ...U, uFade: this.fade, uLow: clamp(1 - far - 0.02, 0, 0.98), uAspect: W / h, uDrift: [this.cam.px * -6, this.cam.py * 4] }); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); gl.depthMask(false); this.sparks(this.air, U); gl.depthMask(true); gl.disable(gl.BLEND);
@@ -831,6 +837,7 @@ export class Table3D {
     P.card.use().set(U);
     for (const a of this.actors.values()) if (a.front) this.card(P.card, a);
     for (const x of this.loose) if (x.kind !== 'shard' || x.t < 0) this.card(P.card, x.a); else if (x.mode === 2) this.card(P.card, x.a, { dissolve: Math.max(0.01, x.t / x.life), glow: x.glow });
+    const held = [...this.actors.values()].filter(a => a.front && a.ctrs); if (held.length) { P.token.use().set(U); this.ctr.draw(P.token, held); }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     P.shard.use().set(U);
     for (const x of this.loose) {

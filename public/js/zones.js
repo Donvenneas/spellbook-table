@@ -1,6 +1,15 @@
 // Zones (rule 400): moving objects, drawing, milling, searching, entering and leaving the battlefield.
 // Split out of engine.js (Round 5, item 176): each function is one of Game's methods, with the game as `g`; Game keeps
 // a one-line method that calls it, so nothing else changes.
+import * as P71 from './play71.js';
+import * as P81 from './play81.js';
+import * as P72 from './play72.js';
+import * as P73 from './play73.js';
+import * as P75 from './play75.js';
+import * as P76 from './play76.js';
+import * as P67 from './play67.js';
+import { oneOf68 } from './play68.js';
+import * as P69 from './play69.js';
 import { parseCost, COLORS, Abort } from './basics.js';
 import * as C50 from './cards50.js';
 import * as C51 from './cards51.js';
@@ -13,6 +22,7 @@ import * as K from './kingdomsPlay.js';
 import { DUNGEONS, roomEffects, ventureChoices } from './dungeons.js';
 import * as R from './replacements.js';
 import { refreshLayers40, restoreLayers40 } from './layers.js';
+import { militant78 } from './play78.js';
 
 // (Phase 2I) A token's card reading depends only on its text, type line, keywords, power/toughness and the mana it
 // makes: tokens made the same way share one reading instead of reading the same text again for every token (a combo
@@ -59,6 +69,13 @@ export function move(g, o, to, opts = {}) {
     g.log(`${g.cn(o)} can't enter the battlefield from the ${from}`, { kind: 'minor' });
     return o;
   }
+  // (rules 67) "if that creature would die this turn, exile it instead"
+  if (from === 'battlefield' && to === 'graveyard' && g.rules >= 67 && (o.exileDies67 === g.turn || (g.rules >= 73 && P73.exAll73(g, o)) || (o.fx.type.creature && P67.dieExile67(g, o)))) { to = 'exile'; o.diedEx72 = g.turn; }
+  if (from === 'battlefield' && to === 'graveyard' && g.rules >= 81) to = P81.dieTo81(g, o) || to;
+  if (from === 'battlefield' && g.rules >= 72 && P72.only72(o, to)) { to = 'exile'; o.exDies72 = o.exLeaves72 = false; }
+  const cos72 = from === 'battlefield' && to === 'graveyard' && g.rules >= 72 && P72.cosmic72(g, o) ? o.controller : null; if (cos72 != null) to = 'exile';
+  if (to === 'graveyard' && g.rules >= 69 && (P69.gyExile69(g, o) || (g.rules >= 78 && militant78(g, o)))) to = 'exile';
+  if (g.rules >= 71 && to === 'battlefield' && P71.notCast71(g, o)) to = 'exile';
   // Exile-instead replacements decide whether it "dies" at all: Rest in Peace, Yawgmoth's Will (this turn, your
   // cards), and Liesa, Gisa, The Darkness Crystal (opponents' creatures)
   let dieExiler = null;
@@ -89,7 +106,7 @@ export function move(g, o, to, opts = {}) {
   // zone change made while a spell or ability resolves or its costs are paid (g.trail) for "if … this way"
   if (from !== to && (g.trail || from === 'battlefield')) {
     const lki = from === 'battlefield'
-      ? { counters: o.counters, named: { ...(o.named || {}) }, minus: !!o.hadMinus, power: g.power(o), toughness: g.toughness(o), types: { ...o.fx.type }, subtypes: [...o.fx.subtypes], kws: ['decayed', 'flying', 'deathtouch', 'lifelink', 'trample', 'haste'].filter(k => g.has(o, k)), controller: o.controller, token: !!o.token }
+      ? { counters: o.counters, time: o.timeCounters || 0, named: { ...(o.named || {}) }, minus: !!o.hadMinus, power: g.power(o), toughness: g.toughness(o), types: { ...o.fx.type }, subtypes: [...o.fx.subtypes], kws: ['decayed', 'flying', 'deathtouch', 'lifelink', 'trample', 'haste'].filter(k => g.has(o, k)), controller: o.controller, token: !!o.token }
       : { types: { ...o.fx.type }, subtypes: [...o.fx.subtypes], power: o.fx.type.creature ? g.power(o) : 0, toughness: o.fx.type.creature ? g.toughness(o) : 0 };
     if (from === 'battlefield') o.lki = lki;
     if (g.trail) g.trail.push({ o, from, to, ctl: from === 'battlefield' ? o.controller : o.owner, lki });
@@ -139,7 +156,9 @@ export function move(g, o, to, opts = {}) {
     o.pair50 = null; o.kodama50 = false;
     // (rules 50) a melded permanent's two cards go where it goes (Brisela)
     if (o.melded50) C50.meldLeave50(g, o, to);
-    o.set50 = null; o.vow50 = null; o.ice50 = false; o.lage50 = false; o.attachedPlayer50 = null; o.exertTurn50 = null;
+    if (o.fxMod67) { o.fx = o.card.fx; o.fxMod67 = false; }
+    o.next67 = null; o.fxCopy67 = null; o.addSub67 = null; o.evade67 = null; o.color67 = null; o.noDmg67 = null; o.lure67 = null; o.moreBlk67 = null; o.temp67 = null; o.noBlk67 = null; o.tribute67 = false; o.give67 = null; o.exileDies67 = null; o.hitBy67 = null; o.used67 = null; o.ever67 = null; o.loseAll67 = null; o.hurt67 = null;
+    o.set50 = null; o.vow50 = null; o.ice50 = false; o.lage50 = false; o.attachedPlayer50 = null; if (g.rules >= 75) o.enchantsPlayer = null; o.exertTurn50 = null;
     // (rules 47) control and copy effects end with the object
     o.ctl47 = null; o.copy47 = null;
     // (rules 43) living metal's reading, a prepared copy and teamwork end with the object
@@ -188,6 +207,7 @@ export function move(g, o, to, opts = {}) {
   if (to === 'graveyard' && !o.token && from !== 'graveyard') g.fire('toGy', { o, p: o.owner, from });
   // (rules 50) Fraying Sanity counts the cards put into each graveyard this turn
   if (to === 'graveyard' && from !== 'graveyard') C50.toGy50(g, o);
+  if (g.rules >= 73 && to === 'graveyard' && !o.token && o.card.fx && !o.card.fx.type?.instant && !o.card.fx.type?.sorcery) { const q = g.players[o.owner]; q.desc73 = { turn: g.turn, n: (q.desc73?.turn === g.turn ? q.desc73.n : 0) + 1 }; }
   // (rules 44, 700.11) descend: a permanent card put into its owner's graveyard this turn: that player descended
   if (g.rules >= 44 && to === 'graveyard' && !o.token && ['creature', 'artifact', 'enchantment', 'land', 'planeswalker', 'battle'].some(t => o.card.fx?.type?.[t] ?? o.fx.type[t])) g.players[o.owner].descended44 = g.turn;
   // A face-down permanent or spell is turned face up as it goes anywhere else (708.9)
@@ -206,6 +226,7 @@ export function move(g, o, to, opts = {}) {
   // (an adventure or the back of a modal double-faced card is the whole card again anywhere but the stack and battlefield)
   if (o.altFaceOn && to !== 'battlefield' && to !== 'stack') { g.mainFace(o); if (to !== 'exile') o.onAdventure = false; }
   if (o.token && to !== 'battlefield') { o.zone = 'gone'; return o; }
+  if (g.rules >= 68) { if (o.mayPlay?.one68) oneOf68(g, o); if (to !== 'stack') { o.gone68 = false; if (to !== 'battlefield') { o.mana68 = null; o.flashed68 = false; } } if (from === 'battlefield') { o.t68 = null; o.att68 = null; o.sacEnd68 = null; o.hexFrom68 = null; o.ever68 = null; o.res68 = null; o.chosenPl68 = null; o.chosenKind68 = null; o.chosenName68 = null; o.mustAt68 = null; } }
   o.mayPlay = null;
   if (to !== 'stack' && to !== 'battlefield') o.disturbed34 = false;
   o.cmdStay = false;
@@ -227,6 +248,11 @@ export function move(g, o, to, opts = {}) {
   // (rules 50) a permanent entering or leaving changes which cards50.js statics are there
   if (g.rules >= 50 && (to === 'battlefield' || from === 'battlefield')) C50.moved50(g);
   o.zone = to;
+  // (rules 68) "exile ~ with three time counters on it" as it finishes resolving
+  if (o.time68 && to !== 'stack') { if (to === 'exile') { o.timeCounters = o.time68.n; const q = g.players[o.owner]; if (!(q.suspended || []).includes(o)) (q.suspended ||= []).push(o); } o.time68 = null; }
+  if (g.rules >= 67 && to === 'battlefield') o.from67 = from;
+  // (rules 68) Dauthi Voidwalker's void counter, Valgavoth's "exiled with"
+  if (o.void68) { if (to === 'exile') { o.with67 = o.void68; o.named = { ...(o.named || {}), void: 1 }; } o.void68 = null; }
   if (to === 'battlefield') {
     o.controller = opts.under ?? o.owner; g.players[o.controller].battlefield.push(o);
     // (who it entered under, when that isn't its owner: read when that player leaves the game, 800.4a)
@@ -245,6 +271,7 @@ export function move(g, o, to, opts = {}) {
     const kinds = { creatures: x => x.fx.type.creature, 'creatures and nonbasic lands': x => x.fx.type.creature || (x.fx.type.land && !x.fx.type.basic), 'artifacts and creatures': x => x.fx.type.creature || x.fx.type.artifact, permanents: () => true, 'nonbasic lands': x => x.fx.type.land && !x.fx.type.basic, artifacts: x => x.fx.type.artifact };
     if (!r14 && g.opponents(g.players[o.controller]).some(q => q.battlefield.some(s => s.fx.oppEnterTapped && kinds[s.fx.oppEnterTapped]?.(o)))) opts = { ...opts, tapped: true };
     // (rules 9) shock, check, fast and reveal lands: tapped unless their condition holds as they enter
+    if (g.rules >= 71 && from !== 'battlefield' && !opts.tapped && (P71.tapIn71(g, o) || (g.rules >= 75 && P75.chilled75(g, o)))) opts = { ...opts, tapped: true };
     if (g.rules >= 9 && o.fx.enterCond9 && from !== 'battlefield' && !opts.tapped && g.entersTappedNow(o, g.players[o.controller], opts.payLife)) opts = { ...opts, tapped: true };
     // (rules 50) Multiversal Passage: a basic land type, and 2 life or tapped
     if (g.rules >= 50 && o.fx.s50?.passage && from !== 'battlefield' && C50.passage50(g, o)) opts = { ...opts, tapped: true };
@@ -309,6 +336,8 @@ export function move(g, o, to, opts = {}) {
       o.compleatLife32 = 0; o.loyalty = g.rules >= 30 ? g.moreCounters(o, L, 'loyalty', 'effect', o.controller) : L; }
     if (g.batch) g.batch.entering.push(o); else g.entered(o);
   }
+  if (cos72 != null) P72.cosmicBack72(g, o, cos72);
+  if (g.rules >= 75 && to === 'exile') g.fire('exiled75', { o, from, p: o.owner });
   return o;
 }
 // (rules 61, Sprint 6, 702.136a) Riot granted by Rhythm of the Wild: "You may have this permanent enter with an additional
@@ -443,16 +472,17 @@ export function entered(g, o) {
   if (o.fx.entersNamed) { const k0 = o.fx.entersNamed.n === 'X' ? 0 : o.fx.entersNamed.n; (o.named ||= {})[o.fx.entersNamed.kind] = g.rules >= 30 ? g.moreCounters(o, k0, o.fx.entersNamed.kind, 'effect', o.controller) : k0; }
   // Everflowing Chalice: a charge counter if it was kicked
   if (o.fx.chargeKick) (o.named ||= {}).charge = o.kicked ? 1 : 0;
-  if (o.fx.kwN?.vanishing) o.timeCounters = o.fx.kwN.vanishing;
+  if (o.fx.kwN?.vanishing) o.timeCounters = o.fx.kwN.vanishing === true ? 0 : o.fx.kwN.vanishing;
   if (o.fx.kwN?.fading) o.timeCounters = o.fx.kwN.fading;
   // (rules 63, Sprint 8) "enters tapped with a time counter on it" (Rotating Fireplace)
   if (g.rules >= 63 && o.fx.entersTime63) o.timeCounters = (o.timeCounters || 0) + o.fx.entersTime63;
   if (o.fx.cumulative) o.age = 0;
   // Evolve (702.100): a bigger creature entering under your control grows the evolver
   if (o.fx.type.creature) for (const e of p.battlefield) {
-    if (e === o || !e.fx.kw.has('evolve') || !e.fx.type.creature) continue;
-    if (g.basePower(o.card) > g.power(e) || g.baseToughness(o.card) > g.toughness(e)) { e.counters++; g.log(`${g.cn(e)} evolves`, { kind: 'minor', rule: '702.100a' }); }
+    if (e === o || !(e.fx.kw.has('evolve') || (g.rules >= 76 && P76.evolves76(g, e))) || !e.fx.type.creature) continue;
+    if (g.basePower(o.card) > g.power(e) || g.baseToughness(o.card) > g.toughness(e)) { e.counters++; g.log(`${g.cn(e)} evolves`, { kind: 'minor', rule: '702.100a' }); if (g.rules >= 73) P73.evolved73(g, e); }
   }
+  if (g.rules >= 67) P67.enters67(g, o);
   g.fire('enter', { o, p: p.idx });
   if (o.token) {
     // (item 389, rules 24) tokens created this turn, for "if you created a token this turn" and "X, where X is …"
@@ -505,6 +535,8 @@ export function leaveBattlefield(g, o) {
 export function draw(g, p, n = 1, quiet = false) {
   // (rules 52, FORGE-STUDY F3) "can't draw" rules in one place (forbids.js)
   if (forbids(g, 'draw', { p })) return 0;
+  if (g.rules >= 75 && n > 0) n += P75.plusDraw75(g, p);
+  if (g.rules >= 69 && n > 0) { n = P69.draws69(g, p, n); if (!n) return 0; }
   if (g.rules >= 14) return draw14(g, p, n, quiet);
   let drawn = 0;
   // Alhammarret's Archive, Teferi's Ageless Insight: every draw but the first in your draw step is doubled
@@ -566,9 +598,10 @@ function draw14(g, p, n, quiet) {
     if (capped && p.drawsThisTurn?.turn === g.turn && p.drawsThisTurn.n >= 1) { g.log(`${g.pn(p)} can't draw more than one card this turn (Narset)`, { kind: 'minor' }); break; }
     // (Phase 2D-8, rules 25) Abundance: the kind the hand lacks (a land when it has none and fewer than eight lands are
     // out; a person gets nonland, as the choice isn't asked yet)
-    if (ev.instead === 'abundance') {
+    const pick73 = g.rules >= 73 && ev.instead === 'abundance' && p.agent.human ? p.battlefield.find((/** @type {any} */ x) => (x.fx.st67 || []).some((/** @type {any} */ y) => y.s === 'abund73'))?.pick73 || 'nonland' : null;
+    if (ev.instead === 'abundance' && pick73 !== 'no replacement') {
       const lands = p.hand.filter(c => c.fx.type.land).length + p.battlefield.filter(c => c.fx.type.land).length;
-      const kind = !p.agent.human && p.hand.filter(c => c.fx.type.land).length === 0 && lands < 8;
+      const kind = pick73 ? pick73 === 'land' : !p.agent.human && p.hand.filter(c => c.fx.type.land).length === 0 && lands < 8;
       const revealed = [];
       let got = null;
       while (p.library.length) { const c = p.library.pop(); if (!!c.fx.type.land === kind) { got = c; break; } revealed.push(c); }
@@ -596,6 +629,7 @@ function drawCardNow(g, p, i) {
     // (rules 45) "drawn this turn" (Sylvan Library)
     if (g.rules >= 45) o.drawnTurn45 = g.turn;
     // Miracle (702.94): the first card drawn this turn may be cast for its miracle cost
+    if (g.rules >= 73) P73.cards73(g);
     if (o.fx.miracle && p.drawsThisTurn.n === 1) { o.miracleTurn = g.turn; g.log(`${g.pn(p)} reveals a miracle: ${g.cn(o)}`, { kind: 'minor', rule: '702.94a' }); }
     if (g.turn) g.fire('draw', { p: p.idx, nth: p.drawsThisTurn.n });
     if (p.drawsThisTurn.n === 2) for (const q of g.opponents(p)) for (const s of q.battlefield) if (s.fx.onOppSecondDraw) g.queue.push({ o: s, effects: s.fx.onOppSecondDraw, label: `${p.name} drew their second card this turn`, p: q });
@@ -611,15 +645,19 @@ function drawCardNow(g, p, i) {
 }
 /** @param {import('./engine.js').Game} g */
 export function destroy(g, o, noRegen = false) {
+  if (g.rules >= 74 && o.noRegen74 === g.turn) noRegen = true;
+  if (g.rules >= 69 && !noRegen && P69.regen69(g, o)) o.regen = Math.max(1, o.regen || 0);
   if (g.has(o, 'indestructible')) return false;
   // (rules 28, 122.1c) a shield counter is removed instead (chosen before regeneration and umbra armor)
   if (g.shieldSaves(o, 'being destroyed')) return false;
   // ("It can't be regenerated": rules 9, see effects.js)
   if (!noRegen && g.regenerate(o)) return false;
   // Umbra armor (702.89): the aura is destroyed instead, and the damage is removed
-  const umbra = g.attachments(o).find(a => a.fx.umbra);
+  const umbra = g.attachments(o).find(a => a.fx.umbra || (g.rules >= 72 && P72.umbra72(g, a, o)));
   if (umbra) { o.damage = 0; o.deathtouched = false; g.move(umbra, 'graveyard'); g.log(`${g.cn(umbra)} is destroyed instead of ${g.cn(o)} (umbra armor)`, { kind: 'minor', rule: '702.89a' }); return false; }
+  const was72 = o.controller;
   g.move(o, 'graveyard');
+  if (g.rules >= 72) P72.killed72(g, o, was72);
   return true;
 }
 // A regeneration shield (701.15): instead of being destroyed, tap it, remove its damage and take it out of combat
@@ -720,8 +758,10 @@ export function releaseHeld66(g, gone) {
 }
 /** @param {import('./engine.js').Game} g */
 export function sacrifice(g, p, o, why = '') {
+  if (g.rules >= 73 && P73.keep73(g, o)) { g.log(`${g.cn(o)} can't be sacrificed`, { kind: 'minor' }); return; }
   // (Fling and friends use the sacrificed creature's power)
   if (o.fx.type.creature) { p.lastSacPower = Math.max(0, g.power(o)); p.lastSacMv = o.card.cmc || 0; }
+  if (g.rules >= 67) p.lastSac67 = o.iid;
   g.log(`${g.pn(p)} sacrifices ${g.cn(o)}${why}`, { kind: 'removal' });
   g.move(o, 'graveyard');
   g.fire('sac', { o, p: p.idx });
@@ -738,7 +778,8 @@ export function discard(g, p, cards, why = '') {
       g.move(c, 'exile');
       c.madnessPending = true;
       g.queue.push({ o: c, effects: [{ k: 'madnessCast' }], label: 'madness', p: g.players[c.owner] });
-    } else { g.move(c, 'graveyard'); if (c.zone === 'graveyard') c.discarded34 = g.turn; }   // (rules 34: mayhem)
+    } else if (g.rules >= 67 && c.fx.st67?.some((/** @type {any} */ x) => x.s === 'discardIn') && g.effectP != null && g.effectP !== p.idx) { g.move(c, 'battlefield'); g.trigger(c, 'etb'); g.log(`${g.cn(c)} is put onto the battlefield instead of being discarded into the graveyard`, { kind: 'minor', rule: '614.1' }); }
+    else { g.move(c, 'graveyard'); if (c.zone === 'graveyard') c.discarded34 = g.turn; }   // (rules 34: mayhem)
     g.fire('discard', { o: c, p: p.idx });
   }
   if (cards.length && why !== null) g.log(`${g.pn(p)} discards ${cards.map(c => g.cn(c)).join(', ')}${why}`, { kind: 'removal' });
@@ -846,6 +887,7 @@ export function createArtifactToken(g, p, kind, src) {
 /** @param {import('./engine.js').Game} g */
 export async function fetchLands(g, p, e, src) {
   const n = e.n === 'X' ? 1 : e.n;
+  if (g.rules >= 75 && P75.noSearch75(g, p)) return [];
   g.fire('search', { p: p.idx });
   const identity = new Set(p.command.concat(p.battlefield.filter(o => o.isCommander)).flatMap(o => o.card.colorIdentity));
   const have = c => p.battlefield.filter(o => o.fx.mana?.colors.includes(c)).length;

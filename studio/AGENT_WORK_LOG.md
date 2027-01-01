@@ -147,3 +147,96 @@ Asked for: "sprint 3". Built by the main session and card-fixer; reviewed by rul
 - **S3-3 M-1 (main session):** `tests/online.mjs`, a host page and a friend's join link in headless Chrome on localhost: 7/7.
 - **Checks:** all 31 Node suites pass; fuzz 120 games (seeds 7000, 91000), 0 errors, 0 broken rules; golden 138, rules 4-57 identical, rules 58 baselines saved; on the final code: browser self-test 19/19, interface test 21 pass / 0 fail / 1 not run, online test 7/7; shareable zip built, no personal details.
 - **Open:** modal triggered/activated abilities still choose modes on resolution (5 cards partial); pod scoring averages opponents' combo progress (ai-evaluator B2); hidden.mjs doesn't run look-ahead agents; one real tunnel start on Windows (owner); the internet-tunnel version of the online test.
+
+## 2026-12-27 — Audit of every card (ROADMAP 2713, 1.127.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Found:** 18,712 of 33,443 legal cards read in full at the start; whole groups dropped words without a report (lists of actions, "X or Y" costs, chosen names, Role tokens).
+- **Changed:** the second reader and its engine part, single cards, the check for lost actions, the audit tool. **Tested:** see MECHANIC_TEST_MATRIX.md.
+- **Open:** the cards in `CARD-AUDIT.md`; planes, schemes and vanguards; nobody but the author has reviewed the new rules code.
+
+## 2026-12-27 — Second batch of the card audit (ROADMAP 2714, 1.128.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** 1,291 more legal cards read in full (25,086 → 26,377), mana lines with conditions, about 70 single cards, shared mistakes in cards that counted as working.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-27 — Third batch of the card audit (ROADMAP 2715, 1.129.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** 405 more legal cards read in full (26,377 → 26,782); older mistakes in cards that counted as working (Lieges, per-item discounts, double kickers).
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-27 — Fourth batch of the card audit (ROADMAP 2716, 1.130.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** 276 more legal cards read in full (26,782 → 27,058); spells as targets; older mistakes in cards that counted as working (protection as hexproof, "exiled with it").
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-27 — Fifth batch of the card audit (ROADMAP 2717, 1.131.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** 193 more legal cards read in full (27,058 → 27,251): level up, haunt and about 130 popular single cards.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-28 — Sixth batch of the card audit (ROADMAP 2718, 1.132.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** more legal cards read in full (27,251 → 27,524), and four misreadings shared by about 100 cards that counted as working.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-28 — Seventh batch of the card audit (ROADMAP 2719, 1.133.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** more legal cards read in full (27,524 → 27,858), turns played for another player, and misreadings shared by about 50 cards that counted as working.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-28 — Eighth batch of the card audit (ROADMAP 2720, 1.134.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** more legal cards read in full (27,858 → 28,575); the other faces of double-faced cards now play with the readings the audit counted; ninjutsu for people.
+- **Found late:** the audit read back faces through `withOverride`, the game did not; cardplay now plays both faces so the two can't drift apart again.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-28 — Ninth batch of the card audit (ROADMAP 2721, 1.135.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** more legal cards read in full (28,575 → 28,795); Auras that enchant a player work in real games.
+- **Found late:** tests that set a field by hand hid that nothing in the game set it. A search for fields that are read and never set found no other case.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-29 — Tenth batch of the card audit (ROADMAP 2722, 1.136.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** more legal cards read in full (28,795 → 28,942); four entries of the ninth batch corrected after reading them against the printed text.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-29 — Eleventh batch of the card audit (ROADMAP 2723, 1.137.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings). Item 2724 (counters as dice) came from another session in the same folder and is part of this build.
+- **Changed:** more legal cards read in full (28,942 → 29,368); earthbend, amass and keyword counters as costs repaired in cards that counted as working.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-29 — Twelfth batch of the card audit (ROADMAP 2725, 1.138.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** more legal cards read in full (29,368 → 29,739).
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-29 — Thirteenth batch of the card audit (ROADMAP 2726, 1.139.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** more legal cards read in full (29,739 → 29,998); Adamaro's size repaired.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-29 — Fourteenth batch of the card audit (ROADMAP 2727, 1.140.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** more legal cards read in full (29,998 → 30,242); choices as a permanent enters repaired.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.
+
+## 2026-12-31 — Fifteenth batch of the card audit (ROADMAP 2728, 1.141.0)
+
+- **Who:** the main session alone (subagents are switched off in the settings).
+- **Changed:** more legal cards read in full (30,242 → 30,536); damage dealt to something else instead.
+- **Tested:** see MECHANIC_TEST_MATRIX.md. **Open:** the cards in `CARD-AUDIT.md`; nobody but the author has reviewed the new rules code.

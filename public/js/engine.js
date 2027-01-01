@@ -18,9 +18,25 @@ import * as zones from './zones.js';
 import * as comboplay from './comboplay.js';
 import * as S from './stack.js';
 import { formatOf } from './formats.js';
-import { withOverride } from './overrides.js';
+import { withOverride, withFaces74 } from './overrides.js';
 import * as C65 from './cards65.js';
 import * as C66 from './cards66.js';
+import * as P67 from './play67.js';
+import * as P68 from './play68.js';
+import * as P69 from './play69.js';
+import * as P70 from './play70.js';
+import * as P71 from './play71.js';
+import * as P72 from './play72.js';
+import * as P73 from './play73.js';
+import * as P74 from './play74.js';
+import * as P75 from './play75.js';
+import * as P76 from './play76.js';
+import * as P77 from './play77.js';
+import * as P78 from './play78.js';
+import * as P79 from './play79.js';
+import * as P80 from './play80.js';
+import * as P81 from './play81.js';
+import { spent68 } from './mana68.js';
 import { forbids } from './forbids.js';
 import { costProblems } from './costs.js';
 import { switched52 } from './layers.js';
@@ -183,7 +199,28 @@ export const PHASES = [
 // tutor mana value limits, spell mana "for each"), Ertai Resurrected and Allosaurus Shepherd. Replays at 4-63 play as before)
 // (rules 65, program Phase 7) tokens have the colors and card types they are created with (111.3), and the misreadings the
 // word check of tests/coverage.mjs finds: cards65.js. Replays at 4-64 play as before)
-export const RULES = 66;
+// (rules 67, card audit 2026-12-27) the second reader: lines the first reader skipped or got wrong are read by their parts
+// (reader67.js) and played by play67.js; cards67.js decides which. Replays at 4-66 play as before)
+// 68 (2026-12-27, second batch of the card audit): the words of reader68.js, played by play68.js, and mana lines with
+// conditions of their own (mana68.js). Replays at 4-67 play as before)
+// 69 (2026-12-27, third batch of the card audit): the words of reader69.js, played by play69.js. Replays at 4-68 play as before)
+// 70 (2026-12-27, fourth batch of the card audit): the words of reader70.js, played by play70.js; spells as targets of the
+// second reader, abilities any player may activate, abilities from the command zone. Replays at 4-69 play as before)
+// 71 (2026-12-27, fifth batch of the card audit): the words of reader71.js, played by play71.js; level up, haunt.
+// Replays at 4-70 play as before)
+// 72 (2026-12-28, sixth batch of the card audit): the words of reader72.js, played by play72.js; loyalty and equip
+// abilities at instant speed, die-roll tables, emblems that last. Replays at 4-71 play as before)
+// 73 (2026-12-28, seventh batch of the card audit): the words of reader73.js, played by play73.js; turns played for another
+// player, ward with any price, keywords given to cards in hand or graveyard. Replays at 4-72 play as before)
+// 74 (2026-12-28, eighth batch of the card audit): the words of reader74.js, played by play74.js. Replays at 4-73 play as before)
+// 75 (2026-12-28, ninth batch of the card audit): the words of reader75.js, played by play75.js. Replays at 4-74 play as before)
+// 76 (2026-12-28, tenth batch of the card audit): the words of reader76.js, played by play76.js. Replays at 4-75 play as before)
+// 77 (2026-12-29, eleventh batch of the card audit): the words of reader77.js, played by play77.js. Replays at 4-76 play as before)
+// 78 (2026-12-29, twelfth batch of the card audit): the words of reader78.js, played by play78.js. Replays at 4-77 play as before)
+// 79 (2026-12-29, thirteenth batch of the card audit): the words of reader79.js, played by play79.js. Replays at 4-78 play as before)
+// 80 (2026-12-29, fourteenth batch of the card audit): the words of reader80.js, played by play80.js. Replays at 4-79 play as before)
+// 81 (2026-12-29, fifteenth batch of the card audit): the words of reader81.js, played by play81.js. Replays at 4-80 play as before)
+export const RULES = 81;
 
 
 
@@ -247,6 +284,16 @@ export class Game {
     // (rules 34, gravestorm: permanents put into a graveyard from the battlefield this turn, { turn, n })
     /** @type {any} */ this.gyBf34 = null;
     /** @type {any} */ this.inThief = undefined;
+    // (rules 67, play67.js) delayed triggers, prevention shields, the step of combat, the statics on the battlefield, and the
+    // turn a nonland permanent left or a spell was warped
+    /** @type {any[] | undefined} */ this.later67 = undefined;
+    /** @type {any[] | undefined} */ this.prev67 = undefined;
+    /** @type {string | undefined} */ this.step67 = undefined;
+    /** @type {any} */ this._st67 = null;
+    /** @type {boolean} */ this.in67 = false;
+    /** @type {number | undefined} */ this.void67 = undefined;
+    /** @type {number | undefined} */ this.noPrevent67 = undefined;
+    /** @type {number | undefined} (tests/cardplay.mjs, invariants.js) */ this.layersOnce67 = undefined;
     /** the X already paid, while targets are chosen (stackAbility) @type {any} */ this.xNow = undefined;
     /** (rules 59) the event of the trigger whose modes and targets are being chosen (triggers.js putAbility) @type {any} */ this.trig59 = undefined;
     /** (rules 60) the spell between leaving its zone and reaching the stack, while its costs are paid (cast) @type {any} */ this.midCast60 = null;
@@ -399,6 +446,7 @@ export class Game {
     // Players who can't cast spells this turn (Silence): player index → turn number
     this.silenced = {};
     this.extraTurnsTaken = 0;
+    /** @type {boolean} (rules 69) an exchange is resolving; damage that can't be prevented is being dealt */ this.swap69 = false; this.sure69 = false;
     // The monarch draws a card at their end step (and loses the title to combat damage)
     this.monarch = null;
     // Triggers queued this turn by the generic watchers (capped, so a loop can't run forever)
@@ -443,6 +491,7 @@ export class Game {
     if (this.rules >= 51 && base.v51) card = base.v51;
     // (rules 52, FORGE-STUDY F2) a card with an entry in the override table: its corrected reading (overrides.js)
     if (this.rules >= 52) card = withOverride(card, this.rules);
+    if (this.rules >= 74) card = withFaces74(card, this.rules);
     /** @type {any} (an object in play: its fields are filled in as it moves between zones) */
     const o = {
       iid: this.nextId++, card, fx: card.fx, owner: p.idx, controller: p.idx, zone: null, tapped: false, sick: false,
@@ -484,7 +533,7 @@ export class Game {
   order(from) { const n = this.players.length; return Array.from({ length: n }, (_, k) => this.players[(from + k) % n]); }
   // Mana empties between steps (Leyline Tyrant, Ashling: red mana stays)
   // (Phase 2D-2, rules 25: mana added "until end of turn, you don't lose this mana" stays in the pool this turn)
-  setPhase(ph) { this.phase = ph; for (const p of this.players) p.pool = (p.pool || []).length && (p.battlefield.some(o => o.fx.keepRed) || (this.rules >= 25 && p.pool.some(u => u.keepTurn === this.turn))) ? p.pool.filter(u => (this.rules >= 25 && u.keepTurn === this.turn) || (p.battlefield.some(o => o.fx.keepRed) && u.colors.length === 1 && u.colors[0] === 'R')) : []; this.emit('update'); }
+  setPhase(ph) { this.phase = ph; if (this.rules >= 71) P71.phase71(this, ph); if (this.rules >= 68) for (const p of this.players) if (p.keepRed68 === this.turn) for (const u of p.pool || []) if (u.colors.length === 1 && u.colors[0] === 'R') u.keepTurn = this.turn; for (const p of this.players) if (this.rules >= 68 && p.pool?.length && this.rules >= 69 && P69.pool69(this, p)) p.pool = P69.pool69(this, p) || []; else if (this.rules >= 68 && p.pool?.length && P68.keepMana68(this, p)) p.pool = p.pool.map((/** @type {any} */ u) => ({ ...u, colors: ['C'] })); else p.pool = (p.pool || []).length && (p.battlefield.some(o => o.fx.keepRed) || (this.rules >= 25 && p.pool.some(u => u.keepTurn === this.turn))) ? p.pool.filter(u => (this.rules >= 25 && u.keepTurn === this.turn) || (p.battlefield.some(o => o.fx.keepRed) && u.colors.length === 1 && u.colors[0] === 'R')) : []; this.emit('update'); }
 
   // ---------- characteristics
   attachments(o) {
@@ -565,6 +614,8 @@ export class Game {
     }
     const cb = this.condBuff(o);
     if (cb) { p += cb.p; t += cb.t; }
+    // (rules 67) the second reader's static abilities, perpetual changes and "until your next turn"
+    if (this.rules >= 67) { const b67 = P67.bonus67(this, o); if (b67) { p += b67.p; t += b67.t; } }
     if (o.fx.condBuffs65) for (const c of o.fx.condBuffs65) if (this.condBuff(o, c)) { p += c.p; t += c.t; }
     // Elesh Norn-style: opponents' creatures get -N/-N
     if (!sf || sf.oppAnthem) for (const q of this.opponents(this.players[o.controller])) for (const s of q.battlefield) if (s.fx.oppAnthem && o.fx.type.creature) { p += s.fx.oppAnthem.p; t += s.fx.oppAnthem.t; }
@@ -598,7 +649,7 @@ export class Game {
   // Layer 7b (613.4b): the effect that sets power and toughness with the latest timestamp (an aura such as Kenrith's
   // Transformation, or an animation until end of turn). Rules 4 and earlier: an animation always won.
   setLayer(o) {
-    const anim = o.animPT?.turn === this.turn ? o.animPT : null;
+    const anim = o.animPT && (o.animPT.turn === this.turn || (this.rules >= 75 && o.animPT.turn === Infinity)) ? o.animPT : null;
     if (this.rules < 5) return anim || this.setPT(o);
     if (o.zone !== 'battlefield') return null;
     let best = anim, ts = anim ? anim.ts ?? 0 : -1;
@@ -636,7 +687,9 @@ export class Game {
     }
     return this._hum;
   }
-  abilitiesOff(o) { return !!this.humility(o); }
+  abilitiesOff(o) { return !!this.humility(o) || (this.rules >= 67 && P67.bare67(this, o)); }
+  /** (rules 67) a player's counters, with what adds to them (play67.js) @param {any} q @param {number} n @param {string} kind @param {number} by */
+  morePlayerCounters67(q, n, kind, by) { return resolve.morePlayerCounters(this, q, n, kind, by); }
   // (while the AI plans combat, power, toughness and keywords are worked out once per object: item 171)
   power(o) { const ev = this._ev; if (!ev) return this.powerNow(o); let v = ev.p.get(o); if (v === undefined) { v = this.powerNow(o); ev.p.set(o, v); } return v; }
   toughness(o) { const ev = this._ev; if (!ev) return this.toughnessNow(o); let v = ev.t.get(o); if (v === undefined) { v = this.toughnessNow(o); ev.t.set(o, v); } return v; }
@@ -653,7 +706,8 @@ export class Game {
   powerNow(o) { return switched52(this, o) ? this.toughnessRaw(o) : this.powerRaw(o); }
   // (rules 55, 510.1a) the combat damage a creature assigns: its toughness while an effect says so, else its power. The
   // creature's power itself doesn't change (only the amount of combat damage it assigns)
-  dmgPower(o) { return this.rules >= 55 && this.toughDamage55(o) ? this.toughness(o) : this.power(o); }
+  dmgPower(o) { return this.rules >= 67 && o.noDmg67 === this.turn ? 0 : this.rules >= 68 && P68.on68(this, o, 'tough68').length ? this.toughness(o) : this.dmgPower0(o); }
+  dmgPower0(o) { return this.rules >= 55 && this.toughDamage55(o) ? this.toughness(o) : this.power(o); }
   toughDamage55(o) {
     if (!o?.fx?.type?.creature) return false;
     if (o.tDmgTurn55 === this.turn) return true;
@@ -670,6 +724,8 @@ export class Game {
   }
   // (rules 55) Arcades, the Strategist: "each creature you control with defender … can attack as though it didn't have defender"
   attacksDespiteDefender55(o) {
+    if (this.rules >= 67 && P67.any67(this, o, 'undefend')) return true;
+    if (this.rules >= 72 && P72.sentinel72(this, o)) return true;
     return this.rules >= 55 && (o.defenderAttackTurn55 === this.turn
       || this.players[o.controller]?.battlefield.some(s => s.fx.tDmg55?.attackDefender && (s.fx.tDmg55.who === 'each' || s.controller === o.controller)));
   }
@@ -683,6 +739,7 @@ export class Game {
     if (o.stripped?.turn === this.turn && o.stripped.kws.includes(kw)) return false;
     // Archetype of Imagination / Endurance / Aggression: opponents' creatures lose the keyword
     if ((kw === 'flying' || kw === 'hexproof' || kw === 'trample') && o.zone === 'battlefield' && o.fx.type.creature && this.evalMemo(`lose:${o.controller}:${kw}`, () => this.opponents(this.players[o.controller]).some(q => q.battlefield.some(s => s.fx.oppLoseKw === kw)))) return false;
+    if (this.rules >= 67) { const h67 = P67.has67(this, o, kw); if (h67 != null) return h67; }
     if (o.tempKw?.has(kw) || o.permKw?.has(kw) || (kw === 'menace' && o.suspected)) return true;
     // Oviya: creatures attacking one of its controller's opponents have trample
     if (kw === 'trample' && o.attacking != null && o.zone === 'battlefield' && this.evalMemo(`oviya:${o.attacking}`, () => this.alive().some(q => q.idx !== o.attacking && q.battlefield.some(s => s.fx.attackTrample) && this.opponents(q).some(x => x.idx === o.attacking)))) return true;
@@ -747,13 +804,18 @@ export class Game {
     return this.abilitiesOf62(o);
   }
   abilitiesOf62(o) {
+    if (this.rules >= 73) { const f = P73.abund73(o, this.players[o.controller]); if (f.length) return [...this.abilitiesOf71(o), ...f]; }
+    if (this.rules >= 72) { const f = P72.fast72(this, o); if (f.length) return [...this.abilitiesOf71(o), ...f]; }
+    return this.abilitiesOf71(o);
+  }
+  abilitiesOf71(o) {
     // (rules 7) abilities read in the combo audit (Isochron Scepter, Grand Architect, fx.abilities7) and ones an Aura
     // grants its creature (Splinter Twin). Kept apart so older games, and the AI's card values, see the old reading.
     if (this.rules >= 7) {
       const extra = o.fx.abilities7 || [];
       const granted = o.zone === 'battlefield' && o.fx.type.creature ? this.attachments(o).flatMap(a => a.fx.grants || []) : [];
       // (rules 50) abilities lands are granted (Bootleggers' Stash, Squirrel Nest)
-      const g50 = C50.granted50(this, o);
+      const g50 = [...C50.granted50(this, o), ...(this.rules >= 67 ? P67.grants67(this, o, 'ab') : [])];
       // (rules 51) Agatha's Soul Cauldron: the activated abilities of the creature cards it exiled
       const g51 = C51.granted51(this, o);
       if (extra.length || granted.length || g50.length || g51.length) return [...this.abilitiesOf0(o), ...extra, ...granted, ...g50, ...g51];
@@ -807,6 +869,10 @@ export class Game {
   colorsOf(o) {
     const base = o.card.colors || [];
     if (this.rules < 7) return base;
+    if (this.rules >= 70 && o.color70 && o.color70.turn >= this.turn) return o.color70.c;
+    if (this.rules >= 79 && o.zone === 'battlefield' && o.tempColor?.turn !== this.turn) { const c = P79.dye79(this, o); if (c) return c; }
+    if (this.rules >= 74 && o.zone === 'battlefield') { const c = P74.color74(this, o); if (c) return [c]; }
+    if (this.rules >= 67 && o.zone === 'battlefield' && P67.allColors67(this, o)) return ['W', 'U', 'B', 'R', 'G'];
     // (rules 50) Mycosynth Lattice: everything is colorless
     if (C50.allColorless50(this)) return [];
     // (rules 47, 613.1e and 613.7) color-changing effects in timestamp order: "becomes blue" (Grand Architect) and an Aura
@@ -815,6 +881,7 @@ export class Game {
     if (this.rules >= 47) {
       /** @type {{ ts: number, set?: string[], add?: string[] }[]} */
       const effs = [];
+      if (o.color67 && o.zone === 'battlefield') effs.push({ ts: -1, set: [o.color67] });
       if (o.tempColor?.turn === this.turn) effs.push({ ts: o.tempColor.ts ?? 0, set: [o.tempColor.color] });
       // (one pass over the battlefield: the Auras on it and Painter's Servants)
       for (const q of this.alive()) for (const s of q.battlefield) {
@@ -836,9 +903,14 @@ export class Game {
   // this.targetSrc while they choose targets for one
   canTarget(p, o, src = this.targetSrc) {
     if (!o || o.zone !== 'battlefield') return false;
+    if (this.swap69) return true;   // (an exchange already resolving: neither permanent is targeted again)
     if (this.has(o, 'shroud')) return false;
     if (src && this.protectedFrom(o, src)) return false;
-    return !(o.controller !== p.idx && this.has(o, 'hexproof'));
+    if (this.rules >= 74 && P74.noAura74(this, o, src)) return false;
+    if (this.rules >= 68 && P68.shielded68(this, p, o, src)) return false;
+    if (this.rules >= 72 && (!P72.aimOk72(this, p, o, src) || P72.hexOwn72(this, p, o, src))) return false;
+    if (this.rules >= 69 && P69.hexAb69(p, o, src)) return false;
+    return !(o.controller !== p.idx && this.has(o, 'hexproof') && !(this.rules >= 69 && P69.noHex69(this, p, o)));
   }
   // (rules 16) Protection (702.16): the qualities a permanent has protection from: printed (fx.prot colors, fx.protQ)
   // and granted until end of turn (o.tempProt). A quality is a color letter, 'everything', 'multicolored',
@@ -848,6 +920,7 @@ export class Game {
     const q = [...(o.fx.prot || []), ...(o.fx.protQ || [])];
     // (rules 65) given by an Aura, an Equipment or an anthem (the Swords, Spirit Mantle, Akroma's Memorial)
     if (this.rules >= 65) q.push(...C65.protGiven65(this, o, src));
+    if (this.rules >= 67) q.push(...P67.prot67(this, o));
     if (o.tempProt?.turn === this.turn) q.push(...o.tempProt.q);
     return q;
   }
@@ -855,6 +928,9 @@ export class Game {
   // Blocked or Targeted by a source with that quality. Before rules 16 only printed colors stop damage and blocking.
   protectedFrom(o, src) {
     if (this.rules < 16 || !o || !src?.fx || o === src) return false;
+    if (this.rules >= 72 && o.bare72 === this.turn) return false;
+    if (this.rules >= 70 && P70.prot70(this, o, src)) return true;
+    if (this.rules >= 77 && P77.foe77(this, o, src)) return true;
     const qs = this.protQualities(o, src);
     if (!qs.length) return false;
     const cols = this.colorsOf(src);
@@ -866,11 +942,12 @@ export class Game {
     // Spacecraft: a creature only once it has enough charge counters (station); Imprisoned in the Moon: a land now
     if (o.fx.stationN && (o.named?.charge || 0) < o.fx.stationN) return true;
     if (o.zone === 'battlefield' && this.attachments(o).some(a => a.fx.attachSet?.land)) return true;
+    if (this.rules >= 73 && P73.asleep73(this, o)) return true;
     const gd = o.fx.godDevotion;
     if (!gd) return false;
     const p = this.players[o.controller];
     const dev = p.battlefield.reduce((s, x) => s + parseCost(x.card.manaCost).pips.filter(pip => pip.some(c => gd.colors.includes(c))).length, 0);
-    return dev < gd.n;
+    return dev + (this.rules >= 73 ? P73.altar73(this, p) : 0) < gd.n;
   }
   // ---- rules 48: Attractions (718, 701.51, 701.52)
   // Open an Attraction: the top of the Attraction deck onto the battlefield (nothing without one)
@@ -920,9 +997,11 @@ export class Game {
     if (o.zone !== 'battlefield') return false;
     // (rules 52, FORGE-STUDY F3) "can't attack" rules in one place (forbids.js)
     if (forbids(this, 'attack', { o })) return false;
+    if (this.rules >= 67 && P67.cant67(this, o, 'attack')) return false;
     if (this.detained42(o)) return false;
     const q = this.players[o.controller];
     if (o.noAttackTurn === this.turn) return false;
+    if (this.rules >= 72 && P72.noAtk72(this, o)) return false;
     // (rules 49) "Creatures can't attack this turn" (Orim's Chant kicked)
     if (this.rules >= 49 && this.noAttackAll49 === this.turn) return false;
     if (q.battlefield.some(s => s.fx.noAttack) || (o.fx.needsBlessing && !this.evalCond(q, o, { c: 'blessing' })) || (o.fx.attackCond && !this.evalCond(q, o, o.fx.attackCond))) return false;
@@ -935,11 +1014,16 @@ export class Game {
     if (this.detained42(b)) return false;
     // (rules 52, FORGE-STUDY F3) "can't block" rules in one place (forbids.js)
     if (forbids(this, 'block', { o: b, a })) return false;
+    if (this.rules >= 69 && P69.pairBlock69(this, b, a)) return false;
+    if (this.rules >= 74 && P74.noBlock74(this, b, a)) return false;
+    if (this.rules >= 81 && P81.walk81(this, b, a)) return false;
+    if (this.rules >= 67 && (P67.cant67(this, b, 'block') || P67.evades67(this, b, a))) return false;
     // (rules 50) Void Winnower
     if (C50.blockBan50(this, b)) return false;
     // (rules 37, 702.98a) unleash: it can't block as long as it has a +1/+1 counter
     if (this.rules >= 37 && b.fx.unleash37 && b.counters > 0) return false;
     // (rules 36: "can't be blocked by more than one creature" was read as unblockable; it is a limit on blockers now)
+    if (this.rules >= 77 && P77.free77(this, a)) return false;
     if (this.has(a, 'unblockable') && !(this.rules >= 36 && a.fx.unblockUntil36 && !a.tempKw?.has('unblockable') && !a.permKw?.has('unblockable') && !this.attachments(a).some(x => x.fx.attachBuff?.kw?.includes('unblockable')))) return false;
     // (rules 49) "Creatures without flying can't block this turn" (Sundering Eruption)
     if (this.rules >= 49 && this.noBlockAll49 === this.turn && !this.has(b, 'flying')) return false;
@@ -962,12 +1046,12 @@ export class Game {
     const bc = this.colorsOf(b);
     if (this.has(a, 'fear') && !b.fx.type.artifact && !bc.includes('B')) return false;
     if (this.has(a, 'intimidate') && !b.fx.type.artifact && !bc.some(c => this.colorsOf(a).includes(c))) return false;
-    if (this.has(a, 'shadow') !== this.has(b, 'shadow')) return false;
+    if (this.has(a, 'shadow') !== this.has(b, 'shadow') && !(this.rules >= 74 && this.has(a, 'shadow') && P74.seeShadow74(this, b))) return false;
     if (this.has(a, 'horsemanship') && !this.has(b, 'horsemanship')) return false;
     if (this.has(a, 'skulk') && this.power(b) > this.power(a)) return false;
-    if (a.fx.landwalk && this.players[b.controller].battlefield.some(l => l.fx.type.land && l.fx.subtypes.includes(a.fx.landwalk))) return false;
+    if (a.fx.landwalk && !(this.rules >= 74 && P74.noWalk74(this, a.fx.landwalk + 'walk')) && this.players[b.controller].battlefield.some(l => l.fx.type.land && l.fx.subtypes.includes(a.fx.landwalk))) return false;
     // (landwalk granted by a lord: Goblin King, Zombie Master)
-    for (const t of ['island', 'swamp', 'forest', 'mountain', 'plains']) if (this.has(a, t + 'walk') && this.players[b.controller].battlefield.some(l => l.fx.type.land && l.fx.subtypes.includes(t))) return false;
+    for (const t of ['island', 'swamp', 'forest', 'mountain', 'plains']) if (this.has(a, t + 'walk') && !(this.rules >= 74 && P74.noWalk74(this, t + 'walk')) && this.players[b.controller].battlefield.some(l => l.fx.type.land && l.fx.subtypes.includes(t))) return false;
     // Protection from a color: can't be blocked by creatures of that color (rules 16: any quality, granted ones too)
     if (this.rules >= 16) return !this.protectedFrom(a, b);
     return !a.fx.prot?.some(c => bc.includes(c));
@@ -1023,6 +1107,7 @@ export class Game {
   // out they are treated as though they don't exist (they are off the battlefield lists, in zone 'phased'). They are
   // removed from combat (506.4). They phase in at p's next untap step (phaseIn).
   phaseOut(p, objs) {
+    if (this.rules >= 81) objs = objs.filter((/** @type {any} */ o) => !(o.noPhase81 != null && o.noPhase81 >= this.turn));
     const set = new Set(objs);
     for (let added = true; added;) {
       added = false;
@@ -1037,6 +1122,7 @@ export class Game {
       o.attacking = null; o.blocking = null; o.blocked = false; o.blockedBy = [];
       p.phasedOut.push(o);
     }
+    if (this.rules >= 81) for (const o of set) if (o.zone === 'phased') this.fire('phaseOut81', { o, p: o.controller });
     if (set.size) this.log(`${set.size} permanent${set.size === 1 ? '' : 's'} of ${this.pn(p)} phase${set.size === 1 ? 's' : ''} out`, { kind: 'minor', rule: '702.26' });
     this.emit('update');
   }
@@ -1046,6 +1132,7 @@ export class Game {
       o.zone = 'battlefield';
       this.players[o.controller].battlefield.push(o);
     }
+    if (this.rules >= 81) for (const o of back) this.fire('phaseIn81', { o, p: o.controller });
     if (back.length) this.log(`${back.length} permanent${back.length === 1 ? '' : 's'} of ${this.pn(p)} phase${back.length === 1 ? 's' : ''} in`, { kind: 'minor', rule: '702.26' });
   }
 
@@ -1105,7 +1192,7 @@ export class Game {
   wardOf(o) { return mana.wardOf(this, o); }
   wardsOf62(o) { return mana.wardsOf62(this, o); }
   // "Damage can't be prevented" (Questing Beast, Sunspine Lynx)
-  noPrevent() { return mana.noPrevent(this); }
+  noPrevent() { return this.sure69 || mana.noPrevent(this); }
 
   // ---------- zones
   move(o, to, opts = {}) { return zones.move(this, o, to, opts); }
@@ -1234,13 +1321,22 @@ export class Game {
   noteCrime(p, targets) { return resolve.noteCrime(this, p, targets); }
   // Fiery Emancipation, Torbran-style: damage from your sources to opponents and their permanents is doubled
   moreDamage(src, victimIdx, n) { return resolve.moreDamage(this, src, victimIdx, n); }
-  damagePlayer(q, n, src, combat) { return resolve.damagePlayer(this, q, n, src, combat); }
-  damageObj(o, n, src, combat = false) { return resolve.damageObj(this, o, n, src, combat); }
+  damagePlayer(q, n, src, combat) {
+    if (this.rules >= 71 && P71.still71(this, src, combat)) return 0;
+    if (this.rules >= 69) { const r = P69.deflect69(this, { q }, n, src, combat); if (r !== undefined) return r; if (P69.sure69(src)) { this.sure69 = true; try { return resolve.damagePlayer(this, q, n, src, combat); } finally { this.sure69 = false; } } }
+    return resolve.damagePlayer(this, q, n, src, combat);
+  }
+  damageObj(o, n, src, combat = false) {
+    if (this.rules >= 71) n = P71.hurt71(this, o, n, src, combat);
+    if (this.rules >= 69) { const r = P69.deflect69(this, { o }, n, src, combat); if (r !== undefined) return r; if (P69.sure69(src)) { this.sure69 = true; try { return resolve.damageObj(this, o, n, src, combat); } finally { this.sure69 = false; } } }
+    return resolve.damageObj(this, o, n, src, combat);
+  }
   radiation(p) { return resolve.radiation(this, p); }
   // (rules 28, 122.1d) A tapped permanent with a stun counter that would untap: one stun counter is removed instead.
   // True when the untap was replaced (the caller leaves it tapped).
   stunned(o) {
     if (this.rules < 28 || !o?.tapped || !(o.named?.stun > 0)) return false;
+    if (this.rules >= 72 && P72.stunStay72(this, o)) return true;
     o.named.stun--;
     this.log(`${this.cn(o)} stays tapped: a stun counter is removed instead (${o.named.stun} left)`, { kind: 'minor', rule: '122.1d' });
     return true;
@@ -1276,6 +1372,7 @@ export class Game {
       await this.sba();
       return true;
     }
+    if (this.rules >= 69 && !await P69.paySac69(this, p, o)) { this.move(o, 'graveyard'); this.log(`${this.pn(p)} plays ${this.cn(o)}: nothing is sacrificed, so it is put into its owner's graveyard`, { kind: 'land', rule: '614.1c' }); await this.sba(); return true; }
     const payLife = await this.askPayForLand(p, o);
     this.move(o, 'battlefield', { tapped: o.fx.entersTapped, payLife });
     this.log(`${this.pn(p)} plays ${this.cn(o)}${(this.rules >= 9 ? o.tapped : o.fx.entersTapped) ? ' (tapped)' : ''}`, { kind: 'land' });
@@ -1320,6 +1417,7 @@ export class Game {
     if (mode.alt === 'disturb34' && !o.altFaceOn) return this.castDisturb34(p, o, choice, mode);
     // (rules 43, 702.162a) more than meets the eye: the card is cast converted, its back face up
     if (mode.alt === 'mtmte43' && !o.altFaceOn) return this.castMtmte43(p, o, choice, mode);
+    if (this.rules >= 75 && (p.nextHas75?.length || p.nextLess75?.length)) P75.nextHas75(this, p, o);
     this.payingFor = { o, ability: false };
     o.castFrom = this.rules >= 50 && o.revealFrom50 ? o.revealFrom50 : o.zone;
     o.revealFrom50 = null;
@@ -1333,11 +1431,19 @@ export class Game {
     if (o.zone === 'graveyard' && !mode.alt) { const s = this.gyOnceSource(p, o); if (s) { s.gyOnceTurn = this.turn; if (s.fx.gyCastOnce.exile) o.gyOnceExile = true; } else if (this.rules >= 25 && p.gyCast?.turn === this.turn && p.gyCast.n != null) p.gyCast.n--; }
     // (rules 33, 702.166a) Bargain is chosen before the cost is worked out ("costs {2} less if it's bargained")
     if (this.rules >= 33 && o.fx.kw?.has?.('bargain') && !o.kicked) { const f = await this.bargainPick33(p, o); if (f) { o.kicked = true; o.bargainSac33 = f; } }
+    // (rules 68) Defiler of Vigor: 2 life instead of a {G} (a person is asked; the AI pays while its life is high)
+    let def68 = 0;
+    if (this.rules >= 68) {
+      o.noDef68 = false; const l = !mode.alt ? P68.defiled68(this, p, o).filter((/** @type {string} */ m) => (o.card.manaCost || '').includes(`{${m}}`)) : [];
+      if (l.length && p.agent.confirm67Async) { o.noDef68 = true; const dear = this.costOf(p, o); if (this.planPayment(p, dear.c, dear.extra)) o.noDef68 = !await p.agent.confirm67Async(this, p, o, `pay ${2 * l.length} life so that it costs ${l.map((/** @type {string} */ m) => `{${m}}`).join('')} less`); else o.noDef68 = false; }
+      def68 = o.noDef68 ? 0 : l.length;
+    }
     let { c, extra } = this.costOf(p, o);
     let help = this.helpUnits(p, o);
     // Alternative costs replace the mana cost (and commander tax doesn't apply to flashback from a graveyard)
     // (retrace is an additional cost, 702.81a: the spell's own cost stays, with its reductions)
     if (mode.alt && mode.alt !== 'retrace34') {
+      if (this.rules >= 67) { o.altPick67 = mode.pick || null; if (mode.pick?.more) choice = { ...choice, effects: [...(choice.effects || o.fx.spell), ...mode.pick.more] }; }
       c = this.altCost(o, mode.alt);
       extra = mode.alt === 'free' || mode.alt === 'pitch' ? extra : 0;
       help = [];
@@ -1374,6 +1480,8 @@ export class Game {
       o.foretold = this.turn;
       o.mayPlay = { p: p.idx, until: Infinity };
       this.log(`${this.pn(p)} ${mode.alt === 'plot' ? 'plots' : 'foretells'} a card`, { kind: 'cast', p: p.idx, rule: mode.alt === 'plot' ? '702.170a' : '702.143a' });
+      if (this.rules >= 78 && mode.alt === 'plot') P78.plotted78(this, p, o);
+      if (this.rules >= 72 && mode.alt === 'foretell') this.fire('foretold72', { o, p: p.idx });
       await this.beat(0.6);
       return true;
     }
@@ -1402,6 +1510,15 @@ export class Game {
       const want = choice[flag] ?? (p.agent.wantsExtraCost ? p.agent.wantsExtraCost(this, p, o, k) : true);
       if (want && this.planPayment(p, more, extra, null, choice.avoid, help)) { c = more; if (k === 'kicker') o.kicked = true; else buyback = true; }
     }
+    // (rules 68) "Buyback—Sacrifice a land"; an additional cost of any number of cards (Plumb the Forbidden, the Marches)
+    if (this.rules >= 68 && o.fx.buySac68 && mode.alt !== 'free' && choice.buyback !== false) { const l = p.battlefield.filter(x => x.fx.type[o.fx.buySac68]); if (l.length && (p.agent.confirm67Async ? await p.agent.confirm67Async(this, p, o, `sacrifice a ${o.fx.buySac68} for buyback`) : l.length > 6)) { buyback = true; o.buySac68 = true; } }
+    if (this.rules >= 75 && o.fx.buyCost75 && mode.alt !== 'free' && choice.buyback !== false && this.canPayCosts(p, o, o.fx.buyCost75, o) && (p.agent.confirm67Async ? await p.agent.confirm67Async(this, p, o, `pay its buyback cost (${o.fx.buyWord75 || 'more cards'})`) : p.hand.length > 5)) { buyback = true; await this.payCosts(p, o, o.fx.buyCost75); }
+    const var68 = this.rules >= 68 && o.fx.var68 && mode.alt !== 'free' ? await P68.var68(this, p, o) : [];
+    if (o.fx.var68?.less) o.less68 = var68.length * o.fx.var68.less;
+    if (var68.length && o.fx.var68.less) c = { ...c, generic: c.x ? c.generic - var68.length * o.fx.var68.less : Math.max(0, c.generic - var68.length * o.fx.var68.less) };
+    // (rules 69) "Kicker—Sacrifice a creature", "you may collect evidence 6", a second kicker
+    /** @type {any[]} */ let pays69 = [];
+    if (this.rules >= 69 && (o.fx.extra69 || o.fx.kicker2) && mode.alt !== 'free') { const r = await P69.extras69(this, p, o, c, (m, h) => this.planPayment(p, m, extra, null, choice.avoid, h ? [...(help || []), ...h] : help)); c = r.c; pays69 = r.pay; if (r.help) help = [...(help || []), ...r.help]; }
     // Entwine (702.42): pay the extra cost for every mode at once
     let entwined = false;
     if (o.fx.entwine && o.fx.modes && !choice.effects && mode.alt !== 'free') {
@@ -1449,9 +1566,10 @@ export class Game {
     if (c.x) {
       const maxX = Math.max(0, Math.floor((this.availableMana(p) + help.length - (c.generic + c.pips.length + extra)) / c.x));
       // (rules 5: the caster picks X; the AI by what it achieves, people from buttons. Before, always the most mana)
-      x = choice.x ?? (this.rules >= 5 && maxX > 0 ? Math.min(maxX, Math.max(0, await (p.agent.chooseSpellXAsync ? p.agent.chooseSpellXAsync(this, p, o, maxX) : p.agent.chooseSpellX ? p.agent.chooseSpellX(this, p, o, maxX) : maxX))) : maxX);
+      x = choice.x ?? (this.rules >= 70 ? P70.xOf70(o, choice.targets) : null) ?? (this.rules >= 5 && maxX > 0 ? Math.min(maxX, Math.max(0, await (p.agent.chooseSpellXAsync ? p.agent.chooseSpellXAsync(this, p, o, maxX) : p.agent.chooseSpellX ? p.agent.chooseSpellX(this, p, o, maxX) : maxX))) : maxX);
       // (an AI pilot doesn't cast an X spell for X = 0: it would do nothing)
       if (this.rules >= 5 && x === 0 && choice.x == null && !p.agent.human && !o.fx.type.permanent) return false;
+      if (this.rules >= 68 && x === 0 && P68.xMin68(o)) return false;
     }
     // (rules 66) "pay X life" (Toxic Deluge): X is the life the caster chooses to pay; an AI that gains nothing from any X
     // doesn't cast it
@@ -1486,6 +1604,11 @@ export class Game {
         this.log(`${this.pn(p)} ${pick.zone === 'hand' ? 'reveals' : 'chooses'} ${this.cn(pick)} to behold ${/^[aeiou]/i.test(b.what) ? 'an' : 'a'} ${esc(b.what)} for ${this.cn(o)}`, { kind: 'minor', rule: '701.4a' });
       } else if (b.orPay) c = this.addCost(c, parseCost(b.orPay));
       else if (!b.may) return false;
+    }
+    /** @type {any} */ let or67 = null;
+    if (this.rules >= 67 && o.fx.or67 && o.zone !== 'battlefield' && !choice.combo) {
+      or67 = await P67.pickOr67(this, p, o, c); if (!or67) return false;
+      if (or67.mana) c = this.addCost(c, parseCost(or67.mana));
     }
     // (rules 43, 702.194a) teamwork N: as an additional cost, tap untapped creatures with total power N or more (a person is
     // asked; the AI uses it when those creatures couldn't attack this turn anyway)
@@ -1538,13 +1661,16 @@ export class Game {
     // (Boromir, Lavinia: whether any mana is spent on it)
     const spent = c.generic + c.pips.length + extra + x * (c.x || 0);
     // Overloaded: "target" becomes "each" (the opponents' permanents for removal, bounce and damage)
+    // (rules 70) the second reader's targets: every legal one instead (play67.js objs)
+    if (this.rules >= 70) { o.over70 = null; if (mode.alt === 'overload' && effects.some(e => e.k === 'aim67')) { o.over70 = effects.filter(e => e.k === 'aim67').map(e => e.a); effects = effects.filter(e => e.k !== 'aim67'); } }
     if (mode.alt === 'overload') effects = effects.map(e => ({ remove: { k: 'wipeOpp', mode: e.mode, what: e.what }, bounce: { k: 'wipeOpp', mode: 'bounce', what: e.what }, damage: { k: 'wipeOpp', mode: 'damage', n: e.n, what: 'creature' }, tap: { k: 'tapAll', what: 'creatures' }, pump: { k: 'teamPump', p: e.p, t: e.t, kw: e.kw }, counters: { ...e, on: 'each creature you control' } }[e.k] || e));
     // (item 389: the targets picked so far, so "up to two target …" picks two different ones: Game.pickedTargets)
     let targets = choice.targets ? [...choice.targets] : null;
     if (!targets) {
       targets = [];
       this.pickedTargets = targets;
-      try { for (const e of effects) targets.push(needsTargetIn(e, this.rules) ? p.agent.chooseTarget(this, p, e, o) : null); } finally { this.pickedTargets = null; }
+      const xWas = this.xNow; if (this.rules >= 72 && c.x) this.xNow = x;
+      try { for (const e of effects) targets.push(needsTargetIn(e, this.rules) ? p.agent.chooseTarget(this, p, e, o) : null); } finally { this.pickedTargets = null; this.xNow = xWas; }
     }
     // (rules 38) the spliced cards' effects, each with its own targets (702.47b)
     if (spliced38.length) {
@@ -1575,10 +1701,12 @@ export class Game {
       auraTarget = legal.filter(x => (x.controller === p.idx) !== harm).sort((a, b) => p.agent.value(this, b) - p.agent.value(this, a))[0] || null;
       if (!auraTarget) return false;
     }
+    if (auraTarget && this.rules >= 72 && !P72.aimOk72(this, p, auraTarget, o)) { if (choice.auraTarget || p.agent.human) { this.log(`${this.cn(o)} can't be cast now on ${this.cn(auraTarget)}`, { kind: 'minor', rule: '601.2c' }); return false; } auraTarget = p.battlefield.find(x => zones.enchantOk61(this, o, x, p.idx) !== false && this.canTarget(p, x, o)) || null; if (!auraTarget) return false; }
     // (rules 15) 601.2c: targets given by the caster must be legal, and a spell that needs a target can't be cast
     // without one (before, it was cast and did nothing). Nothing has been paid yet.
     if (this.rules >= 15 && !choice.combo && !o.fx.type.permanent) {
-      const why = S.targetsBad(this, p, o, effects, targets, !!choice.targets);
+      const x70 = this.xNow; if (this.rules >= 70 && c.x) this.xNow = x;
+      const why = S.targetsBad(this, p, o, effects, targets, !!choice.targets); this.xNow = x70;
       if (why) { if (choice.targets || p.agent.human) this.log(S.reasonText(this, o, why), { kind: 'minor', rule: '601.2c' }); return false; }
     }
     // (Phase 2D-1) what was paid, for "if the sacrificed creature was legendary", "if the {1}{B} cost was paid", "if
@@ -1603,10 +1731,17 @@ export class Game {
     o.spent37 = this.rules >= 37 ? mana.spentOf37(plan) : 0;
     this.commitPayment(p, plan);
     p.casting = null;
+    // (rules 68) "when that mana is spent to cast …", a Treasure's mana, flash that costs a sacrifice at cleanup
+    if (this.rules >= 68 && def68) { p.life -= 2 * def68; this.emit('life', { p: p.idx, d: -2 * def68 }); this.log(`${this.pn(p)} pays ${2 * def68} life for ${this.cn(o)} (Defiler)`, { kind: 'minor' }); }
+    if (this.rules >= 68 && mode.once68) { const s = this.objects.get(mode.once68); if (s) s.used68 = this.turn; }
+    if (this.rules >= 68 && p.nextKw68?.turn === this.turn && (!p.nextKw68.f || P67.fits67(this, p, o, o, p.nextKw68.f))) p.nextKw68 = null;
+    if (this.rules >= 68) { P68.oneOf68(this, o); spent68(this, p, o, plan); P68.paid68(o, plan); if (this.rules >= 69) P69.paid69(o, plan); o.flashed68 = (o.fx.st67 || []).some((/** @type {any} */ s) => s.s === 'flashSac') && !(this.active === p.idx && /^main/.test(this.phase) && !this.stack.length); }
     // (rules 44) adamant: the colors of the mana spent (a unit that could be several colors counts for each)
     if (this.rules >= 44) o.spentCols44 = mana.colorsSpent44(plan);
     // (rules 43, 700.14) expend: the mana spent on spells this turn passing N
     if (this.rules >= 43) this.expend43(p, mana.spentOf37(plan));
+    // (rules 77) the creatures that convoked it (Venerated Loxodon, Knight-Errant of Eos)
+    if (this.rules >= 77) o.convoked77 = plan?.units ? plan.units.filter((u, i) => u.convoke && plan.used?.has(i)).map(u => u.src) : null;
     // (rules 43) the creatures tapped for teamwork
     if (o.teamwork43) {
       const tapped = o.teamwork43.map((/** @type {number} */ i) => this.objects.get(i)).filter((/** @type {any} */ x) => x?.zone === 'battlefield' && !x.tapped);
@@ -1626,8 +1761,16 @@ export class Game {
     // Additional costs (601.2f): sacrifice a creature, discard a card… and flashback's own non-mana costs
     // (Phase 2D-6, rules 25: Mox Diamond's land is discarded as it enters, a replacement; not as it is cast)
     if (o.fx.addCost && !(this.rules >= 25 && o.fx.moxDiamond25)) await this.payCosts(p, o, o.fx.addCost, o);
+    if (or67) await P67.payOr67(this, p, o, or67);
+    if (var68.length) P68.payVar68(this, p, o, var68);
+    if (pays69.length) await P69.payExtras69(this, p, o, pays69);
+    if (o.buySac68) { o.buySac68 = false; await this.payCosts(p, o, { sac: { n: 1, what: o.fx.buySac68, other: false } }, o); }
     if (mode.alt === 'flashback' && o.fx.flashbackCosts && !mode.granted) await this.payCosts(p, o, o.fx.flashbackCosts, o);
     if (mode.alt === 'life') await this.payCosts(p, o, { life: o.fx.altLife.n }, o);
+    if (this.rules >= 74) await P74.castCosts74(this, p, o, mode);
+    if (mode.alt === 'alt67') await P67.payAlt67(this, p, o, mode.pick);
+    else if (this.rules >= 67) o.altPick67 = null;
+    if (this.rules >= 67 && o.fx.squad67) o.squadN67 = mode.alt === 'free' ? 0 : await P67.squad67(this, p, o);
     if (mode.alt === 'escape') {
       // Exile the three least useful other cards (lands first)
       const fodder = p.graveyard.filter(x => x !== o).sort((a, b) => (b.fx.type.land ? 1 : 0) - (a.fx.type.land ? 1 : 0) || (a.card.cmc || 0) - (b.card.cmc || 0)).slice(0, 3);
@@ -1719,6 +1862,8 @@ export class Game {
     // "The next spell you cast this turn can't be countered"
     // (rules 62, Sprint 7) Overmaster: "the next instant or sorcery spell" (resolve.js uncounterWhat62): another spell doesn't use it up
     if (p.uncounterTurn === this.turn && !(this.rules >= 62 && p.uncounterWhat62 && !this.spellIs(o, p.uncounterWhat62))) { item.uncounterable = true; p.uncounterTurn = 0; }
+    if (this.rules >= 68 && (o.mana68?.unc || (p.uncount68?.turn === this.turn && (!p.uncount68.creature || o.fx.type.creature)))) item.uncounterable = true;
+    if (this.rules >= 72 && P72.bane72(o)) item.uncounterable = true;
     if (cavernPaid) { item.uncounterable = true; this.log(`${this.cn(o)} can't be countered: Cavern of Souls's mana paid for it`, { kind: 'minor' }); }
     // Boromir, Lavinia, Vexing Bauble: a spell cast without spending mana is countered
     if (!spent && !item.uncounterable && !o.fx.uncounterable) {
@@ -1743,14 +1888,14 @@ export class Game {
     p.turnSpells.n++;
     // Storm counts every spell cast this turn, by anyone
     if (this.turnSpellCount?.turn !== this.turn) this.turnSpellCount = { turn: this.turn, n: 0 };
-    const stormCopies = o.fx.storm ? this.turnSpellCount.n : 0;
+    const stormCopies = o.fx.storm || (this.rules >= 68 && P68.spellKw68(this, p, o, 'storm')) ? this.turnSpellCount.n : 0;
     // (rules 32, 702.153a) Casualty: a creature sacrificed as it's cast; the copy resolves before the spell
-    const casualtyCopy = this.rules >= 32 && o.fx.casualty != null && !o.fx.type.permanent ? await this.casualty32(p, o) : 0;
+    const casualtyCopy = this.rules >= 32 && o.fx.casualty != null && (!o.fx.type.permanent || this.rules >= 75) ? await this.casualty32(p, o) : 0;
     // (rules 33) conspire and replicate: copies made as it's cast, for instants and sorceries
     const conspireCopy = this.rules >= 33 && o.fx.conspire && !o.fx.type.permanent ? await this.conspire33(p, o) : 0;
-    const replicateCopies = this.rules >= 33 && o.fx.replicate && !o.fx.type.permanent ? await this.replicate33(p, o) : 0;
+    const replicateCopies = this.rules >= 33 && o.fx.replicate && (!o.fx.type.permanent || this.rules >= 75) ? await this.replicate33(p, o) : 0;
     // (rules 41, 702.144a) demonstrate: a copy for its caster and one for the opponent they choose (or none)
-    const demo41 = this.rules >= 41 && o.fx.demonstrate41 && !o.fx.type.permanent && !o.spellCopy ? await this.demonstrate41(p, o, effects) : null;
+    const demo41 = this.rules >= 41 && o.fx.demonstrate41 && (!o.fx.type.permanent || this.rules >= 75) && !o.spellCopy ? await this.demonstrate41(p, o, effects) : null;
     // (rules 34, 702.69a) gravestorm: a copy for each permanent put into a graveyard from the battlefield this turn
     const gravestormCopies = this.rules >= 34 && o.fx.gravestorm && !o.fx.type.permanent && this.gyBf34?.turn === this.turn ? this.gyBf34.n : 0;
     this.turnSpellCount.n++;
@@ -1772,16 +1917,22 @@ export class Game {
     if (this.rules >= 50 && o.fx.castSelf50) this.queue.push({ o, effects: o.fx.castSelf50, label: 'cast trigger', p, trig: { o, p: p.idx, x } });
     // Becoming a target: heroic and "whenever ~ becomes the target" watchers
     // (spell59: targeted by a spell, not an ability: Tectonic Giant, rules 59)
-    for (const t of targets) if (t?.obj) { this.fire('targeted', { o: t.obj, p: p.idx, spell59: true }); if (t.obj.controller === p.idx) this.fire('heroic', { o: t.obj, p: p.idx }); }
+    if (this.rules >= 69) for (const t of targets) if (t?.player != null) this.fire('youTarget69', { target: t.player, p: p.idx, o });
+    for (const t of targets) if (t?.obj) { this.fire('targeted', { o: t.obj, p: p.idx, spell59: true, ...(this.rules >= 74 ? { by74: o } : {}) }); if (t.obj.controller === p.idx) this.fire('heroic', { o: t.obj, p: p.idx }); }
     this.noteCrime(p, targets);
     // "Whenever you cast" triggers and prowess go on the stack above the spell and resolve first
     this.castTriggers(p, o, mode);
     await this.flushTriggers();
 
     await this.priority(item);
-    this.stack.splice(this.stack.indexOf(item), 1);
+    { const at = this.stack.indexOf(item); if (at >= 0) this.stack.splice(at, 1); }
+    // (rules 70: an effect moved the spell off the stack and says itself where the card goes)
+    if (item.off70) { item.status = 'removed'; if (o.spellCopy) { o.zone = 'gone'; this.objects.delete(o.iid); } return true; }
+    // (rules 70: Commandeer) the spell's new controller resolves it
+    if (this.rules >= 70 && item.p !== p) p = item.p;
     // (rules 59: a spell returned to its owner's hand, Hullbreaker Horror, left the stack without being countered)
     item.status = item.left || (this.rules >= 59 && item.bounced59) ? 'removed' : item.countered ? 'countered' : 'resolved';
+    if (this.rules >= 80 && item.status === 'countered' && !item.ability) this.fire('stopped80', { o: item.o, p: item.p?.idx ?? item.p });
     // (rules 18) Its controller or owner left the game while it was on the stack: it leaves with them (800.4a). A
     // card someone else owns goes to its owner's exile.
     if (item.left) {
@@ -1790,7 +1941,7 @@ export class Game {
     }
     // A flashback (or jump-start) spell is exiled instead of going anywhere else (702.34a); buyback returns it to hand
     // (Yawgmoth's Will: a card cast from the graveyard this way is exiled instead of returning there)
-    const gone = mode.alt === 'flashback' || mode.alt === 'jumpstart' || (this.rules >= 43 && mode.alt === 'beam43') || mode.alt === 'harmonize34' || o.castAftermath || (o.castFrom === 'graveyard' && (p.gyCast?.turn === this.turn || o.gyOnceExile)) ? 'exile' : buyback ? 'hand' : 'graveyard';
+    const gone = (this.rules >= 68 && o.gone68) || o.time68 || mode.alt === 'flashback' || mode.alt === 'jumpstart' || (this.rules >= 43 && mode.alt === 'beam43') || mode.alt === 'harmonize34' || o.castAftermath || (o.castFrom === 'graveyard' && (p.gyCast?.turn === this.turn || o.gyOnceExile)) ? 'exile' : buyback ? 'hand' : 'graveyard';
     o.gyOnceExile = false;
     // (a copy of a card cast from Isochron Scepter ceases to exist as it leaves the stack: 707.10a)
     const cease = () => { o.zone = 'gone'; this.objects.delete(o.iid); };
@@ -1845,6 +1996,9 @@ export class Game {
       if (this.rules >= 37 && o.fx.unleash37 && p.agent.unleash37Async) o.unleashPick37 = await p.agent.unleash37Async(this, p, o);
       // (rules 61, 702.136a) riot from Rhythm of the Wild: a person chooses as it enters (zones.js riot61 picks otherwise)
       // (one answer for each riot instance, 702.136b; a copy of a creature spell becomes a token, which riot skips)
+      if (this.rules >= 68) await P68.asks68(this, p, o);
+      if (this.rules >= 77) await P77.asks77(this, p, o);
+      if (this.rules >= 78 && this.rules < 80) await P78.asks78(this, p, o, id => P67.own67(this, p, o, id));
       if (this.rules >= 61 && o.fx.type.creature && !o.token && !o.spellCopy && p.agent.riot61Async && !this.sim) {
         const n61 = p.battlefield.filter(s => s.fx.teamRiot).length;
         if (n61) { o.riotPicks61 = []; for (let k = 0; k < n61; k++) o.riotPicks61.push(await p.agent.riot61Async(this, p, o)); }
@@ -1855,17 +2009,21 @@ export class Game {
       if (this.rules >= 50 && o.zone === 'battlefield' && o.owner !== p.idx) this.ctlAdd47(o, p.idx, 'perm');
       // (rules 50, 608.3a) a permanent spell enters under its controller's control, whoever owns the card (a card cast
       // from another player's library or exile: Plargg and Nassari, Gonti, Villainous Wealth)
-      if (this.rules >= 50 && o.zone === 'battlefield' && o.controller !== p.idx && !p.lost) {
+      // (rules 72: not one that enters under an opponent's control by its own words: Xantcha, Pendant of Prosperity)
+      if (this.rules >= 50 && o.zone === 'battlefield' && o.controller !== p.idx && !p.lost && !(this.rules >= 72 && (o.fx.st67 || []).some((/** @type {any} */ x) => x.s === 'enterOpp68'))) {
         const from = this.players[o.controller];
         from.battlefield.splice(from.battlefield.indexOf(o), 1);
         o.controller = p.idx; p.battlefield.push(o);
         this.ctlAdd47(o, p.idx, 'perm');
       }
+      // (rules 80) "as this enters, …": asked once it is there, before anything else happens; counters it got on the stack were lost before
+      if (this.rules >= 80 && o.zone === 'battlefield') await P78.asks78(this, p, o, id => P67.own67(this, p, o, id));
       // (rules 6: "enters with X counters" is counters put on it, so Hardened Scales and Doubling Season apply, 614.1c)
+      if (this.rules >= 74 && o.xNow74 != null) { x = o.xNow74; o.castX = x; o.xNow74 = null; }
       if (o.fx.entersCounters === 'X') o.counters = this.rules >= 6 ? this.moreCounters(o, x) : x;
       // (Phase 2D-3, rules 25) "enters with X +1/+1 counters, where X is …" with no X paid (Prime Speaker Zegana)
       if (o.fx.entersCounters === 'X' && o.fx.entersX25 && !x && this.rules >= 25) { const n = Math.max(0, this.dynValue(p, o.fx.entersX25, { src: o })); o.counters += this.moreCounters(o, n); }
-      if (o.kicked && o.fx.kickCounters) o.counters += this.moreCounters(o, o.fx.kickCounters);
+      if (o.kicked && o.fx.kickCounters) o.counters += this.moreCounters(o, this.rules >= 67 && typeof o.fx.kickCounters !== 'number' ? o.castX || 0 : o.fx.kickCounters);
       // (rules 37, 702.44a) sunburst: a +1/+1 counter (or, not a creature, a charge counter) for each color of mana spent
       if (this.rules >= 37 && o.fx.sunburst37 && o.convergeN > 0) {
         const n = o.convergeN;
@@ -1910,7 +2068,8 @@ export class Game {
       // Dash and blitz: haste now, and back to hand (dash) or sacrificed (blitz) at the end step
       if (this.rules >= 62 && mode.alt === 'dash' && o.fx.warp62) o.warped62 = true;
       else if (mode.alt === 'dash' || mode.alt === 'blitz') { o.tempKw = new Set([...(o.tempKw || []), 'haste']); o.hasteUntil = this.turn; o[mode.alt === 'dash' ? 'dashed' : 'blitzed'] = true; }
-      if (o.fx.saga) { o.lore = 1; this.chapter(o); }
+      if (o.fx.saga) { o.lore = 1; if (this.rules >= 68 && (o.fx.readAhead || (this.rules >= 75 && P75.ahead75(this, p)))) o.lore = await P68.readAhead68(this, p, o); this.chapter(o); }
+      if (this.rules >= 75 && (casualtyCopy || replicateCopies || demo41)) P75.copies75(this, p, o, casualtyCopy + replicateCopies, demo41);
       await this.beat(0.5);
     } else {
       // Storm: the copies resolve with the original (their effects are added up for mill; otherwise repeated)
@@ -1948,14 +2107,14 @@ export class Game {
       if (o.zone === 'stack' && (o.fx.rebound || o.reboundGrant) && fromHand && !mode.alt) {
         o.reboundGrant = false; this.move(o, 'exile'); (p.rebounds ||= []).push(o); this.log(`${this.cn(o)} is exiled with rebound`, { kind: 'minor', rule: '702.88a' }); }
       // (rules 13) "Exile Teferi's Protection": a spell that exiles itself goes to exile as it finishes resolving
-      const selfExile = ((this.rules >= 13 && effects.some(e => e.k === 'exileSelf')) || (this.rules >= 34 && o.fx.paradigm)) && gone === 'graveyard';
+      const selfExile = ((this.rules >= 13 && effects.some(e => e.k === 'exileSelf')) || (this.rules >= 74 && o.gone68) || (this.rules >= 34 && o.fx.paradigm)) && gone === 'graveyard';
       // (rules 34, 702.192a) paradigm: the first time a spell with this name resolves, its copies come at each first main phase
       if (this.rules >= 34 && o.fx.paradigm && !o.spellCopy && o.zone === 'stack') this.paradigm34(p, o);
       // (Phase 2D-1, rules 25) "put ~ into its owner's library seventh from the top" (Approach of the Second Sun)
       if (o.zone === 'stack' && this.rules >= 25 && o.toLibraryPos && !o.spellCopy) { const n = o.toLibraryPos; o.toLibraryPos = 0; this.move(o, 'library', { fromTop: n }); this.log(`${this.cn(o)} is put into its owner's library ${n === 1 ? 'on top' : `${n}${n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'} from the top`}`, { kind: 'minor' }); }
       // (rules 41, 702.99a) cipher: it may be exiled encoded on a creature its controller controls
       if (this.rules >= 41 && o.fx.cipher41 && o.zone === 'stack' && !o.spellCopy && !selfExile) await this.cipher41(p, o);
-      if (o.zone === 'stack') { if (o.spellCopy) cease(); else this.move(o, selfExile ? 'exile' : gone); }
+      if (o.zone === 'stack') { if (o.spellCopy) cease(); else if (this.rules >= 74 && o.back74 && !selfExile) { o.back74 = false; this.move(o, 'library', { bottom: true }); } else if (this.rules >= 76 && o.toHand76 === this.turn && !selfExile) { o.toHand76 = null; this.move(o, 'hand'); } else this.move(o, selfExile ? 'exile' : gone); }
     }
     await this.sba();
     return true;
@@ -1966,7 +2125,7 @@ export class Game {
     const matches = { any: true, noncreature: !t.creature, creature: t.creature, 'instant or sorcery': t.instant || t.sorcery, instant: t.instant, sorcery: t.sorcery, artifact: t.artifact, enchantment: t.enchantment, multicolored: (o.card.colors || []).length > 1, colorless: !(o.card.colors || []).length, legendary: t.legendary, historic: t.artifact || t.legendary || o.fx.subtypes.includes('saga'), kicked: !!o.kicked };
     // Cascade (702.85): exile from the top until a cheaper nonland card, and cast it free
     // (Imoti, Zhulodok: granted cascade; Wild-Magic Sorcerer: the first spell cast from exile each turn)
-    let casc = o.fx.cascade ? 1 : 0;
+    let casc = (o.fx.cascade ? 1 : 0) + (this.rules >= 68 ? P68.casc68(this, p, o) : 0) + (this.rules >= 69 && P68.spellKw68(this, p, o, 'cascade') ? 1 : 0);
     for (const s of p.battlefield) {
       const cg = s.fx.cascadeGrant;
       if (!cg || (o.card.cmc || 0) < cg.minMv || (cg.colorless && (o.card.colors || []).length) || (cg.fromHand && o.castFrom !== 'hand')) continue;
@@ -2030,6 +2189,7 @@ export class Game {
   }
   // Saga chapter abilities trigger as lore counters are added; the saga is sacrificed after the last one
   chapter(o) {
+    if (this.rules >= 75) this.fire('lore75', { o, p: o.controller });
     o.chapterPending = true;
     this.queue.push({ o, kind: 'saga', effects: o.fx.saga[o.lore - 1] || [], label: `chapter ${['I', 'II', 'III', 'IV', 'V', 'VI'][o.lore - 1]}`, p: this.players[o.controller], saga: true });
   }
@@ -2060,7 +2220,7 @@ export class Game {
     }
   }
   async doResponse(q, r, item) {
-    if (r.kind === 'cast') return this.cast(q, r.card, { targets: r.targets, response: item, ...(this.rules >= 61 && r.avoid ? { avoid: r.avoid } : {}) });
+    if (r.kind === 'cast') return this.cast(q, r.card, { targets: r.targets, response: item, ...(this.rules >= 61 && r.avoid ? { avoid: r.avoid } : {}), ...(this.rules >= 70 && r.x != null ? { x: r.x } : {}) });
     if (r.kind === 'sac') return this.sacTo(q, r.outlet, r.victim, ` in response to ${item.o.card.name}`);
     if (r.kind === 'ping') return this.ping(q, r.source, r.targets);
     // (an ability that counters a spell, aimed at the spell it answers: item 97)
@@ -2433,6 +2593,8 @@ export class Game {
     const o = this.mk(card, p, { token: true });
     o.zone = 'battlefield'; o.sick = !haste; o.tempKw = haste ? new Set(['haste']) : null;
     p.battlefield.push(o);
+    // (rules 73) a copy of a planeswalker has its starting loyalty, a copy that enters with counters gets them (707.5, 306.5b)
+    if (this.rules >= 73) P73.copied73(this, o);
     this.entered(o);
     return o;
   }
@@ -2450,12 +2612,13 @@ export class Game {
   // reduction applies to each line.
   /** @param {any} p @param {any} eq @param {any} [target] */
   equipCost(p, eq, target = null) {
-    const free = p.battlefield.some(s => s.fx.freeEquip != null && p.battlefield.filter(x => x.fx.type.artifact).length >= s.fx.freeEquip) || C50.freeEquip50(this, p);
+    const free = p.battlefield.some(s => s.fx.freeEquip != null && p.battlefield.filter(x => x.fx.type.artifact).length >= s.fx.freeEquip) || C50.freeEquip50(this, p) || (this.rules >= 72 && P72.freeEquip72(this, p));
     if (!free && this.rules >= 61 && eq.fx.equipAny61) {
       const legend = target ? !!target.fx.type.legendary : p.battlefield.some(x => x !== eq && x.fx.type.creature && x.fx.type.legendary);
       const lines = [...(legend && eq.fx.equipLegend61 ? [eq.fx.equipLegend61] : []), eq.fx.equipAny61].map(c => this.reducedEquip(p, eq, parseCost(c)));
       return lines.sort((a, b) => (a.generic + a.pips.length) - (b.generic + b.pips.length))[0];
     }
+    if (this.rules >= 69 && !free) return P69.equip69(this, p, eq, target, this.reducedEquip(p, eq, parseCost(eq.fx.equip)));
     return free ? parseCost('{0}') : this.reducedEquip(p, eq, parseCost(eq.fx.equip));
   }
   async equip(p, eq, target) {
@@ -2466,6 +2629,7 @@ export class Game {
     if (!plan) return false;
     // (rules 50) Bruenor Battlehammer: the first equip ability each turn
     if (C50.freeEquip50(this, p) && target !== eq) p.freeEquip50 = this.turn;
+    else if (this.rules >= 72 && target !== eq && P72.freeEquip72(this, p)) p.eqFree72 = this.turn;
     if (target === eq || (eq.fx.reconfigure && this.rules < 5)) return false;
     // (rules 16) Equip is an activated ability that targets a creature you control (702.6a): the target must be legal
     // (protection from the equipment, shroud), the cost is paid, and the ability uses the stack; it attaches on
@@ -2503,12 +2667,20 @@ export class Game {
     if (this.locked49(pw)) { this.log(`${this.cn(pw)}'s activated abilities can't be activated this turn`, { kind: 'minor', rule: '602.5' }); return false; }
     // (rules 51) Disruptor Flute naming the planeswalker
     if (C51.abilityBan51(this, p, pw, ab)) { this.log(`${this.cn(pw)}'s loyalty abilities can't be activated`, { kind: 'minor', rule: '602.5' }); return false; }
+    // (rules 68) "−X: …": X is chosen as it is activated
+    let x68 = 0;
+    if (ab.x68) { const most = pw.loyalty; x68 = p.agent.pick67Async ? await p.agent.pick67Async(this, p, pw, 'Choose X', Array.from({ length: most + 1 }, (_, i) => String(i))) : Math.max(0, most - 1) || most; pw.loyalty -= x68; if (this.rules >= 68) this.fire('loyalty68', { o: pw, p: p.idx }); }
     // (rules 30) a + loyalty cost puts counters: Vorinclex doubles them, Doubling Season doesn't (it's not an effect)
     pw.loyalty += this.rules >= 30 && ab.cost > 0 ? this.moreCounters(pw, ab.cost, 'loyalty', 'cost', p.idx) : ab.cost;
+    if (this.rules >= 73) pw.loyalty += P73.loyal73(this, p);
     pw.usedPW = true;
+    // (rules 69) Oath of Teferi, The Chain Veil: more than one loyalty ability a turn
+    if (this.rules >= 69) { pw.pwN69 = pw.pwN69?.turn === this.turn ? { turn: this.turn, n: pw.pwN69.n + 1 } : { turn: this.turn, n: 1 }; if (pw.pwN69.n < P69.loyalN69(this, p) + (pw.veil69?.turn === this.turn ? pw.veil69.n : 0)) pw.usedPW = false; }
     this.log(`${this.pn(p)} activates ${this.cn(pw)} [${ab.cost > 0 ? '+' : ''}${ab.cost}]`, { kind: 'cast', p: p.idx });
     await this.beat(0.6);
-    await this.stackAbility(p, pw, ab.effects, ab.text);
+    if (this.rules >= 68 && !ab.x68) this.fire('loyalty68', { o: pw, p: p.idx });
+    if (ab.x68) { this.xNow = x68; try { await this.stackAbility(p, pw, ab.effects, ab.text, 'ability', null, x68); } finally { this.xNow = null; } }
+    else await this.stackAbility(p, pw, ab.effects, ab.text);
     await this.sba();
   }
 
@@ -2516,18 +2688,19 @@ export class Game {
   costPools(p, o, c, spell = null) {
     const t = c.discard?.types || [];
     return {
-      discard: p.hand.filter(x => x !== o && x !== spell && (!t.length || t.some(k => x.fx.type[k]))),
-      sac: c.sac ? p.battlefield.filter(x => (x !== o || !c.sac.other) && this.spellIs(x, c.sac.what)) : [],
+      discard: p.hand.filter(x => x !== o && x !== spell && (!t.length || t.some(k => x.fx.type[k])) && (c.discard?.mv == null || (x.card.cmc || 0) === c.discard.mv)),
+      sac: c.sac ? p.battlefield.filter(x => (x !== o || !c.sac.other) && this.spellIs(x, c.sac.what) && !(this.rules >= 73 && P73.keep73(this, x))) : [],
       untapOthers: c.untapOthers ? p.battlefield.filter(x => x !== o && x.tapped && this.isA(x, c.untapOthers.what)) : [],
       exileOwn: c.exileOwn ? p.battlefield.filter(x => x !== o && this.isA(x, c.exileOwn.what)) : [],
-      removeAny: c.removeAny ? p.battlefield.filter(x => x.counters > 0 || (x.named && Object.values(x.named).some(v => v > 0))) : [],
-      exileGy: p.graveyard.filter(x => x !== o),
+      removeAny: c.removeAny ? p.battlefield.filter(x => (!c.removeT68 || (x !== o && c.removeT68.some((/** @type {string} */ t) => x.fx.type[t]))) && x.counters > 0 || (x.named && Object.values(x.named).some(v => v > 0))) : [],
+      exileGy: p.graveyard.filter(x => x !== o && (this.rules < 67 || !c.exileGyT67 || c.exileGyT67.some((/** @type {string} */ k) => x.fx.type[k]))),
       // Tapping other permanents as a cost isn't limited by summoning sickness (302.6 is only about {T})
       tapOthers: c.tapOthers ? p.battlefield.filter(x => x !== o && !x.tapped && this.isA(x, c.tapOthers.what)) : [],
       bounce: c.bounce ? p.battlefield.filter(x => this.isA(x, c.bounce.what)) : [],
     };
   }
   canPayCosts(p, o, c, spell = null) {
+    if (this.rules >= 72 && P72.noPay72(this, p, o, c)) return false;
     // (FORGE-STUDY F4: the cost parts are a table in costs.js, asked in the same order as before)
     return !costProblems(this, p, o, c, spell, true).length;
   }
@@ -2556,10 +2729,17 @@ export class Game {
   canActivateRaw(p, o, ab) {
     // (abilities read for a later rules version don't exist in older games)
     if (ab.minRules && this.rules < ab.minRules) return false;
+    if (this.rules >= 75 && o.held75 && P75.held75(this, o)) return false;
+    if (this.rules >= 75 && P75.mum75(this, p) && !(ab.effects || []).every((/** @type {any} */ e) => e.k === 'addMana' || e.k === 'addManaN')) return false;
+    if (this.rules >= 70 && !P70.mayUse70(p, o, ab)) return false;
+    if (ab.loy72 != null && !P72.loyOk72(this, o, ab)) return false;
+    // (rules 67) "activate no more than twice each turn", "activate only once"
+    if (ab.max67 && o.used67?.turn === this.turn && (o.used67.n[ab.text] || 0) >= ab.max67) return false;
+    if (ab.ever67 && o.ever67?.includes(ab.text)) return false;
     // (Phase 2E-2, rules 26) "Activate only once each turn" (602.5b): Beledros Witherbloom, Quirion Ranger, Chainer
     if (((this.rules >= 26 && /activate (?:this ability )?only once each turn/.test(ab.text || '')) || (this.rules >= 49 && ab.once49)) && o.onceUsed26?.turn === this.turn && o.onceUsed26.keys.includes(ab.text)) return false;
     // (rules 35, 702.142a) boast: only if it attacked this turn, and once each turn
-    if (this.rules >= 35 && ab.boast35 && (o.attackedTurn35 !== this.turn || (o.onceUsed26?.turn === this.turn && o.onceUsed26.keys.includes(ab.text)))) return false;
+    if (this.rules >= 35 && ab.boast35 && (o.attackedTurn35 !== this.turn || (o.onceUsed26?.turn === this.turn && o.onceUsed26.keys.filter((/** @type {string} */ k) => k === ab.text).length >= P68.boasts68(this, p)))) return false;
     // (rules 37) exhaust and power-up: activate only once (a new object, after a zone change, may again: 400.7)
     if (this.rules >= 37 && (ab.exhaust37 || ab.powerUp37) && o.usedOnce37?.includes(ab.text)) return false;
     // (rules 37) fortify and transfigure: only as a sorcery
@@ -2575,13 +2755,14 @@ export class Game {
     // (rules 6) Deathrite Shaman: the card it exiles from a graveyard is a target, so one must be there (602.2b)
     if (this.rules >= 6 && !this.gyTargetOk(ab)) return false;
     if (ab.gate && !this.gateOk(o, ab.gate)) return false;
+    if (ab.pay68 && !P67.canOps68(this, p, o, ab.pay68)) return false;
     if (ab.levelTo && (o.level || 1) !== ab.levelTo - 1) return false;
     if (this.abilityLocked(p, o)) return false;
     // (rules 51) Grand Abolisher, Disruptor Flute
     if (C51.abilityBan51(this, p, o, ab)) return false;
     if (!this.canPayCosts(p, o, ab.costs || { life: ab.life || 0, discard: ab.discard ? { n: ab.discard, types: [] } : null })) return false;
     // (creatures tapped for a "tap an untapped creature" cost can't also pay mana)
-    return !!this.planPayment(p, this.abilityCost(p, o, ab), 0, ab.tap ? o : null);
+    return !!this.planPayment(p, this.abilityCost(p, o, ab), 0, ab.tap ? o : null, null, ab.wb69 ? P69.bend69(p, o) : []);
   }
   // Training Grounds, Biomancer's Familiar: activated abilities cost less (never below one mana)
   // Zirda, the Dawnwaker: every ability you activate that isn't a mana ability. Power Artifact: the
@@ -2596,6 +2777,13 @@ export class Game {
       for (const pip of mc.pips) { const k = c.pips.findIndex((/** @type {string[]} */ x) => x.length === pip.length && x.every(y => pip.includes(y))); if (k >= 0) c.pips.splice(k, 1); else spare++; }
       c.generic = Math.max(0, c.generic - spare);
     }
+    if (ab.chosen68 && o.chosenColor) { for (let k = c.generic; k > 0; k--) c.pips.push([o.chosenColor]); c.generic = 0; }
+    if (ab.any68) { c.generic += c.pips.length; c.pips = []; }
+    if (this.rules >= 68 && P68.krrik68(this, p)) c.pips = c.pips.map((/** @type {string[]} */ y) => (y.length === 1 && y[0] === 'B' ? parseCost('{B/P}').pips[0] : y));
+    if (this.rules >= 67 && !ab.effects?.some((/** @type {any} */ e) => e.k === 'addMana')) { const a67 = P67.abMod67(this, p, o, ab), b0 = c.generic + c.pips.length; if (a67.d) { c.generic = Math.max(0, c.generic - a67.d); if (a67.min1 && b0 > 0 && c.generic + c.pips.length < 1) c.generic = 1; } }
+    if (this.rules >= 72) P72.abMod72(this, p, o, ab, c);
+    if (this.rules >= 74 && !ab.effects?.some((/** @type {any} */ e) => e.k === 'addMana')) c.generic += P74.abMore74(this, p);
+    if (ab.less67) c.generic = Math.max(0, c.generic - P67.abLess67(this, p, o, ab.less67));
     const before = c.generic + c.pips.length;
     // (rules 63, rules-judge S8 M1, 605.1a) "X mana" lines and the abilities read as mana abilities are mana abilities too
     // (Zirda, the Dawnwaker doesn't reduce Cabal Stronghold's counting line)
@@ -2624,6 +2812,8 @@ export class Game {
   abilityLocked(p, o) {
     if (this.detained42(o)) return true;
     if (this.locked49(o)) return true;
+    if (this.rules >= 67 && P67.locked67(this, o)) return true;
+    if (this.rules >= 77 && P77.locked77(this, o)) return true;
     for (const q of this.alive()) for (const s of q.battlefield) {
       const l = s.fx.abilityLock;
       if (!l || (l.opp && q.idx === p.idx)) continue;
@@ -2641,7 +2831,7 @@ export class Game {
       : Promise.resolve([...cards].sort((a, b) => keep(a) - keep(b)).slice(0, n)));
     const keep = x => p.agent.value(this, x) * (x.token ? 0.5 : 1) + p.agent.pieceWorth(this, p, x) + (x.isCommander ? 8 : 0);
     const why = ` to pay for ${this.cn(spell || o)}`;
-    if (c.life) { p.life -= c.life; this.emit('life', { p: p.idx, d: -c.life }); this.log(`${this.pn(p)} pays ${c.life} life${why}`, { kind: 'minor' }); }
+    if (c.life) { p.life -= c.life; this.emit('life', { p: p.idx, d: -c.life }); P73.paid73(this, p, c.life); this.log(`${this.pn(p)} pays ${c.life} life${why}`, { kind: 'minor' }); }
     if (c.tapOthers) {
       // (station taps the strongest creature: its power becomes charge counters)
       const ts = c.stationTap ? [...pool.tapOthers].filter(x => x.fx.type.creature).sort((a, b) => this.power(b) - this.power(a)).slice(0, 1)
@@ -2667,7 +2857,7 @@ export class Game {
     }
     if (c.removeCounters) o.counters -= c.removeCounters;
     // (named counters, or +1/+1-style ones where the engine keeps that kind as plain counters)
-    if (c.removeNamed) { const k = c.removeNamed.kind; if ((o.named?.[k] || 0) >= c.removeNamed.n) o.named[k] -= c.removeNamed.n; else o.counters -= c.removeNamed.n; }
+    if (c.removeNamed) { const k = c.removeNamed.kind; if (this.rules >= 77 && P77.canCtr77(this, o, c.removeNamed)) P77.payCtr77(o, c.removeNamed); else if ((o.named?.[k] || 0) >= c.removeNamed.n) o.named[k] -= c.removeNamed.n; else o.counters -= c.removeNamed.n; }
     if (c.bounce) { const [x] = await worst(pool.bounce, 1, `Return a ${c.bounce.what} to your hand${why}`); if (x) { this.move(x, 'hand'); this.log(`${this.pn(p)} returns ${this.cn(x)} to hand${why}`, { kind: 'minor' }); } }
     if (c.sac) for (const x of await worst(pool.sac, c.sac.n, `Sacrifice ${c.sac.n > 1 ? c.sac.n : 'a'} ${c.sac.what}${why}`)) this.sacrifice(p, x, why);
     if (c.sacSelf && o.zone === 'battlefield') this.sacrifice(p, o, ' as a cost');
@@ -2703,6 +2893,7 @@ export class Game {
       else { const f = p.battlefield.find(x => x.card.name === 'Food'); if (f) this.sacrifice(p, f, ' (forage)'); }
     }
     if (c.energy) p.energy -= c.energy;
+    if (c.c74) await P74.payParts74(this, p, o, c.c74, o.x74 || 0, worst);
   }
   // ---------- the other face: adventures (715) and modal double-faced cards (712)
   // The card takes its other face's characteristics while on the stack (and, for a modal double-faced card, on
@@ -2846,6 +3037,7 @@ export class Game {
     host.card = top; host.fx = top.fx;
     const trig = host.mergeCards.flatMap(c => c.fx.onMutate || []);
     if (trig.length) this.queue.push({ o: host, effects: trig, label: 'mutates', p });
+    if (this.rules >= 68) this.fire('mutated68', { o: host, p: p.idx });
     this.emit('update');
   }
   // When a merged permanent leaves, every card in it goes to the same zone (721.3 / 702.140f)
@@ -2879,12 +3071,13 @@ export class Game {
   }
   canUnlock(p, o) {
     const d = this.lockedDoor(o);
+    if (d && this.rules >= 72) return o.controller === p.idx && this.active === p.idx && (this.phase === 'main1' || this.phase === 'main2') && !this.stack.length && !!this.planPayment(p, P72.unlock72(this, p, parseCost(d.manaCost)), 0);
     return !!d && this.rules >= 5 && o.controller === p.idx && this.active === p.idx && (this.phase === 'main1' || this.phase === 'main2') && !this.stack.length && !!this.planPayment(p, parseCost(d.manaCost), 0);
   }
   async unlockRoom(p, o) {
     if (!this.canUnlock(p, o)) return false;
     const door = this.lockedDoor(o), open = o.card;
-    this.commitPayment(p, this.planPayment(p, parseCost(door.manaCost), 0));
+    this.commitPayment(p, this.planPayment(p, this.rules >= 72 ? P72.unlock72(this, p, parseCost(door.manaCost)) : parseCost(door.manaCost), 0));
     // (both doors' abilities apply once it's fully unlocked)
     const fx = { ...open.fx };
     for (const [k, v] of Object.entries(door.fx)) {
@@ -2898,6 +3091,7 @@ export class Game {
     o.roomUnlocked = true;
     this.log(`${this.pn(p)} pays ${door.manaCost} and unlocks ${esc(door.name)}`, { kind: 'cast', p: p.idx, rule: '709.5' });
     if (door.fx.onUnlock?.length) this.queue.push({ o, effects: door.fx.onUnlock, label: `unlocked ${door.name}`, p });
+    if (this.rules >= 68) { this.fire('door68', { o, p: p.idx, fx: door.fx }); this.fire('unlocked68', { o, p: p.idx }); }
     this.emit('update');
     await this.sba();
     return true;
@@ -2947,6 +3141,7 @@ export class Game {
     for (const q of this.players) for (const o of q.battlefield) {
       if ((v === 'night' && o.fx.daybound) || (v === 'day' && o.fx.nightbound)) { const was = o.card.name; this.flipFace(o); if (o.card.name !== was) turned.push(o); }
     }
+    if (this.rules >= 67) this.fire('daynight67', { p: this.active });
     this.log(`It becomes ${v}${turned.length ? `: ${turned.map(o => this.cn(o)).join(', ')} transform${turned.length === 1 ? 's' : ''}` : ''}`, { kind: 'minor', rule: '726.2' });
   }
   // ---------- dungeons (701.49) and the initiative (725)
@@ -2980,9 +3175,10 @@ export class Game {
   }
   completeDungeon(p) {
     if (!p.dungeon) return;
-    p.dungeonsDone = (p.dungeonsDone || 0) + 1;
+    p.dungeonsDone = (p.dungeonsDone || 0) + 1; (p.dungeonNames73 ||= []).push(p.dungeon.name.toLowerCase());
     this.log(`${this.pn(p)} completes ${esc(p.dungeon.name)}`, { kind: 'minor', rule: '309.7' });
     p.dungeon = null;
+    if (this.rules >= 67) this.fire('dungeon67', { p: p.idx });
   }
   // Take the initiative: you have it until someone takes it from you, and venture into Undercity now and at each of
   // your upkeeps; a player dealt combat damage by your creature... (the creature's controller takes it from them)
@@ -3025,18 +3221,21 @@ export class Game {
   }
   canTurnFaceUp(p, o) {
     const c = this.faceUpCost(p, o);
+    if (this.rules >= 73 && !P73.mayFaceUp73(this, p, o)) return false;
     return c != null && !!this.planPayment(p, parseCost(c), 0);
   }
   async turnFaceUp(p, o) {
     if (!this.canTurnFaceUp(p, o)) return false;
     const cost = this.faceUpCost(p, o);
     this.commitPayment(p, this.planPayment(p, parseCost(cost), 0));
+    if (this.rules >= 73 && o.faceFx.morph?.price73) await P73.pay73(this, p, o, o.faceFx.morph.price73);
     const mega = o.faceFx.morph?.mega;
     this.restoreFace(o);
     this.log(`${this.pn(p)} pays ${cost} and turns ${this.cn(o)} face up`, { kind: 'cast', p: p.idx, rule: '702.37e' });
     if (mega) { o.counters += this.moreCounters(o, 1); this.log(`${this.cn(o)} gets a +1/+1 counter (megamorph)`, { kind: 'minor', rule: '702.37b' }); }
     // "When ~ is turned face up" (it wasn't cast and didn't enter, so nothing else triggers)
     if (o.fx.turnedUp?.length) this.queue.push({ o, effects: o.fx.turnedUp, label: 'turned face up', p });
+    if (this.rules >= 67) this.fire('faceUp67', { o, p: p.idx });
     this.emit('update');
     await this.sba();
     return true;
@@ -3081,12 +3280,14 @@ export class Game {
     // {X} in the cost (Crypt Rats, Helix Pinnacle): X is chosen before paying (601.2b through 602.2b).
     // The AI passes the X it valued, a human seat is asked. (Rules 4 and earlier played every X as 0.)
     const cost0 = this.abilityCost(p, o, ab);
-    const hasX = !!cost0.x && this.rules >= 5;
+    const hasX = (!!cost0.x || ab.x74) && this.rules >= 5;
     let x = 0;
     if (hasX) {
-      const max = this.maxAbilityX(p, o, ab);
-      const want = opts.x ?? (p.agent.chooseAbilityXAsync ? await p.agent.chooseAbilityXAsync(this, p, o, ab, max) : p.agent.chooseAbilityX ? p.agent.chooseAbilityX(this, p, o, ab, max) : max);
+      const max = ab.x74 ? P74.maxX74(this, p, o, ab) : this.maxAbilityX(p, o, ab);
+      const want = ab.x74 && P74.fixedX74(ab) ? max : opts.x ?? (p.agent.chooseAbilityXAsync ? await p.agent.chooseAbilityXAsync(this, p, o, ab, max) : p.agent.chooseAbilityX ? p.agent.chooseAbilityX(this, p, o, ab, max) : max);
       x = Math.max(0, Math.min(max, want ?? 0));
+      if (ab.minX68 && x < ab.minX68) return false;
+      if (ab.x74) o.x74 = x;
     }
     // (rules 15) 602.2b: targets are chosen before the costs are paid, must be legal, and an ability that needs a
     // target can't be activated without one (opts.targets: chosen by the caller)
@@ -3111,13 +3312,16 @@ export class Game {
       if (why) { if (opts.targets || p.agent.human) this.log(S.reasonText(this, o, why), { kind: 'minor', rule: '602.2b' }); return false; }
     }
     // (Phase 2E-2, rules 26: the activation is counted for "activate only once each turn" as it is announced, 602.2)
-    if (this.rules >= 37 && (ab.exhaust37 || ab.powerUp37)) (o.usedOnce37 ||= []).push(ab.text);
+    if (this.rules >= 37 && (ab.exhaust37 || ab.powerUp37)) { (o.usedOnce37 ||= []).push(ab.text); if (this.rules >= 77 && ab.exhaust37) this.fire('exhaust77', { o, p: p.idx }); }
+    if (ab.max67) { if (o.used67?.turn !== this.turn) o.used67 = { turn: this.turn, n: {} }; o.used67.n[ab.text] = (o.used67.n[ab.text] || 0) + 1; }
+    if (ab.ever67) o.ever67 = [...(o.ever67 || []), ab.text];
     if ((this.rules >= 26 && /activate (?:this ability )?only once each turn/.test(ab.text || '')) || (this.rules >= 35 && ab.boast35) || (this.rules >= 49 && ab.once49)) { if (o.onceUsed26?.turn !== this.turn) o.onceUsed26 = { turn: this.turn, keys: [] }; o.onceUsed26.keys.push(ab.text); }
     this.payingFor = { o, ability: true };
     // (rules 12) Phyrexian symbols in an ability's cost (Birthing Pod's {G/P}): the same choice as for spells
-    const plan = await this.withPhyrexianChoice(p, o, this.abilityCost(p, o, ab), x * (cost0.x || 0), opts.phyLife, [], ab.tap ? o : null, () => this.planPayment(p, this.abilityCost(p, o, ab), x * (cost0.x || 0), ab.tap ? o : null));
+    const plan = await this.withPhyrexianChoice(p, o, this.abilityCost(p, o, ab), x * (cost0.x || 0), opts.phyLife, [], ab.tap ? o : null, () => this.planPayment(p, this.abilityCost(p, o, ab), x * (cost0.x || 0), ab.tap ? o : null, null, ab.wb69 ? P69.bend69(p, o) : []));
     if (!plan) { this.payingFor = null; return false; }
     this.commitPayment(p, plan);
+    if (this.rules >= 72) P72.paidAb72(this, p, o, ab);
     if (ab.tap) { o.tapped = true; this.fire('tapped', { o, p: p.idx }); }
     // (rules 50) "whenever an opponent activates an ability … that isn't a mana ability" (Runic Armasaur, Harsh Mentor)
     // (rules 62, Sprint 7, 605.1a) an ability that only adds mana, has no target and isn't a loyalty ability is a mana
@@ -3130,7 +3334,10 @@ export class Game {
     // (rules 51) what the costs moved, for "the sacrificed artifact's mana value" (Oswald Fiddlebender)
     const costTrail51 = [], prevTrail51 = this.trail;
     if (this.rules >= 51) this.trail = costTrail51;
-    try { await this.payCosts(p, o, ab.costs || { life: ab.life || 0, discard: ab.discard ? { n: ab.discard, types: [] } : null, sacSelf: !!ab.sacSelf }); } finally { if (this.rules >= 51) this.trail = prevTrail51; }
+    const mv70 = ab.costs?.discard?.mv70 ? pre?.find((/** @type {any} */ t) => t?.spell)?.spell.o : null;
+    try { await this.payCosts(p, o, mv70 ? { ...ab.costs, discard: { ...ab.costs.discard, mv: (mv70.card.cmc || 0) + (mv70.castX || 0) * (parseCost(mv70.card.manaCost || '').x || 0) } } : ab.costs || { life: ab.life || 0, discard: ab.discard ? { n: ab.discard, types: [] } : null, sacSelf: !!ab.sacSelf }); } finally { if (this.rules >= 51) this.trail = prevTrail51; }
+    if (ab.pay68) await P67.payOps68(this, p, o, ab.pay68);
+    if (this.rules >= 67) o.costMoves67 = costTrail51;
     let effs1 = effs0;
     if (this.rules >= 51 && effs0.some((/** @type {any} */ e) => (e.k === 'c51' && e.needSac) || (e.fit65 && /^sac/.test(e.fit65.is ?? e.fit65.max ?? '')))) {
       const sac = costTrail51.find((/** @type {any} */ m) => m.from === 'battlefield' && m.to === 'graveyard');
@@ -3174,6 +3381,7 @@ export class Game {
           return false;
         }
       }
+      if (this.rules >= 73 && o.fx.ward73 && !P69.noWard69(this, o) && !P73.ward73(this, p, o, src)) { this.log(`${this.cn(src)} is countered by ${this.cn(o)}'s ward`, { kind: 'removal', rule: '702.21a' }); return false; }
       for (const w of ws) {
         if (w.sac) {
           // (rules 65) the least valuable permanent that pays for it, when the player has one
@@ -3217,19 +3425,23 @@ export class Game {
     if (less) cost.generic = Math.max(0, cost.generic - less.n * p.battlefield.filter((/** @type {any} */ x) => x.fx.type.creature && x.fx.type.legendary).length);
     // (rules 51) Talon Gates of Madara's "{4}: put this card from your hand onto the battlefield" is an activated ability (Zirda)
     if (this.rules >= 51 && c.toBf51) return this.reducedEquip(p, o, cost);
+    if (this.rules >= 74) cost.generic = Math.max(0, cost.generic - P74.cycleLess74(this, p));
     return cost;
   }
   canCycle(p, o) {
+    if (this.rules >= 74 && o.fx.hand74 && !o.fx.cycling) return P74.hand74(this, p, o).length > 0;
     const c = o.fx.cycling || o.fx.channel;
     if (!o.fx.cycling && o.fx.channel?.since37 && this.rules < 37) return false;
-    return !!c && o.zone === 'hand' && !!this.planPayment(p, this.cycleCost(p, o), 0);
+    return !!c && o.zone === 'hand' && !!this.planPayment(p, this.cycleCost(p, o), 0) && (this.rules < 73 || P73.cycle73(this, p, o));
   }
   async cycle(p, o) {
+    if (this.rules >= 74 && o.fx.hand74 && !o.fx.cycling) return P74.useHand74(this, p, o);
     const ch = !o.fx.cycling && o.fx.channel;
     const c = ch || o.fx.cycling;
     const plan = this.planPayment(p, this.cycleCost(p, o), 0);
-    if (!plan || o.zone !== 'hand') return false;
+    if (!plan || o.zone !== 'hand' || (this.rules >= 73 && !P73.cycle73(this, p, o))) return false;
     this.commitPayment(p, plan);
+    if (this.rules >= 73) P73.cycle73(this, p, o, true);
     // (rules 51) Talon Gates of Madara: put from the hand onto the battlefield (it isn't played: no land drop is used)
     if (this.rules >= 51 && ch && ch.toBf51) {
       this.move(o, 'battlefield', { tapped: o.fx.entersTapped });
@@ -3239,6 +3451,7 @@ export class Game {
       return true;
     }
     this.discard(p, [o], null);
+    if (this.rules >= 67 && !ch) this.fire('cycled67', { o, p: p.idx });
     // (rules 16) Cycling and landcycling are activated abilities (702.29a): paying and discarding is the cost, the draw
     // or search uses the stack; "when you cycle" triggers go on the stack above it and resolve first
     if (this.rules >= 16 && !ch && !c.tribe) {
@@ -3521,10 +3734,32 @@ export class Game {
     // (rules 32) Renew: as a sorcery when its words say so, with a creature to target
     // (rules 34, 702.97a) Scavenge: as a sorcery, with a creature to target and a card with power
     if (this.rules >= 34 && o.fx.scavenge && sorcery && this.basePower(o.card) > 0 && this.alive().some(q => q.battlefield.some(c => c.fx.type.creature && this.canTarget(p, c))) && this.planPayment(p, parseCost(o.fx.scavenge), 0)) return 'scavenge';
+    // (rules 67) an activated ability of a card in the graveyard (play67.js)
+    if (this.rules >= 67 && o.fx.gy67?.some((/** @type {any} */ a) => this.gyOk67(p, o, a, sorcery))) return 'gy67';
     if (this.rules >= 32 && o.fx.renew && (!o.fx.renew.sorcery || sorcery) && this.alive().some(q => q.battlefield.some(c => c.fx.type.creature && this.canTarget(p, c))) && this.planPayment(p, parseCost(o.fx.renew.cost), 0)) return 'renew';
     return null;
   }
+  /** (rules 67) can this graveyard ability be activated now? @param {any} p @param {any} o @param {any} a @param {boolean} sorcery */
+  gyOk67(p, o, a, sorcery) { return (!a.sorcery || sorcery) && (!a.only || this.evalCond(p, o, a.only, {})) && this.canPayCosts(p, o, a.costs) && !!this.planPayment(p, parseCost(a.cost), 0); }
   async useGraveAbility(p, o, k) {
+    if (k === 'gy67') {
+      const sorcery = this.active === p.idx && (this.phase === 'main1' || this.phase === 'main2') && !this.stack.length;
+      const a = o.fx.gy67.find((/** @type {any} */ x) => this.gyOk67(p, o, x, sorcery));
+      if (!a) return false;
+      let pre = null;
+      if (a.effects.some((/** @type {any} */ e) => needsTargetIn(e, this.rules))) {
+        pre = []; this.pickedTargets = pre;
+        try { for (const e of a.effects) pre.push(needsTargetIn(e, this.rules) ? await (p.agent.chooseTargetAsync?.(this, p, e, o) ?? p.agent.chooseTarget(this, p, e, o)) : null); } finally { this.pickedTargets = null; }
+        if (S.targetsBad(this, p, o, a.effects, pre, false)) return false;
+      }
+      this.commitPayment(p, this.planPayment(p, parseCost(a.cost), 0));
+      await this.payCosts(p, o, a.costs);
+      if (a.exile) this.move(o, 'exile');
+      this.log(`${this.pn(p)} activates ${this.cn(o)} from their graveyard`, { kind: 'cast', p: p.idx, rule: '113.6k' });
+      await this.stackAbility(p, o, a.effects, 'from the graveyard', 'ability', null, 0, pre);
+      await this.sba();
+      return true;
+    }
     // (rules 34) Scavenge: pay, exile the card, then +1/+1 counters equal to its power on target creature
     if (k === 'scavenge') {
       const plan = this.graveAbility(p, o) === 'scavenge' && this.planPayment(p, parseCost(o.fx.scavenge), 0);
@@ -3597,12 +3832,13 @@ export class Game {
   }
   // Crew N (702.122): tap creatures with total power N or more and the vehicle becomes a creature this turn
   async crew(p, v, crew) {
-    const power = crew.reduce((s, c) => s + Math.max(0, this.power(c)), 0);
-    if (!v.fx.crew || v.crewed || power < v.fx.crew || crew.some(c => c.tapped) || this.locked49(v)) return false;
+    const power = crew.reduce((s, c) => s + (this.rules >= 68 ? P68.crew68(this, c) : Math.max(0, this.power(c))), 0);
+    if (!v.fx.crew || v.crewed || power < v.fx.crew || crew.some(c => c.tapped || (this.rules >= 78 && P78.noCrew78(this, c))) || this.locked49(v)) return false;
     for (const c of crew) c.tapped = true;
     v.crewed = true;
     v.fx = { ...v.card.fx, type: { ...v.card.fx.type, creature: true } };
     this.log(`${this.pn(p)} crews ${this.cn(v)} with ${crew.map(c => this.cn(c)).join(', ')}`, { kind: 'minor', rule: '702.122a' });
+    if (this.rules >= 68) { for (const c of crew) this.fire('crews68', { o: c, p: p.idx, that: v }); this.fire('crewed68', { o: v, p: p.idx, os: crew }); }
     await this.beat(0.5);
     return true;
   }
@@ -3618,6 +3854,7 @@ export class Game {
     if (!this.canSaddle35(p, o) || power < o.fx.saddle35 || crew.some(c => c.tapped || c === o || c.controller !== p.idx)) return false;
     for (const c of crew) c.tapped = true;
     o.saddled35 = this.turn;
+    if (this.rules >= 75) o.crew75 = { turn: this.turn, l: crew.map((/** @type {any} */ c) => c.iid) };
     this.log(`${this.pn(p)} saddles ${this.cn(o)} with ${crew.map(c => this.cn(c)).join(', ')}`, { kind: 'minor', rule: '702.171a' });
     await this.beat(0.5);
     return true;
@@ -3630,6 +3867,7 @@ export class Game {
     for (const o of [...(p.suspended || [])]) {
       if (o.zone !== 'exile') { p.suspended.splice(p.suspended.indexOf(o), 1); continue; }
       o.timeCounters--;
+      if (this.rules >= 74) this.fire('tick74', { o, p: p.idx });
       if (o.timeCounters > 0) { this.log(`${this.cn(o)} has ${o.timeCounters} time counter${o.timeCounters === 1 ? '' : 's'} left`, { kind: 'minor', rule: '702.62a' }); continue; }
       p.suspended.splice(p.suspended.indexOf(o), 1);
       this.log(`The last time counter comes off ${this.cn(o)}: it's cast without paying its mana cost`, { kind: 'minor', rule: '702.62a' });
@@ -3649,11 +3887,12 @@ export class Game {
       if (o.zone !== 'battlefield') continue;
       if (o.echoDue) {
         o.echoDue = false;
+        if (this.rules >= 74 && o.fx.echo74) { if (!await P74.echo74(this, p, o)) this.sacrifice(p, o, " (echo wasn't paid)"); continue; }
         const plan = this.planPayment(p, parseCost(o.fx.echo), 0);
         if (plan && p.agent.value(this, o) >= 2) { this.commitPayment(p, plan); this.log(`${this.pn(p)} pays echo for ${this.cn(o)}`, { kind: 'minor', rule: '702.30a' }); }
         else { this.sacrifice(p, o, " (echo wasn't paid)"); continue; }
       }
-      if (o.fx.kwN?.vanishing) {
+      if (o.fx.kwN?.vanishing && !(o.fx.kwN.vanishing === true && !o.timeCounters)) {
         if (--o.timeCounters <= 0) { this.sacrifice(p, o, ' (vanishing: last time counter removed)'); continue; }
       }
       if (o.fx.kwN?.fading) {
@@ -3664,7 +3903,8 @@ export class Game {
         o.age = (o.age || 0) + 1;
         const cu = o.fx.cumulative;
         let paid = false;
-        if (cu.life) { if (p.life - cu.life * o.age > 15 && p.agent.value(this, o) >= o.age * 1.5) { p.life -= cu.life * o.age; this.emit('life', { p: p.idx, d: -cu.life * o.age }); paid = true; } }
+        if (cu.add73 || cu.sac73) paid = this.rules >= 73 && await P73.cumulative73(this, p, o, cu);
+        else if (cu.life) { if (p.life - cu.life * o.age > 15 && p.agent.value(this, o) >= o.age * 1.5) { p.life -= cu.life * o.age; this.emit('life', { p: p.idx, d: -cu.life * o.age }); paid = true; } }
         else {
           const one = parseCost(cu.cost);
           /** @type {{ generic: number, pips: string[][], x: number }} */
@@ -3842,7 +4082,8 @@ export class Game {
       if (!this.puzzle) await this.setup();
       while (!this.over) {
         const p = this.players[this.active];
-        if (!p.lost) await this.takeTurn(p);
+        if (this.rules >= 68 && !p.lost && p.skipTurn68 > 0) { p.skipTurn68--; this.log(`${this.pn(p)} skips this turn`, { kind: 'turn', rule: '500.11' }); }
+        else if (!p.lost) await this.takeTurn(p);
         // (rules 45, 500.7) extra turns: right after this turn, whoever was given them, the most recently created first
         if (this.rules >= 45) await this.extraTurns45(p);
         // Extra turns (capped so a loop of them can't run forever; older games)
@@ -3888,7 +4129,7 @@ export class Game {
       if (!q || q.lost || !(q.extraTurns > 0)) continue;
       q.extraTurns--;
       // Stranglehold, Ugin's Nexus: an opponent's extra turn is skipped
-      if (this.opponents(q).some(x => x.battlefield.some(o => o.fx.noExtraTurns))) { this.log(`${this.pn(q)}'s extra turn is skipped`, { kind: 'turn' }); continue; }
+      if ((this.rules >= 69 && P69.noExtra69(this)) || this.opponents(q).some(x => x.battlefield.some(o => o.fx.noExtraTurns))) { this.log(`${this.pn(q)}'s extra turn is skipped`, { kind: 'turn' }); continue; }
       if (chain >= 40) {
         this.log(`Extra turns stop after 40 in a row: a limit of the simulator, not a rule`, { kind: 'turn' });
         this.extraStack45 = []; for (const x of this.players) x.extraTurns = 0;
@@ -3896,6 +4137,7 @@ export class Game {
       }
       chain++;
       this.log(`${this.pn(q)} takes an extra turn`, { kind: 'turn', rule: '500.7' });
+      if (this.rules >= 73) this.extraNow73 = this.turn + 1;
       await this.takeTurn(q);
     }
     this.active = back;
@@ -3957,6 +4199,7 @@ export class Game {
       for (const o of pick) { this.move(o, 'battlefield'); o.tapped = false; }
       if (pick.length) this.log(`${this.pn(p)} starts with ${pick.map(o => this.cn(o)).join(', ')} in play`, { kind: 'minor' });
     }
+    if (this.rules >= 73) await P73.openings73(this);
     // Leylines start on the battlefield
     for (const p of this.players) for (const o of p.hand.filter(x => x.fx.leyline)) {
       // (rules 51) Gemstone Caverns: only a player who isn't the starting player, with a luck counter, exiling a card
@@ -4005,6 +4248,7 @@ export class Game {
   }
 
   async takeTurn(p, opts = {}) {
+    if (this.rules >= 73 && p.control73) return P73.controlled73(this, p, () => this.takeTurn(p, opts));
     // (life totals at the start of each turn, for the post-game report's graph; read only by the results screen)
     (this.lifeLog ||= []).push({ turn: this.turn + 1, life: this.players.map(q => (q.lost ? 0 : q.life)) });
     // Day and night (726.2): night if last turn's active player cast no spells, day again if they cast two or more
@@ -4016,6 +4260,7 @@ export class Game {
       else if (this.dayNight === 'night' && prevSpells >= 2) this.setDayNight('day');
     }
     this.active = p.idx;
+    if (this.rules >= 77) P77.turnStart77(this);
     for (const q of this.players) q.flashNow = false;
     this.log(`Turn ${this.turn} · ${this.pn(p)}`, { kind: 'turn', p: p.idx });
     this.emit('turn', p);
@@ -4031,7 +4276,10 @@ export class Game {
     this.setPhase('untap');
     // (rules 13) "Until your next turn" ends as it begins (Teferi's Protection); phased-out permanents phase in before
     // anything untaps (502.1)
-    if (this.rules >= 13) { p.lifeLock = false; this.phaseIn(p); }
+    if (this.rules >= 13) { p.lifeLock = false; const out67 = this.rules >= 67 ? p.battlefield.filter((/** @type {any} */ o) => P67.any67(this, o, 'phasing')) : []; this.phaseIn(p); if (out67.length) this.phaseOut(p, out67); }
+    if (this.rules >= 67) p.turnsTaken67 = (p.turnsTaken67 || 0) + 1;
+    // (rules 67) this player's "until your next turn" effects end
+    if (this.rules >= 67) for (const q of this.players) for (const o of q.battlefield) if (o.next67) o.next67 = o.next67.filter((/** @type {any} */ x) => x.by !== p.idx);
     // (rules 42, 701.35a) what this player detained is free again
     if (this.rules >= 42) for (const q of this.players) for (const o of q.battlefield) if (o.detained42?.by === p.idx) o.detained42 = null;
     // (rules 43) living metal follows whose turn it is
@@ -4049,18 +4297,28 @@ export class Game {
         if (pick) order = [pick, ...p.battlefield.filter(o => o !== pick)];
       }
     }
+    if (this.rules >= 73) await P73.untaps73(this, p);
+    const was72 = this.rules >= 72 ? p.battlefield.filter(o => o.tapped) : [];
+    // (rules 74) a skipped untap step (Stasis, "skip your next untap step")
+    const skipU74 = this.rules >= 74 && P68.skipStep68(this, p, 'untap');
     for (const o of [...order]) {
       o.sick = false; o.usedPW = false;
+      if (skipU74) continue;
+      if (this.rules >= 73 && o.stay73 === this.turn) continue;
       // Exerted creatures and "doesn't untap during your untap step" stay tapped
       if (o.exerted || o.fx.noUntap || (this.rules >= 5 && this.attachments(o).some(a => a.fx.attachNoUntap))) { o.exerted = false; continue; }
+      // (rules 67) "doesn't untap during its controller's untap step"; "you may choose not to untap"
+      if (this.rules >= 67 && o.tapped && (P67.kept67(this, o) || P67.any67(this, o, 'noUntap') || (P67.any67(this, o, 'mayStay') && await P67.stay67(this, p, o)))) continue;
       if (o.tapped && o.fx.type.creature && locks.some(l => l.what === 'creature' && (!l.minPower || this.power(o) >= l.minPower))) continue;
       if (o.tapped && landLock && o.fx.type.land && (!landLock.nonbasic || !o.fx.type.basic)) { if (landsLeft <= 0) continue; landsLeft--; }
       if (o.tapped && !this.stunned(o)) { o.tapped = false; if (o.fx.watch?.some(w => w.ev === 'untapped')) this.queue.push({ o, effects: o.fx.watch.find(w => w.ev === 'untapped').effects, label: 'untapped', p }); if (this.rules >= 50) this.fire('untapped50', { o, p: p.idx }); }
     }
+    if (was72.length) { const n = was72.filter(o => !o.tapped).length; if (n) this.fire('untapStep72', { p: p.idx, n }); }
     // Speed (start your engines!) starts at 1; it rises at the end of a turn of yours in which an opponent lost life
     if (!p.speed && p.battlefield.some(o => o.fx.speed)) p.speed = 1;
     // Seedborn Muse: its controller untaps on everyone else's turn too
     this.untapForOthers(p);
+    if (this.rules >= 69) P69.untapOther69(this, p);
     // Bender's Waterskin: untaps during each other player's untap step
     for (const q of this.opponents(p)) for (const o of q.battlefield) if (o.fx.untapSelfOthers) this.untapObj(o);
     p.landsPlayed = 0;
@@ -4131,6 +4389,9 @@ export class Game {
     if (C50.ended50(this)) return this.endSteps(p);
     for (let k = 0; k < 3 && p.extraCombats > 0 && !this.over && !p.lost; k++) { p.extraCombats--; await this.combat(p); }
     if (this.over || p.lost) return;
+    // (rules 72) Obeka: more upkeep steps after the combat phase
+    if (this.rules >= 72) for (let k = 0; k < 40 && p.upkeeps72?.turn === this.turn && p.upkeeps72.n > 0 && !this.over && !p.lost; k++) { p.upkeeps72.n--; await this.beginning50(p, true); }
+    if (this.over || p.lost) return;
     this.setPhase('main2');
     this.fire('main2', { p: p.idx });
     if (this.rules >= 13) this.fireLater('main', p);
@@ -4152,7 +4413,7 @@ export class Game {
     // (rules 45) Necropotence: the AI pays its life in its second main phase, so the cards come at this end step
     if (this.rules >= 45 && !p.agent.human) await this.necroAI45(p);
     // (rules 50) Sphinx of the Second Sun: an additional beginning phase after the postcombat main phase
-    for (let k = C50.extraBeginnings50(this, p); k > 0 && !this.over && !p.lost; k--) { await this.beginning50(p, false); if (!this.over && !p.lost) { this.setPhase('main2'); } }
+    for (let k = C50.extraBeginnings50(this, p) + (this.rules >= 71 ? P71.begins71(this, p) : 0); k > 0 && !this.over && !p.lost; k--) { await this.beginning50(p, false); if (!this.over && !p.lost) { this.setPhase('main2'); } }
     if (this.over || p.lost) return;
     return this.endSteps(p);
   }
@@ -4180,7 +4441,7 @@ export class Game {
     if (upkeepOnly || this.over || p.lost) return;
     this.setPhase('draw');
     this.fire('drawStep', { p: p.idx });
-    if (!p.battlefield.some(o => o.fx.skipDraw)) this.draw(p, 1);
+    if (!p.battlefield.some(o => o.fx.skipDraw) && !(this.rules >= 68 && P68.skipStep68(this, p, 'draw'))) this.draw(p, 1);
     await this.sba();
     if (this.over || p.lost) return;
     await this.stopFor('draw', p);
@@ -4203,6 +4464,7 @@ export class Game {
 
   // The end step and cleanup (also run on its own by the AI's look-ahead, lookahead.js)
   async endSteps(p) {
+    if (this.rules >= 68) P68.endPlay68(this, p);
     this.setPhase('end');
     // (rules 50) cards50.js delayed actions (a commander back to the command zone, Treasure Nabber's control ending)
     C50.endStep50(this, p);
@@ -4292,11 +4554,13 @@ export class Game {
       await q.agent.endOfTurn(this, q, p);
       if (this.over) return;
     }
+    // (rules 68) Y'shtola Rhul: an additional end step after the first
+    if (this.rules >= 68 && p.endAgain68?.turn === this.turn && p.endAgain68.due) { p.endAgain68.due = false; for (const o of p.battlefield) this.trigger(o, 'endstep'); this.fire('endStep', { p: p.idx }); await this.sba(); if (this.over) return; }
     if (p.lost) return;
     // (Jin-Gitaxias, Core Augur shrinks opponents' hand size; Folio of Fancies removes it for everyone)
     // (rules 54, Vanguard 902.5b: seven as modified by the avatar's hand modifier)
-    const maxHand = (p.maxHand54 ?? 7) - this.opponents(p).reduce((s, q) => s + q.battlefield.reduce((t, o) => t + (o.fx.oppHandLess || 0), 0), 0);
-    const excess = p.battlefield.some(o => o.fx.noMaxHand) || this.alive().some(q => q.battlefield.some(o => o.fx.noMaxHandAll)) ? 0 : p.hand.length - Math.max(0, maxHand);
+    const maxHand = (this.rules >= 67 ? P67.handSize67(this, p) : 0) + (p.maxHand54 ?? 7) - this.opponents(p).reduce((s, q) => s + q.battlefield.reduce((t, o) => t + (o.fx.oppHandLess || 0), 0), 0);
+    const excess = p.noMax67 || (this.rules >= 68 && p.noMaxTurn68 >= (p.turnsTaken67 || 0)) || (this.rules >= 67 && p.battlefield.some(o => P67.any67(this, o, 'noMax'))) || p.battlefield.some(o => o.fx.noMaxHand) || this.alive().some(q => q.battlefield.some(o => o.fx.noMaxHandAll)) ? 0 : p.hand.length - Math.max(0, maxHand);
     if (excess > 0) {
       const disc = await p.agent.chooseDiscard(this, p, excess);
       this.discard(p, disc, null);
@@ -4305,7 +4569,7 @@ export class Game {
     // 514.2: damage wears off and "until end of turn" effects end, all at once
     const wearOff = () => {
       for (const q of this.players) for (const o of q.battlefield) {
-        Object.assign(o, { damage: 0, deathtouched: false, tempP: 0, tempT: 0, tempKw: null, regen: 0 });
+        Object.assign(o, { damage: (this.rules >= 72 && P72.scar72(this, o)) || (this.rules >= 74 && P74.fester74(this, o)) ? o.damage : 0, deathtouched: false, tempP: 0, tempT: 0, tempKw: null, regen: 0 });
         // "Becomes a copy … until end of turn" ends (Mirage Mirror, Shifting Woodland, Cursed Mirror)
         if (this.rules < 47 && o.copyUntil != null && o.baseCard) { o.card = o.baseCard; o.fx = o.baseCard.fx; o.baseCard = null; o.copyUntil = null; }
         // (rules 47, 613.1a) a copy effect that lasted this turn ends: the newest copy effect still in force decides, or
@@ -4323,6 +4587,7 @@ export class Game {
     wearOff();
     // (rules 51) Liquimetal Torque: "becomes an artifact until end of turn" ends
     C51.cleanup51(this);
+    if (this.rules >= 68) P68.cleanup68(this);
     // "Until end of turn" control changes end (rules 47: the newest control effect still in force decides, 613.7)
     if (this.rules >= 47) for (const { o } of this.tempSteals.splice(0)) {
       if (!o.ctl47) continue;

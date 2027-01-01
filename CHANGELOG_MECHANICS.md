@@ -4,6 +4,216 @@ Every mechanic implemented or fixed in the mechanics audit (asked for 2026-11-24
 rules version that gates it (older replays play the old way), the files changed, the tests added and what the suites
 showed. The project-wide history stays in `ROADMAP.md`.
 
+## Fifteenth batch of the card audit (rules 81, version 1.141.0, 2026-12-31)
+
+ROADMAP item 2728. Legal cards read in full: 30,242 → 30,536 (91.3%) of 33,443; of the 5,000 most played, 4,964 → 4,964.
+
+- Damage moved or changed (614.9, `soft81`, shields in `g.redir81`): to any target, to another creature, to its source's controller; halved (Ghosts of the Innocent), turned into counters (Lichenthrope), prevented with a follow-up (Bone Mask, Shadowbane, Sacred Boon, Refraction Trap).
+- New triggers: a forced discard (`forced81`), a clash, won or not (`clash81`), collected evidence (`evid81`), phasing out and in (`phaseOut81`, `phaseIn81`), "when enchanted artifact is put into a graveyard".
+- "If ~ would die, …" to the library or the hand (`dieTo81`), desertwalk and legendary landwalk (`walk81`), lands with another type while something lasts (`until81`), creatures sacrificed when their master leaves (`bound81`), who blocked whom this turn (`met81`).
+- Repaired: "becomes a Warrior" for the turn takes the other creature types away (rules 81).
+- Speed: `Agent.attackFacts` works out who can attack and block once for a whole choice of target (`lethalKey`), not once for each creature; the choices are the same.
+- About 290 cards with entries of their own in `single81.js`.
+- Tests: `tests/single81.mjs` (124). Golden games at rules 4 to 80 unchanged.
+
+## Fourteenth batch of the card audit (rules 80, version 1.140.0, 2026-12-29)
+
+ROADMAP item 2727. Legal cards read in full: 29,998 → 30,242 (90.4%) of 33,443; of the 5,000 most played, 4,964 → 4,964.
+
+- "Whenever a permanent is returned to a player's hand" (`bounce80`), "a nontoken permanent is put into a player's graveyard" (`scrap80`), "a spell you've cast is countered" (`stopped80`), "an Aura becomes attached to ~" (`aura80`), "when enchanted land is put into a graveyard".
+- Damage changed (`soft80`): Force Bubble, Lashknife Barrier, Endure, Chameleon Blur, Gloom Surgeon. Protection from odd or even mana values (`parity80`).
+- Repaired: "as this enters, …" is asked once the permanent is on the battlefield (`asks78` from the engine). Before, it was asked on the stack, and counters it put on itself were lost.
+- About 240 cards with entries of their own in `single80.js`.
+- Tests: `tests/single80.mjs` (79). Golden games at rules 4 to 79 unchanged.
+
+## Thirteenth batch of the card audit (rules 79, version 1.139.0, 2026-12-29)
+
+ROADMAP item 2726. Legal cards read in full: 29,739 → 29,998 (89.7%) of 33,443; of the 5,000 most played, 4,964 → 4,964.
+
+- "Enchanted land is a P/T color type creature with … It's still a land" (`static79`), with the color as a static ability (`dye79`).
+- "When ~ exploits a creature", "whenever a creature you control exploits a nontoken creature" (`exploit79`).
+- Damage from spells and to players changed (`soft79`): Hostility, Benevolent Unicorn, Plated Pegasus, Divine Presence, Shield of the Realm, Crumbling Sanctuary. No spells for a defending player (`noCast79`).
+- "As long as you had another creature enter this turn" (`company79`), delayed triggers for one creature's death (`dies79`).
+- Repaired: a printed "*" counts as 2 unless the rule replaces it, so Adamaro was 2/2 too large at rules 78. Every other "*" card was checked.
+- About 250 cards with entries of their own in `single79.js`.
+- Tests: `tests/single79.mjs` (83). Golden games at rules 4 to 78 unchanged.
+
+## Twelfth batch of the card audit (rules 78, version 1.138.0, 2026-12-29)
+
+ROADMAP item 2725. Legal cards read in full: 29,368 → 29,739 (88.9%) of 33,443; of the 5,000 most played, 4,964 → 4,964.
+
+- "Planeswalkers you control have "[−4]: …"" and "enchanted planeswalker has …": the ability is added to each of them and taken away again (`static78`, `state78`).
+- Damage made smaller or turned into something else (`soft78`): Purity, Battletide Alchemist, Hyperion, Szadek, Stormwild Capridor. Draws replaced (`draw78`): Blood Scrivener, Enduring Renewal, Living Conundrum, Tomorrow.
+- Combat phases skipped (`skipComb78`), "can't attack, block, or crew Vehicles" (`noCrew78`), "when this card becomes plotted" (`plotted78`), choices as a permanent enters (`asks78`), instants and sorceries exiled instead of reaching a graveyard (`militant78`).
+- About 350 cards with entries of their own in `single78.js`.
+- Tests: `tests/single78.mjs` (107). Golden games at rules 4 to 77 unchanged.
+
+## Eleventh batch of the card audit (rules 77, version 1.137.0, 2026-12-29)
+
+ROADMAP item 2723. Legal cards read in full: 28,942 → 29,368 (87.8%) of 33,443; of the 5,000 most played, 4,963 → 4,964.
+
+- Earthbend N: target land you control becomes a 0/0 creature with haste, gets N +1/+1 counters and returns tapped when it dies or is exiled (`earthbend77`). Before, it made a token creature (37 cards).
+- Amass inside a longer sentence grows the Army you have (`restate77`); before, each made another one.
+- "Remove an indestructible counter" (or another keyword counter) as a cost (`canCtr77`, `payCtr77`): Arwen, Mortal Queen and the Myojin.
+- Protection from a chosen player (`foe77`), "if you would lose the game, instead" (`save77`), damage that becomes counters or cards (`shed77`, `bank77`), times nobody may cast (`noCast77`), the creatures
+  that convoked a spell (`convoked77`), what was true as the turn began (`turnStart77`).
+- About 420 cards with entries of their own in `single77.js`.
+- Tests: `tests/single77.mjs` (97). Golden games at rules 4 to 76 unchanged.
+
+## Tenth batch of the card audit (rules 76, version 1.136.0, 2026-12-29)
+
+ROADMAP item 2722. Legal cards read in full: 28,795 → 28,942 (86.5%) of 33,443; of the 5,000 most played, 4,963 → 4,963.
+
+- A legend called by its short name in its own text ("whenever Éomer attacks"): `SHORT76` in `reader76.js`.
+- Evolve given to other creatures (`evolves76`); unearth, embalm and eternalize given to cards in a graveyard (`card73` statics).
+- Attacks that may not be on a creature's owner or on somebody a card was accepted from (`ban76`, also in the attack planner); more damage to players for a turn; a creature shuffled away instead of
+  being dealt combat damage (`weeping76`).
+- About 140 cards with entries of their own in `single76.js`.
+- Repaired: a name that swallowed the rest of its sentence (Rohgahh of Kher Keep, Liu Bei, Sift Through Sands).
+- Tests: `tests/single76.mjs` (32). Golden games at rules 4 to 75 unchanged.
+
+## Ninth batch of the card audit (rules 75, version 1.135.0, 2026-12-28)
+
+ROADMAP item 2721. Legal cards read in full: 28,575 → 28,795 (86.1%) of 33,443; of the 5,000 most played, 4,955 → 4,963.
+
+- Auras that enchant a player (303.4d): `who75` in `cards50.js` reads the printed line. Before, only four of the 47 had the mark the engine asks for; the others could not be cast, and died at the
+  next state check when they arrived another way. 27 of them were counted as read in full: their tests had set the enchanted player by hand.
+- Keywords given to spells: `card73` statics take evoke, emerge, replicate, blitz, freerunning, prowl, offspring, warp, casualty, demonstrate, cascade, storm and convoke (`gift75`), in the hand and the
+  command zone. Replicate, casualty and demonstrate work for permanent spells: the copies are tokens (`copies75`, 707.10f).
+- The next spell with a keyword or a lower cost (`nextHas75`, `nextLess75`): kept when the spell is cancelled.
+- Searches forbidden (`noSearch75`), attacks forbidden or taxed (`ban75`, `tax75`, also in the attack planner), entering that triggers nothing (`noEtb75`), abilities forbidden (`mum75`, `held75`).
+- Damage: triggers on noncombat and excess damage (`hurt75`), no damage to and from a permanent (`calm75`), spells that can't hurt you (Rem Karolus).
+- Clashes trigger "whenever you win a clash" (`clash75`); Sagas you control with read ahead; mutate counted; a base size that lasts (`animPT` with no end).
+- About 135 cards with entries of their own in `single75.js`; their helpers are shared from now on (`singletools.js`).
+- Tests: `tests/single75.mjs` (71). Golden games at rules 4 to 74 unchanged.
+
+## Eighth batch of the card audit (rules 74, version 1.134.0, 2026-12-28)
+
+ROADMAP item 2720. Legal cards read in full: 27,858 → 28,575 (85.4%) of 33,443; of the 5,000 most played, 4,921 → 4,955.
+
+- Sneak and ninjutsu for a person: `sneak74` asks during the declare blockers step. Channel and other abilities used from the hand (`hand74`), renew, echo with another price, companions.
+- Costs with X objects or counters (`c74` in `costs.js`), asked before anything is paid.
+- Modes that must each target a different player; mana to be spent on one kind of spell or ability only; damage shields and redirection (`shield74`); counters of the +0/+1 kind (`odd74`).
+- About 350 cards with entries of their own in `single74.js`.
+- Repaired in cards that counted as read in full (only from rules 74 on): the other face of a double-faced card, adventure or split card had only the first reader's text in a real game, although the
+  audit counted it (`withFaces74` in `overrides.js`); a person could never use ninjutsu; "whenever you play a land" of the second reader never happened; "each player returns … from their
+  graveyard" or "… puts … from their hand" worked for the caster only (Exhume, Show and Tell and about 22 more); X in "remove X counters" and "sacrifice X" was 1; "red instant or sorcery"
+  took any sorcery; an airbent spell still resolved; "skip your next untap step" and "can't be regenerated this turn" did nothing.
+- `tests/cardplay.mjs` plays the other face of cards with two faces too (adventures, modal and transforming cards, split cards, Rooms). 265 faces had an older reading in real games.
+- Speed: the payment planner asks once, not once for every mana source, whether a creature it could tap is the one whose attack wins; a late game with 50 permanents (fuzz seed 14034) was minutes, now seconds.
+- Tests: `tests/single74.mjs` (108). Golden games at rules 4 to 73 unchanged.
+
+## Seventh batch of the card audit (rules 73, version 1.133.0, 2026-12-28)
+
+ROADMAP item 2719. Legal cards read in full: 27,524 → 27,858 (83.3%) of 33,443; of the 5,000 most played, 4,899 → 4,921.
+
+- Controlling another player (722): `controlled73` swaps the seat's pilot for one turn. `HumanAgent.asSeat73` shows that seat's hand to the person who controls it; an AI pilot (`puppet`)
+  plays it otherwise. Emrakul's extra turn follows.
+- Ward (702.21) with a price: sacrifice, discard, blight, evidence, waterbend, poison counters, life equal to its power.
+- Keywords given to cards in a hand or graveyard: cycling, flashback, miracle, foretell, escape, scavenge, encore, evoke, dredge (`cards73`), taken back when the giver leaves.
+- Tokens: the first ones each turn as copies, others instead, one more beside them. Untap limits. Spells only in one's own turn. The next spell with flash.
+- Costs: morph and cycling without mana, cumulative upkeep that adds mana or takes creatures, behold or pay, X from one color of mana, one more loyalty for each loyalty ability.
+- Damage and life: prevention with counters (Nine Lives), poison at 0 life, damage as milled cards, exile instead of dying with something made, a third of a life total.
+- Cards separated into two piles; cards revealed from an opening hand; vanishing without a number.
+- About 195 cards with entries of their own in `single73.js`.
+- Repaired in cards that counted as read in full (only from rules 73 on): counters on "each creature you control with …" (17 cards), cycling triggers that saw discards (7), ward prices
+  played as {2} (18), an opponent's tokens without their keywords (2), "return the exiled card" that moved the permanent itself (Tidehollow Sculler, Mesmeric Fiend), token
+  copies of planeswalkers with no loyalty, a planeswalker that is also a creature with 0 loyalty.
+- Checks for the shared ones are in `misread.js` (`since: 73`).
+- Tests: `tests/single73.mjs` (94). Golden games at rules 4 to 72 unchanged.
+
+## Sixth batch of the card audit (rules 72, version 1.132.0, 2026-12-28)
+
+ROADMAP item 2718. Legal cards read in full: 27,251 → 27,524 (82.3%) of 33,443; of the 5,000 most played, 4,755 → 4,899.
+
+- Timing: loyalty abilities any time you could cast an instant (606.3 with Teferi, The Wandering Emperor), equip at instant speed and the first one free, spells "as though they had
+  flash" for every player or only with a named target.
+- Dice (706): the rows of a die-roll table are read and only the rolled one happens; "roll one more and ignore the lowest"; two coins for one.
+- Permissions and limits: spells from the top of the library by kind, once each turn, with haste; "can't pay life or sacrifice creatures"; three mana at least (Trinisphere).
+- Triggers: an additional time for attacks, combat damage and draws; the final chapter of a Saga; foretelling; ninjutsu; losing control of it.
+- Damage and life: noncombat prevention for you and your permanents, damage as milled cards, damage that stays, twice from creatures that entered this turn, wither for all.
+- Types: flood and everything counters, devour of Food, lands or artifacts, crew and equip costs for all, umbra armor for all.
+- About 185 cards with entries of their own in `single72.js`.
+- Repaired in cards that counted as read in full (only from rules 72 on): planeswalker emblems played once at once (about 27 cards), "−X" with X = 0 (7), "you may reveal a creature
+  card from among them" that took any card (59), "enters under the control of an opponent" undone right after (4), cards exiled until the next end step that stayed in
+  exile (Yorion), "doesn't untap … if it has a depletion counter" as never (5), X unknown while targets are chosen, once-a-turn permissions from the graveyard that worked in one turn only.
+- Checks that find these four misreadings in any card are in `misread.js` (`since: 72`).
+- Tests: `tests/single72.mjs` (112). Golden games at rules 4 to 71 unchanged.
+
+## Fifth batch of the card audit (rules 71, version 1.131.0, 2026-12-27)
+
+ROADMAP item 2717. Legal cards read in full: 27,058 → 27,251 (81.5%) of 33,443; of the 5,000 most played, 4,755.
+
+- Level up (702.87, 711): level counters, and the power, toughness, abilities and mana of each tier while it has that many (`reader71.js` `level71`).
+- Haunt (702.55): the card in exile watches the creature it haunts, for creatures and for spells.
+- Words: "odd or even", "becomes blocked", "reselect which player it attacks", "until end of combat, you don't lose this mana", "was foretold", greater power than the source,
+  base power or toughness 1, planeswalkers that become creatures and take no damage, "can only attack alone", "can't attack you".
+- Rules a permanent changes: split second for instants and sorceries (Samut), creatures that weren't cast are exiled (Containment Priest), a life total that can't change
+  (Platinum Emperion), no counters on players (Solemnity), an additional beginning phase (Shadow of the Second Sun), all loyalty abilities (Nicol Bolas, Dragon-God).
+- About 130 cards with entries of their own in `single71.js`.
+- Repaired in cards that counted as read in full: "gain 1 life for each …" gained 1, a sacrifice "with defender" took any creature.
+- Tests: `tests/single71.mjs` (55). Golden games at rules 4 to 70 unchanged. The rule checker accepts ten poison counters under Platinum Angel; the interface test waits for
+  the Help window instead of a fixed time; `tests/all.mjs` runs the timed loops suite by itself.
+
+## Fourth batch of the card audit (rules 70, version 1.130.0, 2026-12-27)
+
+ROADMAP item 2716. Legal cards read in full: 26,782 → 27,058 (80.9%) of 33,443, counted with more checks in `misread.js`.
+
+- Spells as targets of the second reader (`play70.js`): counter, exile, return, copy, recolor, gain control of (Commandeer: the new controller resolves it, 608.3)
+  and "target spell or permanent"; X taken from the target (Spell Burst) or from the discarded card (Kozilek). A spell moved off the stack no longer resolves.
+- Abilities any player may activate (602.2), abilities from the command zone (Derevi), the twelve Licids, cards that enter with counters for others,
+  protection from creatures, instants or a player, cheaper plotting, damage that becomes counters, "can't be copied", one goad for each Aura.
+- Actions: each player keeps one (Divine Reckoning), exchange of all creatures (Reins of Power), a form that lasts (Evolved Sleeper), overload for every target the second reader names.
+- Repaired in cards that counted as read in full: protection played as hexproof (Crypsis, Devoted Caretaker), "can't be blocked" left out (Brotherhood Regalia), cards
+  "exiled with it" not remembered (Dark Impostor, Patchwork Crawler, Lazav), a sacrifice "with flying" that took anything (Pick Your Poison), "exiles a card from their graveyard" chosen by the wrong player.
+- Tests: `tests/single70.mjs` (46). Golden games at rules 4 to 69 unchanged.
+
+## Third batch of the card audit (rules 69, version 1.129.0, 2026-12-27)
+
+ROADMAP item 2715. Legal cards read in full: 26,377 → 26,782 (80.1%) of 33,443, counted with ten more checks in `misread.js`.
+
+- Costs (`play69.js` `extras69`): "Kicker—Sacrifice a creature", collect evidence (701.59), blight and waterbend (701.67) as optional costs, a second
+  kicker that is told apart from the first (702.33), craft (702.167), grandeur, storage counters, lands that ask for a sacrifice as they enter.
+- Damage: doubled, raised by a number, dealt to something else (614.9), that can't be prevented; "5 or more damage" triggers.
+- Actions: "exile cards until …" with every way to go on, piles, votes for a permanent, friend or foe, join forces, plotted cards,
+  the top card with "otherwise", hidden cards of hideaway, "if …, instead destroy two targets".
+- Rules a permanent changes: no draws, two for one, no extra turns, legends that stay, hexproof ignored, two loyalty abilities a turn, unspent mana that stays,
+  storm and cascade for a kind of spell, spells that can't be countered, Cases (719), names that can't be cast.
+- Repaired in cards that counted as read in full: two "other … creatures get +1/+1" lines (the nine Lieges), "costs {1} less for each …", two kickers, counters
+  "if you revealed a Dragon", solved Cases that worked at once.
+- AI look-ahead: the self-test's "nothing changes" setting also covers countering mana rocks; no game plays differently.
+- Tests: `tests/single69.mjs` (52). Golden games at rules 4 to 68 unchanged.
+
+## Second batch of the card audit (rules 68, version 1.128.0, 2026-12-27)
+
+ROADMAP item 2714. Legal cards read in full: 25,086 → 26,377 (78.9%) of 33,443, counted with stricter checks than before.
+
+- `reader68.js` and `play68.js`: more words for the strict reader, asked only when `reader67.js` does not know the line. Emblems, "whenever …
+  this turn", costs that change for a turn, flash for an extra cost, abilities and mana abilities given to other permanents, chosen types,
+  crewing and saddling, exchanges, extra steps, cards put on the bottom by their owner.
+- `mana68.js`: mana abilities line by line, with their conditions, costs and what the mana may be spent on (Throne of Eldraine, Solar Transformer).
+- `single68.js`: about 70 cards with words of their own.
+- "X unless Y" (`unless68`): paying, sacrificing or discarding, one of several ways out, "any player pays", damage taken instead. Each player
+  of a group decides alone, and "unless its controller pays" asks the target's controller (it asked the caster).
+- Repaired in cards that counted as read in full: the "unless" part was left out (Thirst for Knowledge, Compulsive Research, Rottenmouth Viper), discards at
+  random were chosen (Hymn to Tourach), Saga chapters did nothing, "each creature and each player" left out the players, "the chosen type"
+  was every type (Metallic Mimic), the second half of "when … and whenever …" was lost. `misread.js` checks for each of them, line by line.
+- Tests: `tests/reader68.mjs` (27), `tests/single68.mjs` (52). Golden games at rules 4 to 67 unchanged.
+
+## Every card audited (rules 67, version 1.127.0, 2026-12-27)
+
+ROADMAP item 2713; list in `CARD-AUDIT.md`. Legal cards read in full: 18,712 → 25,086 (75.0%) of 33,443.
+
+- A second reader (`reader67.js`) with a strict grammar: a line with one word it does not know is not read. It takes only lines the first
+  reader left unread, dropped a sentence of, or misread (`misread.js`); `play67.js` plays them, `cards67.js` joins both.
+- Triggers, static abilities, targets with several conditions, "until ~ leaves", delayed triggers, copies "except", counted amounts,
+  alternative costs (surge, awaken, prototype), squad, tribute, amplify, champion, exert, abilities from the graveyard.
+- "As an additional cost, X or Y" is a choice (a card or {2}). Where a card came from (exile, a graveyard, the hand) counts for its trigger.
+- "As ~ enters, choose Khans or Dragons": only the chosen half works. All Role tokens of Wilds of Eldraine. Blight.
+- A check for actions lost after "then", "and" or a comma (Smallpox, Cruel Ultimatum and Death Cloud did one thing of their list).
+- 73 cards with an entry of their own (`single67.js`), among them Chain of Vapor, Saw in Half, Fact or Fiction, Tibalt's Trickery.
+- Tests: `tests/reader67.mjs`, `tests/single67.mjs`, `tests/cardplay.mjs`. Golden games at rules 4 to 66 unchanged.
+
 ## Phase 10: old defects and dead cards (rules 66, version 1.122.0, 2026-12-25)
 
 ROADMAP item 2710; report `program/PHASE-10-QA.md`; code in `cards66.js` and hooks named `…66`.
